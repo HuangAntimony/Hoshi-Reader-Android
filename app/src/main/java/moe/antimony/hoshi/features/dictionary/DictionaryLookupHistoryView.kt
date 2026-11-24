@@ -41,11 +41,15 @@ internal fun DictionaryLookupHistoryContent(
     onClear: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    searchEntry: (@Composable () -> Unit)? = null,
 ) {
     if (!searchState.showLookupHistory) return
-    if (historyState.entries.isEmpty() && historyState.loadError == null) return
+    val hasHistory = historyState.entries.isNotEmpty() || historyState.loadError != null
+    if (!hasHistory && searchEntry == null) return
     var confirmClear by rememberSaveable { mutableStateOf(false) }
     LazyColumn(modifier) {
+        if (searchEntry != null) item { searchEntry() }
+        if (!hasHistory) return@LazyColumn
         item {
             Row(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),

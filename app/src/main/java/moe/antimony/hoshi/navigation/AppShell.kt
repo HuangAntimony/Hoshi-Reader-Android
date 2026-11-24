@@ -390,7 +390,7 @@ fun AppShell(
                         onReaderSettingsChange = currentOnReaderSettingsChange,
                         onReaderKeyEventHandlerChange = currentOnReaderKeyEventHandlerChange,
                         onBookmarkSaved = readerBookmarkRefreshState::markDirty,
-                        onBookLoaded = dictionarySession::clearForReader,
+                        onBookLoaded = dictionarySession::clearLookup,
                         onClose = ::closeReaderRoute,
                         modifier = Modifier.fillMaxSize(),
                     )

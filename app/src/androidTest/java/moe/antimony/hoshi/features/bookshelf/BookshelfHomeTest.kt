@@ -3,7 +3,6 @@ package moe.antimony.hoshi.features.bookshelf
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,6 +17,9 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.FontScale
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -32,12 +34,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -707,7 +709,7 @@ class BookshelfHomeTest {
     }
 
     @Test
-    fun searchStaysBelowTheHeaderAndKeepsTheLibraryVisibleUntilTyping() {
+    fun searchScrollsWithBooksUntilActivatedThenStaysAboveTheResults() {
         val state = homeWithShelves(*(1..30).map { "Shelf $it" }.toTypedArray())
         compose.setContent { HoshiReaderTheme { BookshelfFixture(state) } }
         val field = compose.onNodeWithText(text(R.string.bookshelf_home_search))
@@ -716,22 +718,31 @@ class BookshelfHomeTest {
         val top = field.fetchSemanticsNode().boundsInRoot.top
         assertTrue(top >= title.fetchSemanticsNode().boundsInRoot.bottom)
         grid.performScrollToNode(hasText("Shelf 22"))
-        assertEquals(top, field.fetchSemanticsNode().boundsInRoot.top, 1f)
+        field.assertDoesNotExist()
+        grid.performScrollToIndex(0)
         field.performClick()
         title.assertDoesNotExist()
         grid.assertIsDisplayed()
         compose.onNodeWithTag(BookshelfSearchListTag).assertDoesNotExist()
         compose.onNode(isDialog()).assertDoesNotExist()
-        compose.onNodeWithContentDescription(text(R.string.bookshelf_close_search)).performClick()
+        val input = compose.onNode(hasSetTextAction())
+        val activeTop = input.fetchSemanticsNode().boundsInRoot.top
+        grid.performScrollToNode(hasText("Shelf 22"))
+        input.performTextInput("Shelf")
+        compose.onNodeWithTag(BookshelfSearchListTag).performScrollToNode(hasText("Shelf 29"))
+        assertEquals(activeTop, input.fetchSemanticsNode().boundsInRoot.top, 1f)
+        compose.onNodeWithContentDescription(text(R.string.search_close)).performClick()
         compose.onNodeWithText("Shelf 22").assertIsDisplayed()
+        field.assertDoesNotExist()
     }
 
+    @OptIn(ExperimentalTestApi::class)
     @Test
     fun searchFieldFitsTheHintAndTypedLineAtNormalAndLargeFontScales() {
         var scale by mutableStateOf(1f)
         var verticalPaddingPx = 0
         compose.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(scale)) {
                 val padding = TextFieldDefaults.contentPaddingWithoutLabel()
                 verticalPaddingPx = with(LocalDensity.current) {
                     padding.calculateTopPadding().roundToPx() + padding.calculateBottomPadding().roundToPx()
@@ -753,7 +764,7 @@ class BookshelfHomeTest {
             assertLineFits(compose.onNodeWithText(text(R.string.bookshelf_home_search), useUnmergedTree = true))
             input.performTextInput("书架 イリヤ gyp２")
             assertLineFits(input)
-            compose.onNodeWithContentDescription(text(R.string.bookshelf_close_search)).performClick()
+            compose.onNodeWithContentDescription(text(R.string.search_close)).performClick()
         }
     }
 
@@ -764,7 +775,7 @@ class BookshelfHomeTest {
         compose.setContent { HoshiReaderTheme { BookshelfFixture(state) } }
         openSearch()
         val input = compose.onNode(hasSetTextAction())
-        val close = compose.onNodeWithContentDescription(text(R.string.bookshelf_close_search))
+        val close = compose.onNodeWithContentDescription(text(R.string.search_close))
         val clear = compose.onNodeWithContentDescription(text(R.string.action_clear))
         val noMatch = compose.onNodeWithText(text(R.string.bookshelf_home_search_empty))
         assertTrue(close.fetchSemanticsNode().boundsInRoot.left >= input.fetchSemanticsNode().boundsInRoot.right)
@@ -857,10 +868,10 @@ class BookshelfHomeTest {
             sections = bookshelfSections(books, shelves), homeLayout = BookshelfHomeLayout.List)
         compose.setContent { HoshiReaderTheme { BookshelfFixture(state) } }
         compose.onNodeWithText("Novels").performClick()
-        compose.onNodeWithTag(BookshelfHomeGridTag).performScrollToNode(hasText("Book 38"))
         chooseHomeAction(R.string.bookshelf_tool_view)
         compose.onNodeWithText(text(R.string.action_done)).performClick()
         openSearch()
+        compose.onNodeWithTag(BookshelfHomeGridTag).performScrollToNode(hasText("Book 38"))
         compose.onNode(hasSetTextAction()).performTextInput("Another")
         val results = hasAnyAncestor(hasTestTag(BookshelfSearchListTag))
         val shelfRow = hasText("Another shelf") and !hasText("Another book") and results
@@ -869,7 +880,7 @@ class BookshelfHomeTest {
         compose.onNodeWithText("Another book").assertIsDisplayed()
         compose.onNodeWithContentDescription(text(R.string.action_back)).performClick()
         compose.onNode(shelfRow).assertIsDisplayed()
-        compose.onNodeWithContentDescription(text(R.string.bookshelf_close_search)).performClick()
+        compose.onNodeWithContentDescription(text(R.string.search_close)).performClick()
         compose.onNodeWithText("Novels").assertIsDisplayed()
         compose.onNodeWithText("Book 38").assertIsDisplayed()
     }
@@ -894,11 +905,11 @@ class BookshelfHomeTest {
         compose.setContent { HoshiReaderTheme { BookshelfFixture(state) } }
 
         compose.onNodeWithText("Shelf 40").assertDoesNotExist()
+        openSearch()
         compose.onNodeWithTag(BookshelfHomeGridTag).performScrollToNode(hasText("Shelf 40"))
         compose.onNodeWithText("Shelf 40").assertIsDisplayed()
-        openSearch()
         compose.onNode(hasSetTextAction()).performTextInput("Shelf 1")
-        compose.onNodeWithContentDescription(text(R.string.bookshelf_close_search)).performClick()
+        compose.onNodeWithContentDescription(text(R.string.search_close)).performClick()
         compose.onNodeWithText("Shelf 40").assertIsDisplayed().performClick()
         compose.onNodeWithContentDescription(text(R.string.action_back)).performClick()
         compose.onNodeWithText("Shelf 40").assertIsDisplayed()

@@ -164,7 +164,7 @@
     <string name="bookshelf_move_later">Move later</string>
     <string name="bookshelf_home_search">Search books and shelves</string>
     <string name="bookshelf_home_search_empty">No matching books or shelves.</string>
-    <string name="bookshelf_close_search">Close search</string>
+    <string name="search_close">Close search</string>
     <string name="bookshelf_search_retry">Try another title, author, or shelf name.</string>
     <string name="bookshelf_home_shelf_empty">This shelf is empty.</string>
     <string name="bookshelf_delete_shelf_preserves_books">Books on this shelf will stay in your library.</string>

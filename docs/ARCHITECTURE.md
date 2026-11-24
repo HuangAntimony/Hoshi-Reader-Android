@@ -243,7 +243,8 @@ Validation guidance and failure injection methods are in
 - `BookshelfHomeContent` projects the loaded library into the overview and shelf
   details, including empty custom shelves and the pending order after a drop.
   Reading and Completed expand in the home grid using the ViewModel's shelf
-  expansion state. The header searches across the library from home and custom shelves.
+  expansion state. The search entry scrolls with home and custom shelves. Activating it
+  pins the shared `HoshiSearchField` above the content and searches across the library.
   A blank query keeps the current library view. `bookshelfSearchResults` groups matches by
   membership for the existing grid/list renderer. Results and the origin retain independent scroll positions.
   Selection belongs to the Books ViewModel and follows book IDs across these views.
@@ -672,8 +673,9 @@ and copying an asset snapshot creates independent template caches.
   uploads and note creation. Optional synchronization runs after release.
 - `DictionarySearchSession` retains search/popup navigation history across tabs.
   Successful book opening resets it before book-profile activation; failed opening
-  leaves it. Clearing the Dictionary input preserves displayed lookup content and
-  popup navigation; it does not reset the search session. Dictionary and external
+  leaves it. The shared search field’s inner clear action refocuses the input and preserves
+  lookup content and popup navigation. Closing search resets the session, dismisses the
+  keyboard and reveals the stored lookup history. Dictionary and external
   lookup retain tappable source text even when a successful query has no matches.
 - Ordinary Dictionary/Process Text queries ensure the existing native session is
   ready; dictionary mutations rebuild it and profile identity changes invalidate it.

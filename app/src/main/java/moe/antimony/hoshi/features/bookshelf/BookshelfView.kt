@@ -119,6 +119,10 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import moe.antimony.hoshi.ui.HoshiSearchButton
+import moe.antimony.hoshi.ui.HoshiSearchField
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.drop
@@ -993,6 +997,7 @@ internal fun BooksTab(
     val term = if (searchVisible) query.text.toString().trim() else ""
     val activeShelfKey = searchResultShelfKey ?: openSectionKey
     val openedSection = activeShelfKey?.let { key -> home.shelves.firstOrNull { it.section.layoutKey == key }?.section }
+    val emptyLibrary = state.bookEntries.isEmpty() && state.remoteBookEntries.isEmpty() && home.shelves.isEmpty()
     val fileTaskBlocked = state.blockingProgressMessage != null || state.isMarkingBooks
     val homeGridState = rememberLazyGridState()
     val searchGridState = rememberLazyGridState()
@@ -1002,6 +1007,14 @@ internal fun BooksTab(
         if (openSectionKey != shelfKey) openSectionKey?.let(shelfStates::removeState)
         openSectionKey = shelfKey
         searchResultShelfKey = null
+    }
+
+    fun openSearch() {
+        setSearchOrigin(activeShelfKey)
+        expandedMenu = null
+        query.clearText()
+        searchGridState.requestScrollToItem(0)
+        searchActive = true
     }
 
     fun closeSearch() {
@@ -1069,7 +1082,6 @@ internal fun BooksTab(
                     .align(bookContentAlignment)
                     .widthIn(max = layoutSpec.contentMaxWidthDp.dp)
                     .fillMaxWidth()
-                val emptyLibrary = state.bookEntries.isEmpty() && state.remoteBookEntries.isEmpty() && home.shelves.isEmpty()
                 when {
                     state.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
@@ -1295,6 +1307,15 @@ internal fun BooksTab(
                                 horizontalArrangement = Arrangement.spacedBy(layoutSpec.bookGridSpacingDp.dp),
                                 verticalArrangement = Arrangement.spacedBy(14.dp),
                             ) { reorder ->
+                                if (!state.isSelecting && !searchVisible) {
+                                    item(key = "library-search", span = { GridItemSpan(maxLineSpan) }) {
+                                        HoshiSearchButton(
+                                            placeholder = stringResource(R.string.bookshelf_home_search),
+                                            onOpen = ::openSearch,
+                                            enabled = !fileTaskBlocked,
+                                        )
+                                    }
+                                }
                                 if (detail == null && !searching) {
                                     home.reading?.let { expandableBookSection(it) }
                                 }
@@ -1462,18 +1483,29 @@ internal fun BooksTab(
                             enabled = !fileTaskBlocked, onBack = ::leaveShelf, onSetSelected = onSetShelfBooksSelected,
                         )
                     }
-                    if (!state.isSelecting) {
-                        BookshelfSearchField(
-                            query = query, active = searchVisible, enabled = !fileTaskBlocked,
-                            onOpen = {
-                                setSearchOrigin(activeShelfKey)
-                                expandedMenu = null
-                                query.clearText()
-                                searchGridState.requestScrollToItem(0)
-                                searchActive = true
-                            },
+                    if (searchVisible) {
+                        val focus = remember { FocusRequester() }
+                        HoshiSearchField(
+                            state = query,
+                            placeholder = stringResource(R.string.bookshelf_home_search),
+                            onSubmit = { keyboard?.hide() },
+                            onClear = query::clearText,
                             onClose = ::closeSearch,
-                            modifier = if (searchVisible) Modifier.windowInsetsPadding(TopAppBarDefaults.windowInsets) else Modifier,
+                            enabled = !fileTaskBlocked,
+                            modifier = Modifier.windowInsetsPadding(TopAppBarDefaults.windowInsets)
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                            inputModifier = Modifier.focusRequester(focus),
+                        )
+                        LaunchedEffect(Unit) {
+                            focus.requestFocus()
+                            keyboard?.show()
+                        }
+                    } else if (!state.isSelecting && (state.isLoading || !state.hasLoadedBooks || emptyLibrary)) {
+                        HoshiSearchButton(
+                            placeholder = stringResource(R.string.bookshelf_home_search),
+                            enabled = !fileTaskBlocked,
+                            onOpen = ::openSearch,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                         )
                     }
                 }

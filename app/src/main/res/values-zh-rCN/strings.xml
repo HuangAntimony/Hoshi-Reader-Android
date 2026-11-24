@@ -162,7 +162,7 @@
     <string name="bookshelf_move_later">后移一位</string>
     <string name="bookshelf_home_search">搜索书籍和书架</string>
     <string name="bookshelf_home_search_empty">没有匹配的书籍或书架。</string>
-    <string name="bookshelf_close_search">关闭搜索</string>
+    <string name="search_close">关闭搜索</string>
     <string name="bookshelf_search_retry">试试其他书名、作者或书架名。</string>
     <string name="bookshelf_home_shelf_empty">这个书架还没有书籍。</string>
     <string name="bookshelf_delete_shelf_preserves_books">此书架里的书籍会留在书库中。</string>
