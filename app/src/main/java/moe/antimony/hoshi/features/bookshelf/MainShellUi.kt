@@ -19,9 +19,9 @@ enum class MainShellNavigationLayout {
 }
 
 enum class MainShellTextStyle {
+    BodyMedium,
     BodyLarge,
     TitleMedium,
-    TitleLarge,
 }
 
 enum class MainShellFontWeight {
@@ -104,9 +104,9 @@ data class MainShellLayoutSpec(
                 bookGridMaxColumns = 2,
                 bookGridSpacingDp = 16,
                 compactNavigationHeightDp = 64,
-                shelfTitleTextStyle = MainShellTextStyle.TitleLarge,
+                shelfTitleTextStyle = MainShellTextStyle.TitleMedium,
                 shelfTitleFontWeight = MainShellFontWeight.SemiBold,
-                shelfCountTextStyle = MainShellTextStyle.TitleMedium,
+                shelfCountTextStyle = MainShellTextStyle.BodyMedium,
                 shelfHeaderVerticalPaddingDp = 0,
                 bookGridTopPaddingDp = 0,
                 bookGridVerticalSpacingDp = 12,
@@ -122,9 +122,9 @@ data class MainShellLayoutSpec(
                 bookGridMaxColumns = 3,
                 bookGridSpacingDp = 20,
                 compactNavigationHeightDp = 64,
-                shelfTitleTextStyle = MainShellTextStyle.TitleLarge,
+                shelfTitleTextStyle = MainShellTextStyle.TitleMedium,
                 shelfTitleFontWeight = MainShellFontWeight.SemiBold,
-                shelfCountTextStyle = MainShellTextStyle.TitleMedium,
+                shelfCountTextStyle = MainShellTextStyle.BodyMedium,
                 shelfHeaderVerticalPaddingDp = 0,
                 bookGridTopPaddingDp = 0,
                 bookGridVerticalSpacingDp = 12,
@@ -140,9 +140,9 @@ data class MainShellLayoutSpec(
                 bookGridMaxColumns = 5,
                 bookGridSpacingDp = 24,
                 compactNavigationHeightDp = 64,
-                shelfTitleTextStyle = MainShellTextStyle.TitleLarge,
+                shelfTitleTextStyle = MainShellTextStyle.TitleMedium,
                 shelfTitleFontWeight = MainShellFontWeight.SemiBold,
-                shelfCountTextStyle = MainShellTextStyle.TitleMedium,
+                shelfCountTextStyle = MainShellTextStyle.BodyMedium,
                 shelfHeaderVerticalPaddingDp = 0,
                 bookGridTopPaddingDp = 0,
                 bookGridVerticalSpacingDp = 12,

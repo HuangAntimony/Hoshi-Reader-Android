@@ -15,6 +15,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -140,6 +142,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -763,7 +766,7 @@ private fun MainShellTextStyle.toTextStyle(): TextStyle =
     when (this) {
         MainShellTextStyle.BodyLarge -> MaterialTheme.typography.bodyLarge
         MainShellTextStyle.TitleMedium -> MaterialTheme.typography.titleMedium
-        MainShellTextStyle.TitleLarge -> MaterialTheme.typography.titleLarge
+        MainShellTextStyle.BodyMedium -> MaterialTheme.typography.bodyMedium
     }
 
 private fun MainShellFontWeight.toFontWeight(): FontWeight =
@@ -860,13 +863,13 @@ private fun LazyGridScope.googleDriveSection(
             title = stringResource(R.string.bookshelf_section_google_drive),
             count = remoteBookEntries.size,
             layoutSpec = layoutSpec,
-            isCollapsible = presentation.isCollapsible,
+            showChevron = presentation.isCollapsible,
             isExpanded = presentation.isExpanded,
-            enabled = presentation.allowsHitTesting && !fileTaskBlocked,
-            onToggle = {
-                onShelfExpandedChange(GoogleDriveSectionCollapseKey, !presentation.isExpanded)
-            },
-            modifier = Modifier.alpha(presentation.alpha),
+            modifier = Modifier.alpha(presentation.alpha).then(
+                if (presentation.isCollapsible) Modifier.clickable(enabled = presentation.allowsHitTesting && !fileTaskBlocked) {
+                    onShelfExpandedChange(GoogleDriveSectionCollapseKey, !presentation.isExpanded)
+                } else Modifier,
+            ),
         )
     }
     if (presentation.isExpanded) {
@@ -1305,7 +1308,7 @@ internal fun BooksTab(
                                     bottom = if (searchVisible) 20.dp else 104.dp,
                                 ),
                                 horizontalArrangement = Arrangement.spacedBy(layoutSpec.bookGridSpacingDp.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(layoutSpec.bookGridVerticalSpacingDp.dp),
                             ) { reorder ->
                                 if (!state.isSelecting && !searchVisible) {
                                     item(key = "library-search", span = { GridItemSpan(maxLineSpan) }) {
@@ -1328,10 +1331,11 @@ internal fun BooksTab(
                                             title = stringResource(R.string.bookshelf_shelves),
                                             count = visibleShelfCards.size,
                                             layoutSpec = layoutSpec,
-                                            isCollapsible = !searching,
+                                            showChevron = !searching,
                                             isExpanded = shelvesExpanded,
-                                            enabled = !fileTaskBlocked,
-                                            onToggle = { onShelfExpandedChange(CustomShelvesCollapseKey, !shelvesExpanded) },
+                                            modifier = if (searching) Modifier else Modifier.clickable(enabled = !fileTaskBlocked) {
+                                                onShelfExpandedChange(CustomShelvesCollapseKey, !shelvesExpanded)
+                                            },
                                         )
                                     }
                                     with(reorder) { reorderableItems(shelfGroup, span = { GridItemSpan(bookColumns) }) }
@@ -1395,6 +1399,7 @@ internal fun BooksTab(
                                     item(key = "header:${section.layoutKey}", span = { GridItemSpan(maxLineSpan) }) {
                                         BookshelfSearchHeading(
                                             section = section, enabled = !fileTaskBlocked,
+                                            layoutSpec = layoutSpec,
                                             onOpen = {
                                                 homeFocusManager.clearFocus()
                                                 keyboard?.hide()
@@ -1548,10 +1553,9 @@ private fun LazyGridScope.homeSectionHeader(
             title = section.titleRes?.let { stringResource(it) } ?: section.title,
             count = section.books.size,
             layoutSpec = layoutSpec,
-            isCollapsible = onToggle != null,
+            showChevron = onToggle != null,
             isExpanded = expanded,
-            enabled = enabled,
-            onToggle = { onToggle?.invoke() },
+            modifier = if (onToggle == null) Modifier else Modifier.clickable(enabled = enabled, onClick = onToggle),
         )
     }
 }
@@ -1633,21 +1637,19 @@ private fun SortMenuHeader(text: String) {
 }
 
 @Composable
-private fun BookshelfSectionHeader(
+internal fun BookshelfSectionHeader(
     title: String,
     count: Int,
     layoutSpec: MainShellLayoutSpec,
-    isCollapsible: Boolean = false,
-    isExpanded: Boolean = true,
-    enabled: Boolean = true,
-    onToggle: () -> Unit = {},
+    showChevron: Boolean,
+    isExpanded: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val textLayout = bookshelfHeaderTextLayout()
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(enabled = isCollapsible && enabled, onClick = onToggle)
+            .semantics { heading() }
             .padding(vertical = layoutSpec.shelfHeaderVerticalPaddingDp.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1660,7 +1662,7 @@ private fun BookshelfSectionHeader(
             maxLines = textLayout.titleMaxLines,
             overflow = textLayout.titleOverflow.toTextOverflow(),
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(8.dp))
         Text(
             text = count.toString(),
             style = layoutSpec.shelfCountTextStyle.toTextStyle(),
@@ -1668,12 +1670,12 @@ private fun BookshelfSectionHeader(
             maxLines = textLayout.countMaxLines,
             softWrap = textLayout.countSoftWrap,
         )
-        if (isCollapsible) {
-            Spacer(Modifier.width(8.dp))
+        if (showChevron) {
+            Spacer(Modifier.width(4.dp))
             ChevronRightGlyph(
                 MaterialTheme.colorScheme.onBackground,
                 Modifier
-                    .size(20.dp)
+                    .size(18.dp)
                     .rotate(if (isExpanded) 90f else 0f),
             )
         }
@@ -1751,10 +1753,11 @@ private fun BookGridCell(
                 maxLines = if (downloadProgress == null) 2 else 1,
             )
             if (listLayout && !entry.metadata.author.isNullOrBlank()) {
+                val surfaces = hoshiSurfaces
                 Text(
                     text = entry.metadata.author,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = hoshiSurfaces.muted,
+                    color = lerp(surfaces.muted, surfaces.outline, 0.7f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1853,8 +1856,8 @@ private fun BookshelfBookCell(
     summary: @Composable () -> Unit,
 ) {
     if (listLayout) {
-        val coverWidth = 48.dp
-        val spacing = 14.dp
+        val coverWidth = 44.dp
+        val spacing = 12.dp
         Column(modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1862,7 +1865,7 @@ private fun BookshelfBookCell(
                 horizontalArrangement = Arrangement.spacedBy(spacing),
             ) {
                 Box(Modifier.width(coverWidth)) { cover() }
-                Column(Modifier.weight(1f).padding(vertical = 4.dp)) { summary() }
+                Column(Modifier.weight(1f).padding(vertical = 2.dp)) { summary() }
                 Text(
                     text = bookshelfProgressText(progress, wholePercent = true),
                     style = MaterialTheme.typography.bodyMedium,
