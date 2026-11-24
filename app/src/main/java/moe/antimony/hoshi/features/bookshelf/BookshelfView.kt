@@ -3,7 +3,6 @@ package moe.antimony.hoshi.features.bookshelf
 import moe.antimony.hoshi.features.sync.syncKey
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
-import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -43,7 +42,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
@@ -58,7 +56,6 @@ import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Done
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -100,8 +97,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.OutlinedTextField
@@ -110,6 +105,16 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.ExpandedFullScreenSearchBar
+import androidx.compose.material3.SearchBarDefaults
+import androidx.compose.material3.SearchBarValue
+import androidx.compose.material3.rememberSearchBarState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
@@ -149,7 +154,6 @@ import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookRepository
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.BookReadingState
-import moe.antimony.hoshi.epub.BookSortOption
 import moe.antimony.hoshi.features.reader.ReaderSettings
 import moe.antimony.hoshi.features.sync.DriveAuthStatus
 import moe.antimony.hoshi.features.sync.SyncDirection
@@ -310,84 +314,72 @@ fun BookshelfView(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        BooksTab(
-            modifier = Modifier.fillMaxSize(),
-            layoutSpec = layoutSpec,
-            state = uiState,
-            onSortChange = booksViewModel::changeSort,
-            onLayoutChange = booksViewModel::changeHomeLayout,
-            onCoverChange = booksViewModel::changeCoverMode,
-            onReadingChange = booksViewModel::changeShowReading,
-            onCompletedChange = booksViewModel::changeShowCompleted,
-            onHideCollapsedPreviewsChange = booksViewModel::changeHideCollapsedShelfThumbnails,
-            onStartSelecting = booksViewModel::startSelecting,
-            onClearSelection = booksViewModel::clearSelection,
-            onToggleSelectedBook = booksViewModel::toggleSelectedBook,
-            onShelfExpandedChange = booksViewModel::setShelfExpanded,
-            onMoveSelectedBooks = booksViewModel::moveSelectedBooks,
-            onCreateShelfForSelectedBooks = {
-                booksViewModel.beginShelfCreationMoveForSelectedBooks()
-            },
-            onDeleteSelectedBooks = { showBulkDeleteConfirmation = true },
-            onCreateShelf = { showCreateShelf = true },
-            onRenameShelf = { renameShelfCandidate = it },
-            onDeleteShelf = { deleteShelfCandidate = it },
-            onReorderShelves = booksViewModel::reorderShelves,
-            onImportFiles = ::launchBookImporter,
-            onImportFolder = ::launchBookFolderImporter,
-            onOpenBook = booksViewModel::openBook,
-            onRefreshRemoteBooks = booksViewModel::refreshRemoteBooks,
-            onImportRemoteBook = { entry ->
-                booksViewModel.importRemoteBook(
-                    entry = entry,
-                    syncStats = syncSettings.enabled && readerSettings.statisticsSyncEnabled,
-                    syncAudioBook = sasayakiSettings.enabled && sasayakiSettings.syncEnabled,
-                )
-            },
-            onDeleteRemoteCandidate = { remoteDeleteCandidate = it },
-            contextMenuTarget = contextMenuTarget,
-            onContextMenuTargetChange = { contextMenuTarget = it },
-            remoteContextMenuTarget = remoteContextMenuTarget,
-            onRemoteContextMenuTargetChange = { remoteContextMenuTarget = it },
-            onDeleteCandidate = { deleteCandidate = it },
-            onExportCandidate = { entry ->
-                exportCandidate = entry
-                epubExporter.launch("${entry.displayTitle.sanitizeExportFileName()}.epub")
-            },
-            onMarkReadCandidate = { markReadCandidate = it },
-            onMarkUnreadCandidate = { markUnreadCandidate = it },
-            onRenameCandidate = {
-                renameCandidate = it
-                renameTextState.replaceTextAndSelectStart(it.displayTitle)
-            },
-            onMoveBook = booksViewModel::moveBook,
-            onCreateShelfForBook = { entry ->
-                contextMenuTarget = null
-                booksViewModel.beginShelfCreationMoveForBook(entry)
-            },
-            profileState = profileState,
-            onSetBookProfile = booksViewModel::setBookProfile,
-            syncSettings = syncSettings,
-            driveAuthStatus = driveAuthStatus,
-            onSyncBook = { entry, direction ->
-                booksViewModel.syncBook(
-                    entry = entry,
-                    direction = direction,
-                    syncStats = readerSettings.statisticsSyncEnabled,
-                    statsSyncMode = readerSettings.statisticsSyncMode,
-                    syncAudioBook = sasayakiSettings.enabled && sasayakiSettings.syncEnabled,
-                )
-            },
-            onDownloadBook = { booksViewModel.downloadBooks(listOf(it)) },
-        )
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(16.dp),
-        )
-    }
+    BooksTab(
+        modifier = modifier,
+        snackbarHostState = snackbarHostState,
+        layoutSpec = layoutSpec,
+        state = uiState,
+        onApplyView = booksViewModel::applyViewSettings,
+        onStartSelecting = booksViewModel::startSelecting,
+        onClearSelection = booksViewModel::clearSelection,
+        onToggleSelectedBook = booksViewModel::toggleSelectedBook,
+        onShelfExpandedChange = booksViewModel::setShelfExpanded,
+        onMoveSelectedBooks = booksViewModel::moveSelectedBooks,
+        onCreateShelfForSelectedBooks = {
+            booksViewModel.beginShelfCreationMoveForSelectedBooks()
+        },
+        onDeleteSelectedBooks = { showBulkDeleteConfirmation = true },
+        onCreateShelf = { showCreateShelf = true },
+        onRenameShelf = { renameShelfCandidate = it },
+        onDeleteShelf = { deleteShelfCandidate = it },
+        onReorderShelves = booksViewModel::reorderShelves,
+        onImportFiles = ::launchBookImporter,
+        onImportFolder = ::launchBookFolderImporter,
+        onOpenBook = booksViewModel::openBook,
+        onRefreshRemoteBooks = booksViewModel::refreshRemoteBooks,
+        onImportRemoteBook = { entry ->
+            booksViewModel.importRemoteBook(
+                entry = entry,
+                syncStats = syncSettings.enabled && readerSettings.statisticsSyncEnabled,
+                syncAudioBook = sasayakiSettings.enabled && sasayakiSettings.syncEnabled,
+            )
+        },
+        onDeleteRemoteCandidate = { remoteDeleteCandidate = it },
+        contextMenuTarget = contextMenuTarget,
+        onContextMenuTargetChange = { contextMenuTarget = it },
+        remoteContextMenuTarget = remoteContextMenuTarget,
+        onRemoteContextMenuTargetChange = { remoteContextMenuTarget = it },
+        onDeleteCandidate = { deleteCandidate = it },
+        onExportCandidate = { entry ->
+            exportCandidate = entry
+            epubExporter.launch("${entry.displayTitle.sanitizeExportFileName()}.epub")
+        },
+        onMarkReadCandidate = { markReadCandidate = it },
+        onMarkUnreadCandidate = { markUnreadCandidate = it },
+        onRenameCandidate = {
+            renameCandidate = it
+            renameTextState.replaceTextAndSelectStart(it.displayTitle)
+        },
+        onMoveBook = booksViewModel::moveBook,
+        onCreateShelfForBook = { entry ->
+            contextMenuTarget = null
+            booksViewModel.beginShelfCreationMoveForBook(entry)
+        },
+        profileState = profileState,
+        onSetBookProfile = booksViewModel::setBookProfile,
+        syncSettings = syncSettings,
+        driveAuthStatus = driveAuthStatus,
+        onSyncBook = { entry, direction ->
+            booksViewModel.syncBook(
+                entry = entry,
+                direction = direction,
+                syncStats = readerSettings.statisticsSyncEnabled,
+                statsSyncMode = readerSettings.statisticsSyncMode,
+                syncAudioBook = sasayakiSettings.enabled && sasayakiSettings.syncEnabled,
+            )
+        },
+        onDownloadBook = { booksViewModel.downloadBooks(listOf(it)) },
+    )
 
     uiState.statusMessage?.let { message ->
         AlertDialog(
@@ -924,13 +916,8 @@ private fun LazyGridScope.googleDriveSection(
 internal fun BooksTab(
     layoutSpec: MainShellLayoutSpec,
     state: BookshelfUiState,
-    onSortChange: (BookSortOption) -> Unit,
-    onLayoutChange: (BookshelfHomeLayout) -> Unit,
-    onCoverChange: (BookshelfCoverMode) -> Unit,
-    onReadingChange: (Boolean) -> Unit,
-    onCompletedChange: (Boolean) -> Unit,
-    onHideCollapsedPreviewsChange: (Boolean) -> Unit,
-    onStartSelecting: () -> Unit,
+    onApplyView: (BookshelfSettings, BookshelfSettings) -> Unit,
+    onStartSelecting: (BookEntry?) -> Unit,
     onClearSelection: () -> Unit,
     onToggleSelectedBook: (BookEntry) -> Unit,
     onShelfExpandedChange: (String, Boolean) -> Unit,
@@ -964,16 +951,9 @@ internal fun BooksTab(
     driveAuthStatus: DriveAuthStatus?,
     onSyncBook: (BookEntry, SyncDirection?) -> Unit,
     onDownloadBook: (BookEntry) -> Unit,
+    snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
 ) {
-    val options = BookshelfHomeOptions(
-        sortOption = state.sortOption,
-        homeLayout = state.homeLayout,
-        coverMode = state.coverMode,
-        showReading = state.showReading,
-        showCompleted = state.showCompleted,
-        hideCollapsedShelfThumbnails = state.hideCollapsedShelfThumbnails,
-    )
     val home = remember(state.shelves, state.sections, state.bookEntries, state.bookProgressById, state.pendingShelfOrder, state.showCompleted) {
         bookshelfHomeContent(
             shelves = state.shelves,
@@ -985,12 +965,12 @@ internal fun BooksTab(
         )
     }
     var openSectionKey by rememberSaveable { mutableStateOf<String?>(null) }
-    var query by rememberSaveable { mutableStateOf("") }
-    var shelfMenu by remember { mutableStateOf<BookshelfHomeShelfMenu?>(null) }
+    val query = rememberTextFieldState()
+    var addExpanded by rememberSaveable { mutableStateOf(false) }
+    var editingView by rememberSaveable { mutableStateOf<BookshelfSettings?>(null) }
+    val scope = rememberCoroutineScope()
     val openedSection = openSectionKey?.let { key -> home.shelves.firstOrNull { it.section.layoutKey == key }?.section }
     val fileTaskBlocked = state.blockingProgressMessage != null
-    val term = query.trim()
-    val searching = term.isNotEmpty()
     val browsing = openedSection == null && !state.isSelecting
     val showShelfCards = browsing
     val homeGridState = rememberLazyGridState()
@@ -1003,29 +983,15 @@ internal fun BooksTab(
             openSectionKey = null
         }
     }
-    LaunchedEffect(home.shelves) {
-        if (home.shelves.none { it.section.layoutKey == shelfMenu?.key }) shelfMenu = null
-    }
-    LaunchedEffect(term) {
-        if (searching) searchGridState.scrollToItem(0)
-    }
-    BackHandler(enabled = state.isSelecting || openedSection != null || query.isNotEmpty()) {
+    BackHandler(enabled = state.isSelecting || openedSection != null || addExpanded) {
         when {
             state.isSelecting -> onClearSelection()
             openedSection != null -> openSectionKey = null
-            else -> query = ""
+            else -> addExpanded = false
         }
     }
 
-    val homeFocusManager = LocalFocusManager.current
     val listLayout = state.homeLayout == BookshelfHomeLayout.List
-    val filteredLocalBooks = remember(state.bookEntries, term) { searchBookshelfBooks(state.bookEntries, term) }
-    val visibleRemoteBooks = remember(state.remoteBookEntries, term) {
-        if (searching) state.remoteBookEntries.filter { it.title.contains(term, ignoreCase = true) } else state.remoteBookEntries
-    }
-    val visibleShelfCards = remember(home.shelves, term) {
-        if (searching) home.shelves.filter { it.shelf.name.contains(term, ignoreCase = true) } else home.shelves
-    }
     val shelfNamesByBook = remember(state.shelves) {
         buildMap {
             state.shelves.forEach { shelf ->
@@ -1036,69 +1002,30 @@ internal fun BooksTab(
 
     MaterialExpressiveTheme(
         colorScheme = MaterialTheme.colorScheme,
-        motionScheme = if (LocalHoshiEInkMode.current) MotionScheme.standard() else MotionScheme.expressive(),
+        motionScheme = if (LocalHoshiEInkMode.current) BookshelfInkMotion else MotionScheme.expressive(),
         shapes = bookshelfHomeShapes,
         typography = MaterialTheme.typography,
     ) {
-        Scaffold(
-            modifier = modifier.fillMaxSize(),
-            containerColor = hoshiSurfaces.page,
-            contentColor = MaterialTheme.colorScheme.onBackground,
-            contentWindowInsets = WindowInsets(0.dp, 0.dp, 0.dp, 0.dp),
-            topBar = {
-                when {
-                    state.isSelecting -> BookshelfSelectionTopBar(
-                        shelves = state.shelves,
-                        selectedCount = state.selectedBookIds.size,
-                        enabled = !fileTaskBlocked,
-                        onClearSelection = onClearSelection,
-                        onMoveSelectedBooks = onMoveSelectedBooks,
-                        onCreateShelfForSelectedBooks = onCreateShelfForSelectedBooks,
-                        onDeleteSelectedBooks = onDeleteSelectedBooks,
-                    )
-                    openedSection != null -> TopAppBar(
-                        title = {
-                            Text(
-                                openedSection.titleRes?.let { stringResource(it) } ?: openedSection.title,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        navigationIcon = {
-                            IconButton(onClick = { openSectionKey = null }) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back))
-                            }
-                        },
-                        actions = {
-                            IconButton(onClick = onStartSelecting, enabled = !fileTaskBlocked && openedSection.books.isNotEmpty()) {
-                                Icon(Icons.Rounded.Done, stringResource(R.string.bookshelf_select_books))
-                            }
-                        },
-                        windowInsets = TopAppBarDefaults.windowInsets,
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = hoshiSurfaces.page),
-                    )
-                    else -> BookshelfHomeTopBar(
-                        layoutSpec = layoutSpec,
-                        options = options,
-                        enabled = !fileTaskBlocked,
-                        hasLoadedBooks = state.hasLoadedBooks,
-                        onSelect = {
-                            homeFocusManager.clearFocus()
-                            onStartSelecting()
-                        },
-                        onSort = onSortChange,
-                        onLayout = onLayoutChange,
-                        onCover = onCoverChange,
-                        onReading = onReadingChange,
-                        onCompleted = onCompletedChange,
-                        onHideCollapsedPreviews = onHideCollapsedPreviewsChange,
-                        onImportFiles = onImportFiles,
-                        onImportFolder = onImportFolder,
-                        onCreateShelf = onCreateShelf,
-                    )
-                }
-            },
-        ) { innerPadding ->
+        val searchState = rememberSearchBarState()
+        LaunchedEffect(query, searchGridState) {
+            snapshotFlow { query.text.toString().trim() }.drop(1).collect { searchGridState.scrollToItem(0) }
+        }
+        val searchVisible = browsing && searchState.currentValue == SearchBarValue.Expanded
+        val libraryContent: @Composable (PaddingValues, Boolean) -> Unit = { innerPadding, searching ->
+            val term = if (searching) query.text.toString().trim() else ""
+            val homeFocusManager = LocalFocusManager.current
+            var shelfMenu by remember { mutableStateOf<BookshelfHomeShelfMenu?>(null) }
+            LaunchedEffect(home.shelves) {
+                if (home.shelves.none { it.section.layoutKey == shelfMenu?.key }) shelfMenu = null
+            }
+            var draggingShelf by remember { mutableStateOf(false) }
+            val filteredLocalBooks = remember(state.bookEntries, term) { searchBookshelfBooks(state.bookEntries, term) }
+            val visibleRemoteBooks = remember(state.remoteBookEntries, term) {
+                if (searching) state.remoteBookEntries.filter { it.title.contains(term, ignoreCase = true) } else state.remoteBookEntries
+            }
+            val visibleShelfCards = remember(home.shelves, term) {
+                if (searching) home.shelves.filter { it.shelf.name.contains(term, ignoreCase = true) } else home.shelves
+            }
             BoxWithConstraints(Modifier.fillMaxSize().padding(innerPadding)) {
                 val contentWidthDp = layoutSpec.constrainedContentWidthDp(maxWidth.value.toInt())
                 val bookContentAlignment = if (layoutSpec.navigationLayout == MainShellNavigationLayout.NavigationRail) {
@@ -1116,7 +1043,7 @@ internal fun BooksTab(
                         CircularProgressIndicator()
                     }
                     !state.hasLoadedBooks -> Box(Modifier.fillMaxSize())
-                    emptyLibrary -> EmptyBooksView(
+                    emptyLibrary && !searching -> EmptyBooksView(
                         enabled = !fileTaskBlocked,
                         onImport = onImportFiles,
                         modifier = contentModifier
@@ -1143,6 +1070,10 @@ internal fun BooksTab(
                         val shelfKeysAreUnique = home.shelves.distinctBy { it.shelf.name.syncKey() }.size == home.shelves.size
                         val canReorderShelves = showShelfCards && shelvesExpanded && !searching && state.pendingShelfOrder == null &&
                             !fileTaskBlocked && shelfKeysAreUnique
+                        fun moveShelf(from: Int, to: Int) {
+                            val order = home.shelves.map { it.shelf.name.syncKey() }
+                            onReorderShelves(order, ReorderableListGeometry.previewOrder(order, from, to))
+                        }
                         val shelfGroup = ReorderableGroup(
                             id = "bookshelf-home",
                             items = if (showShelfCards && shelvesExpanded) visibleShelfCards else emptyList(),
@@ -1152,10 +1083,7 @@ internal fun BooksTab(
                             verticalPadding = 0.dp,
                             itemShape = MaterialTheme.shapes.large,
                             liftedSurface = { content -> LiftedShelfPreview(content) },
-                            onMove = { from, to ->
-                                val order = home.shelves.map { it.shelf.name.syncKey() }
-                                onReorderShelves(order, ReorderableListGeometry.previewOrder(order, from, to))
-                            },
+                            onMove = ::moveShelf,
                             onDragStarted = { shelfMenu = null },
                             onHoldMenu = { card, phase ->
                                 val shelfKey = card.section.layoutKey
@@ -1184,6 +1112,9 @@ internal fun BooksTab(
                                     )
                                 }
                             }
+                            val menu = shelfMenu?.takeIf { !lifted && it.key == shelfKey }
+                            val moveIndex = if (menu != null && LocalHoshiEInkMode.current && canReorderShelves)
+                                home.shelves.indexOf(card) else -1
                             BookshelfHomeShelfCard(
                                 shelf = card.shelf,
                                 bookCount = card.section.books.size,
@@ -1191,7 +1122,9 @@ internal fun BooksTab(
                                 lifted = lifted,
                                 canReorder = canReorderShelves,
                                 longPress = longPress,
-                                menu = shelfMenu?.takeIf { !lifted && it.key == shelfKey },
+                                menu = menu,
+                                onMoveEarlier = if (moveIndex > 0) ({ moveShelf(moveIndex, moveIndex - 1) }) else null,
+                                onMoveLater = if (moveIndex in 0 until home.shelves.lastIndex) ({ moveShelf(moveIndex, moveIndex + 1) }) else null,
                                 onOpen = {
                                     shelfMenu = null
                                     homeFocusManager.clearFocus()
@@ -1249,8 +1182,10 @@ internal fun BooksTab(
                                     shelves = state.shelves,
                                     currentShelfName = section.shelfName ?: shelfNamesByBook[id],
                                     hideMove = section.isReading,
-                                    expanded = isBookContextMenuExpanded(contextMenuTarget, section, entry),
+                                    expanded = (searching == searchVisible) &&
+                                        isBookContextMenuExpanded(contextMenuTarget, section, entry),
                                     onDismiss = { onContextMenuTargetChange(null) },
+                                    onSelect = { onStartSelecting(entry) },
                                     onMoveBook = onMoveBook,
                                     onCreateShelfForBook = onCreateShelfForBook,
                                     onMarkReadCandidate = onMarkReadCandidate,
@@ -1299,6 +1234,7 @@ internal fun BooksTab(
                         Box(contentModifier.fillMaxHeight()) {
                             ReorderableLazyGrid(
                                 groups = listOf(shelfGroup),
+                                onDraggingChange = { draggingShelf = it },
                                 columns = GridCells.Fixed(gridColumns),
                                 gridState = when {
                                     selectionGridState != null -> selectionGridState
@@ -1319,16 +1255,11 @@ internal fun BooksTab(
                                     start = layoutSpec.pageHorizontalPaddingDp.dp,
                                     end = layoutSpec.pageHorizontalPaddingDp.dp,
                                     top = 8.dp,
-                                    bottom = 20.dp,
+                                    bottom = if (browsing && !searching) 104.dp else 20.dp,
                                 ),
                                 horizontalArrangement = Arrangement.spacedBy(layoutSpec.bookGridSpacingDp.dp),
                                 verticalArrangement = Arrangement.spacedBy(14.dp),
                             ) { reorder ->
-                                if (browsing) {
-                                    item(key = "search", span = { GridItemSpan(maxLineSpan) }) {
-                                        BookshelfHomeSearch(query = query, onQueryChange = { query = it }, enabled = !fileTaskBlocked)
-                                    }
-                                }
                                 if (browsing && !searching) {
                                     home.reading?.let { expandableBookSection(it) }
                                 }
@@ -1394,7 +1325,7 @@ internal fun BooksTab(
                                         onShelfExpandedChange = onShelfExpandedChange,
                                         onImportRemoteBook = onImportRemoteBook,
                                         onDeleteRemoteCandidate = onDeleteRemoteCandidate,
-                                        remoteContextMenuTarget = remoteContextMenuTarget,
+                                        remoteContextMenuTarget = if (searching == searchVisible) remoteContextMenuTarget else null,
                                         onRemoteContextMenuTargetChange = onRemoteContextMenuTargetChange,
                                         itemSpan = bookSpan,
                                         listLayout = listLayout,
@@ -1438,9 +1369,111 @@ internal fun BooksTab(
                         }
                     }
                 }
+                if (browsing && !searching && !fileTaskBlocked && !draggingShelf) {
+                    BookshelfHomeControls(
+                        expanded = addExpanded,
+                        onExpandedChange = { addExpanded = it },
+                        hasLoadedBooks = state.hasLoadedBooks,
+                        onSearch = {
+                            query.clearText()
+                            scope.launch {
+                                searchGridState.requestScrollToItem(0)
+                                searchState.animateToExpanded()
+                            }
+                        },
+                        onView = { editingView = state.viewSettings },
+                        onImportFiles = onImportFiles,
+                        onImportFolder = onImportFolder,
+                        onCreateShelf = onCreateShelf,
+                    )
+                }
+                if (searching == searchVisible) {
+                    SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter).padding(
+                        start = 16.dp, end = 16.dp, bottom = if (browsing && !searching) 96.dp else 16.dp,
+                    ))
+                }
                 state.blockingProgressMessage?.let { message ->
                     HoshiBlockingProgressOverlay(message = message.asString(), modifier = Modifier.fillMaxSize())
                 }
+            }
+        }
+
+        Scaffold(
+            modifier = modifier.fillMaxSize(),
+            containerColor = hoshiSurfaces.page,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+            contentWindowInsets = WindowInsets(0.dp, 0.dp, 0.dp, 0.dp),
+            topBar = {
+                when {
+                    state.isSelecting -> BookshelfSelectionTopBar(
+                        shelves = state.shelves,
+                        selectedCount = state.selectedBookIds.size,
+                        enabled = !fileTaskBlocked,
+                        onClearSelection = onClearSelection,
+                        onMoveSelectedBooks = onMoveSelectedBooks,
+                        onCreateShelfForSelectedBooks = onCreateShelfForSelectedBooks,
+                        onDeleteSelectedBooks = onDeleteSelectedBooks,
+                    )
+                    openedSection != null -> TopAppBar(
+                        title = {
+                            Text(
+                                openedSection.titleRes?.let { stringResource(it) } ?: openedSection.title,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        navigationIcon = {
+                            IconButton(onClick = { openSectionKey = null }) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back))
+                            }
+                        },
+                        actions = {
+                            IconButton(onClick = { onStartSelecting(null) }, enabled = !fileTaskBlocked && openedSection.books.isNotEmpty()) {
+                                Icon(Icons.Rounded.Done, stringResource(R.string.bookshelf_select_books))
+                            }
+                        },
+                        windowInsets = TopAppBarDefaults.windowInsets,
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = hoshiSurfaces.page),
+                    )
+                    else -> CenterAlignedTopAppBar(
+                        title = {
+                            Text(stringResource(R.string.main_tab_books), style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold)
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = hoshiSurfaces.page),
+                    )
+                }
+            },
+        ) { innerPadding ->
+            libraryContent(innerPadding, false)
+        }
+        if (browsing) {
+            ExpandedFullScreenSearchBar(
+                state = searchState,
+                inputField = {
+                    val keyboard = LocalSoftwareKeyboardController.current
+                    SearchBarDefaults.InputField(
+                        textFieldState = query, searchBarState = searchState,
+                        onSearch = { keyboard?.hide() }, enabled = !fileTaskBlocked,
+                        placeholder = { Text(stringResource(R.string.bookshelf_home_search)) },
+                        leadingIcon = {
+                            IconButton(onClick = { scope.launch { searchState.animateToCollapsed() } }) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back))
+                            }
+                        },
+                        trailingIcon = {
+                            if (query.text.isNotEmpty()) IconButton(onClick = { query.clearText() }) {
+                                Icon(Icons.Rounded.Close, stringResource(R.string.action_clear))
+                            }
+                        },
+                    )
+                },
+            ) { libraryContent(PaddingValues(0.dp), true) }
+        }
+        editingView?.let { original ->
+            BookshelfViewSheet(original, onDismiss = { editingView = null }) { edited ->
+                editingView = null
+                onApplyView(original, edited)
             }
         }
     }
@@ -1468,41 +1501,6 @@ private fun LazyGridScope.homeSectionHeader(
             onToggle = { onToggle?.invoke() },
         )
     }
-}
-
-@Composable
-private fun BookshelfHomeSearch(query: String, onQueryChange: (String) -> Unit, enabled: Boolean) {
-    val focusManager = LocalFocusManager.current
-    val container = hoshiSurfaces.nested
-    TextField(
-        value = query,
-        onValueChange = onQueryChange,
-        enabled = enabled,
-        singleLine = true,
-        placeholder = { Text(stringResource(R.string.bookshelf_home_search)) },
-        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-        trailingIcon = if (query.isNotEmpty()) {
-            {
-                IconButton(onClick = { onQueryChange("") }) {
-                    Icon(Icons.Rounded.Close, stringResource(R.string.action_clear))
-                }
-            }
-        } else null,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = container,
-            unfocusedContainerColor = container,
-            disabledContainerColor = container,
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-            disabledIndicatorColor = Color.Transparent,
-        ),
-        modifier = Modifier.fillMaxWidth().then(
-            if (LocalHoshiEInkMode.current) Modifier.hoshiContainerOutline(MaterialTheme.shapes.extraLarge) else Modifier,
-        ),
-    )
 }
 
 @Composable
@@ -1929,6 +1927,7 @@ internal fun BookContextMenu(
     currentShelfName: String?,
     hideMove: Boolean,
     expanded: Boolean,
+    onSelect: () -> Unit,
     onDismiss: () -> Unit,
     onMoveBook: (BookEntry, String?) -> Unit,
     onCreateShelfForBook: (BookEntry) -> Unit,
@@ -1961,6 +1960,10 @@ internal fun BookContextMenu(
         expanded = expanded && !moveMenuExpanded && !syncMenuExpanded && !profileMenuExpanded && !markMenuExpanded,
         onDismissRequest = onDismiss,
     ) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.bookshelf_select_books)) },
+            onClick = { onDismiss(); onSelect() },
+        )
         if (syncSettings.enabled && (syncSettings.provider == SyncProvider.Ttu || entry.metadata.epub == null)) {
             if (syncSettings.provider == SyncProvider.Ttu && syncSettings.mode == SyncMode.Manual) {
                 DropdownMenuItem(

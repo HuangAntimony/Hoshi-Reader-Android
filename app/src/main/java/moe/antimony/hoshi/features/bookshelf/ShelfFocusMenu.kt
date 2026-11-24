@@ -82,6 +82,8 @@ internal fun ShelfFocusMenu(
     onDismiss: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
+    onMoveEarlier: (() -> Unit)?,
+    onMoveLater: (() -> Unit)?,
     preview: @Composable () -> Unit,
 ) {
     var source by remember { mutableStateOf<Rect?>(null) }
@@ -128,6 +130,14 @@ internal fun ShelfFocusMenu(
                                 text = { Text(stringResource(R.string.bookshelf_rename_shelf)) },
                                 leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
                                 onClick = { onDismiss(); onRename() },
+                            )
+                            if (onMoveEarlier != null) DropdownMenuItem(
+                                text = { Text(stringResource(R.string.bookshelf_move_earlier)) },
+                                onClick = { onDismiss(); onMoveEarlier() },
+                            )
+                            if (onMoveLater != null) DropdownMenuItem(
+                                text = { Text(stringResource(R.string.bookshelf_move_later)) },
+                                onClick = { onDismiss(); onMoveLater() },
                             )
                             val deleteColor = if (eInk) colors.onSurface else colors.error
                             DropdownMenuItem(

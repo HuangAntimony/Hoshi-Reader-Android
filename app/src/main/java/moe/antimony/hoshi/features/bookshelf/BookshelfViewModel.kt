@@ -110,8 +110,7 @@ internal class BookshelfViewModel : ViewModel {
     @Volatile private var importInProgress = false
     private var reloadAfterImport = false
     private var reloadGeneration = 0
-    private var homeLayoutRevision = 0
-    private var showCompletedRevision = 0
+    private var viewSettingsRevision = 0
     private var libraryRevision = 0
     private var libraryReloadRequired = false
     private var returningBook: BookEntry? = null
@@ -186,19 +185,6 @@ internal class BookshelfViewModel : ViewModel {
             } catch (error: Exception) {
                 _uiState.update { it.copy(errorMessage = error.syncMessage()) }
             }
-        }
-    }
-
-    fun changeSort(sortOption: BookSortOption) {
-        launchBookshelfOperation {
-            repository.changeSort(sortOption)
-            _uiState.update {
-                it.copy(
-                    sortOption = sortOption,
-                    remoteBookEntries = it.remoteBookEntries.sortedRemoteBooks(sortOption),
-                )
-            }
-            reloadBookEntriesSync(sortOption)
         }
     }
 
@@ -671,56 +657,34 @@ internal class BookshelfViewModel : ViewModel {
         }
     }
 
-    fun changeShowReading(showReading: Boolean) {
+    fun applyViewSettings(original: BookshelfSettings, edited: BookshelfSettings) {
+        if (original == edited) return
         launchBookshelfOperation {
-            repository.changeShowReading(showReading)
-            _uiState.update {
-                it.copy(
-                    showReading = showReading,
-                    sections = bookshelfSections(
-                        entries = it.bookEntries,
-                        shelves = it.shelves,
-                        progressById = it.bookProgressById,
-                        showReading = showReading,
-                        sortOption = it.sortOption,
-                    ),
+            val saved = repository.updateViewSettings { it.applyingChanges(original, edited) }
+            viewSettingsRevision++
+            _uiState.update { state ->
+                val sortChanged = saved.sortOption != state.sortOption
+                val entries = if (sortChanged) state.bookEntries.sortedBooks(saved.sortOption) else state.bookEntries
+                val sections = if (sortChanged || saved.showReading != state.showReading) {
+                    bookshelfSections(entries, state.shelves, state.bookProgressById, showReading = saved.showReading, sortOption = saved.sortOption)
+                } else state.sections
+                state.copy(
+                    bookEntries = entries,
+                    sections = sections,
+                    remoteBookEntries = if (sortChanged) state.remoteBookEntries.sortedRemoteBooks(saved.sortOption) else state.remoteBookEntries,
+                    homeLayout = saved.homeLayout,
+                    sortOption = saved.sortOption,
+                    coverMode = saved.coverMode,
+                    showReading = saved.showReading,
+                    showCompleted = saved.showCompleted,
+                    hideCollapsedShelfThumbnails = saved.hideCollapsedShelfThumbnails,
                 )
             }
         }
     }
 
-    fun changeHomeLayout(homeLayout: BookshelfHomeLayout) {
-        launchBookshelfOperation {
-            repository.changeHomeLayout(homeLayout)
-            homeLayoutRevision += 1
-            _uiState.update { it.copy(homeLayout = homeLayout) }
-        }
-    }
-
-    fun changeShowCompleted(showCompleted: Boolean) {
-        launchBookshelfOperation {
-            repository.changeShowCompleted(showCompleted)
-            showCompletedRevision += 1
-            _uiState.update { it.copy(showCompleted = showCompleted) }
-        }
-    }
-
-    fun changeHideCollapsedShelfThumbnails(hide: Boolean) {
-        _uiState.update { it.copy(hideCollapsedShelfThumbnails = hide) }
-        launchBookshelfOperation {
-            repository.changeHideCollapsedShelfThumbnails(hide)
-        }
-    }
-
-    fun changeCoverMode(coverMode: BookshelfCoverMode) {
-        _uiState.update { it.copy(coverMode = coverMode) }
-        launchBookshelfOperation {
-            repository.changeCoverMode(coverMode)
-        }
-    }
-
-    fun startSelecting() {
-        _uiState.update { it.copy(isSelecting = true, selectedBookIds = emptySet()) }
+    fun startSelecting(first: BookEntry? = null) {
+        _uiState.update { it.copy(isSelecting = true, selectedBookIds = setOfNotNull(first?.metadata?.id)) }
     }
 
     fun clearSelection() {
@@ -887,38 +851,38 @@ internal class BookshelfViewModel : ViewModel {
         bookRefreshGenerations.clear()
         val generation = ++reloadGeneration
         val revision = libraryRevision
-        val layoutRevision = homeLayoutRevision
-        val completedRevision = showCompletedRevision
+        val settingsRevision = viewSettingsRevision
         libraryReloadRequired = true
         remoteLoadGeneration += 1
         remoteLoadJob?.cancel()
-        val loaded = loadBookEntries(sortOption)
-        val result = loaded.copy(entries = loaded.entries.sortedBooks(loaded.settings.sortOption))
+        val result = loadBookEntries(sortOption)
         if (generation != reloadGeneration) return
         libraryReloadRequired = revision != libraryRevision
         _uiState.update {
+            val settings = if (settingsRevision == viewSettingsRevision) result.settings else it.viewSettings
+            val entries = result.entries.sortedBooks(settings.sortOption)
             val validSelectedIds = it.selectedBookIds.intersect(result.entries.mapTo(mutableSetOf()) { entry -> entry.metadata.id })
             it.copy(
-                bookEntries = result.entries,
+                bookEntries = entries,
                 canDeleteLocalBookIds = result.canDeleteLocalBookIds,
                 bookProgressById = result.progressById,
                 bookReadingStateById = result.readingStateById,
                 coverSourcesById = result.coverSourcesById,
                 shelves = result.shelves,
                 sections = bookshelfSections(
-                    entries = result.entries,
+                    entries = entries,
                     shelves = result.shelves,
                     progressById = result.progressById,
-                    showReading = result.settings.showReading,
-                    sortOption = result.settings.sortOption,
+                    showReading = settings.showReading,
+                    sortOption = settings.sortOption,
                 ),
-                sortOption = result.settings.sortOption,
-                remoteBookEntries = it.remoteBookEntries.sortedRemoteBooks(result.settings.sortOption),
-                showReading = result.settings.showReading,
-                coverMode = result.settings.coverMode,
-                homeLayout = if (layoutRevision == homeLayoutRevision) result.settings.homeLayout else it.homeLayout,
-                showCompleted = if (completedRevision == showCompletedRevision) result.settings.showCompleted else it.showCompleted,
-                hideCollapsedShelfThumbnails = result.settings.hideCollapsedShelfThumbnails,
+                sortOption = settings.sortOption,
+                remoteBookEntries = it.remoteBookEntries.sortedRemoteBooks(settings.sortOption),
+                showReading = settings.showReading,
+                coverMode = settings.coverMode,
+                homeLayout = settings.homeLayout,
+                showCompleted = settings.showCompleted,
+                hideCollapsedShelfThumbnails = settings.hideCollapsedShelfThumbnails,
                 selectedBookIds = validSelectedIds,
                 hasLoadedBooks = true,
                 // An already-running reload may finish after an import has started.

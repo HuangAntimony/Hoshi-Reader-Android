@@ -60,6 +60,8 @@ internal fun BookshelfHomeShelfCard(
     onOpen: () -> Unit,
     onShowMenu: () -> Unit,
     onDismissMenu: () -> Unit,
+    onMoveEarlier: (() -> Unit)?,
+    onMoveLater: (() -> Unit)?,
     onRename: () -> Unit,
     onDelete: () -> Unit,
     cover: (@Composable (Modifier) -> Unit)?,
@@ -73,7 +75,7 @@ internal fun BookshelfHomeShelfCard(
         },
     )
     if (menu != null) {
-        ShelfFocusMenu(menu.phase, onDismissMenu, onRename, onDelete) {
+        ShelfFocusMenu(menu.phase, onDismissMenu, onRename, onDelete, onMoveEarlier, onMoveLater) {
             ShelfCardContent(shelf.name, bookCount, Modifier.fillMaxSize(), cover)
         }
     } else {

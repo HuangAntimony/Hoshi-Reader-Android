@@ -31,15 +31,15 @@ class MainShellAdaptiveUiTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun booksTitleIsCenteredInTheHeaderWithBothActionsOnTheSameRow() {
+    fun booksTitleIsCenteredAndLibraryToolsShareTheBottomEdge() {
         composeRule.setContent { MaterialTheme { BookshelfFixture(BookshelfUiState(hasLoadedBooks = true)) } }
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val title = composeRule.onNodeWithText(context.getString(R.string.main_tab_books)).fetchSemanticsNode().boundsInRoot
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         assertEquals(root.center.x, title.center.x, 1f)
-        for (action in listOf(R.string.bookshelf_import_epub, R.string.action_more)) {
+        for (action in listOf(R.string.bookshelf_add_to_library, R.string.bookshelf_view_options, R.string.bookshelf_home_search)) {
             val button = composeRule.onNodeWithContentDescription(context.getString(action)).fetchSemanticsNode().boundsInRoot
-            assertEquals(title.center.y, button.center.y, 1f)
+            assertTrue(button.center.y > root.center.y)
         }
     }
 

@@ -2,8 +2,11 @@ package moe.antimony.hoshi.features.bookshelf
 
 import android.graphics.Bitmap
 import android.os.SystemClock
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -156,7 +159,11 @@ class BookshelfImportProgressTest {
 @androidx.compose.runtime.Composable
 internal fun BookshelfFixture(
     state: BookshelfUiState,
-    onLayoutChange: (BookshelfHomeLayout) -> Unit = {},
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    onApplyView: (BookshelfSettings, BookshelfSettings) -> Unit = { _, _ -> },
+    onStartSelecting: (BookEntry?) -> Unit = {},
+    onImportFiles: () -> Unit = {},
+    onImportFolder: () -> Unit = {},
     onOpenBook: (BookEntry) -> Unit = {},
     onShelfExpandedChange: (String, Boolean) -> Unit = { _, _ -> },
     onReorderShelves: (List<String>, List<String>) -> Unit = { _, _ -> },
@@ -164,23 +171,20 @@ internal fun BookshelfFixture(
     onRenameShelf: (moe.antimony.hoshi.epub.BookShelf) -> Unit = {},
     onDeleteShelf: (moe.antimony.hoshi.epub.BookShelf) -> Unit = {},
 ) {
+    val contextTarget = remember { mutableStateOf<BookContextMenuTarget?>(null) }
     BooksTab(
         layoutSpec = MainShellLayoutSpec.forWidthDp(400),
         state = state,
-        onSortChange = {},
-        onLayoutChange = onLayoutChange,
-        onCoverChange = {},
-        onReadingChange = {},
-        onCompletedChange = {},
-        onHideCollapsedPreviewsChange = {},
-        onStartSelecting = {}, onClearSelection = {}, onToggleSelectedBook = {},
+        onApplyView = onApplyView,
+        snackbarHostState = snackbarHostState,
+        onStartSelecting = onStartSelecting, onClearSelection = {}, onToggleSelectedBook = {},
         onShelfExpandedChange = onShelfExpandedChange, onMoveSelectedBooks = {},
         onCreateShelfForSelectedBooks = {}, onDeleteSelectedBooks = {},
         onCreateShelf = onCreateShelf, onRenameShelf = onRenameShelf, onDeleteShelf = onDeleteShelf,
         onReorderShelves = onReorderShelves,
-        onImportFiles = {}, onImportFolder = {}, onOpenBook = onOpenBook, onRefreshRemoteBooks = {},
+        onImportFiles = onImportFiles, onImportFolder = onImportFolder, onOpenBook = onOpenBook, onRefreshRemoteBooks = {},
         onImportRemoteBook = {}, onDeleteRemoteCandidate = {},
-        contextMenuTarget = null, onContextMenuTargetChange = {},
+        contextMenuTarget = contextTarget.value, onContextMenuTargetChange = { contextTarget.value = it },
         remoteContextMenuTarget = null, onRemoteContextMenuTargetChange = {},
         onDeleteCandidate = {}, onExportCandidate = {}, onMarkReadCandidate = {}, onMarkUnreadCandidate = {},
         onRenameCandidate = {}, onMoveBook = { _, _ -> }, onCreateShelfForBook = {},

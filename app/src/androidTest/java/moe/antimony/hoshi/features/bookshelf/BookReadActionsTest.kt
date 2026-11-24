@@ -87,7 +87,7 @@ class BookReadActionsTest {
             MaterialTheme {
                 BookContextMenu(
                     entry = entry, readingState = readingState, shelves = emptyList(), currentShelfName = null,
-                    hideMove = false, expanded = expanded, onDismiss = { expanded = false },
+                    hideMove = false, onSelect = {}, expanded = expanded, onDismiss = { expanded = false },
                     onMoveBook = { _, _ -> }, onCreateShelfForBook = {}, onMarkReadCandidate = { markedRead++ },
                     onMarkUnreadCandidate = { unreadCandidate = it }, onRenameCandidate = {},
                     onDeleteCandidate = {}, onExportCandidate = {},

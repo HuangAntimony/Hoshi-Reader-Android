@@ -245,6 +245,8 @@ Validation guidance and failure injection methods are in
   Reading and Completed expand in the home grid using the ViewModel's shelf
   expansion state. Home search and custom shelf details use their own scroll state.
   Reordering uses the full custom shelf order and is available from the unfiltered overview.
+  The view sheet applies edited fields together through `BookshelfSettingsRepository`;
+  in-flight library loads preserve view settings committed since the load began.
 - `BookshelfViewModel` owns import progress from folder scanning through the final
   shelf load. Background reloads cannot clear or replace that progress; local/sync
   notifications during import are coalesced into the final refresh, with changes

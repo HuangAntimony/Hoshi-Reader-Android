@@ -1,0 +1,208 @@
+package moe.antimony.hoshi.features.bookshelf
+
+import androidx.annotation.StringRes
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalToggleButton
+import androidx.compose.material3.FloatingActionButtonMenu
+import androidx.compose.material3.FloatingActionButtonMenuItem
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleFloatingActionButton
+import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
+import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import moe.antimony.hoshi.R
+import moe.antimony.hoshi.epub.BookSortOption
+import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
+import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
+import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
+import moe.antimony.hoshi.ui.theme.hoshiSurfaces
+
+internal object BookshelfInkMotion : MotionScheme {
+    override fun <T> defaultSpatialSpec() = snap<T>()
+    override fun <T> fastSpatialSpec() = snap<T>()
+    override fun <T> slowSpatialSpec() = snap<T>()
+    override fun <T> defaultEffectsSpec() = snap<T>()
+    override fun <T> fastEffectsSpec() = snap<T>()
+    override fun <T> slowEffectsSpec() = snap<T>()
+}
+
+@Composable
+internal fun BookshelfHomeControls(
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    hasLoadedBooks: Boolean,
+    onSearch: () -> Unit,
+    onView: () -> Unit,
+    onImportFiles: () -> Unit,
+    onImportFolder: () -> Unit,
+    onCreateShelf: () -> Unit,
+) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
+        if (expanded) {
+            Spacer(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { onExpandedChange(false) } })
+        }
+        FloatingActionButtonMenu(
+            expanded = expanded,
+            button = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    HorizontalFloatingToolbar(
+                        expanded = true,
+                        modifier = Modifier.hoshiContainerOutline(FloatingToolbarDefaults.ContainerShape),
+                        expandedShadowElevation = if (LocalHoshiEInkMode.current) 0.dp else FloatingToolbarDefaults.ContainerExpandedElevation,
+                    ) {
+                        IconButton(onClick = { onExpandedChange(false); onSearch() }, enabled = hasLoadedBooks) {
+                            Icon(Icons.Rounded.Search, stringResource(R.string.bookshelf_home_search))
+                        }
+                        IconButton(onClick = { onExpandedChange(false); onView() }, enabled = hasLoadedBooks) {
+                            Icon(Icons.Rounded.Tune, stringResource(R.string.bookshelf_view_options))
+                        }
+                    }
+                    ToggleFloatingActionButton(checked = expanded, onCheckedChange = onExpandedChange) {
+                        Icon(
+                            if (expanded) Icons.Rounded.Close else Icons.Rounded.Add,
+                            stringResource(if (expanded) R.string.action_close else R.string.bookshelf_add_to_library),
+                            Modifier.animateIcon({ checkedProgress }),
+                        )
+                    }
+                }
+            },
+        ) {
+            @Composable
+            fun action(@StringRes label: Int, image: ImageVector, invoke: () -> Unit) {
+                FloatingActionButtonMenuItem(
+                    text = { Text(stringResource(label)) },
+                    icon = { Icon(image, null) },
+                    onClick = { onExpandedChange(false); invoke() },
+                    containerColor = hoshiSurfaces.overlay,
+                    contentColor = hoshiSurfaces.content,
+                )
+            }
+            action(R.string.bookshelf_import_files, Icons.Rounded.FileOpen, onImportFiles)
+            action(R.string.bookshelf_import_folder, Icons.Rounded.FolderOpen, onImportFolder)
+            if (hasLoadedBooks) action(R.string.bookshelf_new_shelf, Icons.Rounded.CreateNewFolder, onCreateShelf)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun BookshelfViewSheet(
+    original: BookshelfSettings,
+    onDismiss: () -> Unit,
+    onApply: (BookshelfSettings) -> Unit,
+) {
+    var draft by rememberSaveable { mutableStateOf(original) }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
+        containerColor = hoshiSurfaces.overlay,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.bookshelf_view_options), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                TextButton(onClick = { onApply(draft) }) { Text(stringResource(R.string.action_done)) }
+            }
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+                ViewChoice(R.string.bookshelf_home_layout, BookshelfHomeLayout.entries, draft.homeLayout, {
+                    if (it == BookshelfHomeLayout.Grid) R.string.bookshelf_home_layout_grid else R.string.bookshelf_home_layout_list
+                }) { draft = draft.copy(homeLayout = it) }
+                ViewChoice(R.string.bookshelf_sort_books, BookSortOption.entries, draft.sortOption, {
+                    if (it == BookSortOption.Recent) R.string.bookshelf_sort_recent else R.string.bookshelf_sort_title
+                }) { draft = draft.copy(sortOption = it) }
+                ViewChoice(R.string.bookshelf_covers, BookshelfCoverMode.entries, draft.coverMode, {
+                    when (it) {
+                        BookshelfCoverMode.Show -> R.string.bookshelf_cover_mode_show
+                        BookshelfCoverMode.Blur -> R.string.bookshelf_cover_mode_blur
+                        BookshelfCoverMode.Hide -> R.string.bookshelf_cover_mode_hide
+                    }
+                }) { draft = draft.copy(coverMode = it) }
+                ViewToggle(R.string.bookshelf_reading_shelf, draft.showReading) { draft = draft.copy(showReading = it) }
+                ViewToggle(R.string.bookshelf_completed_shelf, draft.showCompleted) { draft = draft.copy(showCompleted = it) }
+                ViewToggle(R.string.bookshelf_hide_collapsed_shelf_thumbnails, draft.hideCollapsedShelfThumbnails) {
+                    draft = draft.copy(hideCollapsedShelfThumbnails = it)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun <T> ViewChoice(@StringRes title: Int, values: List<T>, selected: T, label: (T) -> Int, onSelect: (T) -> Unit) {
+    Text(stringResource(title), Modifier.padding(top = 16.dp, bottom = 6.dp), style = MaterialTheme.typography.titleSmall)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        values.forEachIndexed { index, value ->
+            val checked = selected == value
+            FilledTonalToggleButton(
+                checked = checked,
+                onCheckedChange = { onSelect(value) },
+                modifier = Modifier.weight(1f),
+                border = hoshiContainerBorder(),
+                shapes = when (index) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    values.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+                contentPadding = PaddingValues(horizontal = 4.dp),
+                icon = if (checked) { { Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) } } else null,
+            ) { Text(stringResource(label(value))) }
+        }
+    }
+}
+
+@Composable
+private fun ViewToggle(@StringRes label: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Switch, onValueChange = onChange).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(stringResource(label), Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = null)
+    }
+}

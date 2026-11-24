@@ -29,14 +29,24 @@ data class BookshelfSettings(
     val coverMode: BookshelfCoverMode = BookshelfCoverMode.Show,
     val homeLayout: BookshelfHomeLayout = BookshelfHomeLayout.Grid,
     val showCompleted: Boolean = true,
-)
+) : java.io.Serializable {
+    internal fun applyingChanges(original: BookshelfSettings, edited: BookshelfSettings) = BookshelfSettings(
+        sortOption = if (original.sortOption != edited.sortOption) edited.sortOption else sortOption,
+        homeLayout = if (original.homeLayout != edited.homeLayout) edited.homeLayout else homeLayout,
+        coverMode = if (original.coverMode != edited.coverMode) edited.coverMode else coverMode,
+        showReading = if (original.showReading != edited.showReading) edited.showReading else showReading,
+        showCompleted = if (original.showCompleted != edited.showCompleted) edited.showCompleted else showCompleted,
+        hideCollapsedShelfThumbnails = if (original.hideCollapsedShelfThumbnails != edited.hideCollapsedShelfThumbnails)
+            edited.hideCollapsedShelfThumbnails else hideCollapsedShelfThumbnails,
+    )
+}
 
 class BookshelfSettingsRepository(
     private val dataStore: DataStore<Preferences>,
 ) {
     val settings: Flow<BookshelfSettings> = dataStore.data.map { it.toBookshelfSettings() }
 
-    suspend fun update(transform: (BookshelfSettings) -> BookshelfSettings) {
+    suspend fun update(transform: (BookshelfSettings) -> BookshelfSettings): BookshelfSettings =
         dataStore.edit { preferences ->
             val next = transform(preferences.toBookshelfSettings())
             preferences[KEY_SORT_OPTION] = next.sortOption.name
@@ -45,8 +55,7 @@ class BookshelfSettingsRepository(
             preferences[KEY_COVER_MODE] = next.coverMode.name
             preferences[KEY_HOME_LAYOUT] = next.homeLayout.name
             preferences[KEY_SHOW_COMPLETED] = next.showCompleted
-        }
-    }
+        }.toBookshelfSettings()
 
     private fun Preferences.toBookshelfSettings() = BookshelfSettings(
         sortOption = bookSortOptionFromRawValue(this[KEY_SORT_OPTION]),

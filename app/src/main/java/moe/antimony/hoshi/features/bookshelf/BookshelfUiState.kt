@@ -56,6 +56,15 @@ data class BookshelfUiState(
     val shelfCreationMoveDialog: ShelfCreationMoveDialogState? = null,
 )
 
+internal val BookshelfUiState.viewSettings get() = BookshelfSettings(
+    homeLayout = homeLayout,
+    sortOption = sortOption,
+    coverMode = coverMode,
+    showReading = showReading,
+    showCompleted = showCompleted,
+    hideCollapsedShelfThumbnails = hideCollapsedShelfThumbnails,
+)
+
 data class RemoteBookEntry(
     val id: String,
     val folderId: String,

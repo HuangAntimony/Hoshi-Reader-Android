@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -206,6 +207,7 @@ internal fun ReorderableLazyGrid(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     horizontalArrangement: Arrangement.Horizontal = Arrangement.Start,
+    onDraggingChange: ((Boolean) -> Unit)? = null,
     content: LazyGridScope.(ReorderableLazyGridScope) -> Unit,
 ) {
     val padding by rememberUpdatedState(contentPadding.horizontalPixels())
@@ -227,7 +229,7 @@ internal fun ReorderableLazyGrid(
             keepPosition = { gridState.requestScrollToItem(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset) },
         )
     }
-    ReorderableContainer(groups, modifier, layout) { input, rows ->
+    ReorderableContainer(groups, modifier, layout, onDraggingChange) { input, rows ->
         LazyVerticalGrid(
             columns = columns,
             state = gridState,
@@ -259,6 +261,7 @@ private fun ReorderableContainer(
     groups: List<ReorderableGroup<*>>,
     modifier: Modifier,
     layout: ReorderLayout,
+    onDraggingChange: ((Boolean) -> Unit)? = null,
     content: @Composable (input: Modifier, rows: ReorderRows) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -272,6 +275,14 @@ private fun ReorderableContainer(
     val reorder = remember(layout) { ListReorder(layout) }
     val session = reorder.session
     val landing = session?.landing
+
+    val notifyDrag by rememberUpdatedState(onDraggingChange)
+    if (session?.moved == true) {
+        DisposableEffect(Unit) {
+            notifyDrag?.invoke(true)
+            onDispose { notifyDrag?.invoke(false) }
+        }
+    }
 
     LaunchedEffect(layoutKeys, groups.map { it.enabled }) {
         val active = reorder.session
@@ -424,7 +435,8 @@ private fun ReorderableContainer(
         content(input, ReorderRows(reorder, session?.takeIf { it.holdMenuPhase == null }, eInk))
         val presentedDrag = session
         val activeGroup = presentedDrag?.let { active -> groups.firstOrNull { it.id == active.groupId && active.key in it.keys } }
-        if (presentedDrag != null && activeGroup != null) {
+        // The outlined landing slot is the drag feedback for shelf covers on E-ink.
+        if (presentedDrag != null && activeGroup != null && !(eInk && layout.isGrid && activeGroup.hasHoldMenu)) {
             val measuredHeight = with(density) {
                 (presentedDrag.size.height - 2 * activeGroup.verticalPadding.roundToPx()).coerceAtLeast(0).toDp()
             }

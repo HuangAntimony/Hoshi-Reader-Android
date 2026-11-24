@@ -154,6 +154,10 @@
     <string name="bookshelf_title_label" comment="Text-field label for renaming a book, distinct from the sort option.">标题</string>
     <string name="bookshelf_section_reading">正在阅读</string>
     <string name="bookshelf_section_completed">已读</string>
+    <string name="bookshelf_view_options">书库视图</string>
+    <string name="bookshelf_add_to_library">添加到书库</string>
+    <string name="bookshelf_move_earlier">前移一位</string>
+    <string name="bookshelf_move_later">后移一位</string>
     <string name="bookshelf_home_search">搜索书籍和书架</string>
     <string name="bookshelf_home_search_results">搜索结果</string>
     <string name="bookshelf_home_search_empty">没有匹配的书籍或书架。</string>
@@ -164,8 +168,8 @@
     <string name="bookshelf_selected_count_format">已选择 %1$d 本</string>
     <string name="bookshelf_sort_books">排序书籍</string>
     <string name="bookshelf_sorting_by">排序方式...</string>
-    <string name="bookshelf_sort_recent">最近</string>
-    <string name="bookshelf_sort_title" comment="Sort option label, intentionally matching the title text-field label.">标题</string>
+    <string name="bookshelf_sort_recent">最近阅读 ↓</string>
+    <string name="bookshelf_sort_title">标题升序</string>
     <string name="bookshelf_select_books">选择书籍</string>
     <string name="bookshelf_home_layout">书籍显示方式</string>
     <string name="bookshelf_home_layout_grid">网格</string>

@@ -85,12 +85,7 @@ internal interface BookshelfRepository {
     suspend fun markUnread(entry: BookEntry)
     suspend fun renameBook(entry: BookEntry, title: String?)
     suspend fun setBookProfile(entry: BookEntry, profileId: String?)
-    suspend fun changeSort(sortOption: BookSortOption)
-    suspend fun changeShowReading(showReading: Boolean)
-    suspend fun changeHomeLayout(homeLayout: BookshelfHomeLayout)
-    suspend fun changeShowCompleted(showCompleted: Boolean)
-    suspend fun changeHideCollapsedShelfThumbnails(hide: Boolean)
-    suspend fun changeCoverMode(coverMode: BookshelfCoverMode)
+    suspend fun updateViewSettings(transform: (BookshelfSettings) -> BookshelfSettings): BookshelfSettings
     suspend fun rebuildLookupQuery()
     suspend fun syncBook(
         entry: BookEntry,
@@ -303,29 +298,8 @@ internal class AndroidBookshelfRepository @Inject constructor(
         bookRepository.saveMetadata(entry.root, metadata.copy(profileId = profileId))
     }
 
-    override suspend fun changeSort(sortOption: BookSortOption) {
-        settingsRepository.update { it.copy(sortOption = sortOption) }
-    }
-
-    override suspend fun changeShowReading(showReading: Boolean) {
-        settingsRepository.update { it.copy(showReading = showReading) }
-    }
-
-    override suspend fun changeHomeLayout(homeLayout: BookshelfHomeLayout) {
-        settingsRepository.update { it.copy(homeLayout = homeLayout) }
-    }
-
-    override suspend fun changeShowCompleted(showCompleted: Boolean) {
-        settingsRepository.update { it.copy(showCompleted = showCompleted) }
-    }
-
-    override suspend fun changeHideCollapsedShelfThumbnails(hide: Boolean) {
-        settingsRepository.update { it.copy(hideCollapsedShelfThumbnails = hide) }
-    }
-
-    override suspend fun changeCoverMode(coverMode: BookshelfCoverMode) {
-        settingsRepository.update { it.copy(coverMode = coverMode) }
-    }
+    override suspend fun updateViewSettings(transform: (BookshelfSettings) -> BookshelfSettings) =
+        settingsRepository.update(transform)
 
     override suspend fun rebuildLookupQuery() {
         dictionaryRepository.rebuildLookupQuery()
