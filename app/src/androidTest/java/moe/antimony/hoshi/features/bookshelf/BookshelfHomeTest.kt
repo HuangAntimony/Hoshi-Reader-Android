@@ -41,11 +41,13 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
@@ -849,6 +851,89 @@ class BookshelfHomeTest {
         clear.assertDoesNotExist()
         compose.onNodeWithTag(BookshelfSearchListTag).assertDoesNotExist()
         close.performClick()
+        compose.onNodeWithContentDescription(text(R.string.action_more)).assertIsDisplayed()
+    }
+
+    @Test
+    fun listSelectionReplacesProgressAndIncludesBooksFromOtherSearches() {
+        val first = testBook("a", "First story")
+        val second = testBook("b", "Second story")
+        val books = listOf(first, second)
+        val shelves = listOf(BookShelf("Favorites", listOf("a")))
+        var state by mutableStateOf(BookshelfUiState(
+            hasLoadedBooks = true, bookEntries = books, shelves = shelves, sections = bookshelfSections(books, shelves),
+            homeLayout = BookshelfHomeLayout.List, bookProgressById = mapOf("a" to 0.36),
+        ))
+        var actionIds = emptySet<String>()
+        compose.setContent { HoshiReaderTheme {
+            BookshelfFixture(state,
+                onStartSelecting = { state = state.copy(isSelecting = true) },
+                onToggleSelectedBook = { book ->
+                    val id = book.metadata.id
+                    val ids = state.selectedBookIds
+                    state = state.copy(selectedBookIds = if (id in ids) ids - id else ids + id)
+                },
+                onDeleteSelectedBooks = { actionIds = state.selectedBookIds },
+                onOpenBook = { error("Tapping a search result in selection mode must toggle the book") },
+            )
+        } }
+        compose.onNodeWithText("Favorites").performClick()
+        val progress = compose.onNodeWithText("36%", useUnmergedTree = true)
+        val trailing = progress.fetchSemanticsNode().boundsInRoot
+        chooseHomeAction(R.string.bookshelf_tool_select)
+        val icon = compose.onNodeWithTag("book-selection-indicator", useUnmergedTree = true)
+        val circle = icon.fetchSemanticsNode().boundsInRoot
+        assertEquals(trailing.right, circle.right, 1f)
+        assertEquals(trailing.center.y, circle.center.y, 1f)
+        progress.assertDoesNotExist()
+        compose.onNodeWithText(first.displayTitle).assertIsOff().performClick().assertIsOn()
+
+        openSearch()
+        val input = compose.onNode(hasSetTextAction())
+        input.performTextInput("Second")
+        compose.onNodeWithText(second.displayTitle).assertIsOff().performClick().assertIsOn()
+        input.performTextReplacement("First")
+        compose.onNodeWithText(first.displayTitle).assertIsOn()
+        compose.onNodeWithText(second.displayTitle).assertDoesNotExist()
+        input.performImeAction()
+        chooseHomeAction(R.string.action_delete)
+        compose.runOnIdle { assertEquals(setOf("a", "b"), actionIds) }
+        compose.onNodeWithContentDescription(text(R.string.action_clear)).performClick()
+        compose.onNodeWithText(first.displayTitle).assertIsOn()
+        input.performTextInput("Second")
+        compose.onNodeWithText(second.displayTitle).assertIsOn().performClick().assertIsOff().performClick()
+        compose.onNodeWithContentDescription(text(R.string.search_close)).performClick()
+        compose.onNodeWithText(first.displayTitle).assertIsOn()
+        compose.onNodeWithContentDescription(text(R.string.action_back)).performClick()
+        compose.onNodeWithText(second.displayTitle).assertIsOn()
+    }
+
+    @Test
+    fun gridSearchKeepsItsQueryWhenStartingAndFinishingSelection() {
+        val book = testBook("a", "First story")
+        var state by mutableStateOf(BookshelfUiState(
+            hasLoadedBooks = true, bookEntries = listOf(book), sections = bookshelfSections(listOf(book)),
+            bookProgressById = mapOf("a" to 0.36),
+        ))
+        compose.setContent { HoshiReaderTheme {
+            BookshelfFixture(state,
+                onStartSelecting = { state = state.copy(isSelecting = true) },
+                onToggleSelectedBook = { state = state.copy(selectedBookIds = setOf(it.metadata.id)) },
+                onClearSelection = { state = state.copy(isSelecting = false, selectedBookIds = emptySet()) },
+            )
+        } }
+        openSearch()
+        compose.onNode(hasSetTextAction()).performTextInput("story")
+        compose.onNode(hasSetTextAction()).performImeAction()
+        chooseHomeAction(R.string.bookshelf_tool_select)
+        compose.onNodeWithTag(BookshelfSearchListTag).assertIsDisplayed()
+        compose.onNodeWithText(book.displayTitle).assertIsOff().performClick().assertIsOn()
+        val icon = compose.onNodeWithTag("book-selection-indicator", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val progress = compose.onNodeWithText("36.0%", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue(icon.bottom <= progress.top)
+        compose.onNodeWithContentDescription(text(R.string.bookshelf_finish_selection)).performClick()
+        compose.onNodeWithTag("book-selection-indicator", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNode(hasText("story") and hasSetTextAction()).assertIsDisplayed()
         compose.onNodeWithContentDescription(text(R.string.action_more)).assertIsDisplayed()
     }
 

@@ -34,6 +34,7 @@ internal fun BookshelfSearchHeading(
     section: BookshelfSectionModel,
     layoutSpec: MainShellLayoutSpec,
     enabled: Boolean,
+    allowShelfMenu: Boolean,
     onOpen: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
@@ -47,7 +48,11 @@ internal fun BookshelfSearchHeading(
             layoutSpec = layoutSpec,
             showChevron = interactive,
             modifier = if (interactive) {
-                Modifier.combinedClickable(enabled = enabled, onClick = onOpen, onLongClick = { menu = true })
+                Modifier.combinedClickable(
+                    enabled = enabled,
+                    onClick = onOpen,
+                    onLongClick = if (allowShelfMenu) ({ menu = true }) else null,
+                )
             } else Modifier,
         )
         DropdownMenuPopup(expanded = menu, onDismissRequest = { menu = false }) {

@@ -19,9 +19,9 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - From home or inside a shelf, tap **⋯** to select books or open **Library view**, where each change takes effect as you tap it.
 - The search field scrolls with your books, stays at the top while you browse matches grouped by shelf in your chosen grid or list layout, and returns below the library or shelf title when you close search.
 - In Dictionary’s compact search field, tap the inner **×** to type another word while keeping the current definition, or the outer **×** to close the keyboard and return to lookup history.
-- When you select books across shelves, the title shows your total, **Select all** adds the current custom shelf, and **⋯** lets you move, mark, or delete the selected books.
+- When selecting across shelves and search results, the title shows your total, **Select all** adds the current custom shelf, and **⋯** lets you move, mark, or delete the whole selection.
 - Open **Move** to choose or create a shelf for one or more books, or long-press one book to change its profile or reading status directly from its menu.
-- The library uses smaller section headings, and switching books to a compact list shows titles, lighter author names, and reading percentages while keeping shelves in their cover grid.
+- Under smaller section headings, shelves stay in a cover grid and compact book rows show a title, a lighter author name, and a reading percentage that becomes a check circle during selection.
 - Book covers show their page edges and binding, and each custom shelf previews its first three books in a stack, even when the Shelves section is collapsed.
 - Tap a Reading thumbnail to expand its shelf, or tap the Reading or Completed heading to expand or collapse it while the shelves below stay aligned with the page.
 - Long-press a shelf to drag it into place, or hold still for a menu that offers Rename and Delete, leaves the library at normal brightness, and closes when you drag.

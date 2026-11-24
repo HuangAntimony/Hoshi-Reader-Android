@@ -247,8 +247,10 @@ Validation guidance and failure injection methods are in
   pins the shared `HoshiSearchField` above the content and searches across the library.
   A blank query keeps the current library view. `bookshelfSearchResults` groups matches by
   membership for the existing grid/list renderer. Search owns its grid position from activation,
-  including while the query is blank. Closing it reveals the search entry in the originating shelf or home.
-  Selection belongs to the Books ViewModel and follows book IDs across these views.
+  including while the query is blank. The results viewport follows the keyboard insets,
+  and the library FABs stay anchored to the page. Closing search reveals the entry in the originating shelf or home.
+  Selection belongs to the Books ViewModel across home, shelf details and search.
+  Filtering changes the displayed books. Bulk actions use the full set of selected IDs.
   Selecting a whole shelf updates only its members. Reordering uses the full custom
   shelf order and is available from the unfiltered overview outside selection mode.
   The view sheet reads the current library settings. Each control updates its field
