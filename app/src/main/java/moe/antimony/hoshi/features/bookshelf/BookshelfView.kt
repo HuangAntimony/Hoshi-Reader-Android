@@ -100,7 +100,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
@@ -1461,42 +1460,14 @@ internal fun BooksTab(
             contentColor = MaterialTheme.colorScheme.onBackground,
             contentWindowInsets = WindowInsets(0.dp, 0.dp, 0.dp, 0.dp),
             topBar = {
-                when {
-                    state.isSelecting || openedSection != null -> TopAppBar(
-                        title = {
-                            Column {
-                                Text(
-                                    openedSection?.title ?: stringResource(R.string.main_tab_books),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (state.isSelecting) Text(
-                                    stringResource(R.string.bookshelf_selected_count_format, state.selectedBookIds.size),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        },
-                        navigationIcon = {
-                            if (openedSection != null) IconButton(onClick = ::leaveShelf, enabled = !fileTaskBlocked) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back))
-                            }
-                        },
-                        actions = {
-                            if (state.isSelecting && openedSection != null) {
-                                ShelfSelectionButton(openedSection, state.selectedBookIds, !fileTaskBlocked, onSetShelfBooksSelected)
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = hoshiSurfaces.page),
-                    )
-                    else -> CenterAlignedTopAppBar(
-                        title = {
-                            Text(stringResource(R.string.main_tab_books), style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.SemiBold)
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = hoshiSurfaces.page),
-                    )
-                }
+                BookshelfTopBar(
+                    shelf = openedSection,
+                    selecting = state.isSelecting,
+                    selectedIds = state.selectedBookIds,
+                    enabled = !fileTaskBlocked,
+                    onBack = ::leaveShelf,
+                    onSetSelected = onSetShelfBooksSelected,
+                )
             },
         ) { innerPadding ->
             if (activeShelfKey == null) {
@@ -1580,17 +1551,49 @@ private val bookshelfHomeShapes = Shapes(
     extraLarge = RoundedCornerShape(30.dp),
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ShelfSelectionButton(
-    section: BookshelfSectionModel,
+private fun BookshelfTopBar(
+    shelf: BookshelfSectionModel?,
+    selecting: Boolean,
     selectedIds: Set<String>,
     enabled: Boolean,
+    onBack: () -> Unit,
     onSetSelected: (List<BookEntry>, Boolean) -> Unit,
 ) {
-    val allSelected = section.books.isNotEmpty() && section.books.all { it.metadata.id in selectedIds }
-    TextButton(onClick = { onSetSelected(section.books, !allSelected) }, enabled = enabled && section.books.isNotEmpty()) {
-        Text(stringResource(if (allSelected) R.string.bookshelf_deselect_all else R.string.bookshelf_select_all))
-    }
+    CenterAlignedTopAppBar(
+        title = {
+            val title = if (selecting) stringResource(R.string.bookshelf_selected_count_format, selectedIds.size)
+                else shelf?.title ?: stringResource(R.string.main_tab_books)
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        navigationIcon = {
+            if (shelf != null) IconButton(onClick = onBack, enabled = enabled) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back))
+            }
+        },
+        actions = {
+            if (shelf != null) {
+                if (selecting) {
+                    val books = shelf.books
+                    val allSelected = books.isNotEmpty() && books.all { it.metadata.id in selectedIds }
+                    TextButton(onClick = { onSetSelected(books, !allSelected) }, enabled = enabled && books.isNotEmpty()) {
+                        Text(stringResource(if (allSelected) R.string.bookshelf_deselect_all else R.string.bookshelf_select_all))
+                    }
+                } else {
+                    // Balance the back button so even an ellipsized shelf name stays centered.
+                    Spacer(Modifier.width(48.dp))
+                }
+            }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = hoshiSurfaces.page),
+    )
 }
 
 @Composable

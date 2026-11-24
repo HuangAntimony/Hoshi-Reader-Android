@@ -441,6 +441,49 @@ class BookshelfHomeTest {
     }
 
     @Test
+    fun selectionCountReplacesTheCenteredTitleAcrossShelvesUntilFinished() {
+        val book = testBook("1", "A book")
+        val name = "A long shelf title that needs to be truncated on a phone screen".repeat(3)
+        val shelves = listOf(BookShelf(name, listOf("1")))
+        var state by mutableStateOf(BookshelfUiState(hasLoadedBooks = true, shelves = shelves,
+            bookEntries = listOf(book), sections = bookshelfSections(listOf(book), shelves)))
+        compose.setContent { HoshiReaderTheme {
+            BookshelfFixture(state,
+                onStartSelecting = { state = state.copy(isSelecting = true) },
+                onSetShelfBooksSelected = { _, selected -> state = state.copy(selectedBookIds = if (selected) setOf("1") else emptySet()) },
+                onClearSelection = { state = state.copy(isSelecting = false, selectedBookIds = emptySet()) },
+            )
+        } }
+        val home = compose.onNodeWithText(text(R.string.main_tab_books))
+        val center = home.fetchSemanticsNode().boundsInRoot.center
+        fun assertCentered(title: String) {
+            val actual = compose.onNodeWithText(title).fetchSemanticsNode().boundsInRoot.center
+            assertEquals(center.x, actual.x, 1f)
+            assertEquals(center.y, actual.y, 1f)
+        }
+        fun count(n: Int) = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.bookshelf_selected_count_format, n)
+        val finish = compose.onNodeWithContentDescription(text(R.string.bookshelf_finish_selection))
+        chooseHomeAction(R.string.bookshelf_tool_select)
+        assertCentered(count(0))
+        home.assertDoesNotExist()
+        compose.onNodeWithText(name).performClick()
+        assertCentered(count(0))
+        compose.onNodeWithText(name).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.bookshelf_select_all)).performClick()
+        assertCentered(count(1))
+        compose.onNodeWithText(text(R.string.bookshelf_deselect_all)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(text(R.string.action_back)).performClick()
+        assertCentered(count(1))
+        finish.performClick()
+        assertCentered(text(R.string.main_tab_books))
+        compose.onNodeWithText(name).performClick()
+        chooseHomeAction(R.string.bookshelf_tool_select)
+        finish.performClick()
+        assertCentered(name)
+        compose.onNodeWithText(count(0)).assertDoesNotExist()
+    }
+
+    @Test
     fun selectionSpansShelvesAndUnshelvedBooksUntilFinished() {
         val books = listOf(testBook("a", "First book"), testBook("b", "Second book"),
             testBook("c", "Third book"), testBook("d", "Loose book"))

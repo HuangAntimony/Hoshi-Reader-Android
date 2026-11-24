@@ -170,7 +170,7 @@
     <string name="bookshelf_delete_shelf_preserves_books">Books on this shelf will stay in your library.</string>
     <string name="bookshelf_section_unshelved">Unshelved</string>
     <string name="bookshelf_section_google_drive" comment="Bookshelf remote section label, intentionally matching the Google Drive sync provider name.">Google Drive</string>
-    <string name="bookshelf_selected_count_format">%1$d Selected</string>
+    <string name="bookshelf_selected_count_format">%1$d selected</string>
     <string name="bookshelf_sort_books">Sort books</string>
     <string name="bookshelf_sorting_by">Sorting by...</string>
     <string name="bookshelf_sort_recent">Recent ↓</string>

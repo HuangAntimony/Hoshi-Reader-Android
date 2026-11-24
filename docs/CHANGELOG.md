@@ -17,7 +17,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Long-press and drag an online or local database source in audio settings to change its playback priority.
 - Tap **+** on the Books home to create a shelf or import books, or tap **+** inside a shelf to import files or a folder directly into it.
 - From home or inside a shelf, tap **⋯** to search the whole library, select books, or adjust the view. Closing search restores your place, and tapping Done applies your view changes.
-- Select books across shelves and the library home to move, mark, or delete them together, or use **Select all** to add a whole custom shelf to your selection.
+- The title shows how many books you’ve selected across the library to move, mark, or delete together, and **Select all** adds the current custom shelf to your selection.
 - Shelves keep their cover grid when you switch books to a list with titles, authors, and reading percentages.
 - Tap a Reading thumbnail to expand its shelf, or tap the Reading or Completed heading to expand or collapse it while the shelves below stay aligned with the page.
 - Long-press a shelf to drag it into place, or hold still for a menu that offers Rename and Delete, leaves the library at normal brightness, and closes when you drag.
