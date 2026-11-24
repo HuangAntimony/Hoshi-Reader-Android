@@ -643,6 +643,34 @@ internal class BookshelfViewModel : ViewModel {
         }
     }
 
+    internal fun markSelectedBooks(action: BookshelfMarkAction) {
+        val state = _uiState.value
+        if (!state.isSelecting || state.isMarkingBooks) return
+        val targets = state.bookEntries.filter {
+            it.metadata.id in state.selectedBookIds && action.appliesTo(state.bookReadingStateById[it.metadata.id])
+        }
+        if (targets.isEmpty()) return
+        _uiState.update { it.copy(isMarkingBooks = true) }
+        launchBookshelfOperation {
+            try {
+                for (entry in targets) {
+                    when (action) {
+                        BookshelfMarkAction.Read -> repository.markRead(entry)
+                        BookshelfMarkAction.Unread -> repository.markUnread(entry)
+                    }
+                }
+            } finally {
+                // Earlier books may already have changed if a later write fails.
+                try {
+                    refreshBookProgress(targets)
+                } finally {
+                    _uiState.update { it.copy(isMarkingBooks = false) }
+                }
+            }
+            clearSelection()
+        }
+    }
+
     fun renameBook(entry: BookEntry, title: String) {
         launchBookshelfOperation {
             repository.renameBook(entry, title.trim().takeIf { it.isNotEmpty() })
@@ -700,6 +728,15 @@ internal class BookshelfViewModel : ViewModel {
                 state.selectedBookIds + id
             }
             state.copy(selectedBookIds = selected)
+        }
+    }
+
+    fun setShelfBooksSelected(books: List<BookEntry>, selected: Boolean) {
+        val ids = books.mapTo(mutableSetOf()) { it.metadata.id }
+        _uiState.update { state ->
+            if (!state.isSelecting) state else state.copy(
+                selectedBookIds = if (selected) state.selectedBookIds + ids else state.selectedBookIds - ids,
+            )
         }
     }
 
@@ -896,8 +933,8 @@ internal class BookshelfViewModel : ViewModel {
     private suspend fun loadBookEntries(sortOption: BookSortOption): BookshelfLoadResult =
         repository.loadBooks(sortOption, ::showLegacyBookMigrationProgress)
 
-    private suspend fun refreshBookProgress() {
-        val refreshedStatesById = repository.loadBookReadingStates(_uiState.value.bookEntries)
+    private suspend fun refreshBookProgress(entries: List<BookEntry> = _uiState.value.bookEntries) {
+        val refreshedStatesById = repository.loadBookReadingStates(entries)
         _uiState.update {
             val currentBookIds = it.bookEntries.mapTo(mutableSetOf()) { entry -> entry.metadata.id }
             val readingStateById = (it.bookReadingStateById + refreshedStatesById).filterKeys(currentBookIds::contains)

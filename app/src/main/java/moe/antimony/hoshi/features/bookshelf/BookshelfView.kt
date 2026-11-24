@@ -14,6 +14,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -58,7 +60,8 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Done
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Info
@@ -324,6 +327,8 @@ fun BookshelfView(
         onStartSelecting = booksViewModel::startSelecting,
         onClearSelection = booksViewModel::clearSelection,
         onToggleSelectedBook = booksViewModel::toggleSelectedBook,
+        onSetShelfBooksSelected = booksViewModel::setShelfBooksSelected,
+        onMarkSelectedBooks = booksViewModel::markSelectedBooks,
         onShelfExpandedChange = booksViewModel::setShelfExpanded,
         onMoveSelectedBooks = booksViewModel::moveSelectedBooks,
         onCreateShelfForSelectedBooks = {
@@ -921,6 +926,8 @@ internal fun BooksTab(
     onStartSelecting: (BookEntry?) -> Unit,
     onClearSelection: () -> Unit,
     onToggleSelectedBook: (BookEntry) -> Unit,
+    onSetShelfBooksSelected: (List<BookEntry>, Boolean) -> Unit,
+    onMarkSelectedBooks: (BookshelfMarkAction) -> Unit,
     onShelfExpandedChange: (String, Boolean) -> Unit,
     onMoveSelectedBooks: (String?) -> Unit,
     onCreateShelfForSelectedBooks: () -> Unit,
@@ -971,12 +978,11 @@ internal fun BooksTab(
     var editingView by rememberSaveable { mutableStateOf<BookshelfSettings?>(null) }
     val scope = rememberCoroutineScope()
     val openedSection = openSectionKey?.let { key -> home.shelves.firstOrNull { it.section.layoutKey == key }?.section }
-    val fileTaskBlocked = state.blockingProgressMessage != null
+    val fileTaskBlocked = state.blockingProgressMessage != null || state.isMarkingBooks
     val browsing = openedSection == null && !state.isSelecting
-    val showShelfCards = browsing
+    val showShelfCards = openedSection == null
     val homeGridState = rememberLazyGridState()
     val searchGridState = rememberLazyGridState()
-    val selectionGridState = if (state.isSelecting) rememberLazyGridState() else null
     val detailGridState = key(openSectionKey) { rememberLazyGridState() }
 
     LaunchedEffect(openSectionKey, openedSection, state.hasLoadedBooks) {
@@ -986,9 +992,10 @@ internal fun BooksTab(
     }
     BackHandler(enabled = state.isSelecting || openedSection != null || addExpanded) {
         when {
-            state.isSelecting -> onClearSelection()
+            state.isMarkingBooks -> Unit
+            addExpanded -> addExpanded = false
             openedSection != null -> openSectionKey = null
-            else -> addExpanded = false
+            else -> onClearSelection()
         }
     }
 
@@ -1014,6 +1021,16 @@ internal fun BooksTab(
         )
         LaunchedEffect(query, searchGridState) {
             snapshotFlow { query.text.toString().trim() }.drop(1).collect { searchGridState.scrollToItem(0) }
+        }
+        fun startSelecting(entry: BookEntry?) {
+            addExpanded = false
+            if (searchState.currentValue == SearchBarValue.Expanded) {
+                if (openedSection == null && entry != null) {
+                    openSectionKey = home.shelves.firstOrNull { it.shelf.name == shelfNamesByBook[entry.metadata.id] }?.section?.layoutKey
+                }
+                scope.launch { searchState.animateToCollapsed() }
+            }
+            onStartSelecting(entry)
         }
         val searchVisible = browsing && searchState.currentValue == SearchBarValue.Expanded
         val libraryContent: @Composable (PaddingValues, Boolean) -> Unit = { innerPadding, searching ->
@@ -1073,7 +1090,7 @@ internal fun BooksTab(
                         val shelfHeight = ((shelfWidth - 16) / BookCoverAspectRatio + 48).coerceIn(205f, 346f).dp
                         val shelvesExpanded = searching || (state.shelfExpansionState[CustomShelvesCollapseKey] ?: true)
                         val shelfKeysAreUnique = home.shelves.distinctBy { it.shelf.name.syncKey() }.size == home.shelves.size
-                        val canReorderShelves = showShelfCards && shelvesExpanded && !searching && state.pendingShelfOrder == null &&
+                        val canReorderShelves = browsing && shelvesExpanded && !searching && state.pendingShelfOrder == null &&
                             !fileTaskBlocked && shelfKeysAreUnique
                         fun moveShelf(from: Int, to: Int) {
                             val order = home.shelves.map { it.shelf.name.syncKey() }
@@ -1135,7 +1152,7 @@ internal fun BooksTab(
                                     homeFocusManager.clearFocus()
                                     openSectionKey = shelfKey
                                 },
-                                onShowMenu = { shelfMenu = BookshelfHomeShelfMenu(shelfKey) },
+                                onShowMenu = if (state.isSelecting) null else ({ shelfMenu = BookshelfHomeShelfMenu(shelfKey) }),
                                 onDismissMenu = { if (shelfMenu?.key == shelfKey) shelfMenu = null },
                                 onRename = { onRenameShelf(card.shelf) },
                                 onDelete = { onDeleteShelf(card.shelf) },
@@ -1159,7 +1176,7 @@ internal fun BooksTab(
                                             .combinedClickable(
                                                 enabled = !fileTaskBlocked,
                                                 onClick = { onShelfExpandedChange(section.layoutKey, true) },
-                                                onLongClick = showMenu,
+                                                onLongClick = showMenu.takeUnless { state.isSelecting },
                                             ),
                                         framed = false,
                                     )
@@ -1170,7 +1187,7 @@ internal fun BooksTab(
                                         downloadProgress = state.remoteImportProgressById[id],
                                         coverSource = state.coverSourcesById[id],
                                         coverMode = state.coverMode,
-                                        framedCover = !browsing,
+                                        framedCover = openedSection != null,
                                         layoutSpec = layoutSpec,
                                         listLayout = listLayout,
                                         isSelecting = state.isSelecting,
@@ -1190,7 +1207,10 @@ internal fun BooksTab(
                                     expanded = (searching == searchVisible) &&
                                         isBookContextMenuExpanded(contextMenuTarget, section, entry),
                                     onDismiss = { onContextMenuTargetChange(null) },
-                                    onSelect = { onStartSelecting(entry) },
+                                    onSelect = {
+                                        if (preview) onShelfExpandedChange(section.layoutKey, true)
+                                        startSelecting(entry)
+                                    },
                                     onMoveBook = onMoveBook,
                                     onCreateShelfForBook = onCreateShelfForBook,
                                     onMarkReadCandidate = onMarkReadCandidate,
@@ -1217,7 +1237,9 @@ internal fun BooksTab(
 
                         fun LazyGridScope.expandableBookSection(section: BookshelfSectionModel) {
                             val expanded = state.shelfExpansionState[section.layoutKey] == true
-                            homeSectionHeader(section, layoutSpec, expanded, enabled = !fileTaskBlocked) {
+                            homeSectionHeader(section, layoutSpec, expanded, enabled = !fileTaskBlocked, selectionAction = {
+                                if (expanded && state.isSelecting) ShelfSelectionButton(section, state.selectedBookIds, !fileTaskBlocked, onSetShelfBooksSelected)
+                            }) {
                                 onShelfExpandedChange(section.layoutKey, !expanded)
                             }
                             if (expanded) {
@@ -1242,7 +1264,6 @@ internal fun BooksTab(
                                 onDraggingChange = { draggingShelf = it },
                                 columns = GridCells.Fixed(gridColumns),
                                 gridState = when {
-                                    selectionGridState != null -> selectionGridState
                                     openedSection != null -> detailGridState
                                     searching -> searchGridState
                                     else -> homeGridState
@@ -1260,12 +1281,12 @@ internal fun BooksTab(
                                     start = layoutSpec.pageHorizontalPaddingDp.dp,
                                     end = layoutSpec.pageHorizontalPaddingDp.dp,
                                     top = 8.dp,
-                                    bottom = if (browsing && !searching) 104.dp else 20.dp,
+                                    bottom = if (!searching) 104.dp else 20.dp,
                                 ),
                                 horizontalArrangement = Arrangement.spacedBy(layoutSpec.bookGridSpacingDp.dp),
                                 verticalArrangement = Arrangement.spacedBy(14.dp),
                             ) { reorder ->
-                                if (browsing && !searching) {
+                                if (openedSection == null && !searching) {
                                     home.reading?.let { expandableBookSection(it) }
                                 }
                                 if (showShelfCards && visibleShelfCards.isNotEmpty()) {
@@ -1310,7 +1331,7 @@ internal fun BooksTab(
                                         }
                                     }
                                 }
-                                if (browsing && !searching) {
+                                if (openedSection == null && !searching) {
                                     home.completed?.let { expandableBookSection(it) }
                                 }
                                 if (openedSection == null) {
@@ -1339,7 +1360,7 @@ internal fun BooksTab(
                                 }
                                 val booksSection = when {
                                     openedSection != null -> openedSection
-                                    searching || state.isSelecting -> BookshelfSectionModel(
+                                    searching -> BookshelfSectionModel(
                                         title = "Search results",
                                         books = filteredLocalBooks,
                                         titleRes = R.string.bookshelf_home_search_results,
@@ -1347,8 +1368,10 @@ internal fun BooksTab(
                                     else -> home.unshelved
                                 }
                                 if (booksSection != null && booksSection.books.isNotEmpty()) {
-                                    if (openedSection == null && (!state.isSelecting || searching)) {
-                                        homeSectionHeader(booksSection, layoutSpec)
+                                    if (openedSection == null) {
+                                        homeSectionHeader(booksSection, layoutSpec, selectionAction = {
+                                            if (state.isSelecting) ShelfSelectionButton(booksSection, state.selectedBookIds, !fileTaskBlocked, onSetShelfBooksSelected)
+                                        })
                                     }
                                     bookItems(booksSection)
                                 } else if (openedSection != null) {
@@ -1387,18 +1410,43 @@ internal fun BooksTab(
                             }
                         },
                         onView = { editingView = state.viewSettings },
+                        onSelect = { startSelecting(null) },
                         onImportFiles = onImportFiles,
                         onImportFolder = onImportFolder,
                         onCreateShelf = onCreateShelf,
                     )
                 }
+                if (!searching && !fileTaskBlocked) {
+                    val controlsModifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp)
+                    if (state.isSelecting) {
+                        BookshelfSelectionControls(
+                            state = state,
+                            canMoveTo = { name -> state.selectedBookIds.any { shelfNamesByBook[it] != name } },
+                            onFinish = onClearSelection,
+                            onMove = onMoveSelectedBooks,
+                            onCreateShelf = onCreateShelfForSelectedBooks,
+                            onMark = onMarkSelectedBooks,
+                            onDelete = onDeleteSelectedBooks,
+                            modifier = controlsModifier,
+                        )
+                    } else if (openedSection != null) {
+                        ExtendedFloatingActionButton(
+                            onClick = { startSelecting(null) },
+                            icon = { Icon(Icons.Rounded.Checklist, stringResource(R.string.bookshelf_select_books)) },
+                            text = { Text(stringResource(R.string.bookshelf_select_books)) },
+                            modifier = controlsModifier,
+                        )
+                    }
+                }
                 if (searching == searchVisible) {
                     SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter).padding(
-                        start = 16.dp, end = 16.dp, bottom = if (browsing && !searching) 96.dp else 16.dp,
+                        start = 16.dp, end = 16.dp, bottom = if (!searching) 96.dp else 16.dp,
                     ))
                 }
-                state.blockingProgressMessage?.let { message ->
-                    HoshiBlockingProgressOverlay(message = message.asString(), modifier = Modifier.fillMaxSize())
+                val progressMessage = state.blockingProgressMessage?.asString()
+                    ?: if (state.isMarkingBooks) stringResource(R.string.bookshelf_marking_books) else null
+                progressMessage?.let { message ->
+                    HoshiBlockingProgressOverlay(message = message, modifier = Modifier.fillMaxSize())
                 }
             }
         }
@@ -1410,34 +1458,31 @@ internal fun BooksTab(
             contentWindowInsets = WindowInsets(0.dp, 0.dp, 0.dp, 0.dp),
             topBar = {
                 when {
-                    state.isSelecting -> BookshelfSelectionTopBar(
-                        shelves = state.shelves,
-                        selectedCount = state.selectedBookIds.size,
-                        enabled = !fileTaskBlocked,
-                        onClearSelection = onClearSelection,
-                        onMoveSelectedBooks = onMoveSelectedBooks,
-                        onCreateShelfForSelectedBooks = onCreateShelfForSelectedBooks,
-                        onDeleteSelectedBooks = onDeleteSelectedBooks,
-                    )
-                    openedSection != null -> TopAppBar(
+                    state.isSelecting || openedSection != null -> TopAppBar(
                         title = {
-                            Text(
-                                openedSection.titleRes?.let { stringResource(it) } ?: openedSection.title,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Column {
+                                Text(
+                                    openedSection?.title ?: stringResource(R.string.main_tab_books),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (state.isSelecting) Text(
+                                    stringResource(R.string.bookshelf_selected_count_format, state.selectedBookIds.size),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         },
                         navigationIcon = {
-                            IconButton(onClick = { openSectionKey = null }) {
+                            if (openedSection != null) IconButton(onClick = { openSectionKey = null }, enabled = !fileTaskBlocked) {
                                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back))
                             }
                         },
                         actions = {
-                            IconButton(onClick = { onStartSelecting(null) }, enabled = !fileTaskBlocked && openedSection.books.isNotEmpty()) {
-                                Icon(Icons.Rounded.Done, stringResource(R.string.bookshelf_select_books))
+                            if (state.isSelecting && openedSection != null) {
+                                ShelfSelectionButton(openedSection, state.selectedBookIds, !fileTaskBlocked, onSetShelfBooksSelected)
                             }
                         },
-                        windowInsets = TopAppBarDefaults.windowInsets,
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = hoshiSurfaces.page),
                     )
                     else -> CenterAlignedTopAppBar(
@@ -1489,6 +1534,7 @@ private fun LazyGridScope.homeSectionHeader(
     layoutSpec: MainShellLayoutSpec,
     expanded: Boolean = false,
     enabled: Boolean = true,
+    selectionAction: @Composable () -> Unit = {},
     onToggle: (() -> Unit)? = null,
 ) {
     item(
@@ -1496,15 +1542,19 @@ private fun LazyGridScope.homeSectionHeader(
         contentType = "sectionHeader",
         span = { GridItemSpan(maxLineSpan) },
     ) {
-        BookshelfSectionHeader(
-            title = section.titleRes?.let { stringResource(it) } ?: section.title,
-            count = section.books.size,
-            layoutSpec = layoutSpec,
-            isCollapsible = onToggle != null,
-            isExpanded = expanded,
-            enabled = enabled,
-            onToggle = { onToggle?.invoke() },
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BookshelfSectionHeader(
+                title = section.titleRes?.let { stringResource(it) } ?: section.title,
+                count = section.books.size,
+                layoutSpec = layoutSpec,
+                isCollapsible = onToggle != null,
+                isExpanded = expanded,
+                enabled = enabled,
+                onToggle = { onToggle?.invoke() },
+                modifier = Modifier.weight(1f),
+            )
+            selectionAction()
+        }
     }
 }
 
@@ -1527,87 +1577,17 @@ private val bookshelfHomeShapes = Shapes(
     extraLarge = RoundedCornerShape(30.dp),
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BookshelfSelectionTopBar(
-    shelves: List<BookShelf>,
-    selectedCount: Int,
+private fun ShelfSelectionButton(
+    section: BookshelfSectionModel,
+    selectedIds: Set<String>,
     enabled: Boolean,
-    onClearSelection: () -> Unit,
-    onMoveSelectedBooks: (String?) -> Unit,
-    onCreateShelfForSelectedBooks: () -> Unit,
-    onDeleteSelectedBooks: () -> Unit,
+    onSetSelected: (List<BookEntry>, Boolean) -> Unit,
 ) {
-    var moveMenuExpanded by remember { mutableStateOf(false) }
-    CenterAlignedTopAppBar(
-        title = {
-            Text(
-                stringResource(R.string.bookshelf_selected_count_format, selectedCount),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-            )
-        },
-        navigationIcon = {
-            TextButton(onClick = onClearSelection, enabled = enabled) {
-                Text(stringResource(R.string.action_done), fontWeight = FontWeight.SemiBold)
-            }
-        },
-        actions = {
-            Box {
-                IconButton(
-                    onClick = { moveMenuExpanded = true },
-                    enabled = enabled && selectedCount > 0,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.FolderOpen,
-                        contentDescription = stringResource(R.string.bookshelf_move_selected_books),
-                    )
-                }
-                DropdownMenu(
-                    expanded = moveMenuExpanded,
-                    onDismissRequest = { moveMenuExpanded = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.bookshelf_new_shelf)) },
-                        leadingIcon = {
-                            Icon(Icons.Rounded.Add, contentDescription = null)
-                        },
-                        onClick = {
-                            moveMenuExpanded = false
-                            onCreateShelfForSelectedBooks()
-                        },
-                    )
-                    HorizontalDivider()
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.bookshelf_no_shelf)) },
-                        onClick = {
-                            moveMenuExpanded = false
-                            onMoveSelectedBooks(null)
-                        },
-                    )
-                    shelves.forEach { shelf ->
-                        DropdownMenuItem(
-                            text = { Text(shelf.name) },
-                            onClick = {
-                                moveMenuExpanded = false
-                                onMoveSelectedBooks(shelf.name)
-                            },
-                        )
-                    }
-                }
-            }
-            IconButton(
-                onClick = onDeleteSelectedBooks,
-                enabled = enabled && selectedCount > 0,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Delete,
-                    contentDescription = stringResource(R.string.bookshelf_delete_selected_books),
-                )
-            }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = hoshiSurfaces.page),
-    )
+    val allSelected = section.books.isNotEmpty() && section.books.all { it.metadata.id in selectedIds }
+    TextButton(onClick = { onSetSelected(section.books, !allSelected) }, enabled = enabled && section.books.isNotEmpty()) {
+        Text(stringResource(if (allSelected) R.string.bookshelf_deselect_all else R.string.bookshelf_select_all))
+    }
 }
 
 @Composable
@@ -1690,17 +1670,11 @@ private fun BookGridCell(
     BookshelfBookCell(
         listLayout = listLayout,
         progress = progress,
-        modifier = Modifier.combinedClickable(
-            enabled = enabled,
-            onClick = {
-                if (isSelecting) {
-                    onToggleSelected()
-                } else {
-                    onOpen()
-                }
-            },
-            onLongClick = onLongPress,
-        ),
+        modifier = if (isSelecting) {
+            Modifier.toggleable(value = isSelected, enabled = enabled, role = Role.Checkbox, onValueChange = { onToggleSelected() })
+        } else {
+            Modifier.combinedClickable(enabled = enabled, onClick = onOpen, onLongClick = onLongPress)
+        },
         cover = {
             Box {
                 BookCoverCard(
@@ -1717,11 +1691,7 @@ private fun BookGridCell(
                         } else {
                             Icons.Rounded.RadioButtonUnchecked
                         },
-                        contentDescription = if (isSelected) {
-                            stringResource(R.string.bookshelf_selected)
-                        } else {
-                            stringResource(R.string.bookshelf_not_selected)
-                        },
+                        contentDescription = null,
                         tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
@@ -2056,13 +2026,12 @@ internal fun BookContextMenu(
         )
     }
     MoveDestinationMenu(
-        entry = entry,
         shelves = shelves,
-        currentShelfName = currentShelfName,
+        canMoveTo = { it != currentShelfName },
         expanded = expanded && moveMenuExpanded,
         onDismiss = onDismiss,
-        onMoveBook = onMoveBook,
-        onCreateShelfForBook = onCreateShelfForBook,
+        onMove = { onMoveBook(entry, it) },
+        onCreateShelf = { onCreateShelfForBook(entry) },
     )
     ProfileDestinationMenu(
         entry = entry,
@@ -2078,40 +2047,40 @@ internal fun BookContextMenu(
         onSyncBook = onSyncBook,
     )
     ReadingStateMenu(
-        entry = entry,
-        readingState = readingState,
+        canMarkRead = readingState.canMarkRead,
+        canMarkUnread = readingState.canMarkUnread,
         expanded = expanded && markMenuExpanded,
         onDismiss = onDismiss,
-        onMarkReadCandidate = onMarkReadCandidate,
-        onMarkUnreadCandidate = onMarkUnreadCandidate,
+        onMarkReadCandidate = { onMarkReadCandidate(entry) },
+        onMarkUnreadCandidate = { onMarkUnreadCandidate(entry) },
     )
 }
 
 @Composable
-private fun ReadingStateMenu(
-    entry: BookEntry,
-    readingState: BookReadingState,
+internal fun ReadingStateMenu(
+    canMarkRead: Boolean,
+    canMarkUnread: Boolean,
     expanded: Boolean,
     onDismiss: () -> Unit,
-    onMarkReadCandidate: (BookEntry) -> Unit,
-    onMarkUnreadCandidate: (BookEntry) -> Unit,
+    onMarkReadCandidate: () -> Unit,
+    onMarkUnreadCandidate: () -> Unit,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         SortMenuHeader(text = stringResource(R.string.bookshelf_mark))
         HorizontalDivider()
         DropdownMenuItem(
             text = { Text(stringResource(R.string.bookshelf_read)) },
-            enabled = readingState.canMarkRead,
+            enabled = canMarkRead,
             onClick = {
-                onMarkReadCandidate(entry)
+                onMarkReadCandidate()
                 onDismiss()
             },
         )
         DropdownMenuItem(
             text = { Text(stringResource(R.string.bookshelf_unread)) },
-            enabled = readingState.canMarkUnread,
+            enabled = canMarkUnread,
             onClick = {
-                onMarkUnreadCandidate(entry)
+                onMarkUnreadCandidate()
                 onDismiss()
             },
         )
@@ -2170,14 +2139,13 @@ private fun SyncDirectionMenu(
 }
 
 @Composable
-private fun MoveDestinationMenu(
-    entry: BookEntry,
+internal fun MoveDestinationMenu(
     shelves: List<BookShelf>,
-    currentShelfName: String?,
+    canMoveTo: (String?) -> Boolean,
     expanded: Boolean,
     onDismiss: () -> Unit,
-    onMoveBook: (BookEntry, String?) -> Unit,
-    onCreateShelfForBook: (BookEntry) -> Unit,
+    onMove: (String?) -> Unit,
+    onCreateShelf: () -> Unit,
 ) {
     DropdownMenu(
         expanded = expanded,
@@ -2191,25 +2159,25 @@ private fun MoveDestinationMenu(
                 Icon(Icons.Rounded.Add, contentDescription = null)
             },
             onClick = {
-                onCreateShelfForBook(entry)
+                onCreateShelf()
                 onDismiss()
             },
         )
         HorizontalDivider()
         DropdownMenuItem(
             text = { Text(stringResource(R.string.bookshelf_no_shelf)) },
-            enabled = currentShelfName != null,
+            enabled = canMoveTo(null),
             onClick = {
-                onMoveBook(entry, null)
+                onMove(null)
                 onDismiss()
             },
         )
         shelves.forEach { shelf ->
             DropdownMenuItem(
                 text = { Text(shelf.name) },
-                enabled = shelf.name != currentShelfName,
+                enabled = canMoveTo(shelf.name),
                 onClick = {
-                    onMoveBook(entry, shelf.name)
+                    onMove(shelf.name)
                     onDismiss()
                 },
             )

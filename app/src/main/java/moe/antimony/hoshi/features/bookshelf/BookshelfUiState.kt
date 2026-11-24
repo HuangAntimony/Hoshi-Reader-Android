@@ -42,6 +42,7 @@ data class BookshelfUiState(
     val homeLayout: BookshelfHomeLayout = BookshelfHomeLayout.Grid,
     val showCompleted: Boolean = true,
     val isSelecting: Boolean = false,
+    val isMarkingBooks: Boolean = false,
     val selectedBookIds: Set<String> = emptySet(),
     val shelfExpansionState: Map<String, Boolean> = emptyMap(),
     val hasLoadedBooks: Boolean = false,
@@ -55,6 +56,15 @@ data class BookshelfUiState(
     val shelfCreationMoveStatus: ShelfCreationMoveStatus = ShelfCreationMoveStatus.Idle,
     val shelfCreationMoveDialog: ShelfCreationMoveDialogState? = null,
 )
+
+internal enum class BookshelfMarkAction {
+    Read, Unread;
+
+    fun appliesTo(state: BookReadingState?): Boolean = when (this) {
+        Read -> state?.canMarkRead == true && !isBookCompleted(state.progress)
+        Unread -> state?.canMarkUnread == true
+    }
+}
 
 internal val BookshelfUiState.viewSettings get() = BookshelfSettings(
     homeLayout = homeLayout,

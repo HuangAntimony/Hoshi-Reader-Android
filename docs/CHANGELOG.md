@@ -16,7 +16,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - When you tap a word in the reader, the first dictionary definition appears while the rest of the entry loads, and tapping another word while the popup is open switches to it sooner.
 - Long-press and drag an online or local database source in audio settings to change its playback priority.
 - Use the floating tools on the Books home to open search directly at full size, adjust the library view, or add books and shelves. Search returns you to the same spot, and view changes apply together when you tap Done.
-- Choose Select books from a book’s long-press menu to start a selection with that book.
+- Select books across shelves and the library home to move, mark, or delete them together, or use **Select all** to add a whole shelf to your selection.
 - Shelves keep their cover grid when you switch books to a list with titles, authors, and reading percentages.
 - Tap a Reading thumbnail to expand its shelf, or tap the Reading or Completed heading to expand or collapse it while the shelves below stay aligned with the page.
 - Long-press a shelf to drag it into place, or hold still for a menu that offers Rename and Delete, leaves the library at normal brightness, and closes when you drag.

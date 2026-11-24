@@ -171,6 +171,19 @@
     <string name="bookshelf_sort_recent">最近阅读 ↓</string>
     <string name="bookshelf_sort_title">标题升序</string>
     <string name="bookshelf_select_books">选择书籍</string>
+    <string name="bookshelf_select_all">全选</string>
+    <string name="bookshelf_deselect_all">取消全选</string>
+    <string name="bookshelf_finish_selection">结束选择</string>
+    <string name="bookshelf_marking_books">正在更新阅读状态…</string>
+    <string name="bookshelf_bulk_unread_confirmation">这些书的阅读位置将重置，阅读统计也会清空。</string>
+    <plurals name="bookshelf_bulk_mark_read_title">
+        <item quantity="one">将 %1$d 本书标记为已读？</item>
+        <item quantity="other">将 %1$d 本书标记为已读？</item>
+    </plurals>
+    <plurals name="bookshelf_bulk_mark_unread_title">
+        <item quantity="one">将 %1$d 本书标记为未读？</item>
+        <item quantity="other">将 %1$d 本书标记为未读？</item>
+    </plurals>
     <string name="bookshelf_home_layout">书籍显示方式</string>
     <string name="bookshelf_home_layout_grid">网格</string>
     <string name="bookshelf_home_layout_list">列表</string>
@@ -205,8 +218,6 @@
     <string name="bookshelf_add_shelf">添加书架</string>
     <string name="bookshelf_empty_title">没有书籍</string>
     <string name="bookshelf_empty_message">使用 + 按钮导入 EPUB 开始阅读。</string>
-    <string name="bookshelf_selected">已选择</string>
-    <string name="bookshelf_not_selected">未选择</string>
     <string name="bookshelf_read">已读</string>
     <plurals name="bookshelf_card_book_count">
         <item quantity="one">%1$d 本书</item>

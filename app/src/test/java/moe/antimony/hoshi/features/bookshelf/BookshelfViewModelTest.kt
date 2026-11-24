@@ -1517,6 +1517,61 @@ class BookshelfViewModelTest {
     }
 
     @Test
+    fun shelfSelectionAndBulkMarksRespectMembershipAndReadingState() {
+        val books = listOf("loose", "started", "finished", "new", "outside").map { bookEntry(it) }
+        val repository = FakeBookshelfRepository(entries = books,
+            progressById = mapOf("started" to 0.3, "finished" to 1.0),
+            readingStateById = mapOf("loose" to BookReadingState(canMarkRead = true),
+                "started" to BookReadingState(canMarkRead = true, canMarkUnread = true),
+                "finished" to BookReadingState(canMarkRead = true, canMarkUnread = true),
+                "outside" to BookReadingState(canMarkUnread = true)))
+        val vm = BookshelfViewModel(repository, testScope())
+        vm.reloadBookEntries()
+        val shelf = books.subList(1, 4)
+
+        vm.startSelecting(books.first())
+        vm.setShelfBooksSelected(shelf, true)
+        vm.setShelfBooksSelected(shelf, false)
+        assertEquals(setOf("loose"), vm.uiState.value.selectedBookIds)
+        vm.setShelfBooksSelected(shelf, true)
+        vm.markSelectedBooks(BookshelfMarkAction.Read)
+        assertEquals(setOf("loose", "started"), repository.markedReadEntries.map { it.metadata.id }.toSet())
+        assertFalse(vm.uiState.value.isSelecting)
+
+        vm.startSelecting()
+        vm.setShelfBooksSelected(shelf, true)
+        vm.markSelectedBooks(BookshelfMarkAction.Unread)
+        assertEquals(setOf("started", "finished"), repository.markedUnreadEntries.map { it.metadata.id }.toSet())
+        assertEquals(0.0, vm.uiState.value.bookProgressById.getValue("started"), 0.0)
+        assertFalse(vm.uiState.value.isMarkingBooks)
+        assertFalse(vm.uiState.value.isSelecting)
+    }
+
+    @Test
+    fun partialBulkUnreadRefreshesChangedBooksAndRetrySkipsThem() {
+        val books = listOf(bookEntry("a"), bookEntry("b"))
+        val repository = FakeBookshelfRepository(entries = books, unreadFailureId = "b",
+            progressById = books.associate { it.metadata.id to 0.5 },
+            readingStateById = books.associate { it.metadata.id to BookReadingState(canMarkUnread = true) })
+        val vm = BookshelfViewModel(repository, testScope())
+        vm.reloadBookEntries()
+        vm.startSelecting()
+        vm.setShelfBooksSelected(books, true)
+        vm.markSelectedBooks(BookshelfMarkAction.Unread)
+
+        assertEquals(listOf(books.first()), repository.markedUnreadEntries)
+        assertEquals(setOf("a", "b"), vm.uiState.value.selectedBookIds)
+        assertFalse(vm.uiState.value.bookReadingStateById.getValue("a").canMarkUnread)
+        assertFalse(vm.uiState.value.isMarkingBooks)
+        assertTrue(vm.uiState.value.errorMessage.testString()?.contains("reset b failed") == true)
+
+        repository.unreadFailureId = null
+        vm.markSelectedBooks(BookshelfMarkAction.Unread)
+        assertEquals(books, repository.markedUnreadEntries)
+        assertFalse(vm.uiState.value.isSelecting)
+    }
+
+    @Test
     fun createShelfAndMoveSelectedBooksClearsSelectionAndExpandsNewShelfOnSuccess() {
         val first = bookEntry("book-a")
         val second = bookEntry("book-b")
@@ -2109,6 +2164,7 @@ class BookshelfViewModelTest {
         val remoteDeleteError: Throwable? = null,
         val localDeleteError: Throwable? = null,
         val localUpdateError: Throwable? = null,
+        var unreadFailureId: String? = null,
         val localLoadError: Throwable? = null,
         val remoteImportGate: CompletableDeferred<Unit>? = null,
         val remoteDeleteGate: CompletableDeferred<Unit>? = null,
@@ -2287,6 +2343,7 @@ class BookshelfViewModelTest {
         }
 
         override suspend fun markUnread(entry: BookEntry) {
+            if (entry.metadata.id == unreadFailureId) throw IOException("reset ${entry.metadata.id} failed")
             localUpdateError?.let { throw it }
             markedUnreadEntries += entry
             progressById = progressById + (entry.metadata.id to 0.0)

@@ -58,7 +58,7 @@ internal fun BookshelfHomeShelfCard(
     longPress: Modifier,
     menu: BookshelfHomeShelfMenu?,
     onOpen: () -> Unit,
-    onShowMenu: () -> Unit,
+    onShowMenu: (() -> Unit)?,
     onDismissMenu: () -> Unit,
     onMoveEarlier: (() -> Unit)?,
     onMoveLater: (() -> Unit)?,

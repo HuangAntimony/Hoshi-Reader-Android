@@ -173,6 +173,19 @@
     <string name="bookshelf_sort_recent">Recent ↓</string>
     <string name="bookshelf_sort_title">Title A–Z</string>
     <string name="bookshelf_select_books">Select books</string>
+    <string name="bookshelf_select_all">Select all</string>
+    <string name="bookshelf_deselect_all">Deselect all</string>
+    <string name="bookshelf_finish_selection">Finish selection</string>
+    <string name="bookshelf_marking_books">Updating reading status…</string>
+    <string name="bookshelf_bulk_unread_confirmation">This resets the reading position and clears reading statistics for each affected book.</string>
+    <plurals name="bookshelf_bulk_mark_read_title">
+        <item quantity="one">Mark %1$d book as read?</item>
+        <item quantity="other">Mark %1$d books as read?</item>
+    </plurals>
+    <plurals name="bookshelf_bulk_mark_unread_title">
+        <item quantity="one">Mark %1$d book as unread?</item>
+        <item quantity="other">Mark %1$d books as unread?</item>
+    </plurals>
     <string name="bookshelf_home_layout">Book layout</string>
     <string name="bookshelf_home_layout_grid">Grid</string>
     <string name="bookshelf_home_layout_list">List</string>
@@ -207,8 +220,6 @@
     <string name="bookshelf_add_shelf">Add shelf</string>
     <string name="bookshelf_empty_title">No Books</string>
     <string name="bookshelf_empty_message">Import an EPUB using the + button to start reading.</string>
-    <string name="bookshelf_selected">Selected</string>
-    <string name="bookshelf_not_selected">Not selected</string>
     <string name="bookshelf_read">Read</string>
     <plurals name="bookshelf_card_book_count">
         <item quantity="one">%1$d book</item>

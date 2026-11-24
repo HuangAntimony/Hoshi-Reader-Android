@@ -19,6 +19,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.FileOpen
@@ -28,6 +31,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalToggleButton
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.FloatingToolbarDefaults
@@ -53,11 +57,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.BookSortOption
+import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
@@ -79,6 +85,7 @@ internal fun BookshelfHomeControls(
     hasLoadedBooks: Boolean,
     onSearch: () -> Unit,
     onView: () -> Unit,
+    onSelect: () -> Unit,
     onImportFiles: () -> Unit,
     onImportFolder: () -> Unit,
     onCreateShelf: () -> Unit,
@@ -98,6 +105,9 @@ internal fun BookshelfHomeControls(
                     ) {
                         IconButton(onClick = { onExpandedChange(false); onSearch() }, enabled = hasLoadedBooks) {
                             Icon(Icons.Rounded.Search, stringResource(R.string.bookshelf_home_search))
+                        }
+                        IconButton(onClick = { onExpandedChange(false); onSelect() }, enabled = hasLoadedBooks) {
+                            Icon(Icons.Rounded.Checklist, stringResource(R.string.bookshelf_select_books))
                         }
                         IconButton(onClick = { onExpandedChange(false); onView() }, enabled = hasLoadedBooks) {
                             Icon(Icons.Rounded.Tune, stringResource(R.string.bookshelf_view_options))
@@ -127,6 +137,83 @@ internal fun BookshelfHomeControls(
             action(R.string.bookshelf_import_folder, Icons.Rounded.FolderOpen, onImportFolder)
             if (hasLoadedBooks) action(R.string.bookshelf_new_shelf, Icons.Rounded.CreateNewFolder, onCreateShelf)
         }
+    }
+}
+
+@Composable
+internal fun BookshelfSelectionControls(
+    state: BookshelfUiState,
+    canMoveTo: (String?) -> Boolean,
+    onFinish: () -> Unit,
+    onMove: (String?) -> Unit,
+    onCreateShelf: () -> Unit,
+    onMark: (BookshelfMarkAction) -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var moveMenu by rememberSaveable { mutableStateOf(false) }
+    var markMenu by rememberSaveable { mutableStateOf(false) }
+    var pendingMark by rememberSaveable { mutableStateOf<BookshelfMarkAction?>(null) }
+    val selected = state.selectedBookIds
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        HorizontalFloatingToolbar(
+            expanded = true,
+            modifier = Modifier.hoshiContainerOutline(FloatingToolbarDefaults.ContainerShape),
+            expandedShadowElevation = if (LocalHoshiEInkMode.current) 0.dp else FloatingToolbarDefaults.ContainerExpandedElevation,
+        ) {
+            Box {
+                IconButton(onClick = { moveMenu = true }, enabled = selected.isNotEmpty()) {
+                    Icon(Icons.Rounded.FolderOpen, stringResource(R.string.bookshelf_move_selected_books))
+                }
+                MoveDestinationMenu(
+                    shelves = state.shelves, canMoveTo = canMoveTo, expanded = moveMenu,
+                    onDismiss = { moveMenu = false }, onMove = onMove, onCreateShelf = onCreateShelf,
+                )
+            }
+            Box {
+                val read = BookshelfMarkAction.Read
+                val unread = BookshelfMarkAction.Unread
+                val canMarkRead = selected.any { read.appliesTo(state.bookReadingStateById[it]) }
+                val canMarkUnread = selected.any { unread.appliesTo(state.bookReadingStateById[it]) }
+                IconButton(onClick = { markMenu = true }, enabled = canMarkRead || canMarkUnread) {
+                    Icon(Icons.Rounded.Bookmark, stringResource(R.string.bookshelf_mark))
+                }
+                ReadingStateMenu(
+                    canMarkRead = canMarkRead, canMarkUnread = canMarkUnread, expanded = markMenu,
+                    onDismiss = { markMenu = false },
+                    onMarkReadCandidate = { pendingMark = read },
+                    onMarkUnreadCandidate = { pendingMark = unread },
+                )
+            }
+            IconButton(onClick = onDelete, enabled = selected.isNotEmpty()) {
+                Icon(Icons.Rounded.Delete, stringResource(R.string.bookshelf_delete_selected_books))
+            }
+        }
+        FloatingActionButton(onClick = onFinish) {
+            Icon(Icons.Rounded.Check, stringResource(R.string.bookshelf_finish_selection))
+        }
+    }
+    pendingMark?.let { action ->
+        val unread = action == BookshelfMarkAction.Unread
+        val count = selected.count { action.appliesTo(state.bookReadingStateById[it]) }
+        HoshiAlertDialog(
+            onDismissRequest = { pendingMark = null },
+            title = {
+                Text(pluralStringResource(
+                    if (unread) R.plurals.bookshelf_bulk_mark_unread_title else R.plurals.bookshelf_bulk_mark_read_title,
+                    count, count,
+                ))
+            },
+            text = if (unread) ({ Text(stringResource(R.string.bookshelf_bulk_unread_confirmation)) }) else null,
+            confirmButton = {
+                TextButton(onClick = { pendingMark = null; onMark(action) }, enabled = count > 0) {
+                    Text(stringResource(if (unread) R.string.bookshelf_mark_unread else R.string.action_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingMark = null }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
     }
 }
 
