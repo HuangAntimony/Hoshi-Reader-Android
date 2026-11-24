@@ -133,8 +133,9 @@ Names without an extension are searchable types, not necessarily filenames.
 - `ReorderableLazyColumn` and `ReorderableLazyGrid` share drag input and the lifted
   item independently of lazy item composition. Each group supplies unique stable
   keys and consecutive, equal-height items while reordering is enabled. Long
-  press claims only the body region supplied by the caller. A held shelf menu keeps the original pointer
-  with the list so movement can dismiss the menu and resume dragging. Only
+  press claims only the body region supplied by the caller. Bookshelf supplies the
+  lifted shelf surface. Its `ShelfFocusMenu` measures the preview and actions in
+  one popup while the grid retains the original pointer to resume dragging. Only
   release publishes a move, which the feature owner validates and persists.
 - Accessibility-only work (TalkBack, screen-reader semantics, announcements and
   focus/traversal adaptations) requires an explicit user request.

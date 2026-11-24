@@ -6,8 +6,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -19,6 +22,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -36,6 +40,36 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class BookshelfHomeTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun heldShelfPreviewContainsBothLabelsWithRoomForItsRoundedCorners() {
+        val name = "A shelf with a long title that fills the width"
+        val state = homeWithShelves("First", name)
+        compose.setContent { HoshiReaderTheme { BookshelfFixture(state) } }
+        val grid = compose.onNodeWithTag(BookshelfHomeGridTag)
+        grid.performScrollToNode(hasText(name))
+        val start = compose.onNodeWithText(name).fetchSemanticsNode().boundsInRoot.center -
+            grid.fetchSemanticsNode().boundsInRoot.topLeft
+        val count = InstrumentationRegistry.getInstrumentation().targetContext.resources
+            .getQuantityString(R.plurals.bookshelf_card_book_count, 0, 0)
+        grid.performTouchInput { down(start) }
+        try {
+            val rename = compose.onNodeWithText(text(R.string.bookshelf_rename_shelf))
+            compose.waitUntil(4_000) { rename.isDisplayed() }
+            val title = compose.onNode(hasText(name) and hasAnyAncestor(isPopup()), useUnmergedTree = true)
+                .fetchSemanticsNode().boundsInRoot
+            val quantity = compose.onNode(hasText(count) and hasAnyAncestor(isPopup()), useUnmergedTree = true)
+                .fetchSemanticsNode().boundsInRoot
+            val card = compose.onNodeWithTag("shelf-focus-preview").fetchSemanticsNode().boundsInRoot
+            val inset = with(compose.density) { 8.dp.toPx() }
+            assertTrue(title.left >= card.left + inset && title.right <= card.right - inset)
+            assertTrue(quantity.left >= card.left + inset && quantity.bottom <= card.bottom - inset)
+            val action = rename.fetchSemanticsNode().boundsInRoot
+            assertTrue(action.bottom <= card.top || action.top >= card.bottom)
+        } finally {
+            grid.performTouchInput { up() }
+        }
+    }
 
     @Test
     fun movingTheHeldCoverAfterItsMenuOpensClosesTheMenuAndReordersOnce() {

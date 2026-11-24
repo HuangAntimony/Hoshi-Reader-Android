@@ -95,6 +95,7 @@ internal class ReorderableGroup<T>(
     val horizontalPadding: Dp = 0.dp,
     val verticalPadding: Dp = 6.dp,
     val itemShape: Shape = reorderableItemShape,
+    val liftedSurface: @Composable (@Composable () -> Unit) -> Unit = { content -> ReorderLiftedSurface(itemShape, content) },
     val onDragStarted: () -> Unit = {},
     private val onHoldMenu: ((item: T, phase: ReorderHoldMenuPhase) -> Unit)? = null,
     private val row: @Composable (item: T, handle: Modifier, longPress: Modifier, lifted: Boolean, reordering: Boolean) -> Unit,
@@ -270,7 +271,6 @@ private fun ReorderableContainer(
     val reorder = remember(layout) { ListReorder(layout) }
     val session = reorder.session
     val landing = session?.landing
-    val presentedDrag = session?.takeUnless { it.menuVisible }
 
     LaunchedEffect(layoutKeys, groups.map { it.enabled }) {
         val active = reorder.session
@@ -414,13 +414,16 @@ private fun ReorderableContainer(
     }
 
     Box(modifier.clipToBounds()) {
-        content(input, ReorderRows(reorder, presentedDrag, eInk))
+        // The slot hosts the menu while the lifted item stays under the same finger.
+        // Keeping that layer mounted avoids an empty frame when the popup window closes.
+        content(input, ReorderRows(reorder, session?.takeUnless { it.menuVisible }, eInk))
+        val presentedDrag = session
         val activeGroup = presentedDrag?.let { active -> groups.firstOrNull { it.id == active.groupId && active.key in it.keys } }
         if (presentedDrag != null && activeGroup != null) {
             val measuredHeight = with(density) {
                 (presentedDrag.size.height - 2 * activeGroup.verticalPadding.roundToPx()).coerceAtLeast(0).toDp()
             }
-            Surface(
+            Box(
                 modifier = Modifier
                     .align(AbsoluteAlignment.TopLeft)
                     .absoluteOffset {
@@ -429,15 +432,26 @@ private fun ReorderableContainer(
                     }
                     .width(with(density) { presentedDrag.size.width.toDp() })
                     .then(activeGroup.rowModifier(measuredHeight)),
-                shape = activeGroup.itemShape,
-                color = if (eInk) hoshiSurfaces.group else MaterialTheme.colorScheme.secondaryContainer,
-                border = if (eInk) BorderStroke(2.dp, MaterialTheme.colorScheme.outline) else null,
-                shadowElevation = if (eInk) 0.dp else 6.dp,
+                propagateMinConstraints = true,
             ) {
-                activeGroup.Content(presentedDrag.key, Modifier, Modifier, lifted = true, reordering = true)
+                activeGroup.liftedSurface {
+                    activeGroup.Content(presentedDrag.key, Modifier, Modifier, lifted = true, reordering = true)
+                }
             }
         }
     }
+}
+
+@Composable
+private fun ReorderLiftedSurface(shape: Shape, content: @Composable () -> Unit) {
+    val eInk = LocalHoshiEInkMode.current
+    Surface(
+        shape = shape,
+        color = if (eInk) hoshiSurfaces.group else MaterialTheme.colorScheme.secondaryContainer,
+        border = if (eInk) BorderStroke(2.dp, MaterialTheme.colorScheme.outline) else null,
+        shadowElevation = if (eInk) 0.dp else 6.dp,
+        content = content,
+    )
 }
 
 private class ReorderRows(

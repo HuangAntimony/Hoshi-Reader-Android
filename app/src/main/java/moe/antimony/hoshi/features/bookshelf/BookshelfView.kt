@@ -1160,6 +1160,7 @@ internal fun BooksTab(
                             rowHeight = shelfHeight,
                             verticalPadding = 0.dp,
                             itemShape = MaterialTheme.shapes.large,
+                            liftedSurface = { content -> LiftedShelfPreview(content) },
                             onMove = { from, to ->
                                 val order = home.shelves.map { it.shelf.name.syncKey() }
                                 onReorderShelves(order, ReorderableListGeometry.previewOrder(order, from, to))
@@ -1200,7 +1201,7 @@ internal fun BooksTab(
                                 lifted = lifted,
                                 canReorder = canReorderShelves,
                                 longPress = longPress,
-                                menu = shelfMenu?.takeIf { it.key == shelfKey },
+                                menu = shelfMenu?.takeIf { !lifted && it.key == shelfKey },
                                 onOpen = { openSection(card.section) },
                                 onShowMenu = { shelfMenu = BookshelfHomeShelfMenu(shelfKey) },
                                 onDismissMenu = { if (shelfMenu?.key == shelfKey) shelfMenu = null },

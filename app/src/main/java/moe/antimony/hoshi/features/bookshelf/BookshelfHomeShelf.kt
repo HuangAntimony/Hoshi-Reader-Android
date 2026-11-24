@@ -1,7 +1,6 @@
 package moe.antimony.hoshi.features.bookshelf
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,15 +18,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,7 +32,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.pluralStringResource
@@ -47,15 +41,12 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.PopupProperties
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.features.sync.syncKey
 import moe.antimony.hoshi.ui.HoshiAlertDialog
-import moe.antimony.hoshi.ui.HoshiDropdownMenu
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
 import moe.antimony.hoshi.ui.hoshiSingleLineTextFieldLineLimits
-import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
 internal data class BookshelfHomeShelfMenu(val key: String, val held: Boolean = false)
@@ -77,9 +68,6 @@ internal fun BookshelfHomeShelfCard(
     onDelete: () -> Unit,
     cover: (@Composable (Modifier) -> Unit)?,
 ) {
-    val eInk = LocalHoshiEInkMode.current
-    val colors = MaterialTheme.colorScheme
-    val shape = MaterialTheme.shapes.large
     val bodyEnabled = enabled && !lifted
     val body = Modifier.fillMaxSize().then(
         if (canReorder) {
@@ -88,67 +76,47 @@ internal fun BookshelfHomeShelfCard(
             Modifier.combinedClickable(enabled = bodyEnabled, role = Role.Button, onClick = onOpen, onLongClick = onShowMenu)
         },
     )
-    val highlight = when {
-        menu == null -> Modifier
-        eInk -> Modifier.border(2.dp, colors.outline, shape)
-        else -> Modifier.shadow(6.dp, shape, clip = false).background(hoshiSurfaces.group, shape)
-    }
-    Box(Modifier.fillMaxSize().then(highlight)) {
-        if (listLayout) {
-            Row(
-                modifier = body.padding(start = 4.dp, top = 6.dp, end = 48.dp, bottom = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ShelfArtwork(Modifier.width(54.dp).fillMaxHeight(), cover)
-                ShelfCardText(shelf.name, bookCount)
+    Box(Modifier.fillMaxSize()) {
+        if (menu != null) {
+            ShelfFocusMenu(menu.held, onDismissMenu, onRename, onDelete) {
+                ShelfCardContent(shelf.name, bookCount, listLayout, Modifier.fillMaxSize(), cover)
             }
         } else {
-            Column(
-                modifier = body.padding(top = 5.dp, bottom = 3.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ShelfArtwork(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 8.dp), cover)
-                ShelfCardText(shelf.name, bookCount)
+            ShelfCardContent(shelf.name, bookCount, listLayout, body, cover, reserveMenuSpace = listLayout && !lifted)
+            if (listLayout && !lifted) {
+                IconButton(onClick = onShowMenu, enabled = enabled, modifier = Modifier.align(Alignment.CenterEnd)) {
+                    Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.action_more), tint = hoshiSurfaces.muted)
+                }
             }
         }
-        if (!lifted) {
-            val anchor = if (listLayout) Modifier.align(Alignment.CenterEnd) else Modifier.align(Alignment.BottomStart).fillMaxWidth()
-            Box(anchor) {
-                if (listLayout) {
-                    IconButton(onClick = onShowMenu, enabled = enabled) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.action_more), tint = hoshiSurfaces.muted)
-                    }
-                }
-                HoshiDropdownMenu(
-                    expanded = menu != null,
-                    onDismissRequest = onDismissMenu,
-                    properties = PopupProperties(
-                        focusable = menu?.held != true,
-                        dismissOnClickOutside = menu?.held != true,
-                    ),
-                    shape = shape,
-                ) {
-                    val deleteColor = if (eInk) colors.onSurface else colors.error
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.bookshelf_rename_shelf)) },
-                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
-                        onClick = {
-                            onDismissMenu()
-                            onRename()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.bookshelf_delete_shelf)) },
-                        leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
-                        colors = MenuDefaults.itemColors(textColor = deleteColor, leadingIconColor = deleteColor),
-                        onClick = {
-                            onDismissMenu()
-                            onDelete()
-                        },
-                    )
-                }
-            }
+    }
+}
+
+@Composable
+private fun ShelfCardContent(
+    name: String,
+    bookCount: Int,
+    listLayout: Boolean,
+    modifier: Modifier,
+    cover: (@Composable (Modifier) -> Unit)?,
+    reserveMenuSpace: Boolean = false,
+) {
+    if (listLayout) {
+        Row(
+            modifier = modifier.padding(start = 4.dp, top = 6.dp, end = if (reserveMenuSpace) 48.dp else 4.dp, bottom = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ShelfArtwork(Modifier.width(54.dp).fillMaxHeight(), cover)
+            ShelfCardText(name, bookCount)
+        }
+    } else {
+        Column(
+            modifier = modifier.padding(top = 5.dp, bottom = 3.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ShelfArtwork(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 8.dp), cover)
+            ShelfCardText(name, bookCount)
         }
     }
 }
