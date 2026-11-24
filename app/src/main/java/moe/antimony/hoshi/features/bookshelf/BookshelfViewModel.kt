@@ -271,17 +271,14 @@ internal class BookshelfViewModel : ViewModel {
         }
     }
 
-    fun importBooks(imports: List<BookImportItem>) {
-        val pendingImports = imports.map { import ->
-            PendingBookImport(
-                importKey = import.uri.toString(),
-                displayName = import.displayName,
-            ) {
-                repository.importBook(import.uri)
-            }
-        }
-        importBooks(pendingImports)
+    fun importBooks(imports: List<BookImportItem>, targetShelf: String?) {
+        importBooks(imports.map { pendingImport(it, targetShelf) })
     }
+
+    private fun pendingImport(item: BookImportItem, targetShelf: String?) =
+        PendingBookImport(item.uri.toString(), item.displayName) {
+            repository.importBook(item.uri, targetShelf)
+        }
 
     internal fun importBook(
         importKey: String,
@@ -301,17 +298,8 @@ internal class BookshelfViewModel : ViewModel {
         }
     }
 
-    fun importBookFolderItems(importsProvider: suspend () -> List<BookImportItem>) {
-        importBookFolder {
-            importsProvider().map { import ->
-                PendingBookImport(
-                    importKey = import.uri.toString(),
-                    displayName = import.displayName,
-                ) {
-                    repository.importBook(import.uri)
-                }
-            }
-        }
+    fun importBookFolderItems(targetShelf: String?, importsProvider: suspend () -> List<BookImportItem>) {
+        importBookFolder { importsProvider().map { pendingImport(it, targetShelf) } }
     }
 
     internal fun importBookFolder(importsProvider: suspend () -> List<PendingBookImport>) {
@@ -364,8 +352,8 @@ internal class BookshelfViewModel : ViewModel {
         if (imports.size == 1) {
             val import = imports.single()
             _uiState.update { it.copy(blockingProgressMessage = importProgressMessage(import.displayName)) }
-            import.importOperation()
             reloadAfterImport = true
+            import.importOperation()
             return
         }
         val failed = mutableListOf<UiText>()

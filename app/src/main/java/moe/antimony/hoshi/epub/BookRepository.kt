@@ -279,6 +279,26 @@ class BookRepository private constructor(
             updated
         }
 
+    /** A missing destination leaves a valid import in the library and is reported by the caller. */
+    internal suspend fun saveImportedMetadata(root: File, metadata: BookMetadata, targetShelf: String?): Boolean = storageLock.withLock {
+        val target = targetShelf?.syncKey()
+        val storedName = target?.let { key ->
+            loadShelfList().entries.firstOrNull { it.value.value != null && it.key.syncKey() == key }?.key
+        }
+        val memberships = loadMetadata(root)?.shelves
+        val updated = storedName?.let { name ->
+            val now = System.currentTimeMillis()
+            val result = memberships.orEmpty().toMutableMap()
+            for ((other, membership) in memberships.orEmpty()) {
+                if (other != name && membership.value) result[other] = Timestamped(now, false)
+            }
+            if (result[name]?.value != true) result[name] = Timestamped(now, true)
+            result
+        } ?: memberships
+        saveMetadata(root, metadata.copy(shelves = updated))
+        targetShelf == null || storedName != null
+    }
+
     internal suspend fun reorderShelves(expectedOrder: List<String>, newOrder: List<String>): Boolean = storageLock.withLock {
         val old = loadShelfList()
         val storedOrder = orderedShelfNames(old)

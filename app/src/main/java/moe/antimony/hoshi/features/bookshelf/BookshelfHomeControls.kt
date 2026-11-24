@@ -93,7 +93,7 @@ internal fun BookshelfHomeControls(
     onView: () -> Unit,
     onImportFiles: () -> Unit,
     onImportFolder: () -> Unit,
-    onCreateShelf: () -> Unit,
+    onCreateShelf: (() -> Unit)?,
 ) {
     val eInk = LocalHoshiEInkMode.current
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
@@ -146,7 +146,7 @@ internal fun BookshelfHomeControls(
                 } else {
                     action(R.string.bookshelf_import_files, Icons.Rounded.FileOpen, onImportFiles)
                     action(R.string.bookshelf_import_folder, Icons.Rounded.FolderOpen, onImportFolder)
-                    if (hasLoadedBooks) action(R.string.bookshelf_new_shelf, Icons.Rounded.CreateNewFolder, onCreateShelf)
+                    if (hasLoadedBooks && onCreateShelf != null) action(R.string.bookshelf_new_shelf, Icons.Rounded.CreateNewFolder, onCreateShelf)
                 }
             }
         }
@@ -159,7 +159,7 @@ internal fun BookshelfSelectionControls(
     canMoveTo: (String?) -> Boolean,
     onFinish: () -> Unit,
     onMove: (String?) -> Unit,
-    onCreateShelf: () -> Unit,
+    onCreateShelf: (() -> Unit)?,
     onMark: (BookshelfMarkAction) -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,

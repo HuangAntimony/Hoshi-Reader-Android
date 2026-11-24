@@ -2269,7 +2269,7 @@ class BookshelfViewModelTest {
             downloadBookOperation?.invoke(entry, onProgress)
         }
 
-        override suspend fun importBook(uri: android.net.Uri): String = importBookId
+        override suspend fun importBook(uri: android.net.Uri, targetShelf: String?): String = importBookId
 
         override suspend fun exportBook(entry: BookEntry, uri: android.net.Uri) {
             exportedBooks += entry

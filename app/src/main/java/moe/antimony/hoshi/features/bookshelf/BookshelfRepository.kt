@@ -63,7 +63,7 @@ internal interface BookshelfRepository {
     suspend fun loadRemoteBooks(localEntries: List<BookEntry>): RemoteBookshelfLoadResult
     suspend fun openBook(entry: BookEntry): BookEntry
     suspend fun downloadBook(entry: BookEntry, onProgress: (Double) -> Unit)
-    suspend fun importBook(uri: Uri): String
+    suspend fun importBook(uri: Uri, targetShelf: String? = null): String
     suspend fun exportBook(entry: BookEntry, uri: Uri)
     suspend fun importRemoteBook(
         entry: RemoteBookEntry,
@@ -176,18 +176,23 @@ internal class AndroidBookshelfRepository @Inject constructor(
         entry.copy(metadata = opened)
     }
 
-    override suspend fun importBook(uri: Uri): String = withContext(ioDispatcher) {
+    override suspend fun importBook(uri: Uri, targetShelf: String?): String = withContext(ioDispatcher) {
+        var shelfAvailable = true
         val root = bookRepository.importBook(contentResolver, uri) { root, epub ->
             val parsedBook = bookParser.parse(epub)
-            saveMetadata(root, parsedBook, bookRepository.loadMetadata(root), epub.name)
+            val metadata = importedMetadata(root, parsedBook, bookRepository.loadMetadata(root), epub.name)
+            shelfAvailable = bookRepository.saveImportedMetadata(root, metadata, targetShelf)
             saveBookInfo(root, parsedBook)
             bookRepository.loadBookmark(root)?.let { bookmark ->
                 val position = parsedBook.bookInfo.resolveTtuCharacterPosition(bookmark.characterCount)
                 bookRepository.saveBookmark(root, bookmark.copy(chapterIndex = position?.spineIndex ?: 0, progress = position?.progress ?: 0.0))
             }
-            hoshiSync.store.handleBookImport(bookRepository.loadMetadata(root)!!, root)
+            hoshiSync.store.transaction {
+                hoshiSync.store.handleBookImport(checkNotNull(bookRepository.loadMetadata(root)), root)
+            }
             prewarmBookCover(root)
         }
+        check(shelfAvailable) { "Imported EPUB, but the destination shelf no longer exists: $targetShelf" }
         readerBookId(root)
     }
 
@@ -322,8 +327,8 @@ internal class AndroidBookshelfRepository @Inject constructor(
         )
     }
 
-    private suspend fun saveMetadata(root: File, parsedBook: EpubBook, previous: BookMetadata?, epub: String) {
-        val metadata = BookMetadata(
+    private suspend fun importedMetadata(root: File, parsedBook: EpubBook, previous: BookMetadata?, epub: String) =
+        BookMetadata(
             id = previous?.id?.takeIf { it.isUuidString() } ?: UUID.randomUUID().toString(),
             title = parsedBook.title,
             cover = bookRepository.metadataCoverPath(root, parsedBook),
@@ -334,10 +339,7 @@ internal class AndroidBookshelfRepository @Inject constructor(
             profileId = previous?.profileId,
             bookLanguage = previous?.bookLanguage ?: parsedBook.language,
             author = parsedBook.author?.trim(),
-            shelves = previous?.shelves,
         )
-        bookRepository.saveMetadata(root, metadata)
-    }
 
     private suspend fun saveBookInfo(root: File, parsedBook: EpubBook) {
         bookRepository.saveBookInfo(root, parsedBook.bookInfo)

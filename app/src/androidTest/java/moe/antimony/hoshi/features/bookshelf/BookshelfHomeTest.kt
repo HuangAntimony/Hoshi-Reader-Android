@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -343,13 +344,19 @@ class BookshelfHomeTest {
         val events = mutableListOf<String>()
         compose.setContent {
             HoshiReaderTheme { BookshelfFixture(homeWithShelves("Shelf"), onCreateShelf = { events += "shelf" },
-                onImportFiles = { events += "files" }, onImportFolder = { events += "folder" }) }
+                onImportFiles = { events += "files:$it" }, onImportFolder = { events += "folder:$it" }) }
         }
         for (label in listOf(R.string.bookshelf_import_files, R.string.bookshelf_import_folder, R.string.bookshelf_new_shelf)) {
             compose.onNodeWithContentDescription(text(R.string.bookshelf_add_to_library)).performClick()
             compose.onNodeWithText(text(label)).assertIsDisplayed().performClick()
         }
-        compose.runOnIdle { assertEquals(listOf("files", "folder", "shelf"), events) }
+        compose.onNodeWithText("Shelf").performClick()
+        for (label in listOf(R.string.bookshelf_import_files, R.string.bookshelf_import_folder)) {
+            compose.onNodeWithContentDescription(text(R.string.bookshelf_add_to_library)).performClick()
+            compose.onNodeWithText(text(R.string.bookshelf_new_shelf)).assertDoesNotExist()
+            compose.onNodeWithText(text(label)).performClick()
+        }
+        compose.runOnIdle { assertEquals(listOf("files:null", "folder:null", "shelf", "files:Shelf", "folder:Shelf"), events) }
     }
 
     @Test
@@ -455,7 +462,6 @@ class BookshelfHomeTest {
                 onClearSelection = { state = state.copy(isSelecting = false, selectedBookIds = emptySet()) },
             )
         } }
-        val select = text(R.string.bookshelf_select_books)
         val finish = compose.onNodeWithContentDescription(text(R.string.bookshelf_finish_selection))
         chooseHomeAction(R.string.bookshelf_tool_select)
         compose.onNodeWithContentDescription(text(R.string.bookshelf_delete_selected_books)).assertIsNotEnabled()
@@ -463,7 +469,7 @@ class BookshelfHomeTest {
         finish.performClick()
 
         compose.onNodeWithText("First shelf").performClick()
-        compose.onNodeWithContentDescription(select).performClick()
+        chooseHomeAction(R.string.bookshelf_tool_select)
         compose.onNodeWithText(text(R.string.bookshelf_select_all)).performClick()
         compose.onNodeWithText("First book").assertIsOn()
         compose.onNodeWithText("Second book").assertIsOn()
@@ -471,6 +477,8 @@ class BookshelfHomeTest {
         compose.onNodeWithText("First book").assertDoesNotExist()
         val grid = compose.onNodeWithTag(BookshelfHomeGridTag)
         grid.performScrollToNode(hasText("Loose book"))
+        compose.onNodeWithText(text(R.string.bookshelf_select_all)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.bookshelf_deselect_all)).assertDoesNotExist()
         compose.onNodeWithText("Loose book").performClick().assertIsOn()
         grid.performScrollToNode(hasText("Second shelf"))
         compose.onNodeWithText("Second shelf").performClick()
@@ -481,7 +489,7 @@ class BookshelfHomeTest {
         compose.onNodeWithText("First book").assertIsOff()
         compose.runOnIdle { assertEquals(setOf("c", "d"), state.selectedBookIds) }
         finish.performClick()
-        compose.onNodeWithContentDescription(select).assertIsDisplayed()
+        compose.onNodeWithContentDescription(text(R.string.action_more)).assertIsDisplayed()
         compose.onNodeWithText("First book").assertIsDisplayed()
     }
 
@@ -618,6 +626,30 @@ class BookshelfHomeTest {
         chooseHomeAction(R.string.bookshelf_tool_search)
         compose.runOnIdle { moved = true }
         compose.onNode(hasText("Book moved") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+    }
+
+    @Test
+    fun searchingFromAShelfFindsOtherShelvesAndBooksAndReturnsToTheOrigin() {
+        val books = (1..40).map { testBook("book-$it", "Book $it") } + testBook("outside", "Another book")
+        val shelves = listOf(BookShelf("Novels", books.dropLast(1).map { it.metadata.id }), BookShelf("Another shelf", listOf("outside")))
+        val state = BookshelfUiState(hasLoadedBooks = true, bookEntries = books, shelves = shelves,
+            sections = bookshelfSections(books, shelves), homeLayout = BookshelfHomeLayout.List)
+        compose.setContent { HoshiReaderTheme { BookshelfFixture(state) } }
+        compose.onNodeWithText("Novels").performClick()
+        compose.onNodeWithTag(BookshelfHomeGridTag).performScrollToNode(hasText("Book 38"))
+        chooseHomeAction(R.string.bookshelf_tool_view)
+        compose.onNodeWithText(text(R.string.action_done)).performClick()
+        chooseHomeAction(R.string.bookshelf_tool_search)
+        compose.onNode(hasSetTextAction()).performTextInput("Another")
+        val results = hasAnyAncestor(isDialog())
+        compose.onNode(hasText("Another book") and results).assertIsDisplayed()
+        compose.onNode(hasText("Another shelf") and results).performClick()
+        compose.onNodeWithText("Another book").assertIsDisplayed()
+        compose.onNodeWithContentDescription(text(R.string.action_back)).performClick()
+        compose.onNode(hasText("Another shelf") and results).assertIsDisplayed()
+        compose.onNode(hasContentDescription(text(R.string.action_back)) and results).performClick()
+        compose.onNodeWithText("Novels").assertIsDisplayed()
+        compose.onNodeWithText("Book 38").assertIsDisplayed()
     }
 
     @Test

@@ -42,6 +42,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -60,8 +61,6 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Checklist
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Info
@@ -120,12 +119,12 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -225,7 +224,10 @@ fun BookshelfView(
     var deleteShelfCandidate by remember { mutableStateOf<BookShelf?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
+    var importShelf by rememberSaveable { mutableStateOf<String?>(null) }
     val importer = rememberLauncherForActivityResult(MultipleFileImportContent()) { uris: List<Uri> ->
+        val targetShelf = importShelf
+        importShelf = null
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         val imports = uris.map { uri ->
             runCatching {
@@ -239,12 +241,14 @@ fun BookshelfView(
                 displayName = context.contentResolver.importDisplayName(uri),
             )
         }
-        booksViewModel.importBooks(imports)
+        booksViewModel.importBooks(imports, targetShelf)
     }
 
     val folderImporter = rememberLauncherForActivityResult(DirectoryImportContent()) { uri: Uri? ->
+        val targetShelf = importShelf
+        importShelf = null
         if (uri == null) return@rememberLauncherForActivityResult
-        booksViewModel.importBookFolderItems {
+        booksViewModel.importBookFolderItems(targetShelf) {
             withContext(Dispatchers.IO) {
                 folderScanner.scan(uri, ImportFileType.Epub).map { file ->
                     BookImportItem(
@@ -263,11 +267,13 @@ fun BookshelfView(
         booksViewModel.exportBook(candidate, uri)
     }
 
-    fun launchBookImporter() {
+    fun launchBookImporter(shelfName: String?) {
+        importShelf = shelfName
         importer.launch(ImportFileType.Epub.mimeTypes)
     }
 
-    fun launchBookFolderImporter() {
+    fun launchBookFolderImporter(shelfName: String?) {
+        importShelf = shelfName
         folderImporter.launch(Unit)
     }
 
@@ -936,8 +942,8 @@ internal fun BooksTab(
     onRenameShelf: (BookShelf) -> Unit,
     onDeleteShelf: (BookShelf) -> Unit,
     onReorderShelves: (List<String>, List<String>) -> Unit,
-    onImportFiles: () -> Unit,
-    onImportFolder: () -> Unit,
+    onImportFiles: (String?) -> Unit,
+    onImportFolder: (String?) -> Unit,
     onOpenBook: (BookEntry) -> Unit,
     onRefreshRemoteBooks: () -> Unit,
     onImportRemoteBook: (RemoteBookEntry) -> Unit,
@@ -973,28 +979,40 @@ internal fun BooksTab(
         )
     }
     var openSectionKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var searchResultShelfKey by rememberSaveable { mutableStateOf<String?>(null) }
     val query = rememberTextFieldState()
     var expandedMenu by rememberSaveable { mutableStateOf<BookshelfFabMenu?>(null) }
     var editingView by rememberSaveable { mutableStateOf<BookshelfSettings?>(null) }
     val scope = rememberCoroutineScope()
-    val openedSection = openSectionKey?.let { key -> home.shelves.firstOrNull { it.section.layoutKey == key }?.section }
+    val activeShelfKey = searchResultShelfKey ?: openSectionKey
+    val openedSection = activeShelfKey?.let { key -> home.shelves.firstOrNull { it.section.layoutKey == key }?.section }
     val fileTaskBlocked = state.blockingProgressMessage != null || state.isMarkingBooks
-    val browsing = openedSection == null && !state.isSelecting
-    val showShelfCards = openedSection == null
     val homeGridState = rememberLazyGridState()
     val searchGridState = rememberLazyGridState()
-    val detailGridState = key(openSectionKey) { rememberLazyGridState() }
+    val shelfStates = rememberSaveableStateHolder()
 
-    LaunchedEffect(openSectionKey, openedSection, state.hasLoadedBooks) {
-        if (state.hasLoadedBooks && openSectionKey != null && openedSection == null) {
-            openSectionKey = null
+    fun setSearchOrigin(shelfKey: String?) {
+        if (openSectionKey != shelfKey) openSectionKey?.let(shelfStates::removeState)
+        openSectionKey = shelfKey
+        searchResultShelfKey = null
+    }
+
+    fun leaveShelf() {
+        if (activeShelfKey != null && (searchResultShelfKey == null || activeShelfKey != openSectionKey)) {
+            shelfStates.removeState(activeShelfKey)
+        }
+        if (searchResultShelfKey != null) searchResultShelfKey = null else openSectionKey = null
+    }
+    LaunchedEffect(activeShelfKey, openedSection, state.hasLoadedBooks) {
+        if (state.hasLoadedBooks && activeShelfKey != null && openedSection == null) {
+            leaveShelf()
         }
     }
     BackHandler(enabled = state.isSelecting || openedSection != null || expandedMenu != null) {
         when {
             state.isMarkingBooks -> Unit
             expandedMenu != null -> expandedMenu = null
-            openedSection != null -> openSectionKey = null
+            openedSection != null -> leaveShelf()
             else -> onClearSelection()
         }
     }
@@ -1025,15 +1043,18 @@ internal fun BooksTab(
         fun startSelecting(entry: BookEntry?) {
             expandedMenu = null
             if (searchState.currentValue == SearchBarValue.Expanded) {
-                if (openedSection == null && entry != null) {
-                    openSectionKey = home.shelves.firstOrNull { it.shelf.name == shelfNamesByBook[entry.metadata.id] }?.section?.layoutKey
-                }
+                val selectionShelf = if (searchResultShelfKey == null && entry != null) {
+                    home.shelves.firstOrNull { it.shelf.name == shelfNamesByBook[entry.metadata.id] }?.section?.layoutKey
+                } else activeShelfKey
+                setSearchOrigin(selectionShelf)
                 scope.launch { searchState.animateToCollapsed() }
             }
             onStartSelecting(entry)
         }
-        val searchVisible = browsing && searchState.currentValue == SearchBarValue.Expanded
-        val libraryContent: @Composable (PaddingValues, Boolean) -> Unit = { innerPadding, searching ->
+        val canShowSearch = !state.isSelecting && searchResultShelfKey == null
+        val searchVisible = canShowSearch && searchState.currentValue == SearchBarValue.Expanded
+        val libraryContent: @Composable (PaddingValues, Boolean, LazyGridState) -> Unit = { innerPadding, searching, gridState ->
+            val detail = if (searching) null else openedSection
             val term = if (searching) query.text.toString().trim() else ""
             val homeFocusManager = LocalFocusManager.current
             var shelfMenu by remember { mutableStateOf<BookshelfHomeShelfMenu?>(null) }
@@ -1060,7 +1081,7 @@ internal fun BooksTab(
                     !state.hasLoadedBooks || (searching && term.isEmpty()) -> Unit
                     emptyLibrary && !searching -> EmptyBooksView(
                         enabled = !fileTaskBlocked,
-                        onImport = onImportFiles,
+                        onImport = { onImportFiles(null) },
                         modifier = contentModifier
                             .align(Alignment.Center)
                             .padding(horizontal = layoutSpec.pageHorizontalPaddingDp.dp),
@@ -1074,7 +1095,7 @@ internal fun BooksTab(
                             if (searching) home.shelves.filter { it.shelf.name.contains(term, ignoreCase = true) } else home.shelves
                         }
                         val pullRefreshState = rememberPullToRefreshState()
-                        val pullRefreshEnabled = openedSection == null && !searching && shouldEnableBookshelfPullRefresh(
+                        val pullRefreshEnabled = detail == null && !searching && shouldEnableBookshelfPullRefresh(
                             syncSettings = syncSettings,
                             authStatus = driveAuthStatus,
                             hasLoadedBooks = state.hasLoadedBooks,
@@ -1090,15 +1111,15 @@ internal fun BooksTab(
                         val shelfHeight = ((shelfWidth - 16) / BookCoverAspectRatio + 48).coerceIn(205f, 346f).dp
                         val shelvesExpanded = searching || (state.shelfExpansionState[CustomShelvesCollapseKey] ?: true)
                         val shelfKeysAreUnique = home.shelves.distinctBy { it.shelf.name.syncKey() }.size == home.shelves.size
-                        val canReorderShelves = browsing && shelvesExpanded && !searching && state.pendingShelfOrder == null &&
-                            !fileTaskBlocked && shelfKeysAreUnique
+                        val canReorderShelves = detail == null && !searching && !state.isSelecting && shelvesExpanded &&
+                            state.pendingShelfOrder == null && !fileTaskBlocked && shelfKeysAreUnique
                         fun moveShelf(from: Int, to: Int) {
                             val order = home.shelves.map { it.shelf.name.syncKey() }
                             onReorderShelves(order, ReorderableListGeometry.previewOrder(order, from, to))
                         }
                         val shelfGroup = ReorderableGroup(
                             id = "bookshelf-home",
-                            items = if (showShelfCards && shelvesExpanded) visibleShelfCards else emptyList(),
+                            items = if (detail == null && shelvesExpanded) visibleShelfCards else emptyList(),
                             itemKey = { it.section.layoutKey },
                             enabled = canReorderShelves,
                             rowHeight = shelfHeight,
@@ -1150,7 +1171,7 @@ internal fun BooksTab(
                                 onOpen = {
                                     shelfMenu = null
                                     homeFocusManager.clearFocus()
-                                    openSectionKey = shelfKey
+                                    if (searching) searchResultShelfKey = shelfKey else openSectionKey = shelfKey
                                 },
                                 onShowMenu = if (state.isSelecting) null else ({ shelfMenu = BookshelfHomeShelfMenu(shelfKey) }),
                                 onDismissMenu = { if (shelfMenu?.key == shelfKey) shelfMenu = null },
@@ -1187,7 +1208,7 @@ internal fun BooksTab(
                                         downloadProgress = state.remoteImportProgressById[id],
                                         coverSource = state.coverSourcesById[id],
                                         coverMode = state.coverMode,
-                                        framedCover = openedSection != null,
+                                        framedCover = detail != null,
                                         layoutSpec = layoutSpec,
                                         listLayout = listLayout,
                                         isSelecting = state.isSelecting,
@@ -1212,7 +1233,7 @@ internal fun BooksTab(
                                         startSelecting(entry)
                                     },
                                     onMoveBook = onMoveBook,
-                                    onCreateShelfForBook = onCreateShelfForBook,
+                                    onCreateShelfForBook = onCreateShelfForBook.takeIf { openedSection == null },
                                     onMarkReadCandidate = onMarkReadCandidate,
                                     onMarkUnreadCandidate = onMarkUnreadCandidate,
                                     onRenameCandidate = onRenameCandidate,
@@ -1261,11 +1282,7 @@ internal fun BooksTab(
                                 groups = listOf(shelfGroup),
                                 onDraggingChange = { draggingShelf = it },
                                 columns = GridCells.Fixed(gridColumns),
-                                gridState = when {
-                                    openedSection != null -> detailGridState
-                                    searching -> searchGridState
-                                    else -> homeGridState
-                                },
+                                gridState = gridState,
                                 gridModifier = Modifier
                                     .fillMaxSize()
                                     .testTag(BookshelfHomeGridTag)
@@ -1284,10 +1301,10 @@ internal fun BooksTab(
                                 horizontalArrangement = Arrangement.spacedBy(layoutSpec.bookGridSpacingDp.dp),
                                 verticalArrangement = Arrangement.spacedBy(14.dp),
                             ) { reorder ->
-                                if (openedSection == null && !searching) {
+                                if (detail == null && !searching) {
                                     home.reading?.let { expandableBookSection(it) }
                                 }
-                                if (showShelfCards && visibleShelfCards.isNotEmpty()) {
+                                if (detail == null && visibleShelfCards.isNotEmpty()) {
                                     item(key = "header:custom-shelves", span = { GridItemSpan(maxLineSpan) }) {
                                         BookshelfSectionHeader(
                                             title = stringResource(R.string.bookshelf_shelves),
@@ -1329,10 +1346,10 @@ internal fun BooksTab(
                                         }
                                     }
                                 }
-                                if (openedSection == null && !searching) {
+                                if (detail == null && !searching) {
                                     home.completed?.let { expandableBookSection(it) }
                                 }
-                                if (openedSection == null) {
+                                if (detail == null) {
                                     googleDriveSection(
                                         remoteBookEntries = visibleRemoteBooks,
                                         remoteProgressById = state.remoteProgressById,
@@ -1357,7 +1374,7 @@ internal fun BooksTab(
                                     )
                                 }
                                 val booksSection = when {
-                                    openedSection != null -> openedSection
+                                    detail != null -> detail
                                     searching -> BookshelfSectionModel(
                                         title = "Search results",
                                         books = filteredLocalBooks,
@@ -1366,18 +1383,16 @@ internal fun BooksTab(
                                     else -> home.unshelved
                                 }
                                 if (booksSection != null && booksSection.books.isNotEmpty()) {
-                                    if (openedSection == null) {
-                                        homeSectionHeader(booksSection, layoutSpec, selectionAction = {
-                                            if (state.isSelecting) ShelfSelectionButton(booksSection, state.selectedBookIds, !fileTaskBlocked, onSetShelfBooksSelected)
-                                        })
+                                    if (detail == null) {
+                                        homeSectionHeader(booksSection, layoutSpec)
                                     }
                                     bookItems(booksSection)
-                                } else if (openedSection != null) {
+                                } else if (detail != null) {
                                     item(key = "shelf-empty", span = { GridItemSpan(maxLineSpan) }) {
                                         BookshelfHomeMessage(R.string.bookshelf_home_shelf_empty)
                                     }
                                 }
-                                if (browsing && searching && visibleShelfCards.isEmpty() &&
+                                if (searching && visibleShelfCards.isEmpty() &&
                                     filteredLocalBooks.isEmpty() && visibleRemoteBooks.isEmpty()
                                 ) {
                                     item(key = "search-empty", span = { GridItemSpan(maxLineSpan) }) {
@@ -1395,12 +1410,13 @@ internal fun BooksTab(
                         }
                     }
                 }
-                if (browsing && !searching && !fileTaskBlocked && !draggingShelf) {
+                if (!state.isSelecting && !searching && !fileTaskBlocked && !draggingShelf) {
                     BookshelfHomeControls(
                         expandedMenu = expandedMenu,
                         onMenuChange = { expandedMenu = it },
                         hasLoadedBooks = state.hasLoadedBooks,
                         onSearch = {
+                            setSearchOrigin(activeShelfKey)
                             query.clearText()
                             scope.launch {
                                 searchGridState.requestScrollToItem(0)
@@ -1409,32 +1425,22 @@ internal fun BooksTab(
                         },
                         onView = { editingView = state.viewSettings },
                         onSelect = { startSelecting(null) },
-                        onImportFiles = onImportFiles,
-                        onImportFolder = onImportFolder,
-                        onCreateShelf = onCreateShelf,
+                        onImportFiles = { onImportFiles(detail?.shelfName) },
+                        onImportFolder = { onImportFolder(detail?.shelfName) },
+                        onCreateShelf = onCreateShelf.takeIf { detail == null },
                     )
                 }
-                if (!searching && !fileTaskBlocked) {
-                    val controlsModifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp)
-                    if (state.isSelecting) {
-                        BookshelfSelectionControls(
-                            state = state,
-                            canMoveTo = { name -> state.selectedBookIds.any { shelfNamesByBook[it] != name } },
-                            onFinish = onClearSelection,
-                            onMove = onMoveSelectedBooks,
-                            onCreateShelf = onCreateShelfForSelectedBooks,
-                            onMark = onMarkSelectedBooks,
-                            onDelete = onDeleteSelectedBooks,
-                            modifier = controlsModifier,
-                        )
-                    } else if (openedSection != null) {
-                        ExtendedFloatingActionButton(
-                            onClick = { startSelecting(null) },
-                            icon = { Icon(Icons.Rounded.Checklist, stringResource(R.string.bookshelf_select_books)) },
-                            text = { Text(stringResource(R.string.bookshelf_select_books)) },
-                            modifier = controlsModifier,
-                        )
-                    }
+                if (state.isSelecting && !searching && !fileTaskBlocked) {
+                    BookshelfSelectionControls(
+                        state = state,
+                        canMoveTo = { name -> state.selectedBookIds.any { shelfNamesByBook[it] != name } },
+                        onFinish = onClearSelection,
+                        onMove = onMoveSelectedBooks,
+                        onCreateShelf = onCreateShelfForSelectedBooks.takeIf { detail == null },
+                        onMark = onMarkSelectedBooks,
+                        onDelete = onDeleteSelectedBooks,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
+                    )
                 }
                 if (searching == searchVisible) {
                     SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter).padding(
@@ -1472,7 +1478,7 @@ internal fun BooksTab(
                             }
                         },
                         navigationIcon = {
-                            if (openedSection != null) IconButton(onClick = { openSectionKey = null }, enabled = !fileTaskBlocked) {
+                            if (openedSection != null) IconButton(onClick = ::leaveShelf, enabled = !fileTaskBlocked) {
                                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back))
                             }
                         },
@@ -1493,9 +1499,13 @@ internal fun BooksTab(
                 }
             },
         ) { innerPadding ->
-            libraryContent(innerPadding, false)
+            if (activeShelfKey == null) {
+                libraryContent(innerPadding, false, homeGridState)
+            } else shelfStates.SaveableStateProvider(activeShelfKey) {
+                libraryContent(innerPadding, false, rememberLazyGridState())
+            }
         }
-        if (browsing) {
+        if (canShowSearch) {
             ExpandedFullScreenSearchBar(
                 state = searchState,
                 inputField = {
@@ -1516,7 +1526,7 @@ internal fun BooksTab(
                         },
                     )
                 },
-            ) { libraryContent(PaddingValues(0.dp), true) }
+            ) { libraryContent(PaddingValues(0.dp), true, searchGridState) }
         }
         editingView?.let { original ->
             BookshelfViewSheet(original, onDismiss = { editingView = null }) { edited ->
@@ -1532,7 +1542,6 @@ private fun LazyGridScope.homeSectionHeader(
     layoutSpec: MainShellLayoutSpec,
     expanded: Boolean = false,
     enabled: Boolean = true,
-    selectionAction: @Composable () -> Unit = {},
     onToggle: (() -> Unit)? = null,
 ) {
     item(
@@ -1540,19 +1549,15 @@ private fun LazyGridScope.homeSectionHeader(
         contentType = "sectionHeader",
         span = { GridItemSpan(maxLineSpan) },
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            BookshelfSectionHeader(
-                title = section.titleRes?.let { stringResource(it) } ?: section.title,
-                count = section.books.size,
-                layoutSpec = layoutSpec,
-                isCollapsible = onToggle != null,
-                isExpanded = expanded,
-                enabled = enabled,
-                onToggle = { onToggle?.invoke() },
-                modifier = Modifier.weight(1f),
-            )
-            selectionAction()
-        }
+        BookshelfSectionHeader(
+            title = section.titleRes?.let { stringResource(it) } ?: section.title,
+            count = section.books.size,
+            layoutSpec = layoutSpec,
+            isCollapsible = onToggle != null,
+            isExpanded = expanded,
+            enabled = enabled,
+            onToggle = { onToggle?.invoke() },
+        )
     }
 }
 
@@ -1903,7 +1908,7 @@ internal fun BookContextMenu(
     onSelect: () -> Unit,
     onDismiss: () -> Unit,
     onMoveBook: (BookEntry, String?) -> Unit,
-    onCreateShelfForBook: (BookEntry) -> Unit,
+    onCreateShelfForBook: ((BookEntry) -> Unit)?,
     onMarkReadCandidate: (BookEntry) -> Unit,
     onMarkUnreadCandidate: (BookEntry) -> Unit,
     onRenameCandidate: (BookEntry) -> Unit,
@@ -2029,7 +2034,7 @@ internal fun BookContextMenu(
         expanded = expanded && moveMenuExpanded,
         onDismiss = onDismiss,
         onMove = { onMoveBook(entry, it) },
-        onCreateShelf = { onCreateShelfForBook(entry) },
+        onCreateShelf = onCreateShelfForBook?.let { create -> { create(entry) } },
     )
     ProfileDestinationMenu(
         entry = entry,
@@ -2143,7 +2148,7 @@ internal fun MoveDestinationMenu(
     expanded: Boolean,
     onDismiss: () -> Unit,
     onMove: (String?) -> Unit,
-    onCreateShelf: () -> Unit,
+    onCreateShelf: (() -> Unit)?,
 ) {
     DropdownMenu(
         expanded = expanded,
@@ -2151,17 +2156,19 @@ internal fun MoveDestinationMenu(
     ) {
         SortMenuHeader(text = stringResource(R.string.bookshelf_move))
         HorizontalDivider()
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.bookshelf_new_shelf)) },
-            leadingIcon = {
-                Icon(Icons.Rounded.Add, contentDescription = null)
-            },
-            onClick = {
-                onCreateShelf()
-                onDismiss()
-            },
-        )
-        HorizontalDivider()
+        if (onCreateShelf != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.bookshelf_new_shelf)) },
+                leadingIcon = {
+                    Icon(Icons.Rounded.Add, contentDescription = null)
+                },
+                onClick = {
+                    onCreateShelf()
+                    onDismiss()
+                },
+            )
+            HorizontalDivider()
+        }
         DropdownMenuItem(
             text = { Text(stringResource(R.string.bookshelf_no_shelf)) },
             enabled = canMoveTo(null),

@@ -243,14 +243,17 @@ Validation guidance and failure injection methods are in
 - `BookshelfHomeContent` projects the loaded library into the overview and shelf
   details, including empty custom shelves and the pending order after a drop.
   Reading and Completed expand in the home grid using the ViewModel's shelf
-  expansion state. Home search and custom shelf details use their own scroll state.
+  expansion state. Search spans the library from both home and custom shelves. Its
+  results and the originating shelf retain independent scroll positions.
   Selection belongs to the Books ViewModel and follows book IDs across these views.
   Selecting a whole shelf updates only its members. Reordering uses the full custom
   shelf order and is available from the unfiltered overview outside selection mode.
   The view sheet applies edited fields together through `BookshelfSettingsRepository`;
   in-flight library loads preserve view settings committed since the load began.
 - `BookshelfViewModel` owns import progress from folder scanning through the final
-  shelf load. Background reloads cannot clear or replace that progress; local/sync
+  shelf load. File and folder pickers retain the originating shelf across Activity
+  recreation. New EPUBs record that membership with their initial metadata;
+  duplicate local files keep their existing membership. Background reloads cannot clear or replace that progress; local/sync
   notifications during import are coalesced into the final refresh, with changes
   arriving during that load refreshed afterward. Cloud transfers continue normally.
   A final shelf-load failure is reported as a shelf refresh error independently
