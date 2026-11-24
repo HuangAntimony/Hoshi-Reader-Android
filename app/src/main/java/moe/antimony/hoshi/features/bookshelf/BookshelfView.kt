@@ -157,6 +157,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
@@ -1657,6 +1658,7 @@ internal fun BookshelfSectionHeader(
             text = title,
             modifier = if (textLayout.titleUsesRemainingWidth) Modifier.weight(1f, fill = false) else Modifier,
             style = layoutSpec.shelfTitleTextStyle.toTextStyle(),
+            fontSize = 18.sp,
             fontWeight = layoutSpec.shelfTitleFontWeight.toFontWeight(),
             color = MaterialTheme.colorScheme.onBackground,
             maxLines = textLayout.titleMaxLines,
