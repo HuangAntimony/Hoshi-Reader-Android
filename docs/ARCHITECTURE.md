@@ -243,8 +243,9 @@ Validation guidance and failure injection methods are in
 - `BookshelfHomeContent` projects the loaded library into the overview and shelf
   details, including empty custom shelves and the pending order after a drop.
   Reading and Completed expand in the home grid using the ViewModel's shelf
-  expansion state. Search spans the library from both home and custom shelves. Its
-  results and the originating shelf retain independent scroll positions.
+  expansion state. The header searches across the library from home and custom shelves.
+  A blank query keeps the current library view. `bookshelfSearchResults` groups matches by
+  membership for the existing grid/list renderer. Results and the origin retain independent scroll positions.
   Selection belongs to the Books ViewModel and follows book IDs across these views.
   Selecting a whole shelf updates only its members. Reordering uses the full custom
   shelf order and is available from the unfiltered overview outside selection mode.

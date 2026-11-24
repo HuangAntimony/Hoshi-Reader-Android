@@ -155,15 +155,15 @@
     <string name="bookshelf_section_reading">正在阅读</string>
     <string name="bookshelf_section_completed">已读</string>
     <string name="bookshelf_view_options">书库视图</string>
-    <string name="bookshelf_tool_search" comment="Short command in the library tools menu.">搜索</string>
     <string name="bookshelf_tool_select">多选</string>
     <string name="bookshelf_tool_view">视图</string>
     <string name="bookshelf_add_to_library">添加到书库</string>
     <string name="bookshelf_move_earlier">前移一位</string>
     <string name="bookshelf_move_later">后移一位</string>
     <string name="bookshelf_home_search">搜索书籍和书架</string>
-    <string name="bookshelf_home_search_results">搜索结果</string>
     <string name="bookshelf_home_search_empty">没有匹配的书籍或书架。</string>
+    <string name="bookshelf_close_search">关闭搜索</string>
+    <string name="bookshelf_search_retry">试试其他书名、作者或书架名。</string>
     <string name="bookshelf_home_shelf_empty">这个书架还没有书籍。</string>
     <string name="bookshelf_delete_shelf_preserves_books">此书架里的书籍会留在书库中。</string>
     <string name="bookshelf_section_unshelved">未归类</string>

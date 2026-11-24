@@ -35,7 +35,6 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -96,7 +95,6 @@ internal fun BookshelfHomeControls(
     expandedMenu: BookshelfFabMenu?,
     onMenuChange: (BookshelfFabMenu?) -> Unit,
     hasLoadedBooks: Boolean,
-    onSearch: () -> Unit,
     onSelect: () -> Unit,
     onView: () -> Unit,
     onImportFiles: () -> Unit,
@@ -115,7 +113,6 @@ internal fun BookshelfHomeControls(
         onMoreClick = { toggle(BookshelfFabMenu.Tools) },
         onDismiss = { onMenuChange(null) },
         moreItems = {
-            MenuAction(R.string.bookshelf_tool_search, Icons.Rounded.Search, toolsExpanded) { choose(onSearch) }
             MenuAction(R.string.bookshelf_tool_select, Icons.Rounded.Checklist, toolsExpanded) { choose(onSelect) }
             if (hasLoadedBooks) MenuAction(R.string.bookshelf_tool_view, Icons.Rounded.Tune, toolsExpanded) { choose(onView) }
         },

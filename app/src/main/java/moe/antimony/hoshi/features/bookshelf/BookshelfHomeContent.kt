@@ -71,3 +71,25 @@ internal fun searchBookshelfBooks(books: List<BookEntry>, query: String): List<B
             entry.metadata.author?.contains(term, ignoreCase = true) == true
     }
 }
+
+internal data class BookshelfSearchResults(
+    val shelfMatches: List<BookshelfHomeShelf>,
+    val groups: List<BookshelfSectionModel>,
+)
+
+internal fun bookshelfSearchResults(
+    shelves: List<BookshelfHomeShelf>,
+    books: List<BookEntry>,
+    shelfNamesByBook: Map<String, String>,
+    term: String,
+): BookshelfSearchResults {
+    val matches = searchBookshelfBooks(books, term).groupBy { shelfNamesByBook[it.metadata.id] }
+    val groups = buildList {
+        shelves.forEach { card ->
+            matches[card.shelf.name]?.let { add(card.section.copy(books = it)) }
+        }
+        matches[null]?.let { add(BookshelfSectionModel("Unshelved", it, titleRes = R.string.bookshelf_section_unshelved)) }
+    }
+    val shelfMatches = shelves.filter { it.shelf.name !in matches && it.shelf.name.contains(term, ignoreCase = true) }
+    return BookshelfSearchResults(shelfMatches, groups)
+}

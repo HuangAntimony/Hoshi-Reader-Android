@@ -46,7 +46,7 @@ class MainShellAdaptiveUiTest {
         val addBounds = add.fetchSemanticsNode().boundsInRoot
         assertEquals(addBounds.center.y, toolsBounds.center.y, 1f)
         assertTrue(toolsBounds.right < addBounds.left)
-        val actions = listOf(R.string.bookshelf_tool_search, R.string.bookshelf_tool_select, R.string.bookshelf_tool_view)
+        val actions = listOf(R.string.bookshelf_tool_select, R.string.bookshelf_tool_view)
         for (action in actions) {
             composeRule.onNodeWithContentDescription(context.getString(action)).assertDoesNotExist()
             composeRule.onNodeWithText(context.getString(action)).assertDoesNotExist()

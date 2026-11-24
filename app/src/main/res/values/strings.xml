@@ -157,15 +157,15 @@
     <string name="bookshelf_section_reading">Reading</string>
     <string name="bookshelf_section_completed">Completed</string>
     <string name="bookshelf_view_options">Library view</string>
-    <string name="bookshelf_tool_search" comment="Short command in the library tools menu.">Search</string>
     <string name="bookshelf_tool_select">Select</string>
     <string name="bookshelf_tool_view">View</string>
     <string name="bookshelf_add_to_library">Add to library</string>
     <string name="bookshelf_move_earlier">Move earlier</string>
     <string name="bookshelf_move_later">Move later</string>
     <string name="bookshelf_home_search">Search books and shelves</string>
-    <string name="bookshelf_home_search_results">Search results</string>
     <string name="bookshelf_home_search_empty">No matching books or shelves.</string>
+    <string name="bookshelf_close_search">Close search</string>
+    <string name="bookshelf_search_retry">Try another title, author, or shelf name.</string>
     <string name="bookshelf_home_shelf_empty">This shelf is empty.</string>
     <string name="bookshelf_delete_shelf_preserves_books">Books on this shelf will stay in your library.</string>
     <string name="bookshelf_section_unshelved">Unshelved</string>

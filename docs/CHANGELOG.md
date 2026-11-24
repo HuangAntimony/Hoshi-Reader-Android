@@ -16,7 +16,8 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - When you tap a word in the reader, the first dictionary definition appears while the rest of the entry loads, and tapping another word while the popup is open switches to it sooner.
 - Long-press and drag an online or local database source in audio settings to change its playback priority.
 - Tap **+** on the Books home to create a shelf or import books, or tap **+** inside a shelf to import files or a folder directly into it.
-- From home or inside a shelf, tap **⋯** to search the whole library, select books, or adjust the view. Closing search restores your place, and tapping Done applies your view changes.
+- From home or inside a shelf, tap **⋯** to select books or adjust the view.
+- Search from the field below the library or shelf title to see matching books grouped by shelf in your chosen grid or list layout, then tap **×** to return to your place.
 - When you select books across shelves, the title shows your total, **Select all** adds the current custom shelf, and **⋯** lets you move, mark, or delete the selected books.
 - Open **Move** to choose or create a shelf for one or more books, or long-press one book to change its profile or reading status directly from its menu.
 - Shelves keep their cover grid when you switch books to a list with titles, authors, and reading percentages.

@@ -57,6 +57,19 @@ class BookshelfHomeContentTest {
         assertEquals(listOf(titleMatch, authorMatch), results)
     }
 
+    @Test
+    fun searchGroupsBookHitsInShelfOrderAndKeepsOnlyIndependentShelfNameHits() {
+        val stored = listOf(book("a", "Moon 2"), book("b", "Moon 1"), book("c", "Moon 3"),
+            book("d", "Loose", "Moon"), book("e", "Different"))
+        val shelves = listOf(BookShelf("Done", listOf("b")), BookShelf("Moon", listOf("a", "c", "e")), BookShelf("Moon archive", emptyList()))
+        val home = bookshelfHomeContent(shelves, bookshelfSections(stored, shelves), stored, emptyMap(), null, true)
+        val results = bookshelfSearchResults(home.shelves, stored,
+            mapOf("a" to "Moon", "b" to "Done", "c" to "Moon", "e" to "Moon"), "moon")
+        assertEquals(listOf("Done", "Moon", null), results.groups.map { it.shelfName })
+        assertEquals(listOf(listOf("b"), listOf("a", "c"), listOf("d")), results.groups.map { group -> group.books.map { it.metadata.id } })
+        assertEquals(listOf("Moon archive"), results.shelfMatches.map { it.shelf.name })
+    }
+
     private fun book(id: String, title: String, author: String? = null): BookEntry =
         BookEntry(File(id), BookMetadata(id = id, title = title, author = author, folder = id, lastAccess = 0.0))
 }
