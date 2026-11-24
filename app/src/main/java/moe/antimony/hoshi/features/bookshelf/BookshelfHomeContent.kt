@@ -57,7 +57,7 @@ internal fun bookshelfHomeContent(
             )
         },
         completed = completed.takeIf { it.isNotEmpty() }?.let {
-            BookshelfSectionModel("Completed", it, titleRes = R.string.bookshelf_section_completed)
+            BookshelfSectionModel("Completed", it, titleRes = R.string.bookshelf_section_completed, isCollapsible = true)
         },
         unshelved = sections.firstOrNull { it.titleRes == R.string.bookshelf_section_unshelved },
     )

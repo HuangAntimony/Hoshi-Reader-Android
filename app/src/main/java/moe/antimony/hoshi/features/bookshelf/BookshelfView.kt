@@ -987,12 +987,7 @@ internal fun BooksTab(
     var openSectionKey by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var shelfMenu by remember { mutableStateOf<BookshelfHomeShelfMenu?>(null) }
-    val openedSection = when (openSectionKey) {
-        home.reading?.layoutKey -> home.reading
-        home.completed?.layoutKey -> home.completed
-        null -> null
-        else -> home.shelves.firstOrNull { it.section.layoutKey == openSectionKey }?.section
-    }
+    val openedSection = openSectionKey?.let { key -> home.shelves.firstOrNull { it.section.layoutKey == key }?.section }
     val fileTaskBlocked = state.blockingProgressMessage != null
     val term = query.trim()
     val searching = term.isNotEmpty()
@@ -1023,11 +1018,6 @@ internal fun BooksTab(
     }
 
     val homeFocusManager = LocalFocusManager.current
-    val openSection: (BookshelfSectionModel) -> Unit = { section ->
-        shelfMenu = null
-        homeFocusManager.clearFocus()
-        openSectionKey = section.layoutKey
-    }
     val listLayout = state.homeLayout == BookshelfHomeLayout.List
     val filteredLocalBooks = remember(state.bookEntries, term) { searchBookshelfBooks(state.bookEntries, term) }
     val visibleRemoteBooks = remember(state.remoteBookEntries, term) {
@@ -1202,7 +1192,11 @@ internal fun BooksTab(
                                 canReorder = canReorderShelves,
                                 longPress = longPress,
                                 menu = shelfMenu?.takeIf { !lifted && it.key == shelfKey },
-                                onOpen = { openSection(card.section) },
+                                onOpen = {
+                                    shelfMenu = null
+                                    homeFocusManager.clearFocus()
+                                    openSectionKey = shelfKey
+                                },
                                 onShowMenu = { shelfMenu = BookshelfHomeShelfMenu(shelfKey) },
                                 onDismissMenu = { if (shelfMenu?.key == shelfKey) shelfMenu = null },
                                 onRename = { onRenameShelf(card.shelf) },
@@ -1226,7 +1220,7 @@ internal fun BooksTab(
                                             .width(layoutSpec.collapsedShelfPreviewCoverWidthDp(contentWidthDp).dp)
                                             .combinedClickable(
                                                 enabled = !fileTaskBlocked,
-                                                onClick = { onOpenBook(entry) },
+                                                onClick = { onShelfExpandedChange(section.layoutKey, true) },
                                                 onLongClick = showMenu,
                                             ),
                                         framed = false,
@@ -1272,6 +1266,36 @@ internal fun BooksTab(
                                 )
                             }
                         }
+                        fun LazyGridScope.bookItems(section: BookshelfSectionModel) {
+                            items(
+                                items = section.books,
+                                key = { "${section.layoutKey}:${it.metadata.id}" },
+                                span = { GridItemSpan(shelfColumns) },
+                                contentType = { "book" },
+                            ) { entry -> renderBook(section, entry, false) }
+                        }
+
+                        fun LazyGridScope.expandableBookSection(section: BookshelfSectionModel) {
+                            val expanded = state.shelfExpansionState[section.layoutKey] == true
+                            homeSectionHeader(section, layoutSpec, expanded, enabled = !fileTaskBlocked) {
+                                onShelfExpandedChange(section.layoutKey, !expanded)
+                            }
+                            if (expanded) {
+                                bookItems(section)
+                            } else if (section.isReading && !state.hideCollapsedShelfThumbnails) {
+                                item(key = "preview:reading", span = { GridItemSpan(maxLineSpan) }) {
+                                    LazyRow(
+                                        contentPadding = PaddingValues(vertical = 4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(CollapsedShelfCoverSpacingDp.dp),
+                                    ) {
+                                        items(section.books, key = { it.metadata.id }) { entry ->
+                                            renderBook(section, entry, true)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         Box(contentModifier.fillMaxHeight()) {
                             ReorderableLazyGrid(
                                 groups = listOf(shelfGroup),
@@ -1306,21 +1330,7 @@ internal fun BooksTab(
                                     }
                                 }
                                 if (browsing && !searching) {
-                                    home.reading?.let { reading ->
-                                        homeSectionHeader(reading, layoutSpec, onOpen = { openSection(reading) })
-                                        if (!state.hideCollapsedShelfThumbnails) {
-                                            item(key = "preview:reading", span = { GridItemSpan(maxLineSpan) }) {
-                                                LazyRow(
-                                                    contentPadding = PaddingValues(vertical = 4.dp),
-                                                    horizontalArrangement = Arrangement.spacedBy(CollapsedShelfCoverSpacingDp.dp),
-                                                ) {
-                                                    items(reading.books, key = { it.metadata.id }) { entry ->
-                                                        renderBook(reading, entry, true)
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
+                                    home.reading?.let { expandableBookSection(it) }
                                 }
                                 if (showShelfCards && visibleShelfCards.isNotEmpty()) {
                                     item(key = "header:custom-shelves", span = { GridItemSpan(maxLineSpan) }) {
@@ -1365,9 +1375,7 @@ internal fun BooksTab(
                                     }
                                 }
                                 if (browsing && !searching) {
-                                    home.completed?.let { completed ->
-                                        homeSectionHeader(completed, layoutSpec, onOpen = { openSection(completed) })
-                                    }
+                                    home.completed?.let { expandableBookSection(it) }
                                 }
                                 if (openedSection == null) {
                                     googleDriveSection(
@@ -1406,12 +1414,7 @@ internal fun BooksTab(
                                     if (openedSection == null && (!state.isSelecting || searching)) {
                                         homeSectionHeader(booksSection, layoutSpec)
                                     }
-                                    items(
-                                        items = booksSection.books,
-                                        key = { "${booksSection.layoutKey}:${it.metadata.id}" },
-                                        span = { GridItemSpan(shelfColumns) },
-                                        contentType = { "book" },
-                                    ) { entry -> renderBook(booksSection, entry, false) }
+                                    bookItems(booksSection)
                                 } else if (openedSection != null) {
                                     item(key = "shelf-empty", span = { GridItemSpan(maxLineSpan) }) {
                                         BookshelfHomeMessage(R.string.bookshelf_home_shelf_empty)
@@ -1446,7 +1449,9 @@ internal fun BooksTab(
 private fun LazyGridScope.homeSectionHeader(
     section: BookshelfSectionModel,
     layoutSpec: MainShellLayoutSpec,
-    onOpen: (() -> Unit)? = null,
+    expanded: Boolean = false,
+    enabled: Boolean = true,
+    onToggle: (() -> Unit)? = null,
 ) {
     item(
         key = "header:${section.layoutKey}",
@@ -1457,9 +1462,10 @@ private fun LazyGridScope.homeSectionHeader(
             title = section.titleRes?.let { stringResource(it) } ?: section.title,
             count = section.books.size,
             layoutSpec = layoutSpec,
-            isCollapsible = onOpen != null,
-            isExpanded = false,
-            onToggle = { onOpen?.invoke() },
+            isCollapsible = onToggle != null,
+            isExpanded = expanded,
+            enabled = enabled,
+            onToggle = { onToggle?.invoke() },
         )
     }
 }

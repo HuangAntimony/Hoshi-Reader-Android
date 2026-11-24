@@ -212,6 +212,67 @@ class BookshelfHomeTest {
     }
 
     @Test
+    fun readingThumbnailExpandsInPlaceAndOnlyTheExpandedBookOpens() {
+        val book = testBook("a", "Current novel")
+        val shelf = BookShelf("Novels", listOf(book.metadata.id))
+        val progress = mapOf(book.metadata.id to 0.5)
+        var state by mutableStateOf(BookshelfUiState(
+            hasLoadedBooks = true, bookEntries = listOf(book), shelves = listOf(shelf),
+            bookProgressById = progress, showReading = true,
+            sections = bookshelfSections(listOf(book), listOf(shelf), progress, showReading = true),
+        ))
+        val opened = mutableListOf<BookEntry>()
+        compose.setContent {
+            HoshiReaderTheme {
+                BookshelfFixture(state, onOpenBook = { opened += it }, onShelfExpandedChange = { key, expanded ->
+                    state = state.copy(shelfExpansionState = state.shelfExpansionState + (key to expanded))
+                })
+            }
+        }
+
+        val header = compose.onNodeWithText(text(R.string.bookshelf_section_reading))
+        val progressLabel = compose.onNodeWithText("50.0%")
+        progressLabel.assertDoesNotExist()
+        compose.onNodeWithText(book.displayTitle).performClick()
+        compose.runOnIdle { assertTrue(opened.isEmpty()) }
+        progressLabel.assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(listOf(book), opened) }
+        compose.onNodeWithContentDescription(text(R.string.action_back)).assertDoesNotExist()
+        header.performClick()
+        progressLabel.assertDoesNotExist()
+        compose.runOnIdle { state = state.copy(hideCollapsedShelfThumbnails = true) }
+        compose.onNodeWithText(book.displayTitle).assertDoesNotExist()
+        header.performClick()
+        progressLabel.assertIsDisplayed()
+    }
+
+    @Test
+    fun completedHeaderExpandsAndCollapsesOnTheHomePage() {
+        val book = testBook("b", "Finished novel")
+        var state by mutableStateOf(BookshelfUiState(
+            hasLoadedBooks = true, bookEntries = listOf(book), bookProgressById = mapOf(book.metadata.id to 1.0),
+            homeLayout = BookshelfHomeLayout.List,
+        ))
+        compose.setContent {
+            HoshiReaderTheme {
+                BookshelfFixture(state, onShelfExpandedChange = { key, expanded ->
+                    state = state.copy(shelfExpansionState = state.shelfExpansionState + (key to expanded))
+                })
+            }
+        }
+
+        val header = compose.onNodeWithText(text(R.string.bookshelf_section_completed))
+        val read = compose.onNodeWithContentDescription(text(R.string.bookshelf_read))
+        read.assertDoesNotExist()
+        header.performClick()
+        read.assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).assertIsDisplayed()
+        compose.onNodeWithContentDescription(text(R.string.action_back)).assertDoesNotExist()
+        header.performClick()
+        read.assertDoesNotExist()
+    }
+
+    @Test
     fun theTopRightMenuSwitchesShelfCoversToListLayout() {
         var state by mutableStateOf(homeWithShelves("Novels", "Essays"))
         compose.setContent {
