@@ -395,6 +395,9 @@ class MainShellUiTest {
         assertEquals("99.8%", bookshelfProgressText(progress = 0.998))
         assertEquals("100.0%", bookshelfProgressText(progress = 0.999))
         assertEquals("100.0%", bookshelfProgressText(progress = 1.0))
+        assertEquals("33%", bookshelfProgressText(0.326, wholePercent = true))
+        assertEquals("99%", bookshelfProgressText(0.998, wholePercent = true))
+        assertEquals("100%", bookshelfProgressText(0.999, wholePercent = true))
     }
 
     @Test

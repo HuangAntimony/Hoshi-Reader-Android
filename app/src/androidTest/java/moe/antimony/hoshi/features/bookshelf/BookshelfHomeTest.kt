@@ -13,7 +13,6 @@ import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -273,24 +272,42 @@ class BookshelfHomeTest {
     }
 
     @Test
-    fun theTopRightMenuSwitchesShelfCoversToListLayout() {
-        var state by mutableStateOf(homeWithShelves("Novels", "Essays"))
+    fun theLayoutMenuSwitchesBooksToRowsAndKeepsShelfCardsInPlace() {
+        val books = listOf(testBook("a", "First novel", "First author"), testBook("b", "Second novel"))
+        val shelves = listOf(BookShelf("Novels", listOf("a", "b")), BookShelf("Essays", emptyList()))
+        var state by mutableStateOf(BookshelfUiState(
+            hasLoadedBooks = true, bookEntries = books, shelves = shelves, sections = bookshelfSections(books, shelves),
+            bookProgressById = mapOf("a" to 0.36, "b" to 0.2),
+        ))
         compose.setContent {
             HoshiReaderTheme {
                 BookshelfFixture(state, onLayoutChange = { state = state.copy(homeLayout = it) })
             }
         }
-        val more = compose.onAllNodesWithContentDescription(text(R.string.action_more))
-        val topIndex = more.fetchSemanticsNodes().withIndex().minBy { it.value.boundsInRoot.top }.index
-        more[topIndex].performClick()
+        fun bounds(label: String, unmerged: Boolean = false) =
+            compose.onNodeWithText(label, useUnmergedTree = unmerged).fetchSemanticsNode().boundsInRoot
+        val original = shelves.map { bounds(it.name) }
+        compose.onNodeWithText("Novels").performClick()
+        assertEquals(bounds("36.0%").top, bounds("20.0%").top, 1f)
+        compose.onNodeWithContentDescription(text(R.string.action_back)).performClick()
+        compose.onNodeWithContentDescription(text(R.string.action_more)).performClick()
         compose.onNodeWithText(text(R.string.bookshelf_home_layout)).performClick()
         compose.onNodeWithText(text(R.string.bookshelf_home_layout_list)).performClick()
         compose.runOnIdle { assertEquals(BookshelfHomeLayout.List, state.homeLayout) }
 
-        val novels = compose.onNodeWithText("Novels").fetchSemanticsNode().boundsInRoot
-        val essays = compose.onNodeWithText("Essays").fetchSemanticsNode().boundsInRoot
-        assertEquals(novels.left, essays.left, 1f)
-        assertTrue(novels.bottom < essays.top)
+        shelves.forEachIndexed { index, shelf ->
+            val card = bounds(shelf.name)
+            assertEquals(original[index].left, card.left, 1f)
+            assertEquals(original[index].right, card.right, 1f)
+            assertEquals(original[index].top, card.top, 1f)
+            assertEquals(original[index].bottom, card.bottom, 1f)
+        }
+        compose.onNodeWithText("Novels").performClick()
+        val first = bounds("36%", unmerged = true)
+        val second = bounds("20%", unmerged = true)
+        assertTrue(first.bottom < second.top)
+        assertEquals(first.right, second.right, 1f)
+        assertEquals(bounds("36%").right, first.right, 1f)
     }
 
     @Test

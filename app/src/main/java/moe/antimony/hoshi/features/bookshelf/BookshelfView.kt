@@ -1132,12 +1132,13 @@ internal fun BooksTab(
                             isSelecting = state.isSelecting,
                             fileTaskBlocked = fileTaskBlocked,
                         )
-                        val bookColumns = if (listLayout) 1 else layoutSpec.bookGridColumns(contentWidthDp)
-                        val shelfColumns = if (listLayout || contentWidthDp < 310) 1 else if (contentWidthDp >= 680) 3 else 2
+                        val bookColumns = layoutSpec.bookGridColumns(contentWidthDp)
+                        val shelfColumns = if (contentWidthDp < 310) 1 else if (contentWidthDp >= 680) 3 else 2
+                        val gridColumns = bookColumns * shelfColumns
+                        val bookSpan = if (listLayout) gridColumns else shelfColumns
                         val shelfWidth = (contentWidthDp - layoutSpec.pageHorizontalPaddingDp * 2 -
                             (shelfColumns - 1) * layoutSpec.bookGridSpacingDp) / shelfColumns
-                        val shelfHeight = if (listLayout) 80.dp else
-                            ((shelfWidth - 16) / BookCoverAspectRatio + 48).coerceIn(205f, 346f).dp
+                        val shelfHeight = ((shelfWidth - 16) / BookCoverAspectRatio + 48).coerceIn(205f, 346f).dp
                         val shelvesExpanded = searching || (state.shelfExpansionState[CustomShelvesCollapseKey] ?: true)
                         val shelfKeysAreUnique = home.shelves.distinctBy { it.shelf.name.syncKey() }.size == home.shelves.size
                         val canReorderShelves = showShelfCards && shelvesExpanded && !searching && state.pendingShelfOrder == null &&
@@ -1186,7 +1187,6 @@ internal fun BooksTab(
                             BookshelfHomeShelfCard(
                                 shelf = card.shelf,
                                 bookCount = card.section.books.size,
-                                listLayout = listLayout,
                                 enabled = !fileTaskBlocked,
                                 lifted = lifted,
                                 canReorder = canReorderShelves,
@@ -1270,7 +1270,7 @@ internal fun BooksTab(
                             items(
                                 items = section.books,
                                 key = { "${section.layoutKey}:${it.metadata.id}" },
-                                span = { GridItemSpan(shelfColumns) },
+                                span = { GridItemSpan(bookSpan) },
                                 contentType = { "book" },
                             ) { entry -> renderBook(section, entry, false) }
                         }
@@ -1299,7 +1299,7 @@ internal fun BooksTab(
                         Box(contentModifier.fillMaxHeight()) {
                             ReorderableLazyGrid(
                                 groups = listOf(shelfGroup),
-                                columns = GridCells.Fixed(bookColumns * shelfColumns),
+                                columns = GridCells.Fixed(gridColumns),
                                 gridState = when {
                                     selectionGridState != null -> selectionGridState
                                     openedSection != null -> detailGridState
@@ -1396,7 +1396,7 @@ internal fun BooksTab(
                                         onDeleteRemoteCandidate = onDeleteRemoteCandidate,
                                         remoteContextMenuTarget = remoteContextMenuTarget,
                                         onRemoteContextMenuTargetChange = onRemoteContextMenuTargetChange,
-                                        itemSpan = shelfColumns,
+                                        itemSpan = bookSpan,
                                         listLayout = listLayout,
                                         forceExpanded = searching,
                                     )
@@ -1686,6 +1686,7 @@ private fun BookGridCell(
 ) {
     BookshelfBookCell(
         listLayout = listLayout,
+        progress = progress,
         modifier = Modifier.combinedClickable(
             enabled = enabled,
             onClick = {
@@ -1704,7 +1705,7 @@ private fun BookGridCell(
                     author = entry.metadata.author,
                     coverSource = coverSource,
                     coverMode = coverMode,
-                    framed = framedCover,
+                    framed = framedCover && !listLayout,
                 )
                 if (isSelecting) {
                     Icon(
@@ -1721,9 +1722,9 @@ private fun BookGridCell(
                         tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(8.dp)
+                            .padding(if (listLayout) 2.dp else 8.dp)
                             .background(hoshiSurfaces.page, RoundedCornerShape(100))
-                            .size(28.dp),
+                            .size(if (listLayout) 20.dp else 28.dp),
                     )
                 } else if (isBookCompleted(progress)) {
                     Icon(
@@ -1732,45 +1733,29 @@ private fun BookGridCell(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(8.dp)
+                            .padding(if (listLayout) 2.dp else 8.dp)
                             .background(hoshiSurfaces.page, RoundedCornerShape(100))
-                            .size(28.dp),
+                            .size(if (listLayout) 20.dp else 28.dp),
                     )
                 }
             }
         },
         summary = {
-            Spacer(Modifier.height(6.dp))
-            ReadingProgressPill(
-                progress = progress,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = buildAnnotatedString {
-                    if (entry.metadata.epub == null) {
-                        appendInlineContent("cloud")
-                        append(" ")
-                    }
-                    append(entry.displayTitle)
-                },
-                inlineContent = mapOf(
-                    "cloud" to InlineTextContent(
-                        Placeholder(1.em, 1.em, PlaceholderVerticalAlign.TextCenter),
-                    ) {
-                        Icon(
-                            Icons.Rounded.CloudDownload,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    },
-                ),
-                style = layoutSpec.bookTitleTextStyle.toTextStyle(),
-                fontWeight = layoutSpec.bookTitleFontWeight.toFontWeight(),
-                color = MaterialTheme.colorScheme.onBackground,
+            BookshelfBookTitle(
+                title = entry.displayTitle,
+                cloudOnly = entry.metadata.epub == null,
+                layoutSpec = layoutSpec,
                 maxLines = if (downloadProgress == null) 2 else 1,
-                overflow = TextOverflow.Ellipsis,
             )
+            if (listLayout && !entry.metadata.author.isNullOrBlank()) {
+                Text(
+                    text = entry.metadata.author,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = hoshiSurfaces.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             downloadProgress?.let { value ->
                 LinearProgressIndicator(progress = { value.toFloat() }, modifier = Modifier.fillMaxWidth())
             }
@@ -1794,6 +1779,7 @@ private fun RemoteBookGridCell(
 ) {
     BookshelfBookCell(
         listLayout = listLayout,
+        progress = progress,
         modifier = modifier.combinedClickable(
             enabled = enabled,
             onClick = onImport,
@@ -1805,19 +1791,15 @@ private fun RemoteBookGridCell(
                 author = null,
                 coverSource = coverSource,
                 coverMode = coverMode,
+                framed = !listLayout,
             )
         },
         summary = {
-            Spacer(Modifier.height(6.dp))
-            ReadingProgressPill(progress = progress)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = entry.title,
-                style = layoutSpec.bookTitleTextStyle.toTextStyle(),
-                fontWeight = layoutSpec.bookTitleFontWeight.toFontWeight(),
+            BookshelfBookTitle(
+                title = entry.title,
+                cloudOnly = listLayout,
+                layoutSpec = layoutSpec,
                 color = if (enabled) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
             downloadProgress?.let { value ->
                 Spacer(Modifier.height(4.dp))
@@ -1831,30 +1813,68 @@ private fun RemoteBookGridCell(
 }
 
 @Composable
+private fun BookshelfBookTitle(
+    title: String,
+    cloudOnly: Boolean,
+    layoutSpec: MainShellLayoutSpec,
+    maxLines: Int = 2,
+    color: Color = MaterialTheme.colorScheme.onBackground,
+) {
+    Text(
+        text = buildAnnotatedString {
+            if (cloudOnly) {
+                appendInlineContent("cloud")
+                append(" ")
+            }
+            append(title)
+        },
+        inlineContent = mapOf(
+            "cloud" to InlineTextContent(Placeholder(1.em, 1.em, PlaceholderVerticalAlign.TextCenter)) {
+                Icon(Icons.Rounded.CloudDownload, contentDescription = null, tint = color, modifier = Modifier.fillMaxSize())
+            },
+        ),
+        style = layoutSpec.bookTitleTextStyle.toTextStyle(),
+        fontWeight = layoutSpec.bookTitleFontWeight.toFontWeight(),
+        color = color,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
 private fun BookshelfBookCell(
     listLayout: Boolean,
+    progress: Double,
     modifier: Modifier,
     cover: @Composable () -> Unit,
     summary: @Composable () -> Unit,
 ) {
     if (listLayout) {
-        Surface(
-            shape = MaterialTheme.shapes.large,
-            color = hoshiSurfaces.group,
-            border = hoshiContainerBorder(),
-        ) {
+        val coverWidth = 48.dp
+        val spacing = 14.dp
+        Column(modifier.fillMaxWidth()) {
             Row(
-                modifier = modifier.fillMaxWidth().padding(10.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(spacing),
             ) {
-                Box(Modifier.width(64.dp)) { cover() }
-                Column(Modifier.weight(1f)) { summary() }
+                Box(Modifier.width(coverWidth)) { cover() }
+                Column(Modifier.weight(1f).padding(vertical = 4.dp)) { summary() }
+                Text(
+                    text = bookshelfProgressText(progress, wholePercent = true),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = hoshiSurfaces.muted,
+                    maxLines = 1,
+                )
             }
+            HorizontalDivider(Modifier.padding(start = coverWidth + spacing), color = hoshiSurfaces.divider)
         }
     } else {
         Column(modifier) {
             cover()
+            Spacer(Modifier.height(6.dp))
+            ReadingProgressPill(progress)
+            Spacer(Modifier.height(6.dp))
             summary()
         }
     }

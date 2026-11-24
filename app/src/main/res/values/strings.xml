@@ -169,7 +169,7 @@
     <string name="bookshelf_sort_recent">Recent</string>
     <string name="bookshelf_sort_title" comment="Sort option label, intentionally matching the title text-field label.">Title</string>
     <string name="bookshelf_select_books">Select books</string>
-    <string name="bookshelf_home_layout">View as</string>
+    <string name="bookshelf_home_layout">Book layout</string>
     <string name="bookshelf_home_layout_grid">Grid</string>
     <string name="bookshelf_home_layout_list">List</string>
     <string name="bookshelf_completed_shelf">Completed Shelf</string>

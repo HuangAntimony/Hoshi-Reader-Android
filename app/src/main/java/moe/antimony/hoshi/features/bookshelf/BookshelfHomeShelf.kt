@@ -6,22 +6,18 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -56,7 +52,6 @@ internal data class BookshelfHomeShelfMenu(val key: String, val phase: ReorderHo
 internal fun BookshelfHomeShelfCard(
     shelf: BookShelf,
     bookCount: Int,
-    listLayout: Boolean,
     enabled: Boolean,
     lifted: Boolean,
     canReorder: Boolean,
@@ -77,19 +72,12 @@ internal fun BookshelfHomeShelfCard(
             Modifier.combinedClickable(enabled = bodyEnabled, role = Role.Button, onClick = onOpen, onLongClick = onShowMenu)
         },
     )
-    Box(Modifier.fillMaxSize()) {
-        if (menu != null) {
-            ShelfFocusMenu(menu.phase, onDismissMenu, onRename, onDelete) {
-                ShelfCardContent(shelf.name, bookCount, listLayout, Modifier.fillMaxSize(), cover)
-            }
-        } else {
-            ShelfCardContent(shelf.name, bookCount, listLayout, body, cover, reserveMenuSpace = listLayout && !lifted)
-            if (listLayout && !lifted) {
-                IconButton(onClick = onShowMenu, enabled = enabled, modifier = Modifier.align(Alignment.CenterEnd)) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.action_more), tint = hoshiSurfaces.muted)
-                }
-            }
+    if (menu != null) {
+        ShelfFocusMenu(menu.phase, onDismissMenu, onRename, onDelete) {
+            ShelfCardContent(shelf.name, bookCount, Modifier.fillMaxSize(), cover)
         }
+    } else {
+        ShelfCardContent(shelf.name, bookCount, body, cover)
     }
 }
 
@@ -97,28 +85,15 @@ internal fun BookshelfHomeShelfCard(
 private fun ShelfCardContent(
     name: String,
     bookCount: Int,
-    listLayout: Boolean,
     modifier: Modifier,
     cover: (@Composable (Modifier) -> Unit)?,
-    reserveMenuSpace: Boolean = false,
 ) {
-    if (listLayout) {
-        Row(
-            modifier = modifier.padding(start = 4.dp, top = 6.dp, end = if (reserveMenuSpace) 48.dp else 4.dp, bottom = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ShelfArtwork(Modifier.width(54.dp).fillMaxHeight(), cover)
-            ShelfCardText(name, bookCount)
-        }
-    } else {
-        Column(
-            modifier = modifier.padding(top = 5.dp, bottom = 3.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ShelfArtwork(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 8.dp), cover)
-            ShelfCardText(name, bookCount)
-        }
+    Column(
+        modifier = modifier.padding(top = 5.dp, bottom = 3.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ShelfArtwork(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 8.dp), cover)
+        ShelfCardText(name, bookCount)
     }
 }
 

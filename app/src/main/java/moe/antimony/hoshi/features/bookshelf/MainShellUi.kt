@@ -302,11 +302,9 @@ internal fun googleDriveSectionPresentation(
 fun isBookCompleted(progress: Double): Boolean =
     progress >= CompletedProgressThreshold
 
-fun bookshelfProgressText(progress: Double): String {
-    val percentage = if (isBookCompleted(progress)) {
-        100.0
-    } else {
-        progress.coerceIn(0.0, 1.0) * 100.0
-    }
-    return String.format(java.util.Locale.US, "%.1f%%", percentage)
+fun bookshelfProgressText(progress: Double, wholePercent: Boolean = false): String {
+    if (isBookCompleted(progress)) return if (wholePercent) "100%" else "100.0%"
+    val percentage = progress.coerceIn(0.0, 1.0) * 100.0
+    return if (wholePercent) "${Math.round(percentage).coerceAtMost(99)}%"
+    else String.format(java.util.Locale.US, "%.1f%%", percentage)
 }

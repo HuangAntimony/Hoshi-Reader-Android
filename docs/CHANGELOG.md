@@ -15,7 +15,8 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Drag a slider to set the font size or page margins, or use + and − to adjust them one step at a time.
 - When you tap a word in the reader, the first dictionary definition appears while the rest of the entry loads, and tapping another word while the popup is open switches to it sooner.
 - Long-press and drag an online or local database source in audio settings to change its playback priority.
-- The Books home shows shelf covers and library-wide search below a compact, centered title, with layout, sorting, and display preferences in the top-right menu.
+- The Books home shows shelf covers and library-wide search below a compact, centered title, with book layout, sorting, and display preferences in the top-right menu.
+- Shelves keep their cover grid when you switch books to a list with titles, authors, and reading percentages.
 - Tap a Reading thumbnail to expand its shelf, or tap the Reading or Completed heading to expand or collapse it while the shelves below stay aligned with the page.
 - Long-press a shelf to drag it into place, or hold still for a menu that offers Rename and Delete, leaves the library at normal brightness, and closes when you drag.
 - Long-press a dictionary to start reordering it, and swipe it sideways to reveal its delete action.
