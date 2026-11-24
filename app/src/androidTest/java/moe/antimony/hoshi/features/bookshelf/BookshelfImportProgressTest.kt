@@ -160,7 +160,7 @@ class BookshelfImportProgressTest {
 internal fun BookshelfFixture(
     state: BookshelfUiState,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-    onApplyView: (BookshelfSettings, BookshelfSettings) -> Unit = { _, _ -> },
+    onViewSettingsChange: ((BookshelfSettings) -> BookshelfSettings) -> Unit = {},
     onStartSelecting: () -> Unit = {},
     onClearSelection: () -> Unit = {},
     onToggleSelectedBook: (BookEntry) -> Unit = {},
@@ -183,7 +183,7 @@ internal fun BookshelfFixture(
     BooksTab(
         layoutSpec = MainShellLayoutSpec.forWidthDp(400),
         state = state,
-        onApplyView = onApplyView,
+        onViewSettingsChange = onViewSettingsChange,
         snackbarHostState = snackbarHostState,
         onStartSelecting = onStartSelecting, onClearSelection = onClearSelection, onToggleSelectedBook = onToggleSelectedBook,
         onSetShelfBooksSelected = onSetShelfBooksSelected, onMarkSelectedBooks = onMarkSelectedBooks,

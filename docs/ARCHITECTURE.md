@@ -251,8 +251,9 @@ Validation guidance and failure injection methods are in
   Selection belongs to the Books ViewModel and follows book IDs across these views.
   Selecting a whole shelf updates only its members. Reordering uses the full custom
   shelf order and is available from the unfiltered overview outside selection mode.
-  The view sheet applies edited fields together through `BookshelfSettingsRepository`;
-  in-flight library loads preserve view settings committed since the load began.
+  The view sheet reads the current library settings. Each control updates its field
+  through `BookshelfSettingsRepository` in tap order. In-flight library loads
+  preserve view settings committed since the load began.
 - `BookshelfViewModel` owns import progress from folder scanning through the final
   shelf load. File and folder pickers retain the originating shelf across Activity
   recreation. New EPUBs record that membership with their initial metadata;

@@ -349,11 +349,11 @@ class BookshelfViewModelTest {
     @Test
     fun changeCollapsedThumbnailsPublishesStateAndSurvivesReload() {
         val viewModel = BookshelfViewModel(FakeBookshelfRepository(), testScope())
-        viewModel.editView { it.copy(hideCollapsedShelfThumbnails = true) }
+        viewModel.updateViewSettings { it.copy(hideCollapsedShelfThumbnails = true) }
         assertTrue(viewModel.uiState.value.hideCollapsedShelfThumbnails)
         viewModel.reloadBookEntries()
         assertTrue(viewModel.uiState.value.hideCollapsedShelfThumbnails)
-        viewModel.editView { it.copy(hideCollapsedShelfThumbnails = false) }
+        viewModel.updateViewSettings { it.copy(hideCollapsedShelfThumbnails = false) }
         viewModel.reloadBookEntries()
         assertFalse(viewModel.uiState.value.hideCollapsedShelfThumbnails)
     }
@@ -364,12 +364,32 @@ class BookshelfViewModelTest {
         val repository = FakeBookshelfRepository(coverModeGate = persistenceGate)
         val viewModel = BookshelfViewModel(repository, testScope())
 
-        viewModel.editView { it.copy(coverMode = BookshelfCoverMode.Hide) }
+        viewModel.updateViewSettings { it.copy(coverMode = BookshelfCoverMode.Hide) }
 
         assertEquals(listOf(BookshelfCoverMode.Hide), repository.viewSettingsWrites.map { it.coverMode })
         assertEquals(BookshelfCoverMode.Show, viewModel.uiState.value.coverMode)
         persistenceGate.complete(Unit)
         assertEquals(BookshelfCoverMode.Hide, viewModel.uiState.value.coverMode)
+    }
+
+    @Test
+    fun rapidViewChangesPreserveTapOrderAcrossPendingWrites() {
+        val gate = CompletableDeferred<Unit>()
+        val repository = FakeBookshelfRepository(coverModeGate = gate)
+        val viewModel = BookshelfViewModel(repository, testScope())
+
+        viewModel.updateViewSettings { it.copy(homeLayout = BookshelfHomeLayout.List) }
+        viewModel.updateViewSettings { it.copy(coverMode = BookshelfCoverMode.Blur) }
+        viewModel.updateViewSettings { it.copy(homeLayout = BookshelfHomeLayout.Grid) }
+        gate.complete(Unit)
+
+        val expected = BookshelfSettings(homeLayout = BookshelfHomeLayout.Grid, coverMode = BookshelfCoverMode.Blur)
+        assertEquals(expected, repository.settings)
+        assertEquals(expected, viewModel.uiState.value.viewSettings)
+        assertEquals(
+            listOf(BookshelfHomeLayout.List, BookshelfHomeLayout.List, BookshelfHomeLayout.Grid),
+            repository.viewSettingsWrites.map { it.homeLayout },
+        )
     }
 
     @Test
@@ -381,8 +401,8 @@ class BookshelfViewModelTest {
         val viewModel = BookshelfViewModel(repository, testScope())
 
         viewModel.reloadBookEntries()
-        viewModel.editView { it.copy(homeLayout = BookshelfHomeLayout.List) }
-        viewModel.editView { it.copy(showCompleted = false) }
+        viewModel.updateViewSettings { it.copy(homeLayout = BookshelfHomeLayout.List) }
+        viewModel.updateViewSettings { it.copy(showCompleted = false) }
         finishStaleLoad.complete(Unit)
 
         assertEquals(BookshelfHomeLayout.List, viewModel.uiState.value.homeLayout)
@@ -788,9 +808,9 @@ class BookshelfViewModelTest {
 
         viewModel.reloadBookEntries()
         assertEquals(listOf("newer", "older"), viewModel.uiState.value.remoteBookEntries.map { it.id })
-        viewModel.editView { it.copy(sortOption = BookSortOption.Title) }
+        viewModel.updateViewSettings { it.copy(sortOption = BookSortOption.Title) }
         assertEquals(listOf("older", "newer"), viewModel.uiState.value.remoteBookEntries.map { it.id })
-        viewModel.editView { it.copy(sortOption = BookSortOption.Recent) }
+        viewModel.updateViewSettings { it.copy(sortOption = BookSortOption.Recent) }
         assertEquals(listOf("newer", "older"), viewModel.uiState.value.remoteBookEntries.map { it.id })
 
         repository.remoteEntries = listOf(newer, older.copy(syncFiles = older.syncFiles.copy(
@@ -813,7 +833,7 @@ class BookshelfViewModelTest {
 
         val gate = CompletableDeferred<Unit>()
         repository.remoteLoadGate = gate
-        viewModel.editView { it.copy(sortOption = BookSortOption.Title) }
+        viewModel.updateViewSettings { it.copy(sortOption = BookSortOption.Title) }
         assertEquals(listOf("unknown", "recent"), viewModel.uiState.value.remoteBookEntries.map { it.id })
         gate.complete(Unit)
         assertEquals(listOf("unknown", "recent"), viewModel.uiState.value.remoteBookEntries.map { it.id })
@@ -824,7 +844,7 @@ class BookshelfViewModelTest {
         val repository = FakeBookshelfRepository()
         val viewModel = BookshelfViewModel(repository, testScope())
 
-        viewModel.editView { it.copy(sortOption = BookSortOption.Title, homeLayout = BookshelfHomeLayout.List) }
+        viewModel.updateViewSettings { it.copy(sortOption = BookSortOption.Title, homeLayout = BookshelfHomeLayout.List) }
 
         assertEquals(BookshelfHomeLayout.List, viewModel.uiState.value.homeLayout)
         assertEquals(BookSortOption.Title, viewModel.uiState.value.sortOption)
@@ -841,7 +861,7 @@ class BookshelfViewModelTest {
         val viewModel = BookshelfViewModel(repository, testScope())
         viewModel.reloadBookEntries()
 
-        viewModel.editView { it.copy(showReading = true) }
+        viewModel.updateViewSettings { it.copy(showReading = true) }
 
         assertEquals(listOf(true), repository.viewSettingsWrites.map { it.showReading })
         assertTrue(viewModel.uiState.value.showReading)
@@ -2139,11 +2159,6 @@ class BookshelfViewModelTest {
         val syncStats: Boolean,
         val syncAudioBook: Boolean,
     )
-
-    private fun BookshelfViewModel.editView(edit: (BookshelfSettings) -> BookshelfSettings) {
-        val original = uiState.value.viewSettings
-        applyViewSettings(original, edit(original))
-    }
 
     private class FakeBookshelfRepository(
         var entries: List<BookEntry> = emptyList(),

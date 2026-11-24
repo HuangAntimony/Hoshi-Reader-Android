@@ -331,22 +331,35 @@ class BookshelfHomeTest {
     }
 
     @Test
-    fun viewSheetStagesAllChangesUntilDoneAndDismissDiscardsEdits() {
-        val state = homeWithShelves("Novels")
-        val saved = mutableListOf<BookshelfSettings>()
-        compose.setContent { HoshiReaderTheme { BookshelfFixture(state, onApplyView = { _, edited -> saved += edited }) } }
+    fun viewSheetAppliesEachChoiceWhileOpenAndKeepsItAfterDismissal() {
+        var state by mutableStateOf(homeWithShelves("Novels"))
+        compose.setContent {
+            HoshiReaderTheme {
+                BookshelfFixture(state, onViewSettingsChange = { change ->
+                    val edited = change(state.viewSettings)
+                    state = state.copy(homeLayout = edited.homeLayout, sortOption = edited.sortOption,
+                        coverMode = edited.coverMode, showReading = edited.showReading,
+                        showCompleted = edited.showCompleted, hideCollapsedShelfThumbnails = edited.hideCollapsedShelfThumbnails)
+                })
+            }
+        }
         chooseHomeAction(R.string.bookshelf_tool_view)
+        val expected = state.viewSettings.copy(homeLayout = BookshelfHomeLayout.List, sortOption = BookSortOption.Title,
+            coverMode = BookshelfCoverMode.Hide, showReading = true, showCompleted = false, hideCollapsedShelfThumbnails = true)
         compose.onNodeWithText(text(R.string.bookshelf_home_layout_list)).performClick()
-        compose.onNodeWithText(text(R.string.bookshelf_sort_title)).performClick()
-        compose.runOnIdle { assertTrue(saved.isEmpty()) }
-        compose.onNodeWithText(text(R.string.action_done)).performClick()
-        compose.runOnIdle { assertEquals(listOf(state.viewSettings.copy(homeLayout = BookshelfHomeLayout.List,
-            sortOption = BookSortOption.Title)), saved) }
-        chooseHomeAction(R.string.bookshelf_tool_view)
-        compose.onNodeWithText(text(R.string.bookshelf_cover_mode_hide)).performClick()
-        androidx.test.espresso.Espresso.pressBack()
+        compose.runOnIdle { assertEquals(expected.homeLayout, state.homeLayout) }
+        for (option in listOf(R.string.bookshelf_sort_title, R.string.bookshelf_cover_mode_hide,
+            R.string.bookshelf_reading_shelf, R.string.bookshelf_completed_shelf, R.string.bookshelf_hide_collapsed_shelf_thumbnails)) {
+            compose.onNodeWithText(text(option)).performScrollTo().performClick()
+        }
+        compose.runOnIdle { assertEquals(expected, state.viewSettings) }
         compose.onNodeWithText(text(R.string.action_done)).assertDoesNotExist()
-        compose.runOnIdle { assertEquals(1, saved.size) }
+        androidx.test.espresso.Espresso.pressBack()
+        compose.onNodeWithText(text(R.string.bookshelf_view_options)).assertDoesNotExist()
+        chooseHomeAction(R.string.bookshelf_tool_view)
+        compose.onNodeWithText(text(R.string.bookshelf_home_layout_list)).assertIsOn()
+        compose.onNodeWithText(text(R.string.bookshelf_completed_shelf)).assertIsOff()
+        compose.runOnIdle { assertEquals(expected, state.viewSettings) }
     }
 
     @Test
@@ -679,7 +692,7 @@ class BookshelfHomeTest {
         ))
         compose.setContent {
             HoshiReaderTheme {
-                BookshelfFixture(state, onApplyView = { _, edited -> state = state.copy(homeLayout = edited.homeLayout) })
+                BookshelfFixture(state, onViewSettingsChange = { edit -> state = state.copy(homeLayout = edit(state.viewSettings).homeLayout) })
             }
         }
         fun bounds(label: String, unmerged: Boolean = false) =
@@ -690,7 +703,7 @@ class BookshelfHomeTest {
         compose.onNodeWithContentDescription(text(R.string.action_back)).performClick()
         chooseHomeAction(R.string.bookshelf_tool_view)
         compose.onNodeWithText(text(R.string.bookshelf_home_layout_list)).performClick()
-        compose.onNodeWithText(text(R.string.action_done)).performClick()
+        androidx.test.espresso.Espresso.pressBack()
         compose.runOnIdle { assertEquals(BookshelfHomeLayout.List, state.homeLayout) }
 
         shelves.forEachIndexed { index, shelf ->
@@ -872,7 +885,7 @@ class BookshelfHomeTest {
         compose.setContent { HoshiReaderTheme { BookshelfFixture(state) } }
         compose.onNodeWithText("Novels").performClick()
         chooseHomeAction(R.string.bookshelf_tool_view)
-        compose.onNodeWithText(text(R.string.action_done)).performClick()
+        androidx.test.espresso.Espresso.pressBack()
         openSearch()
         compose.onNodeWithTag(BookshelfHomeGridTag).performScrollToNode(hasText("Book 38"))
         compose.onNode(hasSetTextAction()).performTextInput("Another")

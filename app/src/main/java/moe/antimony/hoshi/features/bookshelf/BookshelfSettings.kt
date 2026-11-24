@@ -29,17 +29,7 @@ data class BookshelfSettings(
     val coverMode: BookshelfCoverMode = BookshelfCoverMode.Show,
     val homeLayout: BookshelfHomeLayout = BookshelfHomeLayout.Grid,
     val showCompleted: Boolean = true,
-) : java.io.Serializable {
-    internal fun applyingChanges(original: BookshelfSettings, edited: BookshelfSettings) = BookshelfSettings(
-        sortOption = if (original.sortOption != edited.sortOption) edited.sortOption else sortOption,
-        homeLayout = if (original.homeLayout != edited.homeLayout) edited.homeLayout else homeLayout,
-        coverMode = if (original.coverMode != edited.coverMode) edited.coverMode else coverMode,
-        showReading = if (original.showReading != edited.showReading) edited.showReading else showReading,
-        showCompleted = if (original.showCompleted != edited.showCompleted) edited.showCompleted else showCompleted,
-        hideCollapsedShelfThumbnails = if (original.hideCollapsedShelfThumbnails != edited.hideCollapsedShelfThumbnails)
-            edited.hideCollapsedShelfThumbnails else hideCollapsedShelfThumbnails,
-    )
-}
+)
 
 class BookshelfSettingsRepository(
     private val dataStore: DataStore<Preferences>,

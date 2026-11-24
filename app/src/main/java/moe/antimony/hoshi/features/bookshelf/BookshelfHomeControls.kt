@@ -289,39 +289,39 @@ internal fun BookshelfSelectionControls(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BookshelfViewSheet(
-    original: BookshelfSettings,
+    settings: BookshelfSettings,
     onDismiss: () -> Unit,
-    onApply: (BookshelfSettings) -> Unit,
+    onSettingsChange: ((BookshelfSettings) -> BookshelfSettings) -> Unit,
 ) {
-    var draft by rememberSaveable { mutableStateOf(original) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
         containerColor = hoshiSurfaces.overlay,
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.bookshelf_view_options), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = { onApply(draft) }) { Text(stringResource(R.string.action_done)) }
-            }
+            Text(stringResource(R.string.bookshelf_view_options), style = MaterialTheme.typography.titleLarge)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-                ViewChoice(R.string.bookshelf_home_layout, BookshelfHomeLayout.entries, draft.homeLayout, {
+                ViewChoice(R.string.bookshelf_home_layout, BookshelfHomeLayout.entries, settings.homeLayout, {
                     if (it == BookshelfHomeLayout.Grid) R.string.bookshelf_home_layout_grid else R.string.bookshelf_home_layout_list
-                }) { draft = draft.copy(homeLayout = it) }
-                ViewChoice(R.string.bookshelf_sort_books, BookSortOption.entries, draft.sortOption, {
+                }) { value -> onSettingsChange { it.copy(homeLayout = value) } }
+                ViewChoice(R.string.bookshelf_sort_books, BookSortOption.entries, settings.sortOption, {
                     if (it == BookSortOption.Recent) R.string.bookshelf_sort_recent else R.string.bookshelf_sort_title
-                }) { draft = draft.copy(sortOption = it) }
-                ViewChoice(R.string.bookshelf_covers, BookshelfCoverMode.entries, draft.coverMode, {
+                }) { value -> onSettingsChange { it.copy(sortOption = value) } }
+                ViewChoice(R.string.bookshelf_covers, BookshelfCoverMode.entries, settings.coverMode, {
                     when (it) {
                         BookshelfCoverMode.Show -> R.string.bookshelf_cover_mode_show
                         BookshelfCoverMode.Blur -> R.string.bookshelf_cover_mode_blur
                         BookshelfCoverMode.Hide -> R.string.bookshelf_cover_mode_hide
                     }
-                }) { draft = draft.copy(coverMode = it) }
-                ViewToggle(R.string.bookshelf_reading_shelf, draft.showReading) { draft = draft.copy(showReading = it) }
-                ViewToggle(R.string.bookshelf_completed_shelf, draft.showCompleted) { draft = draft.copy(showCompleted = it) }
-                ViewToggle(R.string.bookshelf_hide_collapsed_shelf_thumbnails, draft.hideCollapsedShelfThumbnails) {
-                    draft = draft.copy(hideCollapsedShelfThumbnails = it)
+                }) { value -> onSettingsChange { it.copy(coverMode = value) } }
+                ViewToggle(R.string.bookshelf_reading_shelf, settings.showReading) {
+                    onSettingsChange { it.copy(showReading = !it.showReading) }
+                }
+                ViewToggle(R.string.bookshelf_completed_shelf, settings.showCompleted) {
+                    onSettingsChange { it.copy(showCompleted = !it.showCompleted) }
+                }
+                ViewToggle(R.string.bookshelf_hide_collapsed_shelf_thumbnails, settings.hideCollapsedShelfThumbnails) {
+                    onSettingsChange { it.copy(hideCollapsedShelfThumbnails = !it.hideCollapsedShelfThumbnails) }
                 }
             }
         }
@@ -352,9 +352,9 @@ private fun <T> ViewChoice(@StringRes title: Int, values: List<T>, selected: T, 
 }
 
 @Composable
-private fun ViewToggle(@StringRes label: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun ViewToggle(@StringRes label: Int, checked: Boolean, onToggle: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Switch, onValueChange = onChange).padding(vertical = 6.dp),
+        Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Switch, onValueChange = { onToggle() }).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

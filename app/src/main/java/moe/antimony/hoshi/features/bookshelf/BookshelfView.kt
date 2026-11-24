@@ -337,7 +337,7 @@ fun BookshelfView(
         snackbarHostState = snackbarHostState,
         layoutSpec = layoutSpec,
         state = uiState,
-        onApplyView = booksViewModel::applyViewSettings,
+        onViewSettingsChange = booksViewModel::updateViewSettings,
         onStartSelecting = booksViewModel::startSelecting,
         onClearSelection = booksViewModel::clearSelection,
         onToggleSelectedBook = booksViewModel::toggleSelectedBook,
@@ -935,7 +935,7 @@ private fun LazyGridScope.googleDriveSection(
 internal fun BooksTab(
     layoutSpec: MainShellLayoutSpec,
     state: BookshelfUiState,
-    onApplyView: (BookshelfSettings, BookshelfSettings) -> Unit,
+    onViewSettingsChange: ((BookshelfSettings) -> BookshelfSettings) -> Unit,
     onStartSelecting: () -> Unit,
     onClearSelection: () -> Unit,
     onToggleSelectedBook: (BookEntry) -> Unit,
@@ -989,7 +989,7 @@ internal fun BooksTab(
     var searchResultShelfKey by rememberSaveable { mutableStateOf<String?>(null) }
     val query = rememberTextFieldState()
     var expandedMenu by rememberSaveable { mutableStateOf<BookshelfFabMenu?>(null) }
-    var editingView by rememberSaveable { mutableStateOf<BookshelfSettings?>(null) }
+    var showViewSettings by rememberSaveable { mutableStateOf(false) }
     var searchActive by rememberSaveable { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -1440,7 +1440,7 @@ internal fun BooksTab(
                         expandedMenu = expandedMenu,
                         onMenuChange = { expandedMenu = it },
                         hasLoadedBooks = state.hasLoadedBooks,
-                        onView = { editingView = state.viewSettings },
+                        onView = { showViewSettings = true },
                         onSelect = {
                             setSearchOrigin(activeShelfKey)
                             closeSearch()
@@ -1522,11 +1522,12 @@ internal fun BooksTab(
                 libraryContent(innerPadding, false, rememberLazyGridState())
             }
         }
-        editingView?.let { original ->
-            BookshelfViewSheet(original, onDismiss = { editingView = null }) { edited ->
-                editingView = null
-                onApplyView(original, edited)
-            }
+        if (showViewSettings && state.hasLoadedBooks) {
+            BookshelfViewSheet(
+                settings = state.viewSettings,
+                onDismiss = { showViewSettings = false },
+                onSettingsChange = onViewSettingsChange,
+            )
         }
     }
 }

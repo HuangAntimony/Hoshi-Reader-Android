@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.LegacyBookMigrationProgress
@@ -110,6 +112,7 @@ internal class BookshelfViewModel : ViewModel {
     @Volatile private var importInProgress = false
     private var reloadAfterImport = false
     private var reloadGeneration = 0
+    private val viewSettingsMutex = Mutex()
     private var viewSettingsRevision = 0
     private var libraryRevision = 0
     private var libraryReloadRequired = false
@@ -673,28 +676,29 @@ internal class BookshelfViewModel : ViewModel {
         }
     }
 
-    fun applyViewSettings(original: BookshelfSettings, edited: BookshelfSettings) {
-        if (original == edited) return
+    fun updateViewSettings(transform: (BookshelfSettings) -> BookshelfSettings) {
         launchBookshelfOperation {
-            val saved = repository.updateViewSettings { it.applyingChanges(original, edited) }
-            viewSettingsRevision++
-            _uiState.update { state ->
-                val sortChanged = saved.sortOption != state.sortOption
-                val entries = if (sortChanged) state.bookEntries.sortedBooks(saved.sortOption) else state.bookEntries
-                val sections = if (sortChanged || saved.showReading != state.showReading) {
-                    bookshelfSections(entries, state.shelves, state.bookProgressById, showReading = saved.showReading, sortOption = saved.sortOption)
-                } else state.sections
-                state.copy(
-                    bookEntries = entries,
-                    sections = sections,
-                    remoteBookEntries = if (sortChanged) state.remoteBookEntries.sortedRemoteBooks(saved.sortOption) else state.remoteBookEntries,
-                    homeLayout = saved.homeLayout,
-                    sortOption = saved.sortOption,
-                    coverMode = saved.coverMode,
-                    showReading = saved.showReading,
-                    showCompleted = saved.showCompleted,
-                    hideCollapsedShelfThumbnails = saved.hideCollapsedShelfThumbnails,
-                )
+            viewSettingsMutex.withLock {
+                val saved = repository.updateViewSettings(transform)
+                viewSettingsRevision++
+                _uiState.update { state ->
+                    val sortChanged = saved.sortOption != state.sortOption
+                    val entries = if (sortChanged) state.bookEntries.sortedBooks(saved.sortOption) else state.bookEntries
+                    val sections = if (sortChanged || saved.showReading != state.showReading) {
+                        bookshelfSections(entries, state.shelves, state.bookProgressById, showReading = saved.showReading, sortOption = saved.sortOption)
+                    } else state.sections
+                    state.copy(
+                        bookEntries = entries,
+                        sections = sections,
+                        remoteBookEntries = if (sortChanged) state.remoteBookEntries.sortedRemoteBooks(saved.sortOption) else state.remoteBookEntries,
+                        homeLayout = saved.homeLayout,
+                        sortOption = saved.sortOption,
+                        coverMode = saved.coverMode,
+                        showReading = saved.showReading,
+                        showCompleted = saved.showCompleted,
+                        hideCollapsedShelfThumbnails = saved.hideCollapsedShelfThumbnails,
+                    )
+                }
             }
         }
     }
