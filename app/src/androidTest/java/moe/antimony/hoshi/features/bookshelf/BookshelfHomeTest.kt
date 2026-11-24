@@ -400,6 +400,25 @@ class BookshelfHomeTest {
     }
 
     @Test
+    fun toolbarSearchOpensAtFullWidthAndWaitsForInputBeforeLayingOutResults() {
+        compose.setContent { HoshiReaderTheme { BookshelfFixture(homeWithShelves("Novels")) } }
+        val input = hasSetTextAction() and hasAnyAncestor(isDialog())
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onNodeWithContentDescription(text(R.string.bookshelf_home_search)).performClick()
+            compose.mainClock.advanceTimeUntil(1_000) {
+                compose.onAllNodes(input).fetchSemanticsNodes().any { it.size.width > 0 }
+            }
+            val initialWidth = compose.onNode(input).fetchSemanticsNode().size.width
+            compose.mainClock.advanceTimeBy(600)
+            assertEquals(compose.onNode(input).fetchSemanticsNode().size.width, initialWidth)
+            compose.onNode(hasTestTag(BookshelfHomeGridTag) and hasAnyAncestor(isDialog())).assertDoesNotExist()
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
     fun searchFindsBooksInsideShelvesWithoutOpeningTheShelf() {
         val book = testBook("a", "A lake", author = "Moon Smith")
         val other = testBook("b", "Unrelated")

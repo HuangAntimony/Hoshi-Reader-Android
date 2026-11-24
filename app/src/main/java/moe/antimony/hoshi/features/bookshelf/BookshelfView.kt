@@ -8,6 +8,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -1006,7 +1007,11 @@ internal fun BooksTab(
         shapes = bookshelfHomeShapes,
         typography = MaterialTheme.typography,
     ) {
-        val searchState = rememberSearchBarState()
+        // Search opens from a toolbar icon, so there is no collapsed search field to expand from.
+        val searchState = rememberSearchBarState(
+            animationSpecForExpand = snap(),
+            animationSpecForCollapse = snap(),
+        )
         LaunchedEffect(query, searchGridState) {
             snapshotFlow { query.text.toString().trim() }.drop(1).collect { searchGridState.scrollToItem(0) }
         }
@@ -1019,13 +1024,6 @@ internal fun BooksTab(
                 if (home.shelves.none { it.section.layoutKey == shelfMenu?.key }) shelfMenu = null
             }
             var draggingShelf by remember { mutableStateOf(false) }
-            val filteredLocalBooks = remember(state.bookEntries, term) { searchBookshelfBooks(state.bookEntries, term) }
-            val visibleRemoteBooks = remember(state.remoteBookEntries, term) {
-                if (searching) state.remoteBookEntries.filter { it.title.contains(term, ignoreCase = true) } else state.remoteBookEntries
-            }
-            val visibleShelfCards = remember(home.shelves, term) {
-                if (searching) home.shelves.filter { it.shelf.name.contains(term, ignoreCase = true) } else home.shelves
-            }
             BoxWithConstraints(Modifier.fillMaxSize().padding(innerPadding)) {
                 val contentWidthDp = layoutSpec.constrainedContentWidthDp(maxWidth.value.toInt())
                 val bookContentAlignment = if (layoutSpec.navigationLayout == MainShellNavigationLayout.NavigationRail) {
@@ -1042,7 +1040,7 @@ internal fun BooksTab(
                     state.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
                     }
-                    !state.hasLoadedBooks -> Box(Modifier.fillMaxSize())
+                    !state.hasLoadedBooks || (searching && term.isEmpty()) -> Unit
                     emptyLibrary && !searching -> EmptyBooksView(
                         enabled = !fileTaskBlocked,
                         onImport = onImportFiles,
@@ -1051,6 +1049,13 @@ internal fun BooksTab(
                             .padding(horizontal = layoutSpec.pageHorizontalPaddingDp.dp),
                     )
                     else -> {
+                        val filteredLocalBooks = remember(state.bookEntries, term) { searchBookshelfBooks(state.bookEntries, term) }
+                        val visibleRemoteBooks = remember(state.remoteBookEntries, term) {
+                            if (searching) state.remoteBookEntries.filter { it.title.contains(term, ignoreCase = true) } else state.remoteBookEntries
+                        }
+                        val visibleShelfCards = remember(home.shelves, term) {
+                            if (searching) home.shelves.filter { it.shelf.name.contains(term, ignoreCase = true) } else home.shelves
+                        }
                         val pullRefreshState = rememberPullToRefreshState()
                         val pullRefreshEnabled = openedSection == null && !searching && shouldEnableBookshelfPullRefresh(
                             syncSettings = syncSettings,
