@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -1124,7 +1123,6 @@ internal fun BooksTab(
                         val bookSpan = if (listLayout) gridColumns else shelfColumns
                         val shelfWidth = (contentWidthDp - layoutSpec.pageHorizontalPaddingDp * 2 -
                             (shelfColumns - 1) * layoutSpec.bookGridSpacingDp) / shelfColumns
-                        val shelfHeight = ((shelfWidth - 16) / BookCoverAspectRatio + 48).coerceIn(205f, 346f).dp
                         val shelvesExpanded = searching || (state.shelfExpansionState[CustomShelvesCollapseKey] ?: true)
                         val shelfKeysAreUnique = home.shelves.distinctBy { it.shelf.name.syncKey() }.size == home.shelves.size
                         val canReorderShelves = detail == null && !searchVisible && !state.isSelecting && shelvesExpanded &&
@@ -1138,7 +1136,7 @@ internal fun BooksTab(
                             items = if (detail == null && shelvesExpanded) visibleShelfCards else emptyList(),
                             itemKey = { it.section.layoutKey },
                             enabled = canReorderShelves,
-                            rowHeight = shelfHeight,
+                            rowHeight = shelfCardHeight(shelfWidth.dp),
                             verticalPadding = 0.dp,
                             itemShape = MaterialTheme.shapes.large,
                             liftedSurface = { content -> LiftedShelfPreview(content) },
@@ -1188,28 +1186,18 @@ internal fun BooksTab(
                                 },
                             )
                         }
-                        val renderBook: @Composable (BookshelfSectionModel, BookEntry, Boolean) -> Unit = { section, entry, preview ->
-                            val id = entry.metadata.id
-                            val showMenu = {
-                                if (!state.isSelecting) onContextMenuTargetChange(bookContextMenuTarget(section, entry))
-                            }
-                            Box {
-                                if (preview) {
-                                    BookCoverCard(
-                                        title = entry.displayTitle,
-                                        author = entry.metadata.author,
-                                        coverSource = state.coverSourcesById[id],
-                                        coverMode = state.coverMode,
-                                        modifier = Modifier
-                                            .width(layoutSpec.collapsedShelfPreviewCoverWidthDp(contentWidthDp).dp)
-                                            .combinedClickable(
-                                                enabled = !fileTaskBlocked,
-                                                onClick = { onShelfExpandedChange(section.layoutKey, true) },
-                                                onLongClick = showMenu.takeUnless { state.isSelecting },
-                                            ),
-                                        neutralFallback = true,
-                                    )
-                                } else {
+                        fun LazyGridScope.bookItems(section: BookshelfSectionModel) {
+                            items(
+                                items = section.books,
+                                key = { "${section.layoutKey}:${it.metadata.id}" },
+                                span = { GridItemSpan(bookSpan) },
+                                contentType = { "book" },
+                            ) { entry ->
+                                val id = entry.metadata.id
+                                val showMenu = {
+                                    if (!state.isSelecting) onContextMenuTargetChange(bookContextMenuTarget(section, entry))
+                                }
+                                Box {
                                     BookGridCell(
                                         entry = entry,
                                         progress = state.bookProgressById[id] ?: 0.0,
@@ -1226,37 +1214,29 @@ internal fun BooksTab(
                                         onToggleSelected = { onToggleSelectedBook(entry) },
                                         onLongPress = showMenu,
                                     )
+                                    BookContextMenu(
+                                        entry = entry,
+                                        readingState = state.bookReadingStateById[id] ?: BookReadingState(),
+                                        shelves = state.shelves,
+                                        currentShelfName = section.shelfName ?: shelfNamesByBook[id],
+                                        hideMove = section.isReading,
+                                        expanded = isBookContextMenuExpanded(contextMenuTarget, section, entry),
+                                        onDismiss = { onContextMenuTargetChange(null) },
+                                        onMoveBook = onMoveBook,
+                                        onCreateShelfForBook = onCreateShelfForBook,
+                                        onMarkReadCandidate = onMarkReadCandidate,
+                                        onMarkUnreadCandidate = onMarkUnreadCandidate,
+                                        onRenameCandidate = onRenameCandidate,
+                                        onDeleteCandidate = onDeleteCandidate,
+                                        onExportCandidate = onExportCandidate,
+                                        profileState = profileState,
+                                        onSetBookProfile = onSetBookProfile,
+                                        syncSettings = syncSettings,
+                                        onSyncBook = onSyncBook,
+                                        onDownloadBook = onDownloadBook,
+                                    )
                                 }
-                                BookContextMenu(
-                                    entry = entry,
-                                    readingState = state.bookReadingStateById[id] ?: BookReadingState(),
-                                    shelves = state.shelves,
-                                    currentShelfName = section.shelfName ?: shelfNamesByBook[id],
-                                    hideMove = section.isReading,
-                                    expanded = isBookContextMenuExpanded(contextMenuTarget, section, entry),
-                                    onDismiss = { onContextMenuTargetChange(null) },
-                                    onMoveBook = onMoveBook,
-                                    onCreateShelfForBook = onCreateShelfForBook,
-                                    onMarkReadCandidate = onMarkReadCandidate,
-                                    onMarkUnreadCandidate = onMarkUnreadCandidate,
-                                    onRenameCandidate = onRenameCandidate,
-                                    onDeleteCandidate = onDeleteCandidate,
-                                    onExportCandidate = onExportCandidate,
-                                    profileState = profileState,
-                                    onSetBookProfile = onSetBookProfile,
-                                    syncSettings = syncSettings,
-                                    onSyncBook = onSyncBook,
-                                    onDownloadBook = onDownloadBook,
-                                )
                             }
-                        }
-                        fun LazyGridScope.bookItems(section: BookshelfSectionModel) {
-                            items(
-                                items = section.books,
-                                key = { "${section.layoutKey}:${it.metadata.id}" },
-                                span = { GridItemSpan(bookSpan) },
-                                contentType = { "book" },
-                            ) { entry -> renderBook(section, entry, false) }
                         }
 
                         fun LazyGridScope.expandableBookSection(section: BookshelfSectionModel) {
@@ -1268,12 +1248,22 @@ internal fun BooksTab(
                                 bookItems(section)
                             } else if (section.isReading && !state.hideCollapsedShelfThumbnails) {
                                 item(key = "preview:reading", span = { GridItemSpan(maxLineSpan) }) {
+                                    val previewWidth = layoutSpec.collapsedShelfPreviewCoverWidthDp(contentWidthDp).dp
                                     LazyRow(
                                         contentPadding = PaddingValues(vertical = 4.dp),
                                         horizontalArrangement = Arrangement.spacedBy(CollapsedShelfCoverSpacingDp.dp),
                                     ) {
                                         items(section.books, key = { it.metadata.id }) { entry ->
-                                            renderBook(section, entry, true)
+                                            BookCoverCard(
+                                                title = entry.displayTitle,
+                                                author = entry.metadata.author,
+                                                coverSource = state.coverSourcesById[entry.metadata.id],
+                                                coverMode = state.coverMode,
+                                                modifier = Modifier.width(previewWidth).clickable(enabled = !fileTaskBlocked) {
+                                                    onShelfExpandedChange(section.layoutKey, true)
+                                                },
+                                                neutralFallback = true,
+                                            )
                                         }
                                     }
                                 }
@@ -1350,7 +1340,7 @@ internal fun BooksTab(
                                                             coverSources = state.coverSourcesById,
                                                             coverMode = state.coverMode,
                                                             compact = true,
-                                                            modifier = Modifier.width(previewWidth).aspectRatio(BookCoverAspectRatio),
+                                                            modifier = Modifier.width(previewWidth),
                                                         )
                                                     }
                                                 }

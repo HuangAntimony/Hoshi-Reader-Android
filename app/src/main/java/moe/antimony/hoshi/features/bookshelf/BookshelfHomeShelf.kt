@@ -3,7 +3,6 @@ package moe.antimony.hoshi.features.bookshelf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -32,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.BookEntry
@@ -53,6 +54,17 @@ import moe.antimony.hoshi.ui.hoshiSingleLineTextFieldLineLimits
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
 internal data class BookshelfHomeShelfMenu(val key: String, val phase: ReorderHoldMenuPhase = ReorderHoldMenuPhase.Released)
+
+private val ShelfStackSideInset = 10.dp
+
+@Composable
+internal fun shelfCardHeight(width: Dp): Dp {
+    val coverHeight = ((width - ShelfStackSideInset * 2) / BookCoverAspectRatio).coerceIn(0.dp, 300.dp)
+    val typography = MaterialTheme.typography
+    return with(LocalDensity.current) {
+        coverHeight + typography.titleMedium.lineHeight.toDp() + typography.bodySmall.lineHeight.toDp()
+    }
+}
 
 @Composable
 internal fun BookshelfHomeShelfCard(
@@ -96,10 +108,7 @@ private fun ShelfCardContent(
     modifier: Modifier,
     cover: @Composable (Modifier) -> Unit,
 ) {
-    Column(
-        modifier = modifier.padding(top = 5.dp, bottom = 3.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    Column(modifier) {
         cover(Modifier.fillMaxWidth().weight(1f))
         ShelfCardText(name, bookCount)
     }
@@ -115,8 +124,8 @@ internal fun ShelfCoverStack(
 ) {
     val spacingScale = if (compact) 0.5f else 1f
     BoxWithConstraints(
-        modifier = modifier.clearAndSetSemantics {}.padding(start = 10.dp * spacingScale, end = 10.dp * spacingScale, top = 8.dp * spacingScale),
-        contentAlignment = if (compact) Alignment.Center else Alignment.BottomCenter,
+        modifier = modifier.clearAndSetSemantics {}.padding(horizontal = ShelfStackSideInset * spacingScale),
+        contentAlignment = Alignment.Center,
     ) {
         val face = Modifier.width(minOf(maxWidth, maxHeight * BookCoverAspectRatio)).aspectRatio(BookCoverAspectRatio)
         if (books.isEmpty()) {

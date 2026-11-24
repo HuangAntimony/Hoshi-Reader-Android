@@ -3,7 +3,6 @@ package moe.antimony.hoshi.features.bookshelf
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -88,7 +87,7 @@ class BookshelfHomeTest {
                     for (compact in listOf(false, true)) {
                         ShelfCoverStack(
                             books.take(count), emptyMap(), BookshelfCoverMode.Hide, compact,
-                            Modifier.testTag("stack-$compact").width(if (compact) 80.dp else 160.dp).aspectRatio(BookCoverAspectRatio),
+                            Modifier.testTag("stack-$compact").width(if (compact) 80.dp else 160.dp),
                         )
                     }
                 }
@@ -335,7 +334,9 @@ class BookshelfHomeTest {
         val header = compose.onNodeWithText(text(R.string.bookshelf_section_reading))
         val progressLabel = compose.onNodeWithText("50.0%")
         progressLabel.assertDoesNotExist()
-        compose.onNodeWithText(book.displayTitle).performClick()
+        val thumbnail = compose.onNodeWithText(book.displayTitle)
+        assertTrue(SemanticsActions.OnLongClick !in thumbnail.fetchSemanticsNode().config)
+        thumbnail.performClick()
         compose.runOnIdle { assertTrue(opened.isEmpty()) }
         progressLabel.assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(listOf(book), opened) }
@@ -345,7 +346,8 @@ class BookshelfHomeTest {
         compose.runOnIdle { state = state.copy(hideCollapsedShelfThumbnails = true) }
         compose.onNodeWithText(book.displayTitle).assertDoesNotExist()
         header.performClick()
-        progressLabel.assertIsDisplayed()
+        progressLabel.assertIsDisplayed().performTouchInput { longClick() }
+        compose.onNodeWithText(text(R.string.bookshelf_mark)).assertIsDisplayed()
     }
 
     @Test
