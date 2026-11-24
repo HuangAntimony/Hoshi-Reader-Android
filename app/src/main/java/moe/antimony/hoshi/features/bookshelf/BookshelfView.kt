@@ -15,6 +15,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.combinedClickable
@@ -129,6 +130,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.drop
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -1154,19 +1156,6 @@ internal fun BooksTab(
                             },
                         ) { card, _, longPress, lifted, _ ->
                             val shelfKey = card.section.layoutKey
-                            val coverEntry = card.section.books.firstOrNull { it.metadata.id in state.coverSourcesById }
-                            val cover: (@Composable (Modifier) -> Unit)? = coverEntry?.let { entry ->
-                                { coverModifier ->
-                                    BookCoverCard(
-                                        title = entry.displayTitle,
-                                        author = entry.metadata.author,
-                                        coverSource = state.coverSourcesById[entry.metadata.id],
-                                        coverMode = state.coverMode,
-                                        modifier = coverModifier,
-                                        framed = false,
-                                    )
-                                }
-                            }
                             val menu = shelfMenu?.takeIf { !lifted && it.key == shelfKey }
                             val moveIndex = if (menu != null && LocalHoshiEInkMode.current && canReorderShelves)
                                 home.shelves.indexOf(card) else -1
@@ -1192,7 +1181,9 @@ internal fun BooksTab(
                                 onDismissMenu = { if (shelfMenu?.key == shelfKey) shelfMenu = null },
                                 onRename = { onRenameShelf(card.shelf) },
                                 onDelete = { onDeleteShelf(card.shelf) },
-                                cover = cover,
+                                cover = { modifier ->
+                                    ShelfCoverStack(card.section.books, state.coverSourcesById, state.coverMode, compact = false, modifier = modifier)
+                                },
                             )
                         }
                         val renderBook: @Composable (BookshelfSectionModel, BookEntry, Boolean) -> Unit = { section, entry, preview ->
@@ -1214,7 +1205,7 @@ internal fun BooksTab(
                                                 onClick = { onShelfExpandedChange(section.layoutKey, true) },
                                                 onLongClick = showMenu.takeUnless { state.isSelecting },
                                             ),
-                                        framed = false,
+                                        neutralFallback = true,
                                     )
                                 } else {
                                     BookGridCell(
@@ -1223,7 +1214,7 @@ internal fun BooksTab(
                                         downloadProgress = state.remoteImportProgressById[id],
                                         coverSource = state.coverSourcesById[id],
                                         coverMode = state.coverMode,
-                                        framedCover = detail != null,
+                                        neutralFallback = detail == null || listLayout,
                                         layoutSpec = layoutSpec,
                                         listLayout = listLayout,
                                         isSelecting = state.isSelecting,
@@ -1341,27 +1332,23 @@ internal fun BooksTab(
                                     }
                                     with(reorder) { reorderableItems(shelfGroup, span = { GridItemSpan(bookColumns) }) }
                                     if (!shelvesExpanded && !state.hideCollapsedShelfThumbnails) {
-                                        val representativeBooks = visibleShelfCards
-                                            .take(layoutSpec.collapsedShelfPreviewColumns(contentWidthDp))
-                                            .mapNotNull { card ->
-                                                card.section.books.firstOrNull { it.metadata.id in state.coverSourcesById }
-                                            }
-                                        if (representativeBooks.isNotEmpty()) {
-                                            item(key = "preview:custom-shelves", span = { GridItemSpan(maxLineSpan) }) {
-                                                Row(
-                                                    Modifier.fillMaxWidth().clickable(enabled = !fileTaskBlocked) {
-                                                        onShelfExpandedChange(CustomShelvesCollapseKey, true)
-                                                    },
-                                                    horizontalArrangement = Arrangement.spacedBy(CollapsedShelfCoverSpacingDp.dp),
-                                                ) {
-                                                    representativeBooks.forEach { entry ->
-                                                        BookCoverCard(
-                                                            title = entry.displayTitle,
-                                                            author = entry.metadata.author,
-                                                            coverSource = state.coverSourcesById[entry.metadata.id],
+                                        item(key = "preview:custom-shelves", span = { GridItemSpan(maxLineSpan) }) {
+                                            val previewWidth = layoutSpec.collapsedShelfPreviewCoverWidthDp(contentWidthDp).dp
+                                            val shelvesLabel = stringResource(R.string.bookshelf_shelves)
+                                            Row(
+                                                Modifier.fillMaxWidth()
+                                                    .clickable(enabled = !fileTaskBlocked) { onShelfExpandedChange(CustomShelvesCollapseKey, true) }
+                                                    .semantics { contentDescription = shelvesLabel },
+                                                horizontalArrangement = Arrangement.spacedBy(CollapsedShelfCoverSpacingDp.dp),
+                                            ) {
+                                                visibleShelfCards.take(layoutSpec.collapsedShelfPreviewColumns(contentWidthDp)).forEach { card ->
+                                                    key(card.section.layoutKey) {
+                                                        ShelfCoverStack(
+                                                            books = card.section.books,
+                                                            coverSources = state.coverSourcesById,
                                                             coverMode = state.coverMode,
-                                                            modifier = Modifier.width(layoutSpec.collapsedShelfPreviewCoverWidthDp(contentWidthDp).dp),
-                                                            framed = false,
+                                                            compact = true,
+                                                            modifier = Modifier.width(previewWidth).aspectRatio(BookCoverAspectRatio),
                                                         )
                                                     }
                                                 }
@@ -1691,7 +1678,7 @@ private fun BookGridCell(
     downloadProgress: Double?,
     coverSource: BookCoverSource?,
     coverMode: BookshelfCoverMode,
-    framedCover: Boolean,
+    neutralFallback: Boolean,
     layoutSpec: MainShellLayoutSpec,
     listLayout: Boolean,
     isSelecting: Boolean,
@@ -1716,7 +1703,7 @@ private fun BookGridCell(
                     author = entry.metadata.author,
                     coverSource = coverSource,
                     coverMode = coverMode,
-                    framed = framedCover && !listLayout,
+                    neutralFallback = neutralFallback,
                 )
                 if (isSelecting) {
                     Icon(
@@ -1799,7 +1786,7 @@ private fun RemoteBookGridCell(
                 author = null,
                 coverSource = coverSource,
                 coverMode = coverMode,
-                framed = !listLayout,
+                neutralFallback = listLayout,
             )
         },
         summary = {

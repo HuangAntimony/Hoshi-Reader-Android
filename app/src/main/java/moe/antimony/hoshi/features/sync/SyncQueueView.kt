@@ -199,6 +199,7 @@ private fun SyncQueueRow(item: SyncQueueItem, active: SyncFileTransfer?, syncing
             author = null,
             coverSource = item.coverSource,
             coverMode = BookshelfCoverMode.Show,
+            threeDimensional = false,
             modifier = Modifier.width(34.dp).clearAndSetSemantics {},
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {

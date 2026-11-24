@@ -1,5 +1,9 @@
 package moe.antimony.hoshi.features.bookshelf
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.TextFieldDefaults
@@ -7,8 +11,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
@@ -16,6 +23,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -60,6 +68,38 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class BookshelfHomeTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun shelfArtShowsTwoRearCoversAndKeepsTheFirstBookOnTopAtBothSizes() {
+        val books = (1..4).map { testBook("book-$it", "Volume $it") }
+        var count by mutableStateOf(1)
+        compose.setContent {
+            HoshiReaderTheme {
+                Column {
+                    for (compact in listOf(false, true)) {
+                        ShelfCoverStack(
+                            books.take(count), emptyMap(), BookshelfCoverMode.Hide, compact,
+                            Modifier.testTag("stack-$compact").width(if (compact) 80.dp else 160.dp).aspectRatio(BookCoverAspectRatio),
+                        )
+                    }
+                }
+            }
+        }
+        fun snapshots(countToShow: Int): List<Bitmap> {
+            compose.runOnIdle { count = countToShow }
+            return listOf(false, true).map { compose.onNodeWithTag("stack-$it").captureToImage().asAndroidBitmap() }
+        }
+        fun front(bitmap: Bitmap) = Bitmap.createBitmap(bitmap, bitmap.width / 4, bitmap.height / 4, bitmap.width / 2, bitmap.height / 2)
+        val one = snapshots(1)
+        val two = snapshots(2)
+        val three = snapshots(3)
+        val four = snapshots(4)
+        for (i in one.indices) {
+            assertTrue(!one[i].sameAs(two[i]) && !two[i].sameAs(three[i]))
+            assertTrue(front(one[i]).sameAs(front(three[i])))
+            assertTrue(three[i].sameAs(four[i]))
+        }
+    }
 
     @Test
     fun menuAppearsOnTheSameLiftedPreviewAfterABriefHold() {

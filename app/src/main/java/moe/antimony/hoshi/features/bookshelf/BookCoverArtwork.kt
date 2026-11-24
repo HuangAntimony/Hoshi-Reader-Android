@@ -18,12 +18,15 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -66,52 +69,50 @@ internal fun BookCoverCard(
     coverSource: BookCoverSource?,
     coverMode: BookshelfCoverMode,
     modifier: Modifier = Modifier,
-    framed: Boolean = true,
+    neutralFallback: Boolean = false,
+    threeDimensional: Boolean = true,
 ) {
-    val imageShape = RoundedCornerShape(if (framed) 6.dp else 3.dp)
-    val frame = if (framed) {
-        val outerShape = RoundedCornerShape(7.dp)
-        val border = if (LocalHoshiDarkTheme.current) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.06f)
-        Modifier.clip(outerShape)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f))
-            .border(BorderStroke(1.dp, border), outerShape)
-            .padding(3.dp)
+    val eInk = LocalHoshiEInkMode.current
+    val finish = if (threeDimensional) {
+        Modifier.bookCover3D(eInk)
     } else {
-        Modifier
-            .shadow(if (LocalHoshiEInkMode.current) 0.dp else 5.dp, imageShape, clip = false)
-            .clip(imageShape)
+        val shape = RoundedCornerShape(7.dp)
+        val border = if (LocalHoshiDarkTheme.current) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.06f)
+        Modifier.clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f))
+            .border(BorderStroke(1.dp, border), shape)
+            .padding(3.dp)
+            .clip(RoundedCornerShape(6.dp))
     }
     val artwork = resolveBookCoverArtwork(coverMode, Build.VERSION.SDK_INT, coverSource)
-
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .aspectRatio(BookCoverAspectRatio)
-            .then(frame),
+        modifier = modifier.fillMaxWidth().aspectRatio(BookCoverAspectRatio).then(finish)
+            .background(MaterialTheme.colorScheme.surfaceContainer),
         contentAlignment = Alignment.Center,
     ) {
-        BookCoverFallback(
-            title = title,
-            author = author,
-            modifier = Modifier.fillMaxSize().clip(imageShape),
-            neutral = !framed,
-        )
-        artwork.coverSource?.let { source ->
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val imageModifier = if (artwork.blur) {
-                    Modifier.blur(
-                        radius = maxWidth * CoverBlurRadiusFraction,
-                        edgeTreatment = BlurredEdgeTreatment(imageShape),
-                    )
-                } else {
-                    Modifier
-                }
+        val source = artwork.coverSource
+        var showFallback by remember(source) { mutableStateOf(source == null) }
+        if (showFallback) {
+            BookCoverFallback(title, author, Modifier.fillMaxSize(), neutral = neutralFallback || eInk)
+        }
+        if (source != null) {
+            val image: @Composable (Modifier) -> Unit = { imageModifier ->
                 AsyncImage(
                     model = source,
-                    contentDescription = null,
+                    contentDescription = if (showFallback) null else title,
                     contentScale = ContentScale.Crop,
-                    modifier = imageModifier.fillMaxSize().clip(imageShape),
+                    onLoading = { showFallback = true },
+                    onSuccess = { showFallback = false },
+                    onError = { showFallback = true },
+                    modifier = imageModifier.fillMaxSize(),
                 )
+            }
+            if (artwork.blur) {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    image(Modifier.blur(maxWidth * CoverBlurRadiusFraction, BlurredEdgeTreatment.Rectangle))
+                }
+            } else {
+                image(Modifier)
             }
         }
     }

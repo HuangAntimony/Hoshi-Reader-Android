@@ -5,13 +5,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -28,6 +29,10 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.pluralStringResource
@@ -38,6 +43,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.features.sync.syncKey
 import moe.antimony.hoshi.ui.HoshiAlertDialog
@@ -64,7 +70,7 @@ internal fun BookshelfHomeShelfCard(
     onMoveLater: (() -> Unit)?,
     onRename: () -> Unit,
     onDelete: () -> Unit,
-    cover: (@Composable (Modifier) -> Unit)?,
+    cover: @Composable (Modifier) -> Unit,
 ) {
     val bodyEnabled = enabled && !lifted
     val body = Modifier.fillMaxSize().then(
@@ -88,27 +94,58 @@ private fun ShelfCardContent(
     name: String,
     bookCount: Int,
     modifier: Modifier,
-    cover: (@Composable (Modifier) -> Unit)?,
+    cover: @Composable (Modifier) -> Unit,
 ) {
     Column(
         modifier = modifier.padding(top = 5.dp, bottom = 3.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ShelfArtwork(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 8.dp), cover)
+        cover(Modifier.fillMaxWidth().weight(1f))
         ShelfCardText(name, bookCount)
     }
 }
 
 @Composable
-private fun ShelfArtwork(modifier: Modifier, cover: (@Composable (Modifier) -> Unit)?) {
-    Box(modifier, contentAlignment = Alignment.Center) {
-        val coverSize = Modifier.fillMaxHeight().aspectRatio(BookCoverAspectRatio, matchHeightConstraintsFirst = true)
-        if (cover == null) {
-            Box(coverSize.background(hoshiSurfaces.nested, RoundedCornerShape(3.dp)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(26.dp), tint = hoshiSurfaces.muted)
+internal fun ShelfCoverStack(
+    books: List<BookEntry>,
+    coverSources: Map<String, BookCoverSource>,
+    coverMode: BookshelfCoverMode,
+    compact: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val spacingScale = if (compact) 0.5f else 1f
+    BoxWithConstraints(
+        modifier = modifier.clearAndSetSemantics {}.padding(start = 10.dp * spacingScale, end = 10.dp * spacingScale, top = 8.dp * spacingScale),
+        contentAlignment = if (compact) Alignment.Center else Alignment.BottomCenter,
+    ) {
+        val face = Modifier.width(minOf(maxWidth, maxHeight * BookCoverAspectRatio)).aspectRatio(BookCoverAspectRatio)
+        if (books.isEmpty()) {
+            Box(face.background(hoshiSurfaces.nested, RoundedCornerShape(3.dp)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.FolderOpen, null, Modifier.size(if (compact) 18.dp else 26.dp), tint = hoshiSurfaces.muted)
             }
-        } else {
-            cover(coverSize)
+        }
+        for (index in minOf(books.size, 3) - 1 downTo 0) {
+            val book = books[index]
+            key(book.metadata.id) {
+                val transform = if (index == 0) Modifier else Modifier.drawWithContent {
+                    val direction = if (index == 1) 1f else -1f
+                    val px = 1.dp.toPx() * spacingScale
+                    val shrink = 1f - 0.06f * index
+                    withTransform({
+                        translate(10f * px * direction, -4f * px * index)
+                        rotate(5f * direction, pivot = Offset(size.width / 2, size.height))
+                        scale(shrink, shrink, pivot = center)
+                    }) { this@drawWithContent.drawContent() }
+                }
+                BookCoverCard(
+                    title = book.displayTitle,
+                    author = book.metadata.author,
+                    coverSource = coverSources[book.metadata.id],
+                    coverMode = coverMode,
+                    modifier = face.then(transform),
+                    neutralFallback = true,
+                )
+            }
         }
     }
 }
