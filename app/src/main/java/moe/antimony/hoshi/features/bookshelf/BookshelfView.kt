@@ -1052,7 +1052,7 @@ internal fun BooksTab(
     ) {
         Scaffold(
             modifier = modifier.fillMaxSize(),
-            containerColor = if (browsing) hoshiSurfaces.group else hoshiSurfaces.page,
+            containerColor = hoshiSurfaces.page,
             contentColor = MaterialTheme.colorScheme.onBackground,
             contentWindowInsets = WindowInsets(0.dp, 0.dp, 0.dp, 0.dp),
             topBar = {
@@ -1467,7 +1467,7 @@ private fun LazyGridScope.homeSectionHeader(
 @Composable
 private fun BookshelfHomeSearch(query: String, onQueryChange: (String) -> Unit, enabled: Boolean) {
     val focusManager = LocalFocusManager.current
-    val container = hoshiSurfaces.page
+    val container = hoshiSurfaces.nested
     TextField(
         value = query,
         onValueChange = onQueryChange,

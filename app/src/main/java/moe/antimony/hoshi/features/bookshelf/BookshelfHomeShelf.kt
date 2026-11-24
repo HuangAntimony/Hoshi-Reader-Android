@@ -127,7 +127,7 @@ private fun ShelfArtwork(modifier: Modifier, cover: (@Composable (Modifier) -> U
     Box(modifier, contentAlignment = Alignment.Center) {
         val coverSize = Modifier.fillMaxHeight().aspectRatio(BookCoverAspectRatio, matchHeightConstraintsFirst = true)
         if (cover == null) {
-            Box(coverSize.background(hoshiSurfaces.page, RoundedCornerShape(3.dp)), contentAlignment = Alignment.Center) {
+            Box(coverSize.background(hoshiSurfaces.nested, RoundedCornerShape(3.dp)), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(26.dp), tint = hoshiSurfaces.muted)
             }
         } else {

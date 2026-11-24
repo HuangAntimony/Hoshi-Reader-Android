@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,7 +31,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
@@ -89,23 +89,23 @@ internal fun BookshelfHomeTopBar(
     }
     val shape = MaterialTheme.shapes.large
     val actionColors = IconButtonDefaults.filledTonalIconButtonColors(
-        containerColor = hoshiSurfaces.page,
+        containerColor = hoshiSurfaces.nested,
         contentColor = hoshiSurfaces.content,
     )
 
-    MediumFlexibleTopAppBar(
+    CenterAlignedTopAppBar(
         title = {
             Text(
                 text = stringResource(R.string.main_tab_books),
-                modifier = Modifier.padding(start = (layoutSpec.pageHorizontalPaddingDp - 16).coerceAtLeast(0).dp),
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         },
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = hoshiSurfaces.group,
-            scrolledContainerColor = hoshiSurfaces.group,
+            containerColor = hoshiSurfaces.page,
+            scrolledContainerColor = hoshiSurfaces.page,
         ),
         actions = {
             Row(
