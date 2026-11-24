@@ -840,7 +840,6 @@ private fun LazyGridScope.googleDriveSection(
     remoteBusyBookIds: Set<String>,
     remoteCoverSourcesById: Map<String, BookCoverSource>,
     coverMode: BookshelfCoverMode,
-    hideCollapsedShelfThumbnails: Boolean,
     layoutSpec: MainShellLayoutSpec,
     contentWidthDp: Int,
     fileTaskBlocked: Boolean,
@@ -906,7 +905,7 @@ private fun LazyGridScope.googleDriveSection(
                 )
             }
         }
-    } else if (!hideCollapsedShelfThumbnails) {
+    } else {
         item(
             key = "preview:google-drive",
             contentType = "collapsedPreview",
@@ -1246,7 +1245,7 @@ internal fun BooksTab(
                             }
                             if (expanded) {
                                 bookItems(section)
-                            } else if (section.isReading && !state.hideCollapsedShelfThumbnails) {
+                            } else if (section.isReading) {
                                 item(key = "preview:reading", span = { GridItemSpan(maxLineSpan) }) {
                                     val previewWidth = layoutSpec.collapsedShelfPreviewCoverWidthDp(contentWidthDp).dp
                                     LazyRow(
@@ -1323,7 +1322,7 @@ internal fun BooksTab(
                                         )
                                     }
                                     with(reorder) { reorderableItems(shelfGroup, span = { GridItemSpan(bookColumns) }) }
-                                    if (!shelvesExpanded && !state.hideCollapsedShelfThumbnails) {
+                                    if (!shelvesExpanded) {
                                         item(key = "preview:custom-shelves", span = { GridItemSpan(maxLineSpan) }) {
                                             val previewWidth = layoutSpec.collapsedShelfPreviewCoverWidthDp(contentWidthDp).dp
                                             val shelvesLabel = stringResource(R.string.bookshelf_shelves)
@@ -1358,7 +1357,6 @@ internal fun BooksTab(
                                         remoteImportProgressById = state.remoteImportProgressById,
                                         remoteBusyBookIds = state.remoteBusyBookIds,
                                         remoteCoverSourcesById = state.remoteCoverSourcesById,
-                                        hideCollapsedShelfThumbnails = state.hideCollapsedShelfThumbnails,
                                         coverMode = state.coverMode,
                                         layoutSpec = layoutSpec,
                                         contentWidthDp = contentWidthDp,

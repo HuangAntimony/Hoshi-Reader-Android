@@ -25,7 +25,6 @@ enum class BookshelfHomeLayout {
 data class BookshelfSettings(
     val sortOption: BookSortOption = BookSortOption.Recent,
     val showReading: Boolean = false,
-    val hideCollapsedShelfThumbnails: Boolean = false,
     val coverMode: BookshelfCoverMode = BookshelfCoverMode.Show,
     val homeLayout: BookshelfHomeLayout = BookshelfHomeLayout.Grid,
     val showCompleted: Boolean = true,
@@ -41,7 +40,6 @@ class BookshelfSettingsRepository(
             val next = transform(preferences.toBookshelfSettings())
             preferences[KEY_SORT_OPTION] = next.sortOption.name
             preferences[KEY_SHOW_READING] = next.showReading
-            preferences[KEY_HIDE_COLLAPSED_SHELF_THUMBNAILS] = next.hideCollapsedShelfThumbnails
             preferences[KEY_COVER_MODE] = next.coverMode.name
             preferences[KEY_HOME_LAYOUT] = next.homeLayout.name
             preferences[KEY_SHOW_COMPLETED] = next.showCompleted
@@ -51,7 +49,6 @@ class BookshelfSettingsRepository(
         sortOption = bookSortOptionFromRawValue(this[KEY_SORT_OPTION]),
         showReading = this[KEY_SHOW_READING] ?: false,
         coverMode = bookshelfCoverModeFromRawValue(this[KEY_COVER_MODE]),
-        hideCollapsedShelfThumbnails = this[KEY_HIDE_COLLAPSED_SHELF_THUMBNAILS] ?: false,
         homeLayout = this[KEY_HOME_LAYOUT].let { value ->
             BookshelfHomeLayout.entries.firstOrNull { it.name == value } ?: BookshelfHomeLayout.Grid
         },
@@ -61,7 +58,6 @@ class BookshelfSettingsRepository(
     private companion object {
         val KEY_SORT_OPTION = stringPreferencesKey("bookshelfSortOption")
         val KEY_SHOW_READING = booleanPreferencesKey("bookshelfShowReading")
-        val KEY_HIDE_COLLAPSED_SHELF_THUMBNAILS = booleanPreferencesKey("bookshelfHideCollapsedShelfThumbnails")
         val KEY_COVER_MODE = stringPreferencesKey("bookshelfCoverMode")
         val KEY_HOME_LAYOUT = stringPreferencesKey("bookshelfHomeLayout")
         val KEY_SHOW_COMPLETED = booleanPreferencesKey("bookshelfShowCompleted")

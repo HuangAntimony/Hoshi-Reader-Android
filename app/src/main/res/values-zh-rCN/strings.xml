@@ -195,7 +195,6 @@
     <string name="bookshelf_create_shelf">新建书架</string>
     <string name="bookshelf_create_and_move">创建并移动</string>
     <string name="bookshelf_no_shelf" comment="Shelf picker empty value, intentionally matching generic none.">无</string>
-    <string name="bookshelf_hide_collapsed_shelf_thumbnails">折叠时隐藏缩略图</string>
     <string name="bookshelf_covers">封面</string>
     <string name="bookshelf_cover_mode_show">显示</string>
     <string name="bookshelf_cover_mode_blur">模糊</string>

@@ -37,7 +37,6 @@ data class BookshelfUiState(
     val sections: List<BookshelfSectionModel> = emptyList(),
     val sortOption: BookSortOption = BookSortOption.Recent,
     val showReading: Boolean = false,
-    val hideCollapsedShelfThumbnails: Boolean = false,
     val coverMode: BookshelfCoverMode = BookshelfCoverMode.Show,
     val homeLayout: BookshelfHomeLayout = BookshelfHomeLayout.Grid,
     val showCompleted: Boolean = true,
@@ -72,7 +71,6 @@ internal val BookshelfUiState.viewSettings get() = BookshelfSettings(
     coverMode = coverMode,
     showReading = showReading,
     showCompleted = showCompleted,
-    hideCollapsedShelfThumbnails = hideCollapsedShelfThumbnails,
 )
 
 data class RemoteBookEntry(

@@ -696,7 +696,6 @@ internal class BookshelfViewModel : ViewModel {
                         coverMode = saved.coverMode,
                         showReading = saved.showReading,
                         showCompleted = saved.showCompleted,
-                        hideCollapsedShelfThumbnails = saved.hideCollapsedShelfThumbnails,
                     )
                 }
             }
@@ -911,7 +910,6 @@ internal class BookshelfViewModel : ViewModel {
                 coverMode = settings.coverMode,
                 homeLayout = settings.homeLayout,
                 showCompleted = settings.showCompleted,
-                hideCollapsedShelfThumbnails = settings.hideCollapsedShelfThumbnails,
                 selectedBookIds = validSelectedIds,
                 hasLoadedBooks = true,
                 // An already-running reload may finish after an import has started.

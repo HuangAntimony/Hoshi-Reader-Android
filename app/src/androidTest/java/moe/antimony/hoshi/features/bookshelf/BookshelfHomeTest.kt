@@ -343,8 +343,7 @@ class BookshelfHomeTest {
         compose.onNodeWithContentDescription(text(R.string.action_back)).assertDoesNotExist()
         header.performClick()
         progressLabel.assertDoesNotExist()
-        compose.runOnIdle { state = state.copy(hideCollapsedShelfThumbnails = true) }
-        compose.onNodeWithText(book.displayTitle).assertDoesNotExist()
+        thumbnail.assertIsDisplayed()
         header.performClick()
         progressLabel.assertIsDisplayed().performTouchInput { longClick() }
         compose.onNodeWithText(text(R.string.bookshelf_mark)).assertIsDisplayed()
@@ -390,17 +389,17 @@ class BookshelfHomeTest {
                     val edited = change(state.viewSettings)
                     state = state.copy(homeLayout = edited.homeLayout, sortOption = edited.sortOption,
                         coverMode = edited.coverMode, showReading = edited.showReading,
-                        showCompleted = edited.showCompleted, hideCollapsedShelfThumbnails = edited.hideCollapsedShelfThumbnails)
+                        showCompleted = edited.showCompleted)
                 })
             }
         }
         chooseHomeAction(R.string.bookshelf_tool_view)
         val expected = state.viewSettings.copy(homeLayout = BookshelfHomeLayout.List, sortOption = BookSortOption.Title,
-            coverMode = BookshelfCoverMode.Hide, showReading = true, showCompleted = false, hideCollapsedShelfThumbnails = true)
+            coverMode = BookshelfCoverMode.Hide, showReading = true, showCompleted = false)
         compose.onNodeWithText(text(R.string.bookshelf_home_layout_list)).performClick()
         compose.runOnIdle { assertEquals(expected.homeLayout, state.homeLayout) }
         for (option in listOf(R.string.bookshelf_sort_title, R.string.bookshelf_cover_mode_hide,
-            R.string.bookshelf_reading_shelf, R.string.bookshelf_completed_shelf, R.string.bookshelf_hide_collapsed_shelf_thumbnails)) {
+            R.string.bookshelf_reading_shelf, R.string.bookshelf_completed_shelf)) {
             compose.onNodeWithText(text(option)).performScrollTo().performClick()
         }
         compose.runOnIdle { assertEquals(expected, state.viewSettings) }

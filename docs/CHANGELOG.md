@@ -23,7 +23,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Open **Move** to choose or create a shelf for one or more books, or long-press one book to change its profile or reading status directly from its menu.
 - Under smaller section headings, shelves stay in a cover grid and compact book rows show a title, a lighter author name, and a reading percentage that becomes a check circle during selection.
 - Book covers show their page edges and binding, and each custom shelf previews its first three books in a compact stack above the shelf name or in the collapsed Shelves row.
-- Tap a Reading thumbnail to expand its shelf for individual book actions, or tap the Reading or Completed heading to expand or collapse it while the shelves below stay aligned.
+- Reading, Shelves, and Google Drive keep their thumbnail previews when collapsed, and tapping a Reading thumbnail or the Reading or Completed heading expands that section in place.
 - Long-press a shelf to drag it into place, or hold still for a menu that offers Rename and Delete, leaves the library at normal brightness, and closes when you drag.
 - Long-press a dictionary to start reordering it, and swipe it sideways to reveal its delete action.
 

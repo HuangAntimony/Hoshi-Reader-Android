@@ -348,9 +348,6 @@ internal fun BookshelfViewSheet(
                 ViewToggle(R.string.bookshelf_completed_shelf, settings.showCompleted) {
                     onSettingsChange { it.copy(showCompleted = !it.showCompleted) }
                 }
-                ViewToggle(R.string.bookshelf_hide_collapsed_shelf_thumbnails, settings.hideCollapsedShelfThumbnails) {
-                    onSettingsChange { it.copy(hideCollapsedShelfThumbnails = !it.hideCollapsedShelfThumbnails) }
-                }
             }
         }
     }

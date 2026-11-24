@@ -322,7 +322,6 @@ class BookshelfViewModelTest {
                 sortOption = BookSortOption.Title,
                 showReading = true,
                 coverMode = BookshelfCoverMode.Blur,
-                hideCollapsedShelfThumbnails = true,
                 homeLayout = BookshelfHomeLayout.List,
                 showCompleted = false,
             ),
@@ -336,7 +335,6 @@ class BookshelfViewModelTest {
         assertEquals(mapOf("book-a" to coverSource), viewModel.uiState.value.coverSourcesById)
         assertEquals(listOf(BookShelf("Manga", listOf("book-a"))), viewModel.uiState.value.shelves)
         assertEquals(BookSortOption.Title, viewModel.uiState.value.sortOption)
-        assertTrue(viewModel.uiState.value.hideCollapsedShelfThumbnails)
         assertTrue(viewModel.uiState.value.showReading)
         assertEquals(BookshelfCoverMode.Blur, viewModel.uiState.value.coverMode)
         assertEquals(BookshelfHomeLayout.List, viewModel.uiState.value.homeLayout)
@@ -344,18 +342,6 @@ class BookshelfViewModelTest {
         assertTrue(viewModel.uiState.value.hasLoadedBooks)
         assertFalse(viewModel.uiState.value.isLoading)
         assertNull(viewModel.uiState.value.errorMessage.testString())
-    }
-
-    @Test
-    fun changeCollapsedThumbnailsPublishesStateAndSurvivesReload() {
-        val viewModel = BookshelfViewModel(FakeBookshelfRepository(), testScope())
-        viewModel.updateViewSettings { it.copy(hideCollapsedShelfThumbnails = true) }
-        assertTrue(viewModel.uiState.value.hideCollapsedShelfThumbnails)
-        viewModel.reloadBookEntries()
-        assertTrue(viewModel.uiState.value.hideCollapsedShelfThumbnails)
-        viewModel.updateViewSettings { it.copy(hideCollapsedShelfThumbnails = false) }
-        viewModel.reloadBookEntries()
-        assertFalse(viewModel.uiState.value.hideCollapsedShelfThumbnails)
     }
 
     @Test
