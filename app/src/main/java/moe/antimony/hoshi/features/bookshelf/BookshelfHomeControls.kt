@@ -2,6 +2,7 @@ package moe.antimony.hoshi.features.bookshelf
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -63,7 +64,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -205,12 +207,21 @@ private fun FloatingActionButtonMenuScope.MenuAction(
     contentColor: Color = hoshiSurfaces.content,
     onClick: () -> Unit,
 ) {
+    val shadowVisibility = animateFloatAsState(
+        targetValue = if (expanded && !LocalHoshiEInkMode.current) 1f else 0f,
+        animationSpec = MaterialTheme.motionScheme.slowEffectsSpec(),
+        label = "Menu item shadow",
+    )
     FloatingActionButtonMenuItem(
         text = { Text(stringResource(label)) },
         icon = { Icon(image, null) },
         onClick = onClick,
         modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
-            .shadow(if (expanded && !LocalHoshiEInkMode.current) 6.dp else 0.dp, CircleShape, clip = false)
+            .dropShadow(CircleShape) {
+                radius = 6.dp.toPx()
+                offset = Offset(0f, 3.dp.toPx())
+                alpha = 0.24f * shadowVisibility.value
+            }
             .hoshiContainerOutline(CircleShape),
         containerColor = hoshiSurfaces.overlay,
         contentColor = contentColor,
