@@ -178,6 +178,7 @@
     <string name="bookshelf_select_books">Select books</string>
     <string name="bookshelf_select_all">Select all</string>
     <string name="bookshelf_deselect_all">Deselect all</string>
+    <string name="bookshelf_back_to_actions">Back to book actions</string>
     <string name="bookshelf_finish_selection">Finish selection</string>
     <string name="bookshelf_marking_books">Updating reading status…</string>
     <string name="bookshelf_bulk_unread_confirmation">This resets the reading position and clears reading statistics for each affected book.</string>

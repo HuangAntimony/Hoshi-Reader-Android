@@ -176,6 +176,7 @@
     <string name="bookshelf_select_books">选择书籍</string>
     <string name="bookshelf_select_all">全选</string>
     <string name="bookshelf_deselect_all">取消全选</string>
+    <string name="bookshelf_back_to_actions">返回书籍操作</string>
     <string name="bookshelf_finish_selection">结束选择</string>
     <string name="bookshelf_marking_books">正在更新阅读状态…</string>
     <string name="bookshelf_bulk_unread_confirmation">这些书的阅读位置将重置，阅读统计也会清空。</string>

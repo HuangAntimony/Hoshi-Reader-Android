@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,11 +15,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.FactCheck
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
@@ -51,6 +55,7 @@ import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -133,6 +138,7 @@ private fun BookshelfFabMenus(
     moreItems: @Composable FloatingActionButtonMenuScope.() -> Unit,
     endButton: @Composable () -> Unit,
     morePopup: @Composable () -> Unit = {},
+    moreShowsBack: Boolean = false,
     endExpanded: Boolean = false,
     endItems: @Composable FloatingActionButtonMenuScope.() -> Unit = {},
 ) {
@@ -147,7 +153,7 @@ private fun BookshelfFabMenus(
                 modifier = Modifier.padding(end = 68.dp),
                 button = {
                     Box {
-                        MenuToggle(moreExpanded, R.string.action_more, Icons.Rounded.MoreHoriz, onMoreClick)
+                        MenuToggle(moreExpanded, R.string.action_more, Icons.Rounded.MoreHoriz, moreShowsBack, onMoreClick)
                         morePopup()
                     }
                 },
@@ -159,13 +165,20 @@ private fun BookshelfFabMenus(
 }
 
 @Composable
-private fun MenuToggle(expanded: Boolean, @StringRes label: Int, image: ImageVector, onClick: () -> Unit) {
+private fun MenuToggle(expanded: Boolean, @StringRes label: Int, image: ImageVector, showsBack: Boolean = false, onClick: () -> Unit) {
     ToggleFloatingActionButton(checked = expanded, onCheckedChange = { onClick() }) {
-        Icon(
-            if (expanded) Icons.Rounded.Close else image,
-            stringResource(if (expanded) R.string.action_close else label),
-            Modifier.animateIcon({ checkedProgress }),
-        )
+        val icon = when {
+            showsBack -> Icons.AutoMirrored.Rounded.ArrowBack
+            expanded -> Icons.Rounded.Close
+            else -> image
+        }
+        val description = stringResource(when {
+            showsBack -> R.string.bookshelf_back_to_actions
+            expanded -> R.string.action_close
+            else -> label
+        })
+        // animateIcon caches its drawing even when the open menu changes levels.
+        key(icon) { Icon(icon, description, Modifier.animateIcon({ checkedProgress })) }
     }
 }
 
@@ -206,32 +219,40 @@ internal fun BookshelfSelectionControls(
     var pendingMark by rememberSaveable { mutableStateOf<BookshelfMarkAction?>(null) }
     val canMarkRead = selected.any { BookshelfMarkAction.Read.appliesTo(state.bookReadingStateById[it]) }
     val canMarkUnread = selected.any { BookshelfMarkAction.Unread.appliesTo(state.bookReadingStateById[it]) }
-    val expanded = menu == SelectionMenu.Actions
-    BackHandler(enabled = expanded) { menu = null }
+    val marking = menu == SelectionMenu.Mark
+    val expanded = menu == SelectionMenu.Actions || marking
+    fun back() { menu = if (marking) SelectionMenu.Actions else null }
+    BackHandler(enabled = expanded) { back() }
     BookshelfFabMenus(
         moreExpanded = expanded,
-        onMoreClick = if (selected.isEmpty()) null else ({ menu = if (expanded) null else SelectionMenu.Actions }),
+        moreShowsBack = marking,
+        onMoreClick = if (selected.isEmpty()) null else ({ if (expanded) back() else menu = SelectionMenu.Actions }),
         onDismiss = { menu = null },
         moreItems = {
-            MenuAction(R.string.bookshelf_move, Icons.Rounded.FolderOpen, expanded) { menu = SelectionMenu.Move }
-            if (canMarkRead || canMarkUnread) {
-                MenuAction(R.string.bookshelf_mark, Icons.AutoMirrored.Rounded.FactCheck, expanded) { menu = SelectionMenu.Mark }
-            }
-            MenuAction(R.string.action_delete, Icons.Rounded.Delete, expanded, MaterialTheme.colorScheme.error) {
-                menu = null
-                onDelete()
+            if (marking) {
+                Box(Modifier.padding(horizontal = 4.dp, vertical = 3.dp).width(IntrinsicSize.Max).widthIn(min = 144.dp)) {
+                    BookActionGroup {
+                        ReadingStateActions(canMarkRead, canMarkUnread) { action ->
+                            menu = null
+                            pendingMark = action
+                        }
+                    }
+                }
+            } else {
+                MenuAction(R.string.bookshelf_move, Icons.Rounded.FolderOpen, expanded) { menu = SelectionMenu.Move }
+                if (canMarkRead || canMarkUnread) {
+                    MenuAction(R.string.bookshelf_mark, Icons.AutoMirrored.Rounded.FactCheck, expanded) { menu = SelectionMenu.Mark }
+                }
+                MenuAction(R.string.action_delete, Icons.Rounded.Delete, expanded, MaterialTheme.colorScheme.error) {
+                    menu = null
+                    onDelete()
+                }
             }
         },
         morePopup = {
             MoveDestinationMenu(
                 shelves = state.shelves, canMoveTo = canMoveTo, expanded = menu == SelectionMenu.Move,
                 onDismiss = { menu = null }, onMove = onMove, onCreateShelf = onCreateShelf,
-            )
-            ReadingStateMenu(
-                canMarkRead = canMarkRead, canMarkUnread = canMarkUnread, expanded = menu == SelectionMenu.Mark,
-                onDismiss = { menu = null },
-                onMarkReadCandidate = { pendingMark = BookshelfMarkAction.Read },
-                onMarkUnreadCandidate = { pendingMark = BookshelfMarkAction.Unread },
             )
         },
         endButton = {

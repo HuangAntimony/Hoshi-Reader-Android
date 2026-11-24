@@ -17,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,6 +51,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material.icons.automirrored.rounded.FactCheck
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -1937,99 +1945,54 @@ internal fun BookContextMenu(
             markMenuExpanded = false
         }
     }
-    DropdownMenu(
-        expanded = expanded && !moveMenuExpanded && !syncMenuExpanded && !profileMenuExpanded && !markMenuExpanded,
+    val next = Icons.AutoMirrored.Rounded.KeyboardArrowRight
+    DropdownMenuPopup(
+        expanded = expanded && !moveMenuExpanded && !syncMenuExpanded && !profileMenuExpanded,
         onDismissRequest = onDismiss,
+        modifier = Modifier.verticalScroll(rememberScrollState()).padding(BookMenuShadowGutter),
     ) {
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.bookshelf_select_books)) },
-            onClick = { onDismiss(); onSelect() },
-        )
-        if (syncSettings.enabled && (syncSettings.provider == SyncProvider.Ttu || entry.metadata.epub == null)) {
-            if (syncSettings.provider == SyncProvider.Ttu && syncSettings.mode == SyncMode.Manual) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.bookshelf_sync)) },
-                    trailingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.ChevronRight,
-                            contentDescription = null,
-                        )
-                    },
-                    onClick = { syncMenuExpanded = true },
-                )
-            } else if (syncSettings.provider == SyncProvider.Ttu) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.bookshelf_sync)) },
-                    onClick = {
-                        onSyncBook(entry, null)
+        BookActionGroup(contentModifier = Modifier.alpha(if (markMenuExpanded) 0.55f else 1f)) {
+            BookActionItem(R.string.bookshelf_select_books, Icons.Rounded.Checklist) { onDismiss(); onSelect() }
+            if (syncSettings.enabled && syncSettings.provider == SyncProvider.Ttu) {
+                if (syncSettings.mode == SyncMode.Manual) {
+                    BookActionItem(R.string.bookshelf_sync, Icons.Rounded.Sync, next) { syncMenuExpanded = true }
+                } else {
+                    BookActionItem(R.string.bookshelf_sync, Icons.Rounded.Sync) { onSyncBook(entry, null); onDismiss() }
+                }
+            }
+            if (syncSettings.enabled && syncSettings.provider == SyncProvider.Gdrive && entry.metadata.epub == null) {
+                BookActionItem(R.string.action_download, Icons.Rounded.CloudDownload) { onDownloadBook(entry); onDismiss() }
+            }
+            if (!hideMove) {
+                BookActionItem(R.string.bookshelf_move, Icons.Rounded.FolderOpen, next) { moveMenuExpanded = true }
+            }
+            BookActionItem(R.string.bookshelf_profile, Icons.Rounded.Person, next) { profileMenuExpanded = true }
+            Box {
+                BookActionItem(R.string.bookshelf_mark, Icons.AutoMirrored.Rounded.FactCheck, next) { markMenuExpanded = true }
+                BookMarkMenu(
+                    expanded = expanded && markMenuExpanded,
+                    canMarkRead = readingState.canMarkRead, canMarkUnread = readingState.canMarkUnread,
+                    onDismiss = { markMenuExpanded = false },
+                    onMark = { action ->
+                        markMenuExpanded = false
+                        when (action) {
+                            BookshelfMarkAction.Read -> onMarkReadCandidate(entry)
+                            BookshelfMarkAction.Unread -> onMarkUnreadCandidate(entry)
+                        }
                         onDismiss()
                     },
                 )
             }
-            if (syncSettings.provider == SyncProvider.Gdrive && entry.metadata.epub == null) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.action_download)) },
-                    onClick = {
-                        onDownloadBook(entry)
-                        onDismiss()
-                    },
-                )
-            }
-            HorizontalDivider()
-        }
-        if (!hideMove) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.bookshelf_move)) },
-                trailingIcon = {
-                    Icon(
-                        imageVector = Icons.Rounded.ChevronRight,
-                        contentDescription = null,
-                    )
-                },
-                onClick = { moveMenuExpanded = true },
-            )
-            HorizontalDivider()
-        }
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.bookshelf_profile)) },
-            trailingIcon = {
-                Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
-                    contentDescription = null,
-                )
-            },
-            onClick = { profileMenuExpanded = true },
-        )
-        HorizontalDivider()
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.action_rename)) },
-            onClick = {
-                onRenameCandidate(entry)
-                onDismiss()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.bookshelf_mark)) },
-            trailingIcon = {
-                Icon(Icons.Rounded.ChevronRight, contentDescription = null)
-            },
-            onClick = { markMenuExpanded = true },
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.bookshelf_export_epub)) },
-            enabled = entry.metadata.epub != null,
-            onClick = {
+            BookActionItem(R.string.action_rename, Icons.Rounded.Edit) { onRenameCandidate(entry); onDismiss() }
+            BookActionItem(R.string.bookshelf_export_epub, Icons.Rounded.Share, enabled = entry.metadata.epub != null) {
                 onExportCandidate(entry)
                 onDismiss()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.action_delete)) },
-            onClick = {
+            }
+            BookActionItem(R.string.action_delete, Icons.Rounded.Delete, contentColor = MaterialTheme.colorScheme.error) {
                 onDeleteCandidate(entry)
                 onDismiss()
-            },
-        )
+            }
+        }
     }
     MoveDestinationMenu(
         shelves = shelves,
@@ -2052,45 +2015,6 @@ internal fun BookContextMenu(
         onDismiss = onDismiss,
         onSyncBook = onSyncBook,
     )
-    ReadingStateMenu(
-        canMarkRead = readingState.canMarkRead,
-        canMarkUnread = readingState.canMarkUnread,
-        expanded = expanded && markMenuExpanded,
-        onDismiss = onDismiss,
-        onMarkReadCandidate = { onMarkReadCandidate(entry) },
-        onMarkUnreadCandidate = { onMarkUnreadCandidate(entry) },
-    )
-}
-
-@Composable
-internal fun ReadingStateMenu(
-    canMarkRead: Boolean,
-    canMarkUnread: Boolean,
-    expanded: Boolean,
-    onDismiss: () -> Unit,
-    onMarkReadCandidate: () -> Unit,
-    onMarkUnreadCandidate: () -> Unit,
-) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        SortMenuHeader(text = stringResource(R.string.bookshelf_mark))
-        HorizontalDivider()
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.bookshelf_read)) },
-            enabled = canMarkRead,
-            onClick = {
-                onMarkReadCandidate()
-                onDismiss()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.bookshelf_unread)) },
-            enabled = canMarkUnread,
-            onClick = {
-                onMarkUnreadCandidate()
-                onDismiss()
-            },
-        )
-    }
 }
 
 @Composable

@@ -39,7 +39,12 @@ class BookReadActionsTest {
     @Test fun menuUsesStoredCapabilitiesForLocalAndCloudBooks() {
         setContent()
         assertMainMenu()
-        compose.onNodeWithText(context.getString(R.string.bookshelf_mark)).performClick()
+        val mark = compose.onNodeWithText(context.getString(R.string.bookshelf_mark))
+        mark.performClick()
+        compose.onNodeWithText(context.getString(R.string.bookshelf_read)).assertIsDisplayed()
+        androidx.test.espresso.Espresso.pressBack()
+        assertMainMenu()
+        mark.performClick()
         val cases = listOf(
             null to BookReadingState(0.0, true, false),
             "book.epub" to BookReadingState(0.5, false, true),

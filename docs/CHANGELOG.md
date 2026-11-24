@@ -18,6 +18,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Tap **+** on the Books home to create a shelf or import books, or tap **+** inside a shelf to import files or a folder directly into it.
 - From home or inside a shelf, tap **⋯** to search the whole library, select books, or adjust the view. Closing search restores your place, and tapping Done applies your view changes.
 - When you select books across shelves, the title shows your total, **Select all** adds the current custom shelf, and **⋯** lets you move, mark, or delete the selected books.
+- Tap **Mark** to switch the selection menu to **Read** and **Unread**, or long-press a single book to expand the same choices from its **Mark** row.
 - Shelves keep their cover grid when you switch books to a list with titles, authors, and reading percentages.
 - Tap a Reading thumbnail to expand its shelf, or tap the Reading or Completed heading to expand or collapse it while the shelves below stay aligned with the page.
 - Long-press a shelf to drag it into place, or hold still for a menu that offers Rename and Delete, leaves the library at normal brightness, and closes when you drag.

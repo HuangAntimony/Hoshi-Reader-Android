@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasAnyAncestor
@@ -546,7 +547,7 @@ class BookshelfHomeTest {
         val book = testBook("a", "Selected book")
         val target = BookShelf("Destination", emptyList())
         val state = BookshelfUiState(hasLoadedBooks = true, bookEntries = listOf(book), shelves = listOf(target),
-            isSelecting = true, selectedBookIds = setOf("a"))
+            isSelecting = true, selectedBookIds = setOf("a"), bookReadingStateById = mapOf("a" to BookReadingState(canMarkRead = true)))
         val events = mutableListOf<String?>()
         compose.setContent { HoshiReaderTheme {
             BookshelfFixture(state,
@@ -565,7 +566,8 @@ class BookshelfHomeTest {
         chooseHomeAction(R.string.bookshelf_move)
         compose.onNode(hasText(target.name) and hasAnyAncestor(isPopup())).performClick()
         chooseHomeAction(R.string.action_delete)
-        more.performClick()
+        chooseHomeAction(R.string.bookshelf_mark)
+        compose.onNodeWithText(text(R.string.bookshelf_unread)).assertIsNotEnabled()
         compose.onNodeWithContentDescription(text(R.string.bookshelf_finish_selection)).performClick()
         compose.runOnIdle { assertEquals(listOf(target.name, "delete", "finish"), events) }
     }
@@ -583,7 +585,20 @@ class BookshelfHomeTest {
         val events = mutableListOf<BookshelfMarkAction>()
         compose.setContent { HoshiReaderTheme { BookshelfFixture(state, onMarkSelectedBooks = { events += it }) } }
         val unread = compose.onNodeWithText(text(R.string.bookshelf_unread))
-        chooseHomeAction(R.string.bookshelf_mark)
+        compose.onNodeWithContentDescription(text(R.string.action_more)).performClick()
+        val mark = compose.onNodeWithText(text(R.string.bookshelf_mark))
+        mark.performClick()
+        unread.assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.bookshelf_read)).assertIsDisplayed()
+        mark.assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.bookshelf_move)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.action_delete)).assertDoesNotExist()
+        compose.onNode(isPopup()).assertDoesNotExist()
+        compose.onNodeWithContentDescription(text(R.string.bookshelf_back_to_actions)).performClick()
+        unread.assertDoesNotExist()
+        mark.performClick()
+        androidx.test.espresso.Espresso.pressBack()
+        mark.performClick()
         unread.performClick()
         val title = InstrumentationRegistry.getInstrumentation().targetContext.resources
             .getQuantityString(R.plurals.bookshelf_bulk_mark_unread_title, 1, 1)
