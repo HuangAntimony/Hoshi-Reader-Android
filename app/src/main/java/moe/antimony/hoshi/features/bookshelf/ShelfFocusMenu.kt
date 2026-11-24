@@ -1,7 +1,6 @@
 package moe.antimony.hoshi.features.bookshelf
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -107,11 +106,6 @@ internal fun ShelfFocusMenu(
         Box(Modifier.fillMaxSize()) {
             Spacer(
                 Modifier.matchParentSize()
-                    .graphicsLayer {
-                        // Let the actions gain contrast before the full-screen scrim draws attention.
-                        alpha = menuAlpha.value * menuAlpha.value
-                    }
-                    .background(colors.scrim.copy(alpha = if (eInk) 0f else 0.22f))
                     .pointerInput(onDismiss) { detectTapGestures { onDismiss() } },
             )
             Layout(
