@@ -272,6 +272,41 @@ class BookshelfHomeTest {
     }
 
     @Test
+    fun closingASettingsSubmenuKeepsItsPageUntilTheMenuDisappears() {
+        var state by mutableStateOf(homeWithShelves("Novels"))
+        compose.setContent {
+            HoshiReaderTheme {
+                BookshelfFixture(state, onLayoutChange = { state = state.copy(homeLayout = it) })
+            }
+        }
+
+        val choices = listOf(
+            R.string.bookshelf_home_layout to R.string.bookshelf_home_layout_list,
+            R.string.bookshelf_home_layout to R.string.bookshelf_home_layout_grid,
+            R.string.bookshelf_sort_books to R.string.bookshelf_sort_title,
+            R.string.bookshelf_covers to R.string.bookshelf_cover_mode_hide,
+        )
+        val rootAction = compose.onNodeWithText(text(R.string.bookshelf_select_books))
+        for ((submenu, choice) in choices) {
+            compose.onNodeWithContentDescription(text(R.string.action_more)).performClick()
+            rootAction.assertIsDisplayed()
+            compose.onNodeWithText(text(submenu)).performClick()
+            val option = compose.onNodeWithText(text(choice))
+            option.assertIsDisplayed()
+            compose.mainClock.autoAdvance = false
+            try {
+                option.performClick()
+                compose.mainClock.advanceTimeByFrame()
+                rootAction.assertDoesNotExist()
+                option.assertIsDisplayed()
+            } finally {
+                compose.mainClock.autoAdvance = true
+            }
+            compose.onNode(isPopup()).assertDoesNotExist()
+        }
+    }
+
+    @Test
     fun theLayoutMenuSwitchesBooksToRowsAndKeepsShelfCardsInPlace() {
         val books = listOf(testBook("a", "First novel", "First author"), testBook("b", "Second novel"))
         val shelves = listOf(BookShelf("Novels", listOf("a", "b")), BookShelf("Essays", emptyList()))

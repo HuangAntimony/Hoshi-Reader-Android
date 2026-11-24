@@ -80,11 +80,12 @@ internal fun BookshelfHomeTopBar(
     onCreateShelf: () -> Unit,
 ) {
     var addMenuExpanded by remember { mutableStateOf(false) }
-    var menuPage by remember { mutableStateOf<BookshelfHomeMenuPage?>(null) }
+    var settingsMenuExpanded by remember { mutableStateOf(false) }
+    var menuPage by remember { mutableStateOf(BookshelfHomeMenuPage.Root) }
     LaunchedEffect(enabled) {
         if (!enabled) {
             addMenuExpanded = false
-            menuPage = null
+            settingsMenuExpanded = false
         }
     }
     val shape = MaterialTheme.shapes.large
@@ -148,7 +149,11 @@ internal fun BookshelfHomeTopBar(
                 }
                 Box {
                     FilledTonalIconButton(
-                        onClick = { menuPage = BookshelfHomeMenuPage.Root },
+                        onClick = {
+                            // DropdownMenu keeps drawing its current page during the exit animation.
+                            menuPage = BookshelfHomeMenuPage.Root
+                            settingsMenuExpanded = true
+                        },
                         modifier = Modifier.size(48.dp).hoshiContainerOutline(CircleShape),
                         enabled = enabled && hasLoadedBooks,
                         shape = CircleShape,
@@ -157,24 +162,23 @@ internal fun BookshelfHomeTopBar(
                         Icon(Icons.Rounded.MoreHoriz, contentDescription = stringResource(R.string.action_more))
                     }
                     DropdownMenu(
-                        expanded = menuPage != null && enabled && hasLoadedBooks,
-                        onDismissRequest = { menuPage = null },
+                        expanded = settingsMenuExpanded && enabled && hasLoadedBooks,
+                        onDismissRequest = { settingsMenuExpanded = false },
                         modifier = Modifier.widthIn(min = 232.dp),
                         shape = shape,
                         containerColor = hoshiSurfaces.group,
                         border = hoshiContainerBorder(),
                     ) {
-                        val page = menuPage ?: BookshelfHomeMenuPage.Root
-                        if (page != BookshelfHomeMenuPage.Root) {
-                            BookshelfMenuAction(page.labelRes, Icons.AutoMirrored.Rounded.ArrowBack) {
+                        if (menuPage != BookshelfHomeMenuPage.Root) {
+                            BookshelfMenuAction(menuPage.labelRes, Icons.AutoMirrored.Rounded.ArrowBack) {
                                 menuPage = BookshelfHomeMenuPage.Root
                             }
                             HorizontalDivider()
                         }
-                        when (page) {
+                        when (menuPage) {
                             BookshelfHomeMenuPage.Root -> {
                                 BookshelfMenuAction(R.string.bookshelf_select_books, Icons.Rounded.CheckBoxOutlineBlank) {
-                                    menuPage = null
+                                    settingsMenuExpanded = false
                                     onSelect()
                                 }
                                 HorizontalDivider()
@@ -200,21 +204,21 @@ internal fun BookshelfHomeTopBar(
                             }
                             BookshelfHomeMenuPage.Layout -> {
                                 BookshelfMenuChoice(R.string.bookshelf_home_layout_grid, options.homeLayout == BookshelfHomeLayout.Grid) {
-                                    menuPage = null
+                                    settingsMenuExpanded = false
                                     onLayout(BookshelfHomeLayout.Grid)
                                 }
                                 BookshelfMenuChoice(R.string.bookshelf_home_layout_list, options.homeLayout == BookshelfHomeLayout.List) {
-                                    menuPage = null
+                                    settingsMenuExpanded = false
                                     onLayout(BookshelfHomeLayout.List)
                                 }
                             }
                             BookshelfHomeMenuPage.Sort -> {
                                 BookshelfMenuChoice(R.string.bookshelf_sort_recent, options.sortOption == BookSortOption.Recent) {
-                                    menuPage = null
+                                    settingsMenuExpanded = false
                                     onSort(BookSortOption.Recent)
                                 }
                                 BookshelfMenuChoice(R.string.bookshelf_sort_title, options.sortOption == BookSortOption.Title) {
-                                    menuPage = null
+                                    settingsMenuExpanded = false
                                     onSort(BookSortOption.Title)
                                 }
                             }
@@ -226,7 +230,7 @@ internal fun BookshelfHomeTopBar(
                                         BookshelfCoverMode.Hide -> R.string.bookshelf_cover_mode_hide
                                     }
                                     BookshelfMenuChoice(labelRes, options.coverMode == mode) {
-                                        menuPage = null
+                                        settingsMenuExpanded = false
                                         onCover(mode)
                                     }
                                 }
