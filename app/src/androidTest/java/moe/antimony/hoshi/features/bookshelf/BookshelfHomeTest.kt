@@ -5,8 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.LaunchedEffect
@@ -56,6 +57,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.ColorUtils
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -453,6 +455,52 @@ class BookshelfHomeTest {
         assertGlyphs()
         compose.runOnIdle { rail = false }
         assertGlyphs()
+    }
+
+    @Test
+    fun fabGlyphsStartFromTheirPreviousShapeAndStayLegibleWhileToggling() {
+        val state = homeWithShelves("Novels")
+        lateinit var palette: ColorScheme
+        compose.setContent { HoshiReaderTheme {
+            palette = MaterialTheme.colorScheme
+            BookshelfFixture(state)
+        } }
+        compose.mainClock.autoAdvance = false
+        for (label in listOf(R.string.action_more, R.string.bookshelf_add_to_library)) {
+            for (opening in listOf(true, false)) {
+                val from = if (opening) label else R.string.action_close
+                val to = if (opening) R.string.action_close else label
+                compose.onNodeWithContentDescription(text(from)).performClick()
+                repeat(16) { frame ->
+                    compose.mainClock.advanceTimeByFrame()
+                    val icon = compose.onNodeWithContentDescription(text(to), useUnmergedTree = true)
+                        .captureToImage().asAndroidBitmap()
+                    val background = icon.getPixel(0, 0)
+                    if (frame == 0) {
+                        // Both closed glyphs have ink left of center on the horizontal axis. The X does not.
+                        val arm = icon.getPixel(icon.width / 4, icon.height / 2)
+                        assertEquals(
+                            "First frame should keep the previous glyph for ${text(label)}",
+                            opening,
+                            ColorUtils.calculateContrast(arm, background) >= 3.0,
+                        )
+                    }
+                    val pixels = IntArray(icon.width * icon.height)
+                    icon.getPixels(pixels, 0, icon.width, 0, 0, icon.width, icon.height)
+                    assertTrue(
+                        "Low glyph contrast for ${text(label)} (opening=$opening, frame=$frame)",
+                        pixels.any { ColorUtils.calculateContrast(it, background) >= 3.0 },
+                    )
+                }
+                compose.mainClock.advanceTimeBy(500)
+                val settled = compose.onNodeWithContentDescription(text(to), useUnmergedTree = true)
+                    .captureToImage().asAndroidBitmap()
+                val container = if (opening) palette.primary else palette.primaryContainer
+                val ink = if (opening) palette.onPrimary else palette.onPrimaryContainer
+                assertEquals(container.toArgb(), settled.getPixel(0, 0))
+                assertEquals(ink.toArgb(), settled.getPixel(settled.width / 2, settled.height / 2))
+            }
+        }
     }
 
     @Test
