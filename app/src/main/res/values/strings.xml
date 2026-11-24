@@ -193,12 +193,10 @@
     <string name="bookshelf_home_layout_grid">Grid</string>
     <string name="bookshelf_home_layout_list">List</string>
     <string name="bookshelf_completed_shelf">Completed Shelf</string>
-    <string name="bookshelf_move_selected_books">Move selected books</string>
     <string name="bookshelf_new_shelf">New shelf…</string>
     <string name="bookshelf_create_shelf">New Shelf</string>
     <string name="bookshelf_create_and_move">Create and Move</string>
     <string name="bookshelf_no_shelf" comment="Shelf picker empty value, intentionally matching generic none.">None</string>
-    <string name="bookshelf_delete_selected_books">Delete selected books</string>
     <string name="bookshelf_hide_collapsed_shelf_thumbnails">Hide thumbnails when collapsed</string>
     <string name="bookshelf_covers">Covers</string>
     <string name="bookshelf_cover_mode_show">Show</string>

@@ -562,6 +562,7 @@ fun BookshelfView(
                         booksViewModel.deleteSelectedBooks()
                         showBulkDeleteConfirmation = false
                     },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 ) {
                     Text(stringResource(R.string.action_delete))
                 }
@@ -1438,7 +1439,6 @@ internal fun BooksTab(
                         onCreateShelf = onCreateShelfForSelectedBooks.takeIf { detail == null },
                         onMark = onMarkSelectedBooks,
                         onDelete = onDeleteSelectedBooks,
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
                     )
                 }
                 if (searching == searchVisible) {

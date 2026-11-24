@@ -1,5 +1,6 @@
 package moe.antimony.hoshi.features.bookshelf
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -15,15 +16,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.FactCheck
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Checklist
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -35,10 +37,8 @@ import androidx.compose.material3.FilledTonalToggleButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuItem
-import androidx.compose.material3.FloatingToolbarDefaults
-import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.FloatingActionButtonMenuScope
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.MotionScheme
@@ -54,10 +54,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.pluralStringResource
@@ -95,63 +95,101 @@ internal fun BookshelfHomeControls(
     onImportFolder: () -> Unit,
     onCreateShelf: (() -> Unit)?,
 ) {
-    val eInk = LocalHoshiEInkMode.current
+    val toolsExpanded = expandedMenu == BookshelfFabMenu.Tools
+    val addExpanded = expandedMenu == BookshelfFabMenu.Add
+    fun toggle(menu: BookshelfFabMenu) = onMenuChange(menu.takeUnless { it == expandedMenu })
+    fun choose(action: () -> Unit) {
+        onMenuChange(null)
+        action()
+    }
+    BookshelfFabMenus(
+        moreExpanded = toolsExpanded,
+        onMoreClick = { toggle(BookshelfFabMenu.Tools) },
+        onDismiss = { onMenuChange(null) },
+        moreItems = {
+            MenuAction(R.string.bookshelf_tool_search, Icons.Rounded.Search, toolsExpanded) { choose(onSearch) }
+            MenuAction(R.string.bookshelf_tool_select, Icons.Rounded.Checklist, toolsExpanded) { choose(onSelect) }
+            if (hasLoadedBooks) MenuAction(R.string.bookshelf_tool_view, Icons.Rounded.Tune, toolsExpanded) { choose(onView) }
+        },
+        endExpanded = addExpanded,
+        endButton = {
+            MenuToggle(addExpanded, R.string.bookshelf_add_to_library, Icons.Rounded.Add) { toggle(BookshelfFabMenu.Add) }
+        },
+        endItems = {
+            MenuAction(R.string.bookshelf_import_files, Icons.Rounded.FileOpen, addExpanded) { choose(onImportFiles) }
+            MenuAction(R.string.bookshelf_import_folder, Icons.Rounded.FolderOpen, addExpanded) { choose(onImportFolder) }
+            if (hasLoadedBooks && onCreateShelf != null) {
+                MenuAction(R.string.bookshelf_new_shelf, Icons.Rounded.CreateNewFolder, addExpanded) { choose(onCreateShelf) }
+            }
+        },
+    )
+}
+
+@Composable
+private fun BookshelfFabMenus(
+    moreExpanded: Boolean,
+    onMoreClick: (() -> Unit)?,
+    onDismiss: () -> Unit,
+    moreItems: @Composable FloatingActionButtonMenuScope.() -> Unit,
+    endButton: @Composable () -> Unit,
+    morePopup: @Composable () -> Unit = {},
+    endExpanded: Boolean = false,
+    endItems: @Composable FloatingActionButtonMenuScope.() -> Unit = {},
+) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
-        if (expandedMenu != null) {
-            Spacer(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { onMenuChange(null) } })
+        if (moreExpanded || endExpanded) {
+            Spacer(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { onDismiss() } })
         }
-        for (menu in BookshelfFabMenu.entries) {
-            val tools = menu == BookshelfFabMenu.Tools
-            val expanded = expandedMenu == menu
+        if (onMoreClick != null) {
             FloatingActionButtonMenu(
-                expanded = expanded,
-                // Reserve the adjacent 56 dp Add button and a 12 dp gap.
-                modifier = if (tools) Modifier.padding(end = 68.dp) else Modifier,
+                expanded = moreExpanded,
+                // Reserve the adjacent 56 dp FAB and a 12 dp gap.
+                modifier = Modifier.padding(end = 68.dp),
                 button = {
-                    ToggleFloatingActionButton(
-                        checked = expanded,
-                        onCheckedChange = { onMenuChange(if (it) menu else null) },
-                    ) {
-                        val icon = when {
-                            expanded -> Icons.Rounded.Close
-                            tools -> Icons.Rounded.MoreHoriz
-                            else -> Icons.Rounded.Add
-                        }
-                        val label = when {
-                            expanded -> R.string.action_close
-                            tools -> R.string.action_more
-                            else -> R.string.bookshelf_add_to_library
-                        }
-                        Icon(icon, stringResource(label), Modifier.animateIcon({ checkedProgress }))
+                    Box {
+                        MenuToggle(moreExpanded, R.string.action_more, Icons.Rounded.MoreHoriz, onMoreClick)
+                        morePopup()
                     }
                 },
-            ) {
-                @Composable
-                fun action(@StringRes label: Int, image: ImageVector, invoke: () -> Unit) {
-                    FloatingActionButtonMenuItem(
-                        text = { Text(stringResource(label)) },
-                        icon = { Icon(image, null) },
-                        onClick = { onMenuChange(null); invoke() },
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
-                            .shadow(if (expanded && !eInk) 6.dp else 0.dp, CircleShape, clip = false)
-                            .hoshiContainerOutline(CircleShape),
-                        containerColor = hoshiSurfaces.overlay,
-                        contentColor = hoshiSurfaces.content,
-                    )
-                }
-                if (tools) {
-                    action(R.string.bookshelf_tool_search, Icons.Rounded.Search, onSearch)
-                    action(R.string.bookshelf_tool_select, Icons.Rounded.Checklist, onSelect)
-                    if (hasLoadedBooks) action(R.string.bookshelf_tool_view, Icons.Rounded.Tune, onView)
-                } else {
-                    action(R.string.bookshelf_import_files, Icons.Rounded.FileOpen, onImportFiles)
-                    action(R.string.bookshelf_import_folder, Icons.Rounded.FolderOpen, onImportFolder)
-                    if (hasLoadedBooks && onCreateShelf != null) action(R.string.bookshelf_new_shelf, Icons.Rounded.CreateNewFolder, onCreateShelf)
-                }
-            }
+                content = moreItems,
+            )
         }
+        FloatingActionButtonMenu(expanded = endExpanded, button = endButton, content = endItems)
     }
 }
+
+@Composable
+private fun MenuToggle(expanded: Boolean, @StringRes label: Int, image: ImageVector, onClick: () -> Unit) {
+    ToggleFloatingActionButton(checked = expanded, onCheckedChange = { onClick() }) {
+        Icon(
+            if (expanded) Icons.Rounded.Close else image,
+            stringResource(if (expanded) R.string.action_close else label),
+            Modifier.animateIcon({ checkedProgress }),
+        )
+    }
+}
+
+@Composable
+private fun FloatingActionButtonMenuScope.MenuAction(
+    @StringRes label: Int,
+    image: ImageVector,
+    expanded: Boolean,
+    contentColor: Color = hoshiSurfaces.content,
+    onClick: () -> Unit,
+) {
+    FloatingActionButtonMenuItem(
+        text = { Text(stringResource(label)) },
+        icon = { Icon(image, null) },
+        onClick = onClick,
+        modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
+            .shadow(if (expanded && !LocalHoshiEInkMode.current) 6.dp else 0.dp, CircleShape, clip = false)
+            .hoshiContainerOutline(CircleShape),
+        containerColor = hoshiSurfaces.overlay,
+        contentColor = contentColor,
+    )
+}
+
+private enum class SelectionMenu { Actions, Move, Mark }
 
 @Composable
 internal fun BookshelfSelectionControls(
@@ -162,51 +200,46 @@ internal fun BookshelfSelectionControls(
     onCreateShelf: (() -> Unit)?,
     onMark: (BookshelfMarkAction) -> Unit,
     onDelete: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    var moveMenu by rememberSaveable { mutableStateOf(false) }
-    var markMenu by rememberSaveable { mutableStateOf(false) }
-    var pendingMark by rememberSaveable { mutableStateOf<BookshelfMarkAction?>(null) }
     val selected = state.selectedBookIds
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        HorizontalFloatingToolbar(
-            expanded = true,
-            modifier = Modifier.hoshiContainerOutline(FloatingToolbarDefaults.ContainerShape),
-            colors = FloatingToolbarDefaults.standardFloatingToolbarColors(toolbarContainerColor = hoshiSurfaces.overlay),
-            expandedShadowElevation = if (LocalHoshiEInkMode.current) 0.dp else 6.dp,
-        ) {
-            Box {
-                IconButton(onClick = { moveMenu = true }, enabled = selected.isNotEmpty()) {
-                    Icon(Icons.Rounded.FolderOpen, stringResource(R.string.bookshelf_move_selected_books))
-                }
-                MoveDestinationMenu(
-                    shelves = state.shelves, canMoveTo = canMoveTo, expanded = moveMenu,
-                    onDismiss = { moveMenu = false }, onMove = onMove, onCreateShelf = onCreateShelf,
-                )
+    var menu by rememberSaveable(selected.isEmpty()) { mutableStateOf<SelectionMenu?>(null) }
+    var pendingMark by rememberSaveable { mutableStateOf<BookshelfMarkAction?>(null) }
+    val canMarkRead = selected.any { BookshelfMarkAction.Read.appliesTo(state.bookReadingStateById[it]) }
+    val canMarkUnread = selected.any { BookshelfMarkAction.Unread.appliesTo(state.bookReadingStateById[it]) }
+    val expanded = menu == SelectionMenu.Actions
+    BackHandler(enabled = expanded) { menu = null }
+    BookshelfFabMenus(
+        moreExpanded = expanded,
+        onMoreClick = if (selected.isEmpty()) null else ({ menu = if (expanded) null else SelectionMenu.Actions }),
+        onDismiss = { menu = null },
+        moreItems = {
+            MenuAction(R.string.bookshelf_move, Icons.Rounded.FolderOpen, expanded) { menu = SelectionMenu.Move }
+            if (canMarkRead || canMarkUnread) {
+                MenuAction(R.string.bookshelf_mark, Icons.AutoMirrored.Rounded.FactCheck, expanded) { menu = SelectionMenu.Mark }
             }
-            Box {
-                val read = BookshelfMarkAction.Read
-                val unread = BookshelfMarkAction.Unread
-                val canMarkRead = selected.any { read.appliesTo(state.bookReadingStateById[it]) }
-                val canMarkUnread = selected.any { unread.appliesTo(state.bookReadingStateById[it]) }
-                IconButton(onClick = { markMenu = true }, enabled = canMarkRead || canMarkUnread) {
-                    Icon(Icons.Rounded.Bookmark, stringResource(R.string.bookshelf_mark))
-                }
-                ReadingStateMenu(
-                    canMarkRead = canMarkRead, canMarkUnread = canMarkUnread, expanded = markMenu,
-                    onDismiss = { markMenu = false },
-                    onMarkReadCandidate = { pendingMark = read },
-                    onMarkUnreadCandidate = { pendingMark = unread },
-                )
+            MenuAction(R.string.action_delete, Icons.Rounded.Delete, expanded, MaterialTheme.colorScheme.error) {
+                menu = null
+                onDelete()
             }
-            IconButton(onClick = onDelete, enabled = selected.isNotEmpty()) {
-                Icon(Icons.Rounded.Delete, stringResource(R.string.bookshelf_delete_selected_books))
+        },
+        morePopup = {
+            MoveDestinationMenu(
+                shelves = state.shelves, canMoveTo = canMoveTo, expanded = menu == SelectionMenu.Move,
+                onDismiss = { menu = null }, onMove = onMove, onCreateShelf = onCreateShelf,
+            )
+            ReadingStateMenu(
+                canMarkRead = canMarkRead, canMarkUnread = canMarkUnread, expanded = menu == SelectionMenu.Mark,
+                onDismiss = { menu = null },
+                onMarkReadCandidate = { pendingMark = BookshelfMarkAction.Read },
+                onMarkUnreadCandidate = { pendingMark = BookshelfMarkAction.Unread },
+            )
+        },
+        endButton = {
+            FloatingActionButton(onClick = onFinish, shape = MaterialTheme.shapes.medium) {
+                Icon(Icons.Rounded.Check, stringResource(R.string.bookshelf_finish_selection))
             }
-        }
-        FloatingActionButton(onClick = onFinish) {
-            Icon(Icons.Rounded.Check, stringResource(R.string.bookshelf_finish_selection))
-        }
-    }
+        },
+    )
     pendingMark?.let { action ->
         val unread = action == BookshelfMarkAction.Unread
         val count = selected.count { action.appliesTo(state.bookReadingStateById[it]) }

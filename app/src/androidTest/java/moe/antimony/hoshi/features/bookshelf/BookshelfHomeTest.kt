@@ -10,7 +10,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasAnyAncestor
@@ -456,6 +455,9 @@ class BookshelfHomeTest {
         } }
         val home = compose.onNodeWithText(text(R.string.main_tab_books))
         val center = home.fetchSemanticsNode().boundsInRoot.center
+        val more = compose.onNodeWithContentDescription(text(R.string.action_more))
+        val moreBounds = more.fetchSemanticsNode().boundsInRoot
+        val addBounds = compose.onNodeWithContentDescription(text(R.string.bookshelf_add_to_library)).fetchSemanticsNode().boundsInRoot
         fun assertCentered(title: String) {
             val actual = compose.onNodeWithText(title).fetchSemanticsNode().boundsInRoot.center
             assertEquals(center.x, actual.x, 1f)
@@ -464,6 +466,7 @@ class BookshelfHomeTest {
         fun count(n: Int) = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.bookshelf_selected_count_format, n)
         val finish = compose.onNodeWithContentDescription(text(R.string.bookshelf_finish_selection))
         chooseHomeAction(R.string.bookshelf_tool_select)
+        assertEquals(addBounds, finish.fetchSemanticsNode().boundsInRoot)
         assertCentered(count(0))
         home.assertDoesNotExist()
         compose.onNodeWithText(name).performClick()
@@ -471,6 +474,8 @@ class BookshelfHomeTest {
         compose.onNodeWithText(name).assertDoesNotExist()
         compose.onNodeWithText(text(R.string.bookshelf_select_all)).performClick()
         assertCentered(count(1))
+        assertEquals(moreBounds, more.fetchSemanticsNode().boundsInRoot)
+        assertEquals(addBounds, finish.fetchSemanticsNode().boundsInRoot)
         compose.onNodeWithText(text(R.string.bookshelf_deselect_all)).assertIsDisplayed()
         compose.onNodeWithContentDescription(text(R.string.action_back)).performClick()
         assertCentered(count(1))
@@ -507,7 +512,7 @@ class BookshelfHomeTest {
         } }
         val finish = compose.onNodeWithContentDescription(text(R.string.bookshelf_finish_selection))
         chooseHomeAction(R.string.bookshelf_tool_select)
-        compose.onNodeWithContentDescription(text(R.string.bookshelf_delete_selected_books)).assertIsNotEnabled()
+        compose.onNodeWithContentDescription(text(R.string.action_more)).assertDoesNotExist()
         compose.onNodeWithText("First book").assertDoesNotExist()
         finish.performClick()
 
@@ -537,6 +542,35 @@ class BookshelfHomeTest {
     }
 
     @Test
+    fun selectionMenuDismissesWithoutClearingSelectionAndRoutesBulkActions() {
+        val book = testBook("a", "Selected book")
+        val target = BookShelf("Destination", emptyList())
+        val state = BookshelfUiState(hasLoadedBooks = true, bookEntries = listOf(book), shelves = listOf(target),
+            isSelecting = true, selectedBookIds = setOf("a"))
+        val events = mutableListOf<String?>()
+        compose.setContent { HoshiReaderTheme {
+            BookshelfFixture(state,
+                onMoveSelectedBooks = { events += it },
+                onDeleteSelectedBooks = { events += "delete" },
+                onClearSelection = { events += "finish" },
+            )
+        } }
+        val more = compose.onNodeWithContentDescription(text(R.string.action_more))
+        val delete = compose.onNodeWithText(text(R.string.action_delete))
+        delete.assertDoesNotExist()
+        more.performClick()
+        delete.assertIsDisplayed()
+        androidx.test.espresso.Espresso.pressBack()
+        delete.assertDoesNotExist()
+        chooseHomeAction(R.string.bookshelf_move)
+        compose.onNode(hasText(target.name) and hasAnyAncestor(isPopup())).performClick()
+        chooseHomeAction(R.string.action_delete)
+        more.performClick()
+        compose.onNodeWithContentDescription(text(R.string.bookshelf_finish_selection)).performClick()
+        compose.runOnIdle { assertEquals(listOf(target.name, "delete", "finish"), events) }
+    }
+
+    @Test
     fun bulkUnreadConfirmsOnlyEligibleBooksAndCancelKeepsSelection() {
         val book = testBook("a", "Started")
         val untouched = testBook("b", "New")
@@ -548,9 +582,8 @@ class BookshelfHomeTest {
             ))
         val events = mutableListOf<BookshelfMarkAction>()
         compose.setContent { HoshiReaderTheme { BookshelfFixture(state, onMarkSelectedBooks = { events += it }) } }
-        val mark = compose.onNodeWithContentDescription(text(R.string.bookshelf_mark))
         val unread = compose.onNodeWithText(text(R.string.bookshelf_unread))
-        mark.performClick()
+        chooseHomeAction(R.string.bookshelf_mark)
         unread.performClick()
         val title = InstrumentationRegistry.getInstrumentation().targetContext.resources
             .getQuantityString(R.plurals.bookshelf_bulk_mark_unread_title, 1, 1)
@@ -558,7 +591,7 @@ class BookshelfHomeTest {
         compose.onNodeWithText(text(R.string.bookshelf_bulk_unread_confirmation)).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.action_cancel)).performClick()
         compose.runOnIdle { assertTrue(events.isEmpty()) }
-        mark.performClick()
+        chooseHomeAction(R.string.bookshelf_mark)
         unread.performClick()
         compose.onNodeWithText(text(R.string.bookshelf_mark_unread)).performClick()
         compose.runOnIdle { assertEquals(listOf(BookshelfMarkAction.Unread), events) }
