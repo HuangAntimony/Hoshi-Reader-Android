@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -98,7 +100,7 @@ class ShelfManagementDialogTest {
                         onCreateShelf = {},
                         onDeleteShelf = {},
                         onRenameShelf = { _, _ -> },
-                        onMoveShelf = { _, _ -> },
+                        onReorderShelves = { _, _ -> },
                         onDismiss = {},
                     )
                 }
@@ -125,27 +127,128 @@ class ShelfManagementDialogTest {
     }
 
     @Test
-    fun moveShelfActionKeepsMoreMenuOpenForRepeatedMoves() {
-        val moveRequests = mutableListOf<Pair<Int, Int>>()
+    fun releasingDraggedShelfAppliesCustomOrderInManagementDialog() {
+        val moveRequests = mutableListOf<Pair<List<String>, List<String>>>()
         setShelfManagementDialogContent(
             shelves = listOf(
-                BookShelf(name = "Shelf 1", bookIds = emptyList()),
+                BookShelf(name = "て\u3099", bookIds = emptyList()),
                 BookShelf(name = "Shelf 2", bookIds = emptyList()),
             ),
-            onMoveShelf = { from, to -> moveRequests += from to to },
+            onReorderShelves = { original, updated -> moveRequests += original to updated },
         )
 
-        composeRule.onAllNodesWithContentDescription(text(R.string.action_more))[1].performClick()
-        composeRule.onNodeWithText(text(R.string.bookshelf_move_shelf_up)).performClick()
+        composeRule.onNodeWithTag(ShelfManagementShelfListTag).performScrollToNode(hasText("Shelf 2"))
+        val handles = composeRule.onAllNodesWithContentDescription(text(R.string.action_reorder), useUnmergedTree = true)
+        handles.assertCountEquals(2)
+        handles[1].performTouchInput {
+            down(center)
+            repeat(6) { moveBy(Offset(0f, -12.dp.toPx())) }
+            up()
+        }
 
-        composeRule.onNodeWithText(text(R.string.bookshelf_move_shelf_up)).assertIsDisplayed()
-        assertEquals(listOf(1 to 0), moveRequests)
+        composeRule.runOnIdle {
+            assertEquals(listOf(listOf("で", "Shelf 2") to listOf("Shelf 2", "で")), moveRequests)
+        }
+        composeRule.onNodeWithText(text(R.string.action_done)).assertIsDisplayed()
+    }
+
+    @Test
+    fun longPressingShelfTitleCanStartADrag() {
+        val moves = mutableListOf<List<String>>()
+        setShelfManagementDialogContent(
+            shelves = listOf(BookShelf("Shelf 1", emptyList()), BookShelf("Shelf 2", emptyList())),
+            onReorderShelves = { _, updated -> moves += updated },
+        )
+
+        val list = composeRule.onNodeWithTag(ShelfManagementShelfListTag)
+        list.performScrollToNode(hasText("Shelf 2"))
+        val origin = list.fetchSemanticsNode().boundsInRoot.topLeft
+        val start = composeRule.onNodeWithText("Shelf 2").fetchSemanticsNode().boundsInRoot.center - origin
+        val target = composeRule.onNodeWithText("Shelf 1").fetchSemanticsNode().boundsInRoot.center - origin
+        val handles = composeRule.onAllNodesWithContentDescription(text(R.string.action_reorder), useUnmergedTree = true)
+        handles.assertCountEquals(2)
+        list.performTouchInput { down(start) }
+        composeRule.waitUntil(3_000) { handles.fetchSemanticsNodes().size == 1 }
+        list.performTouchInput {
+            moveTo(target)
+            up()
+        }
+
+        composeRule.runOnIdle { assertEquals(listOf(listOf("Shelf 2", "Shelf 1")), moves) }
+    }
+
+    @Test
+    fun continuingToHoldShelfTitleOpensThatShelfsMenuWithoutReordering() {
+        val moves = mutableListOf<List<String>>()
+        val deleted = mutableListOf<String>()
+        setShelfManagementDialogContent(
+            shelves = listOf(BookShelf("Shelf 1", emptyList()), BookShelf("Shelf 2", emptyList())),
+            onReorderShelves = { _, updated -> moves += updated },
+            onDeleteShelf = { deleted += it },
+        )
+
+        holdShelfTitleUntilMenuOpens("Shelf 2")
+
+        composeRule.onNodeWithText(text(R.string.bookshelf_rename_shelf)).assertIsDisplayed()
+        composeRule.onNodeWithText(text(R.string.bookshelf_delete_shelf)).assertIsDisplayed().performClick()
+        composeRule.runOnIdle {
+            assertEquals(listOf("Shelf 2"), deleted)
+            assertEquals(emptyList<List<String>>(), moves)
+        }
+    }
+
+    @Test
+    fun singleShelfTitleHoldOpensMenuWithoutShowingReorderHandle() {
+        setShelfManagementDialogContent(shelves = listOf(BookShelf("Shelf 1", emptyList())))
+        composeRule.onAllNodesWithContentDescription(text(R.string.action_reorder), useUnmergedTree = true)
+            .assertCountEquals(0)
+
+        holdShelfTitleUntilMenuOpens("Shelf 1")
+
+        composeRule.onNodeWithText(text(R.string.bookshelf_rename_shelf)).assertIsDisplayed()
+        composeRule.onNodeWithText(text(R.string.bookshelf_delete_shelf)).assertIsDisplayed()
+    }
+
+    @Test
+    fun movingHeldFingerAfterShelfMenuOpensClosesMenuAndResumesDrag() {
+        val moves = mutableListOf<List<String>>()
+        setShelfManagementDialogContent(
+            shelves = listOf(BookShelf("Shelf 1", emptyList()), BookShelf("Shelf 2", emptyList())),
+            onReorderShelves = { _, updated -> moves += updated },
+        )
+
+        holdShelfTitleUntilMenuOpens("Shelf 2") {
+            val list = composeRule.onNodeWithTag(ShelfManagementShelfListTag)
+            val target = composeRule.onNodeWithText("Shelf 1").fetchSemanticsNode().boundsInRoot.center -
+                list.fetchSemanticsNode().boundsInRoot.topLeft
+            list.performTouchInput { moveTo(target) }
+            val rename = composeRule.onAllNodesWithText(text(R.string.bookshelf_rename_shelf))
+            composeRule.waitUntil(3_000) { rename.fetchSemanticsNodes().isEmpty() }
+        }
+
+        composeRule.runOnIdle { assertEquals(listOf(listOf("Shelf 2", "Shelf 1")), moves) }
+    }
+
+    private fun holdShelfTitleUntilMenuOpens(name: String, whileHeld: () -> Unit = {}) {
+        val list = composeRule.onNodeWithTag(ShelfManagementShelfListTag)
+        list.performScrollToNode(hasText(name))
+        val start = composeRule.onNodeWithText(name).fetchSemanticsNode().boundsInRoot.center -
+            list.fetchSemanticsNode().boundsInRoot.topLeft
+        val rename = composeRule.onAllNodesWithText(text(R.string.bookshelf_rename_shelf))
+        list.performTouchInput { down(start) }
+        try {
+            composeRule.waitUntil(3_000) { rename.fetchSemanticsNodes().size == 1 }
+            whileHeld()
+        } finally {
+            list.performTouchInput { up() }
+        }
     }
 
     private fun setShelfManagementDialogContent(
         shelves: List<BookShelf>,
-        onMoveShelf: (Int, Int) -> Unit = { _, _ -> },
+        onReorderShelves: (List<String>, List<String>) -> Unit = { _, _ -> },
         onCreateShelf: (String) -> Unit = {},
+        onDeleteShelf: (String) -> Unit = {},
         onRenameShelf: (String, String) -> Unit = { _, _ -> },
     ) {
         composeRule.setContent {
@@ -163,9 +266,9 @@ class ShelfManagementDialogTest {
                         onShowReadingChange = {},
                         onCoverModeChange = {},
                         onCreateShelf = onCreateShelf,
-                        onDeleteShelf = {},
+                        onDeleteShelf = onDeleteShelf,
                         onRenameShelf = onRenameShelf,
-                        onMoveShelf = onMoveShelf,
+                        onReorderShelves = onReorderShelves,
                         onDismiss = {},
                     )
                 }

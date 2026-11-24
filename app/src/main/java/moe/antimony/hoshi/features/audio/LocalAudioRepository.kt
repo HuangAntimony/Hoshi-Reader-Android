@@ -211,9 +211,18 @@ class LocalAudioRepository internal constructor(
         return@locked refreshSources(active, database, reset).sources
     }
 
-    suspend fun updateSourceOrder(sourceOrder: List<String>): LocalAudioSourceConfig = locked {
-        val active = readState().active ?: return@locked LocalAudioSourceConfig()
-        val next = active.sources.copy(sourceOrder = sourceOrder).repair(active.sources.sourceOrder.toSet())
+    internal suspend fun updateSourceOrder(
+        generation: String,
+        expectedOrder: List<String>,
+        sourceOrder: List<String>,
+    ): LocalAudioSourceConfig? = locked {
+        val active = readState().active ?: return@locked null
+        if (active.generation != generation || active.sources.sourceOrder != expectedOrder ||
+            sourceOrder.size != expectedOrder.size || sourceOrder.toSet() != expectedOrder.toSet()
+        ) return@locked null
+        if (sourceOrder == expectedOrder) return@locked active.sources
+
+        val next = active.sources.copy(sourceOrder = sourceOrder)
         updateBinding(active.copy(sources = next))
         next
     }

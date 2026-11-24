@@ -26,6 +26,7 @@
     <string name="action_increase">Increase</string>
     <string name="action_copy">Copy</string>
     <string name="action_clear">Clear</string>
+    <string name="action_reorder">Reorder</string>
     <string name="action_save">Save</string>
     <string name="action_edit">Edit</string>
     <string name="action_choose">Choose</string>
@@ -187,8 +188,6 @@
     <string name="bookshelf_reading_shelf_description">Shows books you\'ve started but not finished.</string>
     <string name="bookshelf_shelves">Shelves</string>
     <string name="bookshelf_no_shelves">No shelves</string>
-    <string name="bookshelf_move_shelf_up">Move shelf up</string>
-    <string name="bookshelf_move_shelf_down">Move shelf down</string>
     <string name="bookshelf_rename_shelf">Rename shelf</string>
     <string name="bookshelf_save_shelf_name">Save shelf name</string>
     <string name="bookshelf_delete_shelf">Delete shelf</string>
@@ -563,12 +562,9 @@
     <string name="audio_copying_android_db">Copying android.db</string>
     <string name="audio_validating_database">Checking linked database</string>
     <string name="audio_copied_size_format">%1$s of %2$s</string>
-    <string name="audio_move_source_up">Move source up</string>
-    <string name="audio_move_source_down">Move source down</string>
     <string name="audio_delete_source">Delete source</string>
     <string name="audio_local_source_order">Local database sources</string>
-    <string name="audio_move_local_source_up">Move local audio source up</string>
-    <string name="audio_move_local_source_down">Move local audio source down</string>
+    <string name="audio_source_order_save_failed">Could not save the audio source order.</string>
     <string name="audio_local_source_save_failed">Unable to save local audio source settings.</string>
     <string name="audio_local_database_read_failed">Unable to read the local audio database.</string>
     <string name="audio_no_audio_found">No audio found</string>

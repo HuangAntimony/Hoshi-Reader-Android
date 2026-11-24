@@ -80,7 +80,7 @@ internal interface BookshelfRepository {
     suspend fun createShelfAndMoveBooks(name: String, bookIds: Set<String>): List<BookShelf>?
     suspend fun deleteShelf(name: String)
     suspend fun renameShelf(oldName: String, newName: String)
-    suspend fun moveShelf(fromIndex: Int, toIndex: Int)
+    suspend fun reorderShelves(expectedOrder: List<String>, newOrder: List<String>): Boolean
     suspend fun markRead(entry: BookEntry)
     suspend fun markUnread(entry: BookEntry)
     suspend fun renameBook(entry: BookEntry, title: String?)
@@ -243,26 +243,26 @@ internal class AndroidBookshelfRepository @Inject constructor(
         entries.forEach { deleteBook(it) }
     }
 
-    override suspend fun moveBooks(bookIds: Set<String>, shelfName: String?) = withContext(ioDispatcher) {
+    override suspend fun moveBooks(bookIds: Set<String>, shelfName: String?) = withContext<Unit>(ioDispatcher) {
         val targetName = shelfName?.syncKey()
-        val shelves = bookRepository.loadShelves()
-            .map { shelf -> shelf.copy(bookIds = shelf.bookIds.filterNot { it in bookIds }) }
-            .map { shelf ->
-                if (shelf.name.syncKey() == targetName) {
-                    shelf.copy(bookIds = (shelf.bookIds + bookIds).distinct())
-                } else {
-                    shelf
+        bookRepository.updateShelves { shelves ->
+            shelves.map { shelf -> shelf.copy(bookIds = shelf.bookIds.filterNot { it in bookIds }) }
+                .map { shelf ->
+                    if (shelf.name.syncKey() == targetName) {
+                        shelf.copy(bookIds = (shelf.bookIds + bookIds).distinct())
+                    } else {
+                        shelf
+                    }
                 }
-            }
-        bookRepository.saveShelves(shelves)
+        }
     }
 
-    override suspend fun createShelf(name: String) = withContext(ioDispatcher) {
+    override suspend fun createShelf(name: String) = withContext<Unit>(ioDispatcher) {
         val trimmed = name.trim().syncKey()
         if (trimmed.isEmpty()) return@withContext
-        val shelves = bookRepository.loadShelves()
-        if (shelves.none { it.name.syncKey() == trimmed }) {
-            bookRepository.saveShelves(shelves + BookShelf(trimmed, emptyList()))
+        bookRepository.updateShelves { shelves ->
+            if (shelves.any { it.name.syncKey() == trimmed }) null
+            else shelves + BookShelf(trimmed, emptyList())
         }
     }
 
@@ -270,37 +270,22 @@ internal class AndroidBookshelfRepository @Inject constructor(
         name: String,
         bookIds: Set<String>,
     ): List<BookShelf>? = withContext(ioDispatcher) {
-        val updatedShelves = createShelfAndMoveBooksList(
-            shelves = bookRepository.loadShelves(),
-            name = name,
-            bookIds = bookIds,
-        ) ?: return@withContext null
-        bookRepository.saveShelves(updatedShelves)
-        updatedShelves
+        bookRepository.updateShelves { shelves -> createShelfAndMoveBooksList(shelves, name, bookIds) }
     }
 
-    override suspend fun deleteShelf(name: String) = withContext(ioDispatcher) {
+    override suspend fun deleteShelf(name: String) = withContext<Unit>(ioDispatcher) {
         val targetName = name.syncKey()
-        bookRepository.saveShelves(bookRepository.loadShelves().filterNot { it.name.syncKey() == targetName })
+        bookRepository.updateShelves { shelves -> shelves.filterNot { it.name.syncKey() == targetName } }
     }
 
-    override suspend fun renameShelf(oldName: String, newName: String) = withContext(ioDispatcher) {
-        val shelves = bookRepository.loadShelves()
-        val renamedShelves = renameShelfList(shelves, oldName, newName)
-        if (renamedShelves != shelves) {
-            bookRepository.saveShelves(renamedShelves)
+    override suspend fun renameShelf(oldName: String, newName: String) = withContext<Unit>(ioDispatcher) {
+        bookRepository.updateShelves { shelves ->
+            renameShelfList(shelves, oldName, newName).takeUnless { it == shelves }
         }
     }
 
-    override suspend fun moveShelf(fromIndex: Int, toIndex: Int) = withContext(ioDispatcher) {
-        val shelves = bookRepository.loadShelves().toMutableList()
-        if (fromIndex !in shelves.indices || toIndex !in shelves.indices || fromIndex == toIndex) {
-            return@withContext
-        }
-        val shelf = shelves.removeAt(fromIndex)
-        shelves.add(toIndex, shelf)
-        bookRepository.saveShelves(shelves)
-    }
+    override suspend fun reorderShelves(expectedOrder: List<String>, newOrder: List<String>): Boolean =
+        withContext(ioDispatcher) { bookRepository.reorderShelves(expectedOrder, newOrder) }
 
     override suspend fun markRead(entry: BookEntry) = bookRepository.markRead(entry.root)
 

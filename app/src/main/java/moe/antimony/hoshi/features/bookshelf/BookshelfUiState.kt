@@ -33,6 +33,7 @@ data class BookshelfUiState(
     val coverSourcesById: Map<String, BookCoverSource> = emptyMap(),
     val remoteCoverSourcesById: Map<String, BookCoverSource> = emptyMap(),
     val shelves: List<BookShelf> = emptyList(),
+    val pendingShelfOrder: List<String>? = null,
     val sections: List<BookshelfSectionModel> = emptyList(),
     val sortOption: BookSortOption = BookSortOption.Recent,
     val showReading: Boolean = false,

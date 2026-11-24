@@ -232,7 +232,7 @@ class BookRepository private constructor(
     suspend fun deleteBook(
         bookRoot: File,
         releasePersistedSasayakiAudioUri: (String) -> Unit = {},
-    ) = workRegistry.delete(bookRoot) {
+    ): Unit = workRegistry.delete(bookRoot) {
         val removedId = loadMetadata(bookRoot)?.id ?: bookRoot.name
         statisticsStore.archiveAndDelete(bookRoot) {
             loadSasayakiPlayback(bookRoot)?.audioUri?.let { uri ->
@@ -240,10 +240,10 @@ class BookRepository private constructor(
             }
             fileDataSource.deleteBook(bookRoot)
         }
-        val cleanedShelves = loadShelves().map { shelf ->
-            shelf.copy(bookIds = shelf.bookIds.filterNot { it == removedId })
+        updateShelves { shelves ->
+            shelves.map { shelf -> shelf.copy(bookIds = shelf.bookIds.filterNot { it == removedId }) }
         }
-        saveShelves(cleanedShelves)
+        Unit
     }
 
     suspend fun loadShelfList(): Map<String, Timestamped<Int?>> =
@@ -263,23 +263,51 @@ class BookRepository private constructor(
     }
 
     private fun resolveShelves(list: Map<String, Timestamped<Int?>>, books: List<BookMetadata>): List<BookShelf> =
-        list.entries.filter { it.value.value != null }
+        orderedShelfNames(list).map { name ->
+            BookShelf(name, books.filter { it.shelves?.get(name)?.value == true }.map { it.id })
+        }
+
+    private fun orderedShelfNames(shelves: Map<String, Timestamped<Int?>>): List<String> =
+        shelves.entries.filter { it.value.value != null }
             .sortedWith(compareBy({ it.value.value }, { it.key }))
-            .map { (name, _) -> BookShelf(name, books.filter { it.shelves?.get(name)?.value == true }.map { it.id }) }
+            .map { it.key }
+
+    internal suspend fun updateShelves(transform: (List<BookShelf>) -> List<BookShelf>?): List<BookShelf>? =
+        storageLock.withLock {
+            val updated = transform(loadShelves()) ?: return@withLock null
+            saveShelves(updated)
+            updated
+        }
+
+    internal suspend fun reorderShelves(expectedOrder: List<String>, newOrder: List<String>): Boolean = storageLock.withLock {
+        val old = loadShelfList()
+        val storedOrder = orderedShelfNames(old)
+        val currentOrder = storedOrder.map(String::syncKey)
+        if (currentOrder != expectedOrder.map(String::syncKey)) return@withLock false
+        val storedNamesByKey = storedOrder.associateBy(String::syncKey)
+        if (storedNamesByKey.size != currentOrder.size) return@withLock false
+        val names = newOrder.map(String::syncKey)
+        if (names.size != currentOrder.size || names.toSet() != storedNamesByKey.keys) return@withLock false
+        if (names == currentOrder) return@withLock true
+
+        val updated = old.toMutableMap()
+        updateShelfIndexes(updated, names.map(storedNamesByKey::getValue), System.currentTimeMillis())
+        saveShelfList(updated)
+        onShelvesChange?.invoke()
+        true
+    }
 
     suspend fun saveShelves(shelves: List<BookShelf>) = storageLock.withLock {
         val normalized = shelves.map { it.copy(name = it.name.syncKey()) }
-        val names = normalized.map { it.name }.toSet()
+        val order = normalized.map { it.name }
+        val names = order.toSet()
         require(names.size == normalized.size) { "Shelf names must be unique after Unicode normalization" }
         val old = loadShelfList()
         val list = old.toMutableMap()
         val now = System.currentTimeMillis()
-        val oldNames = old.entries.filter { it.value.value != null }.sortedWith(compareBy({ it.value.value }, { it.key })).map { it.key }
-        val orderChanged = oldNames != normalized.map { it.name }
+        val oldNames = orderedShelfNames(old)
         old.filterValues { it.value != null }.keys.filterNot { it in names }.forEach { list[it] = Timestamped(now, null) }
-        normalized.forEachIndexed { index, shelf ->
-            if (orderChanged && old[shelf.name]?.value != index) list[shelf.name] = Timestamped(now, index)
-        }
+        if (oldNames != order) updateShelfIndexes(list, order, now)
         for (root in loadAllBooks()) {
             val metadata = loadMetadata(root) ?: continue
             val memberships = metadata.shelves.orEmpty().toMutableMap()
@@ -294,12 +322,18 @@ class BookRepository private constructor(
         Unit
     }
 
+    private fun updateShelfIndexes(shelves: MutableMap<String, Timestamped<Int?>>, order: List<String>, now: Long) {
+        order.forEachIndexed { index, name ->
+            if (shelves[name]?.value != index) shelves[name] = Timestamped(now, index)
+        }
+    }
+
     private suspend fun replaceShelfBookIds(idReplacements: Map<String, String>) {
-        saveShelves(
-            loadShelves().map { shelf ->
+        updateShelves { shelves ->
+            shelves.map { shelf ->
                 shelf.copy(bookIds = shelf.bookIds.map { idReplacements[it] ?: it })
-            },
-        )
+            }
+        }
     }
 
     override suspend fun loadBookmark(bookRoot: File): Bookmark? =

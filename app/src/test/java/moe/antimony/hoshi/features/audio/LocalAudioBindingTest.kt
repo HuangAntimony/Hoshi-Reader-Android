@@ -91,8 +91,8 @@ class LocalAudioBindingTest {
             nhkUnknown, jpodExact, forvoUnknown,
             LocalAudioEntry("nhk16", "食べる", "たべる", "unrelated.mp3"),
         )
-        f.repository.importDatabase("content://audio/one", LocalAudioImportMode.Link)
-        f.repository.updateSourceOrder(listOf("nhk16", "forvo", "jpod"))
+        val binding = f.repository.importDatabase("content://audio/one", LocalAudioImportMode.Link)
+        f.repository.updateSourceOrder(binding.generation, listOf("nhk16", "jpod", "forvo"), listOf("nhk16", "forvo", "jpod"))
 
         assertEquals(forvoUnknown, f.restarted().findAudio("一重", "ひとえ"))
         assertEquals(1, f.access.sourceQueries)
@@ -186,12 +186,21 @@ class LocalAudioBindingTest {
 
     @Test fun sourceOrderingAndDisabledSourcesPersistWithBinding() = runBlocking {
         val f = Fixture()
-        f.repository.importDatabase("content://audio/one", LocalAudioImportMode.Link)
+        val binding = f.repository.importDatabase("content://audio/one", LocalAudioImportMode.Link)
         f.repository.updateSourceEnabled("nhk16", false)
-        f.repository.updateSourceOrder(listOf("forvo", "nhk16"))
+        f.repository.updateSourceOrder(binding.generation, listOf("nhk16", "forvo"), listOf("forvo", "nhk16"))
         assertEquals(listOf("forvo", "nhk16"), f.restarted().ensureSourceConfig().sourceOrder)
         assertEquals(setOf("nhk16"), f.restarted().ensureSourceConfig().disabledSources)
         assertTrue(f.restarted().findAudioCandidates("食べる", "たべる").isEmpty())
+    }
+
+    @Test fun reorderCannotChangeAReplacementBindingWithTheSameSources() = runBlocking {
+        val f = Fixture()
+        val first = f.repository.importDatabase("content://audio/one", LocalAudioImportMode.Link)
+        f.repository.importDatabase("content://audio/two", LocalAudioImportMode.Link)
+
+        assertNull(f.repository.updateSourceOrder(first.generation, listOf("nhk16", "forvo"), listOf("forvo", "nhk16")))
+        assertEquals(listOf("nhk16", "forvo"), f.restarted().ensureSourceConfig().sourceOrder)
     }
 
     @Test fun legacyPrivateDatabaseIsAdoptedWithoutCopying() = runBlocking {

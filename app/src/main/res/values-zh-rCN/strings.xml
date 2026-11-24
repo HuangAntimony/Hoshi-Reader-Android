@@ -26,6 +26,7 @@
     <string name="action_increase">增加</string>
     <string name="action_copy">复制</string>
     <string name="action_clear">清除</string>
+    <string name="action_reorder">调整顺序</string>
     <string name="action_save">保存</string>
     <string name="action_edit">编辑</string>
     <string name="action_choose">选择</string>
@@ -185,8 +186,6 @@
     <string name="bookshelf_reading_shelf_description">显示已经开始但尚未读完的书籍。</string>
     <string name="bookshelf_shelves">书架</string>
     <string name="bookshelf_no_shelves">没有书架</string>
-    <string name="bookshelf_move_shelf_up">上移书架</string>
-    <string name="bookshelf_move_shelf_down">下移书架</string>
     <string name="bookshelf_rename_shelf">重命名书架</string>
     <string name="bookshelf_save_shelf_name">保存书架名称</string>
     <string name="bookshelf_delete_shelf">删除书架</string>
@@ -561,12 +560,9 @@
     <string name="audio_copying_android_db">正在复制 android.db</string>
     <string name="audio_validating_database">正在检查关联的数据库</string>
     <string name="audio_copied_size_format">%1$s / %2$s</string>
-    <string name="audio_move_source_up">上移来源</string>
-    <string name="audio_move_source_down">下移来源</string>
     <string name="audio_delete_source">删除来源</string>
     <string name="audio_local_source_order">本地数据库来源</string>
-    <string name="audio_move_local_source_up">上移本地音频来源</string>
-    <string name="audio_move_local_source_down">下移本地音频来源</string>
+    <string name="audio_source_order_save_failed">无法保存音频源顺序。</string>
     <string name="audio_local_source_save_failed">无法保存本地音频来源设置。</string>
     <string name="audio_local_database_read_failed">无法读取本地音频数据库。</string>
     <string name="audio_no_audio_found">未找到音频</string>

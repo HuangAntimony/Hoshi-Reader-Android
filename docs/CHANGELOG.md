@@ -14,9 +14,13 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - In continuous mode, you can scroll and select text across chapters, and the page stays still when you swipe past either end of the book. ([#110](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/110), [#185](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/185))
 - Drag a slider to set the font size or page margins, or use + and − to adjust them one step at a time.
 - When you tap a word in the reader, the first dictionary definition appears while the rest of the entry loads, and tapping another word while the popup is open switches to it sooner.
+- Long-press and drag an online or local database source in audio settings to change its playback priority.
+- In **Manage shelves**, long-press a custom shelf and drag to reorder it, or keep holding to open its rename and delete menu.
+- Long-press a dictionary to start reordering it, and swipe it sideways to reveal its delete action.
 
 ### Fixed
 
+- Dragging a dictionary to the edge of the list scrolls to offscreen entries, and releasing it places the card in the highlighted slot.
 - The previous and next buttons on Bluetooth headsets and car controls now follow your audiobook **Skip Action** setting. ([#186](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/186))
 - About now shows a dialog when a manual update check fails and no longer repeats old preview download errors when you return.
 - With **Split into short clauses** enabled, text-to-speech also splits at ellipses and long dashes.

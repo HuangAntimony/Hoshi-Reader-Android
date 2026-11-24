@@ -624,10 +624,19 @@ internal class BookshelfViewModel : ViewModel {
         }
     }
 
-    fun moveShelf(fromIndex: Int, toIndex: Int) {
+    fun reorderShelves(expectedOrder: List<String>, newOrder: List<String>) {
+        if (_uiState.value.pendingShelfOrder != null) return
+        _uiState.update { it.copy(pendingShelfOrder = newOrder) }
         launchBookshelfOperation {
-            repository.moveShelf(fromIndex, toIndex)
-            reloadBookEntriesSync()
+            try {
+                val applied = repository.reorderShelves(expectedOrder, newOrder)
+                reloadBookEntriesSync()
+                if (!applied) {
+                    _uiState.update { it.copy(errorMessage = UiText.Resource(R.string.bookshelf_update_failed)) }
+                }
+            } finally {
+                _uiState.update { it.copy(pendingShelfOrder = null) }
+            }
         }
     }
 

@@ -37,7 +37,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.InlineTextContent
@@ -49,8 +48,6 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -109,6 +106,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -129,6 +127,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.window.PopupProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
@@ -155,6 +154,11 @@ import moe.antimony.hoshi.profiles.ProfileState
 import moe.antimony.hoshi.importing.importDisplayName
 import moe.antimony.hoshi.ui.HoshiBlockingProgressOverlay
 import moe.antimony.hoshi.ui.ErrorDetailsText
+import moe.antimony.hoshi.ui.ReorderDragHandle
+import moe.antimony.hoshi.ui.ReorderHoldMenuPhase
+import moe.antimony.hoshi.ui.ReorderableGroup
+import moe.antimony.hoshi.ui.ReorderableLazyColumn
+import moe.antimony.hoshi.ui.ReorderableListGeometry
 import moe.antimony.hoshi.ui.UiText
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
@@ -586,8 +590,9 @@ fun BookshelfView(
             onCreateShelf = booksViewModel::createShelf,
             onDeleteShelf = booksViewModel::deleteShelf,
             onRenameShelf = booksViewModel::renameShelf,
-            onMoveShelf = booksViewModel::moveShelf,
+            onReorderShelves = booksViewModel::reorderShelves,
             onDismiss = { showShelfManagement = false },
+            pendingShelfOrder = uiState.pendingShelfOrder,
         )
     }
 
@@ -2018,6 +2023,8 @@ internal fun selectedBookProfileId(
     profileState: ProfileState,
 ): String? = bookProfileId?.takeIf { profileState.profileById(it) != null }
 
+private data class ShelfManagementMenu(val shelfName: String, val held: Boolean = false)
+
 @Composable
 internal fun ShelfManagementDialog(
     shelves: List<BookShelf>,
@@ -2030,10 +2037,13 @@ internal fun ShelfManagementDialog(
     onCreateShelf: (String) -> Unit,
     onDeleteShelf: (String) -> Unit,
     onRenameShelf: (String, String) -> Unit,
-    onMoveShelf: (Int, Int) -> Unit,
+    onReorderShelves: (List<String>, List<String>) -> Unit,
     onDismiss: () -> Unit,
+    pendingShelfOrder: List<String>? = null,
 ) {
     var newShelfName by remember { mutableStateOf("") }
+    var renamingShelf by remember { mutableStateOf<String?>(null) }
+    var shelfMenu by remember { mutableStateOf<ShelfManagementMenu?>(null) }
     val newShelfNameScrollState = rememberScrollState()
     val newShelfNameState = rememberSyncedTextFieldState(
         value = newShelfName,
@@ -2043,16 +2053,72 @@ internal fun ShelfManagementDialog(
     val trimmedName = newShelfName.trim().syncKey()
     val shelfNames = remember(shelves) { shelves.mapTo(mutableSetOf()) { it.name.syncKey() } }
     val isDuplicateName = trimmedName in shelfNames
+    val editingShelf = renamingShelf?.takeIf { name -> shelves.any { it.name == name } }
+    LaunchedEffect(shelves) {
+        if (shelves.none { it.name == renamingShelf }) renamingShelf = null
+        if (shelves.none { it.name == shelfMenu?.shelfName }) shelfMenu = null
+    }
+    val displayedShelves = remember(shelves, pendingShelfOrder) {
+        if (pendingShelfOrder != null && pendingShelfOrder.size == shelves.size && pendingShelfOrder.toSet() == shelfNames) {
+            val shelvesByName = shelves.associateBy { it.name.syncKey() }
+            pendingShelfOrder.map(shelvesByName::getValue)
+        } else {
+            shelves
+        }
+    }
+    val shelfGesturesAvailable = editingShelf == null && displayedShelves.isNotEmpty() && shelfNames.size == displayedShelves.size
+    val showReorderHandles = shelfGesturesAvailable && displayedShelves.size > 1
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.bookshelf_manage_shelves)) },
         text = {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag(ShelfManagementShelfListTag),
+            val shelfGroup = ReorderableGroup(
+                id = "custom-shelves",
+                items = displayedShelves,
+                itemKey = BookShelf::name,
+                onMove = { from, to ->
+                    val order = displayedShelves.map { it.name.syncKey() }
+                    onReorderShelves(order, ReorderableListGeometry.previewOrder(order, from, to))
+                },
+                enabled = shelfGesturesAvailable && pendingShelfOrder == null,
+                rowHeight = if (editingShelf == null) 52.dp else null,
+                verticalPadding = 0.dp,
+                onHoldMenu = { shelf, phase ->
+                    when (phase) {
+                        ReorderHoldMenuPhase.Held -> shelfMenu = ShelfManagementMenu(shelf.name, held = true)
+                        ReorderHoldMenuPhase.Released -> {
+                            if (shelfMenu?.shelfName == shelf.name) shelfMenu = ShelfManagementMenu(shelf.name)
+                        }
+                        ReorderHoldMenuPhase.Dismissed -> {
+                            if (shelfMenu?.shelfName == shelf.name) shelfMenu = null
+                        }
+                    }
+                },
+            ) { shelf, handle, longPress, lifted, reordering ->
+                ShelfManagementShelfRow(
+                    shelf = shelf,
+                    shelfNames = shelfNames,
+                    isRenaming = shelf.name == editingShelf,
+                    showReorderHandle = showReorderHandles,
+                    handle = handle,
+                    longPress = longPress,
+                    lifted = lifted,
+                    reordering = reordering,
+                    menu = shelfMenu?.takeIf { it.shelfName == shelf.name },
+                    onOpenMenu = { shelfMenu = ShelfManagementMenu(shelf.name) },
+                    onCloseMenu = { if (shelfMenu?.shelfName == shelf.name) shelfMenu = null },
+                    onStartRename = { renamingShelf = shelf.name },
+                    onEndRename = { renamingShelf = null },
+                    onDeleteShelf = onDeleteShelf,
+                    onRenameShelf = onRenameShelf,
+                )
+            }
+            ReorderableLazyColumn(
+                groups = listOf(shelfGroup),
+                modifier = Modifier.fillMaxWidth(),
+                listModifier = Modifier.testTag(ShelfManagementShelfListTag),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
+            ) { reorder ->
                 item(key = "cover-mode") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -2132,20 +2198,7 @@ internal fun ShelfManagementDialog(
                         )
                     }
                 } else {
-                    itemsIndexed(
-                        items = shelves,
-                        key = { _, shelf -> shelf.name },
-                    ) { index, shelf ->
-                        ShelfManagementShelfRow(
-                            shelf = shelf,
-                            index = index,
-                            lastIndex = shelves.lastIndex,
-                            shelfNames = shelfNames,
-                            onDeleteShelf = onDeleteShelf,
-                            onRenameShelf = onRenameShelf,
-                            onMoveShelf = onMoveShelf,
-                        )
-                    }
+                    with(reorder) { reorderableItems(shelfGroup) }
                 }
                 item(key = "new-shelf") {
                     Row(
@@ -2189,16 +2242,23 @@ internal fun ShelfManagementDialog(
 @Composable
 private fun ShelfManagementShelfRow(
     shelf: BookShelf,
-    index: Int,
-    lastIndex: Int,
     shelfNames: Set<String>,
+    isRenaming: Boolean,
+    showReorderHandle: Boolean,
+    handle: Modifier,
+    longPress: Modifier,
+    lifted: Boolean,
+    reordering: Boolean,
+    menu: ShelfManagementMenu?,
+    onOpenMenu: () -> Unit,
+    onCloseMenu: () -> Unit,
+    onStartRename: () -> Unit,
+    onEndRename: () -> Unit,
     onDeleteShelf: (String) -> Unit,
     onRenameShelf: (String, String) -> Unit,
-    onMoveShelf: (Int, Int) -> Unit,
 ) {
-    var isRenaming by remember(shelf.name) { mutableStateOf(false) }
-    var draftName by remember(shelf.name) { mutableStateOf(shelf.name) }
     if (isRenaming) {
+        var draftName by rememberSaveable(shelf.name) { mutableStateOf(shelf.name) }
         val draftScrollState = rememberScrollState()
         val draftNameState = rememberSyncedTextFieldState(
             value = draftName,
@@ -2236,7 +2296,7 @@ private fun ShelfManagementShelfRow(
                     if (trimmedName != shelf.name.syncKey()) {
                         onRenameShelf(shelf.name, trimmedName)
                     }
-                    isRenaming = false
+                    onEndRename()
                 },
                 enabled = canSaveName,
             ) {
@@ -2244,48 +2304,34 @@ private fun ShelfManagementShelfRow(
             }
         }
     } else {
-        var menuExpanded by remember { mutableStateOf(false) }
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = shelf.name,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (showReorderHandle) {
+                ReorderDragHandle(stringResource(R.string.action_reorder), modifier = handle, lifted = lifted)
+            }
+            Box(Modifier.weight(1f).fillMaxHeight().then(longPress), contentAlignment = Alignment.CenterStart) {
+                Text(shelf.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Box {
-                IconButton(onClick = { menuExpanded = true }) {
+                IconButton(onClick = onOpenMenu, enabled = !reordering && !lifted) {
                     Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.action_more))
                 }
                 DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
+                    expanded = menu != null,
+                    onDismissRequest = onCloseMenu,
+                    properties = PopupProperties(
+                        focusable = menu?.held != true,
+                        dismissOnClickOutside = menu?.held != true,
+                    ),
                 ) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.bookshelf_rename_shelf)) },
                         leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
                         onClick = {
-                            draftName = shelf.name
-                            isRenaming = true
-                            menuExpanded = false
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.bookshelf_move_shelf_up)) },
-                        leadingIcon = { Icon(Icons.Rounded.ArrowUpward, contentDescription = null) },
-                        enabled = index > 0,
-                        onClick = {
-                            onMoveShelf(index, index - 1)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.bookshelf_move_shelf_down)) },
-                        leadingIcon = { Icon(Icons.Rounded.ArrowDownward, contentDescription = null) },
-                        enabled = index < lastIndex,
-                        onClick = {
-                            onMoveShelf(index, index + 1)
+                            onCloseMenu()
+                            onStartRename()
                         },
                     )
                     DropdownMenuItem(
@@ -2293,7 +2339,7 @@ private fun ShelfManagementShelfRow(
                         leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
                         onClick = {
                             onDeleteShelf(shelf.name)
-                            menuExpanded = false
+                            onCloseMenu()
                         },
                     )
                 }

@@ -1640,18 +1640,48 @@ class BookshelfViewModelTest {
     }
 
     @Test
-    fun createDeleteAndMoveShelfDelegateToRepositoryAndReload() {
+    fun createAndDeleteShelfDelegateToRepositoryAndReload() {
         val repository = FakeBookshelfRepository()
         val viewModel = BookshelfViewModel(repository, testScope())
 
         viewModel.createShelf("Manga")
         viewModel.deleteShelf("Manga")
-        viewModel.moveShelf(fromIndex = 1, toIndex = 0)
 
         assertEquals(listOf("Manga"), repository.createdShelves)
         assertEquals(listOf("Manga"), repository.deletedShelves)
-        assertEquals(listOf(1 to 0), repository.movedShelves)
-        assertEquals(listOf(BookSortOption.Recent, BookSortOption.Recent, BookSortOption.Recent), repository.loadRequests)
+        assertEquals(listOf(BookSortOption.Recent, BookSortOption.Recent), repository.loadRequests)
+    }
+
+    @Test
+    fun reorderShelvesAppliesOnceAndPublishesUpdatedShelfOrder() {
+        val shelves = listOf(BookShelf("Manga", emptyList()), BookShelf("Novels", emptyList()))
+        val gate = CompletableDeferred<Boolean>()
+        val repository = FakeBookshelfRepository(shelves = shelves, shelfReorderGate = gate)
+        val viewModel = BookshelfViewModel(repository, testScope())
+
+        viewModel.reorderShelves(listOf("Manga", "Novels"), listOf("Novels", "Manga"))
+
+        assertEquals(listOf("Novels", "Manga"), viewModel.uiState.value.pendingShelfOrder)
+        viewModel.reorderShelves(listOf("Novels", "Manga"), listOf("Manga", "Novels"))
+        gate.complete(true)
+
+        assertEquals(listOf(listOf("Manga", "Novels") to listOf("Novels", "Manga")), repository.reorderedShelves)
+        assertEquals(listOf(shelves[1], shelves[0]), viewModel.uiState.value.shelves)
+        assertNull(viewModel.uiState.value.pendingShelfOrder)
+        assertEquals(listOf(BookSortOption.Recent), repository.loadRequests)
+    }
+
+    @Test
+    fun staleShelfReorderClearsPendingOrderAndReloadsCurrentShelves() {
+        val shelves = listOf(BookShelf("Novels", emptyList()), BookShelf("Mystery", emptyList()))
+        val repository = FakeBookshelfRepository(shelves = shelves, shelfReorderGate = CompletableDeferred(false))
+        val viewModel = BookshelfViewModel(repository, testScope())
+
+        viewModel.reorderShelves(listOf("Manga", "Novels"), listOf("Novels", "Manga"))
+
+        assertEquals(shelves, viewModel.uiState.value.shelves)
+        assertNull(viewModel.uiState.value.pendingShelfOrder)
+        assertEquals("Could not update the bookshelf.", viewModel.uiState.value.errorMessage?.testString())
     }
 
     @Test
@@ -2063,6 +2093,7 @@ class BookshelfViewModelTest {
         val createShelfAndMoveGate: CompletableDeferred<Unit>? = null,
         val createShelfAndMoveError: Throwable? = null,
         val coverModeGate: CompletableDeferred<Unit>? = null,
+        val shelfReorderGate: CompletableDeferred<Boolean>? = null,
         private val loadPlans: ArrayDeque<LoadPlan> = ArrayDeque(),
     ) : BookshelfRepository {
         data class LoadPlan(
@@ -2080,7 +2111,7 @@ class BookshelfViewModelTest {
         val createdShelvesWithBooks = mutableListOf<Triple<String, Set<String>, Boolean>>()
         val deletedShelves = mutableListOf<String>()
         val renamedShelves = mutableListOf<Pair<String, String>>()
-        val movedShelves = mutableListOf<Pair<Int, Int>>()
+        val reorderedShelves = mutableListOf<Pair<List<String>, List<String>>>()
         val markedReadEntries = mutableListOf<BookEntry>()
         val markedUnreadEntries = mutableListOf<BookEntry>()
         val importedRemoteEntries = mutableListOf<ImportedRemoteBook>()
@@ -2213,8 +2244,12 @@ class BookshelfViewModelTest {
             renamedShelves += oldName to newName
         }
 
-        override suspend fun moveShelf(fromIndex: Int, toIndex: Int) {
-            movedShelves += fromIndex to toIndex
+        override suspend fun reorderShelves(expectedOrder: List<String>, newOrder: List<String>): Boolean {
+            reorderedShelves += expectedOrder to newOrder
+            if (shelfReorderGate?.await() == false) return false
+            val byName = shelves.associateBy(BookShelf::name)
+            shelves = newOrder.map(byName::getValue)
+            return true
         }
 
         override suspend fun markRead(entry: BookEntry) {
