@@ -39,6 +39,8 @@ data class BookshelfUiState(
     val showReading: Boolean = false,
     val hideCollapsedShelfThumbnails: Boolean = false,
     val coverMode: BookshelfCoverMode = BookshelfCoverMode.Show,
+    val homeLayout: BookshelfHomeLayout = BookshelfHomeLayout.Grid,
+    val showCompleted: Boolean = true,
     val isSelecting: Boolean = false,
     val selectedBookIds: Set<String> = emptySet(),
     val shelfExpansionState: Map<String, Boolean> = emptyMap(),

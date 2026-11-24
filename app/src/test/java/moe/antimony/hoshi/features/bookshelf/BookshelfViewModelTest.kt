@@ -323,6 +323,8 @@ class BookshelfViewModelTest {
                 showReading = true,
                 coverMode = BookshelfCoverMode.Blur,
                 hideCollapsedShelfThumbnails = true,
+                homeLayout = BookshelfHomeLayout.List,
+                showCompleted = false,
             ),
         )
         val viewModel = BookshelfViewModel(repository, testScope())
@@ -337,6 +339,8 @@ class BookshelfViewModelTest {
         assertTrue(viewModel.uiState.value.hideCollapsedShelfThumbnails)
         assertTrue(viewModel.uiState.value.showReading)
         assertEquals(BookshelfCoverMode.Blur, viewModel.uiState.value.coverMode)
+        assertEquals(BookshelfHomeLayout.List, viewModel.uiState.value.homeLayout)
+        assertFalse(viewModel.uiState.value.showCompleted)
         assertTrue(viewModel.uiState.value.hasLoadedBooks)
         assertFalse(viewModel.uiState.value.isLoading)
         assertNull(viewModel.uiState.value.errorMessage.testString())
@@ -366,6 +370,25 @@ class BookshelfViewModelTest {
         assertEquals(BookshelfCoverMode.Hide, viewModel.uiState.value.coverMode)
 
         persistenceGate.complete(Unit)
+    }
+
+    @Test
+    fun staleReloadDoesNotOverwriteNewHomeViewPreferences() {
+        val finishStaleLoad = CompletableDeferred<Unit>()
+        val repository = FakeBookshelfRepository(
+            loadPlans = ArrayDeque(listOf(FakeBookshelfRepository.LoadPlan(finishStaleLoad, emptyList(), BookshelfSettings()))),
+        )
+        val viewModel = BookshelfViewModel(repository, testScope())
+
+        viewModel.reloadBookEntries()
+        viewModel.changeHomeLayout(BookshelfHomeLayout.List)
+        viewModel.changeShowCompleted(false)
+        finishStaleLoad.complete(Unit)
+
+        assertEquals(BookshelfHomeLayout.List, viewModel.uiState.value.homeLayout)
+        assertFalse(viewModel.uiState.value.showCompleted)
+        assertEquals(BookshelfHomeLayout.List, repository.settings.homeLayout)
+        assertFalse(repository.settings.showCompleted)
     }
 
     @Test
@@ -1512,7 +1535,7 @@ class BookshelfViewModelTest {
         )
         assertFalse(viewModel.uiState.value.isSelecting)
         assertEquals(emptySet<String>(), viewModel.uiState.value.selectedBookIds)
-        assertEquals(true, viewModel.uiState.value.shelfExpansionState["shelf:New Shelf"])
+        assertEquals(true, viewModel.uiState.value.shelfExpansionState[CustomShelvesCollapseKey])
         assertEquals(
             ShelfCreationMoveStatus.Succeeded(shelfName = "New Shelf", bookCount = 2),
             viewModel.uiState.value.shelfCreationMoveStatus,
@@ -1788,7 +1811,7 @@ class BookshelfViewModelTest {
         viewModel.confirmShelfCreationMove()
 
         assertEquals(listOf(BookShelf("で", listOf("book-a"))), viewModel.uiState.value.shelves)
-        assertEquals(true, viewModel.uiState.value.shelfExpansionState["shelf:で"])
+        assertEquals(true, viewModel.uiState.value.shelfExpansionState[CustomShelvesCollapseKey])
         assertEquals(
             ShelfCreationMoveStatus.Succeeded(shelfName = "で", bookCount = 1),
             viewModel.uiState.value.shelfCreationMoveStatus,
@@ -2099,6 +2122,7 @@ class BookshelfViewModelTest {
         data class LoadPlan(
             val gate: CompletableDeferred<Unit>?,
             val entries: List<BookEntry>,
+            val settings: BookshelfSettings? = null,
         )
 
         val singleBookRequests = mutableListOf<String>()
@@ -2137,7 +2161,7 @@ class BookshelfViewModelTest {
                 readingStateById = readingStates(entries),
                 coverSourcesById = coverSourcesById,
                 shelves = shelves,
-                settings = settings,
+                settings = plan?.settings ?: settings,
             )
         }
 
@@ -2279,6 +2303,14 @@ class BookshelfViewModelTest {
         override suspend fun changeShowReading(showReading: Boolean) {
             settings = settings.copy(showReading = showReading)
             showReadingUpdates += showReading
+        }
+
+        override suspend fun changeHomeLayout(homeLayout: BookshelfHomeLayout) {
+            settings = settings.copy(homeLayout = homeLayout)
+        }
+
+        override suspend fun changeShowCompleted(showCompleted: Boolean) {
+            settings = settings.copy(showCompleted = showCompleted)
         }
 
         override suspend fun changeHideCollapsedShelfThumbnails(hide: Boolean) {

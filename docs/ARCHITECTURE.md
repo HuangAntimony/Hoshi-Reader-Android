@@ -20,7 +20,7 @@ Names without an extension are searchable types, not necessarily filenames.
 | Settings writes, concurrent edits | `features/reader/ReaderSettings.kt`, `features/sasayaki/SasayakiSettings.kt`, `features/tts/TtsRepository.kt` | Field transformations, persistence transactions and profile write targets |
 | Profiles, content language | `profiles/ProfileRepository.kt`, `profiles/ProfileActivationService.kt` | Profile metadata, activation and effective language |
 | Theme, E-ink, app surfaces | `features/display/`, `ui/theme/HoshiSurfaceRoles.kt`, `webview/HoshiWebView.kt` | Global display policy, native containers and WebView theme integration |
-| Manual list ordering | `ui/ReorderableLazyList.kt` | Row long-press and handle gestures, insertion preview and edge scrolling within dictionary, audio source and shelf groups |
+| Manual list ordering | `ui/ReorderableLazyList.kt` | Long-press and handle gestures, insertion preview and edge scrolling for dictionary rows, audio source rows and shelf cards |
 | Books, import, sidecars | `epub/BookRepository.kt`, `epub/BookStorage.kt`, `importing/` | SAF input, packed EPUB storage and iOS-compatible sidecar I/O |
 | EPUB parsing, search text, counts | `epub/EpubBookParser.kt`, `epub/ReaderTextFilter.kt`, `app/src/main/rust/hoshiepub/` (repo root) | Rust/UniFFI parser boundary and Kotlin reader models |
 | Bookshelf, covers | `features/bookshelf/`, `BookCoverThumbnailStore` | Shelf UI/repository and persistent cover derivatives |
@@ -130,10 +130,10 @@ Names without an extension are searchable types, not necessarily filenames.
   and historical diagnostics retain their original text.
 - New/replacement icons use Material Icons, Material vector assets or established
   brand assets.
-- `ReorderableLazyColumn` owns drag input and the lifted row independently of
-  lazy row composition. Each group supplies unique stable keys and consecutive,
-  equal-height rows while reordering is enabled. Long press claims only the body
-  region supplied by the caller. A held shelf menu keeps the original pointer
+- `ReorderableLazyColumn` and `ReorderableLazyGrid` share drag input and the lifted
+  item independently of lazy item composition. Each group supplies unique stable
+  keys and consecutive, equal-height items while reordering is enabled. Long
+  press claims only the body region supplied by the caller. A held shelf menu keeps the original pointer
   with the list so movement can dismiss the menu and resume dragging. Only
   release publishes a move, which the feature owner validates and persists.
 - Accessibility-only work (TalkBack, screen-reader semantics, announcements and
@@ -238,6 +238,10 @@ Validation guidance and failure injection methods are in
   writes, preserving shelf order and book memberships when validation fails.
   `BookRepository.reorderShelves` checks the displayed order under the storage
   lock and updates shelf indexes without rewriting book memberships.
+- `BookshelfHomeContent` projects the loaded library into the overview and shelf
+  details, including empty custom shelves and the pending order after a drop.
+  Home search and shelf details use their own scroll state. Reordering uses the
+  full custom shelf order and is available from the unfiltered overview.
 - `BookshelfViewModel` owns import progress from folder scanning through the final
   shelf load. Background reloads cannot clear or replace that progress; local/sync
   notifications during import are coalesced into the final refresh, with changes

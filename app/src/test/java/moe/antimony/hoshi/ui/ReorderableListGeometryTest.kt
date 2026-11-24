@@ -1,5 +1,6 @@
 package moe.antimony.hoshi.ui
 
+import androidx.compose.ui.geometry.Offset
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -8,10 +9,10 @@ class ReorderableListGeometryTest {
     fun draggedCenterPastNextRowTargetsNextDictionary() {
         val target = ReorderableListGeometry.targetIndex(
             startIndex = 0,
-            draggedCenterY = 150f,
-            visibleRows = listOf(
-                ReorderableListGeometry.RowBounds(index = 0, top = 0f, bottom = 100f),
-                ReorderableListGeometry.RowBounds(index = 1, top = 100f, bottom = 200f),
+            draggedCenter = Offset(0f, 150f),
+            visibleItems = listOf(
+                ReorderableListGeometry.ItemCenter(0, Offset(0f, 50f)),
+                ReorderableListGeometry.ItemCenter(1, Offset(0f, 150f)),
             ),
         )
 
@@ -22,10 +23,10 @@ class ReorderableListGeometryTest {
     fun draggedCenterBeforePreviousRowTargetsPreviousDictionary() {
         val target = ReorderableListGeometry.targetIndex(
             startIndex = 1,
-            draggedCenterY = 50f,
-            visibleRows = listOf(
-                ReorderableListGeometry.RowBounds(index = 0, top = 0f, bottom = 100f),
-                ReorderableListGeometry.RowBounds(index = 1, top = 100f, bottom = 200f),
+            draggedCenter = Offset(0f, 50f),
+            visibleItems = listOf(
+                ReorderableListGeometry.ItemCenter(0, Offset(0f, 50f)),
+                ReorderableListGeometry.ItemCenter(1, Offset(0f, 150f)),
             ),
         )
 
@@ -36,8 +37,8 @@ class ReorderableListGeometryTest {
     fun missingVisibleRowsKeepOriginalIndex() {
         val target = ReorderableListGeometry.targetIndex(
             startIndex = 1,
-            draggedCenterY = 500f,
-            visibleRows = emptyList(),
+            draggedCenter = Offset(0f, 500f),
+            visibleItems = emptyList(),
         )
 
         assertEquals(1, target)
@@ -47,10 +48,10 @@ class ReorderableListGeometryTest {
     fun draggedCenterAboveVisibleRowsTargetsFirstVisibleDictionary() {
         val target = ReorderableListGeometry.targetIndex(
             startIndex = 2,
-            draggedCenterY = -200f,
-            visibleRows = listOf(
-                ReorderableListGeometry.RowBounds(index = 1, top = 100f, bottom = 200f),
-                ReorderableListGeometry.RowBounds(index = 2, top = 200f, bottom = 300f),
+            draggedCenter = Offset(0f, -200f),
+            visibleItems = listOf(
+                ReorderableListGeometry.ItemCenter(1, Offset(0f, 150f)),
+                ReorderableListGeometry.ItemCenter(2, Offset(0f, 250f)),
             ),
         )
 
@@ -61,14 +62,28 @@ class ReorderableListGeometryTest {
     fun draggedCenterBelowVisibleRowsTargetsLastVisibleDictionary() {
         val target = ReorderableListGeometry.targetIndex(
             startIndex = 0,
-            draggedCenterY = 700f,
-            visibleRows = listOf(
-                ReorderableListGeometry.RowBounds(index = 0, top = 0f, bottom = 100f),
-                ReorderableListGeometry.RowBounds(index = 1, top = 100f, bottom = 200f),
+            draggedCenter = Offset(0f, 700f),
+            visibleItems = listOf(
+                ReorderableListGeometry.ItemCenter(0, Offset(0f, 50f)),
+                ReorderableListGeometry.ItemCenter(1, Offset(0f, 150f)),
             ),
         )
 
         assertEquals(1, target)
+    }
+
+    @Test
+    fun gridTargetUsesHorizontalAndVerticalDistance() {
+        val items = listOf(
+            ReorderableListGeometry.ItemCenter(0, Offset(50f, 50f)),
+            ReorderableListGeometry.ItemCenter(1, Offset(150f, 50f)),
+            ReorderableListGeometry.ItemCenter(2, Offset(50f, 160f)),
+            ReorderableListGeometry.ItemCenter(3, Offset(150f, 160f)),
+        )
+
+        assertEquals(1, ReorderableListGeometry.targetIndex(0, Offset(135f, 50f), items))
+        assertEquals(2, ReorderableListGeometry.targetIndex(0, Offset(75f, 125f), items))
+        assertEquals(3, ReorderableListGeometry.targetIndex(0, Offset(135f, 125f), items))
     }
 
     @Test

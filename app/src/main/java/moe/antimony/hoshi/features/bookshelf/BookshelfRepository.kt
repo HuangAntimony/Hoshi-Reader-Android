@@ -87,6 +87,8 @@ internal interface BookshelfRepository {
     suspend fun setBookProfile(entry: BookEntry, profileId: String?)
     suspend fun changeSort(sortOption: BookSortOption)
     suspend fun changeShowReading(showReading: Boolean)
+    suspend fun changeHomeLayout(homeLayout: BookshelfHomeLayout)
+    suspend fun changeShowCompleted(showCompleted: Boolean)
     suspend fun changeHideCollapsedShelfThumbnails(hide: Boolean)
     suspend fun changeCoverMode(coverMode: BookshelfCoverMode)
     suspend fun rebuildLookupQuery()
@@ -307,6 +309,14 @@ internal class AndroidBookshelfRepository @Inject constructor(
 
     override suspend fun changeShowReading(showReading: Boolean) {
         settingsRepository.update { it.copy(showReading = showReading) }
+    }
+
+    override suspend fun changeHomeLayout(homeLayout: BookshelfHomeLayout) {
+        settingsRepository.update { it.copy(homeLayout = homeLayout) }
+    }
+
+    override suspend fun changeShowCompleted(showCompleted: Boolean) {
+        settingsRepository.update { it.copy(showCompleted = showCompleted) }
     }
 
     override suspend fun changeHideCollapsedShelfThumbnails(hide: Boolean) {

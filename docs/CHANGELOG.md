@@ -15,7 +15,8 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Drag a slider to set the font size or page margins, or use + and − to adjust them one step at a time.
 - When you tap a word in the reader, the first dictionary definition appears while the rest of the entry loads, and tapping another word while the popup is open switches to it sooner.
 - Long-press and drag an online or local database source in audio settings to change its playback priority.
-- In **Manage shelves**, long-press a custom shelf and drag to reorder it, or keep holding to open its rename and delete menu.
+- The Books home shows cover cards for your shelves, searches across the library, and puts layout, sorting, and display preferences in the top-right menu.
+- Long-press a shelf card to reorder it, or keep holding for rename and delete and drag with the same finger to dismiss the menu.
 - Long-press a dictionary to start reordering it, and swipe it sideways to reveal its delete action.
 
 ### Fixed

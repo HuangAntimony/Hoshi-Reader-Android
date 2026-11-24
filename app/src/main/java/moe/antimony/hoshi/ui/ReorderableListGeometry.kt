@@ -1,25 +1,17 @@
 package moe.antimony.hoshi.ui
 
+import androidx.compose.ui.geometry.Offset
+
 internal object ReorderableListGeometry {
-    data class RowBounds(
-        val index: Int,
-        val top: Float,
-        val bottom: Float,
-    )
+    data class ItemCenter(val index: Int, val position: Offset)
 
     fun targetIndex(
         startIndex: Int,
-        draggedCenterY: Float,
-        visibleRows: List<RowBounds>,
-    ): Int {
-        if (visibleRows.isEmpty()) return startIndex
-        return visibleRows
-            .minBy { row ->
-                val center = (row.top + row.bottom) / 2f
-                kotlin.math.abs(center - draggedCenterY)
-            }
-            .index
-    }
+        draggedCenter: Offset,
+        visibleItems: List<ItemCenter>,
+    ): Int = visibleItems.minByOrNull { item ->
+        (item.position - draggedCenter).getDistanceSquared()
+    }?.index ?: startIndex
 
     fun <T> previewOrder(
         items: List<T>,

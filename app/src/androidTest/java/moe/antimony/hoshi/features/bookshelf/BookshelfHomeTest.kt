@@ -1,0 +1,222 @@
+package moe.antimony.hoshi.features.bookshelf
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import moe.antimony.hoshi.R
+import moe.antimony.hoshi.epub.BookEntry
+import moe.antimony.hoshi.epub.BookMetadata
+import moe.antimony.hoshi.epub.BookShelf
+import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class BookshelfHomeTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun movingTheHeldCoverAfterItsMenuOpensClosesTheMenuAndReordersOnce() {
+        var state by mutableStateOf(homeWithShelves("Novels", "Essays"))
+        val changes = mutableListOf<List<String>>()
+        compose.setContent {
+            HoshiReaderTheme {
+                BookshelfFixture(state, onReorderShelves = { original, updated ->
+                    assertEquals(listOf("Novels", "Essays"), original)
+                    changes += updated
+                    state = state.copy(pendingShelfOrder = updated)
+                })
+            }
+        }
+
+        val grid = compose.onNodeWithTag(BookshelfHomeGridTag)
+        grid.performScrollToNode(hasText("Essays"))
+        val origin = grid.fetchSemanticsNode().boundsInRoot.topLeft
+        val start = compose.onNodeWithText("Novels").fetchSemanticsNode().boundsInRoot.center - origin
+        val target = compose.onNodeWithText("Essays").fetchSemanticsNode().boundsInRoot.center - origin
+        assertTrue(start.x < target.x)
+        val rename = compose.onAllNodesWithText(text(R.string.bookshelf_rename_shelf))
+        grid.performTouchInput { down(start) }
+        try {
+            compose.waitUntil(4_000) { rename.fetchSemanticsNodes().size == 1 }
+            grid.performTouchInput { moveTo(target) }
+            compose.waitUntil(4_000) { rename.fetchSemanticsNodes().isEmpty() }
+        } finally {
+            grid.performTouchInput { up() }
+        }
+
+        compose.runOnIdle { assertEquals(listOf(listOf("Essays", "Novels")), changes) }
+        assertTrue(
+            compose.onNodeWithText("Essays").fetchSemanticsNode().boundsInRoot.center.x <
+                compose.onNodeWithText("Novels").fetchSemanticsNode().boundsInRoot.center.x,
+        )
+    }
+
+    @Test
+    fun movingTheOnlyShelfDismissesItsHeldMenuWithoutSavingAnOrder() {
+        val state = homeWithShelves("Novels")
+        compose.setContent {
+            HoshiReaderTheme {
+                BookshelfFixture(state, onReorderShelves = { _, _ -> error("There is only one shelf") })
+            }
+        }
+
+        val grid = compose.onNodeWithTag(BookshelfHomeGridTag)
+        val start = compose.onNodeWithText("Novels").fetchSemanticsNode().boundsInRoot.center -
+            grid.fetchSemanticsNode().boundsInRoot.topLeft
+        val rename = compose.onAllNodesWithText(text(R.string.bookshelf_rename_shelf))
+        grid.performTouchInput { down(start) }
+        try {
+            compose.waitUntil(4_000) { rename.fetchSemanticsNodes().size == 1 }
+            grid.performTouchInput { moveBy(Offset(0f, -100f)) }
+            compose.waitUntil(4_000) { rename.fetchSemanticsNodes().isEmpty() }
+        } finally {
+            grid.performTouchInput { up() }
+        }
+
+        rename.assertCountEquals(0)
+        compose.onNodeWithText("Novels").assertIsDisplayed()
+    }
+
+    @Test
+    fun releasingAStationaryHoldLeavesShelfActionsAvailable() {
+        val state = homeWithShelves("Novels")
+        val requests = mutableListOf<String>()
+        compose.setContent {
+            HoshiReaderTheme {
+                BookshelfFixture(
+                    state,
+                    onRenameShelf = { requests += "rename:${it.name}" },
+                    onDeleteShelf = { requests += "delete:${it.name}" },
+                )
+            }
+        }
+
+        val grid = compose.onNodeWithTag(BookshelfHomeGridTag)
+        val start = compose.onNodeWithText("Novels").fetchSemanticsNode().boundsInRoot.center -
+            grid.fetchSemanticsNode().boundsInRoot.topLeft
+        for (action in listOf(R.string.bookshelf_rename_shelf, R.string.bookshelf_delete_shelf)) {
+            grid.performTouchInput { down(start) }
+            try {
+                compose.waitUntil(4_000) { compose.onAllNodesWithText(text(action)).fetchSemanticsNodes().size == 1 }
+            } finally {
+                grid.performTouchInput { up() }
+            }
+            compose.onNodeWithText(text(action)).performClick()
+        }
+
+        compose.runOnIdle { assertEquals(listOf("rename:Novels", "delete:Novels"), requests) }
+    }
+
+    @Test
+    fun tappingACoverOpensThatShelfsBooksAndBackReturnsToTheHomeGrid() {
+        val book = testBook("a", "Shelf-only novel")
+        val shelf = BookShelf("Novels", listOf("a"))
+        val state = BookshelfUiState(
+            hasLoadedBooks = true,
+            bookEntries = listOf(book),
+            shelves = listOf(shelf),
+            sections = listOf(BookshelfSectionModel(shelf.name, listOf(book), shelfName = shelf.name)),
+        )
+        compose.setContent { HoshiReaderTheme { BookshelfFixture(state) } }
+
+        compose.onNodeWithText("Novels").performClick()
+        assertTrue(compose.onAllNodesWithText(book.displayTitle).fetchSemanticsNodes().isNotEmpty())
+        compose.onNodeWithContentDescription(text(R.string.action_back)).performClick()
+        compose.onNodeWithText("Novels").assertIsDisplayed()
+        compose.onAllNodesWithText(book.displayTitle).assertCountEquals(0)
+    }
+
+    @Test
+    fun theTopRightMenuSwitchesShelfCoversToListLayout() {
+        var state by mutableStateOf(homeWithShelves("Novels", "Essays"))
+        compose.setContent {
+            HoshiReaderTheme {
+                BookshelfFixture(state, onLayoutChange = { state = state.copy(homeLayout = it) })
+            }
+        }
+        val more = compose.onAllNodesWithContentDescription(text(R.string.action_more))
+        val topIndex = more.fetchSemanticsNodes().withIndex().minBy { it.value.boundsInRoot.top }.index
+        more[topIndex].performClick()
+        compose.onNodeWithText(text(R.string.bookshelf_home_layout)).performClick()
+        compose.onNodeWithText(text(R.string.bookshelf_home_layout_list)).performClick()
+        compose.runOnIdle { assertEquals(BookshelfHomeLayout.List, state.homeLayout) }
+
+        val novels = compose.onNodeWithText("Novels").fetchSemanticsNode().boundsInRoot
+        val essays = compose.onNodeWithText("Essays").fetchSemanticsNode().boundsInRoot
+        assertEquals(novels.left, essays.left, 1f)
+        assertTrue(novels.bottom < essays.top)
+    }
+
+    @Test
+    fun searchFindsBooksInsideShelvesWithoutOpeningTheShelf() {
+        val book = testBook("a", "A lake", author = "Moon Smith")
+        val other = testBook("b", "Unrelated")
+        val shelf = BookShelf("Novels", listOf("a", "b"))
+        val state = BookshelfUiState(
+            hasLoadedBooks = true,
+            bookEntries = listOf(book, other),
+            shelves = listOf(shelf),
+            sections = listOf(BookshelfSectionModel(shelf.name, listOf(book, other), shelfName = shelf.name)),
+        )
+        compose.setContent { HoshiReaderTheme { BookshelfFixture(state) } }
+
+        compose.onNode(hasSetTextAction()).performTextInput("moon")
+        assertTrue(compose.onAllNodesWithText(book.displayTitle).fetchSemanticsNodes().isNotEmpty())
+        compose.onAllNodesWithText(other.displayTitle).assertCountEquals(0)
+    }
+
+    @Test
+    fun filteredShelfStillOpensItsMenuWithALongPress() {
+        val state = homeWithShelves("Novels", "Essays")
+        compose.setContent { HoshiReaderTheme { BookshelfFixture(state) } }
+
+        compose.onNode(hasSetTextAction()).performTextInput("nov")
+        compose.onNodeWithText("Novels").performTouchInput { longClick() }
+
+        compose.onNodeWithText(text(R.string.bookshelf_rename_shelf)).assertIsDisplayed()
+    }
+
+    @Test
+    fun backFromTheLastShelfRestoresTheHomeScrollPosition() {
+        val state = homeWithShelves(*(1..40).map { "Shelf $it" }.toTypedArray())
+        compose.setContent { HoshiReaderTheme { BookshelfFixture(state) } }
+
+        compose.onNodeWithText("Shelf 40").assertDoesNotExist()
+        compose.onNodeWithTag(BookshelfHomeGridTag).performScrollToNode(hasText("Shelf 40"))
+        compose.onNodeWithText("Shelf 40").assertIsDisplayed()
+        compose.onNodeWithText("Shelf 40").performClick()
+        compose.onNodeWithContentDescription(text(R.string.action_back)).performClick()
+        compose.onNodeWithText("Shelf 40").assertIsDisplayed()
+    }
+
+    private fun homeWithShelves(vararg names: String): BookshelfUiState =
+        BookshelfUiState(hasLoadedBooks = true, shelves = names.map { BookShelf(it, emptyList()) })
+
+    private fun text(id: Int): String = InstrumentationRegistry.getInstrumentation().targetContext.getString(id)
+
+    private fun testBook(id: String, title: String, author: String? = null): BookEntry =
+        BookEntry(File(id), BookMetadata(id = id, title = title, author = author, folder = id, lastAccess = 0.0))
+}

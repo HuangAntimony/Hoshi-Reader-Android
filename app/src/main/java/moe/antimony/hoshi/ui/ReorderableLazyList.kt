@@ -2,8 +2,10 @@ package moe.antimony.hoshi.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
@@ -11,17 +13,26 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
-import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemInfo
+import androidx.compose.foundation.lazy.grid.LazyGridItemScope
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,8 +43,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,10 +52,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
@@ -53,11 +66,13 @@ import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -79,6 +94,7 @@ internal class ReorderableGroup<T>(
     val rowHeight: Dp? = null,
     val horizontalPadding: Dp = 0.dp,
     val verticalPadding: Dp = 6.dp,
+    val itemShape: Shape = reorderableItemShape,
     val onDragStarted: () -> Unit = {},
     private val onHoldMenu: ((item: T, phase: ReorderHoldMenuPhase) -> Unit)? = null,
     private val row: @Composable (item: T, handle: Modifier, longPress: Modifier, lifted: Boolean, reordering: Boolean) -> Unit,
@@ -114,6 +130,20 @@ internal class ReorderableLazyListScope(
     }
 }
 
+internal class ReorderableLazyGridScope(
+    private val displayedKeys: (ReorderableGroup<*>) -> List<String>,
+    private val content: @Composable LazyGridItemScope.(ReorderableGroup<*>, String) -> Unit,
+) {
+    fun LazyGridScope.reorderableItems(
+        group: ReorderableGroup<*>,
+        span: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(1) },
+    ) {
+        items(displayedKeys(group), key = { it }, span = { span() }) { key ->
+            content(group, key)
+        }
+    }
+}
+
 @Composable
 internal fun ReorderableLazyColumn(
     groups: List<ReorderableGroup<*>>,
@@ -124,6 +154,110 @@ internal fun ReorderableLazyColumn(
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     content: LazyListScope.(ReorderableLazyListScope) -> Unit,
 ) {
+    val padding by rememberUpdatedState(contentPadding.horizontalPixels())
+    val layout = remember(listState) {
+        val viewport by derivedStateOf {
+            val info = listState.layoutInfo
+            val width = (info.viewportSize.width - padding.left - padding.right).coerceAtLeast(0)
+            val items = info.visibleItemsInfo.map { item ->
+                ReorderItem(
+                    item.index,
+                    item.key,
+                    IntOffset(padding.left, item.offset - info.viewportStartOffset),
+                    IntSize(width, item.size),
+                )
+            }
+            ReorderViewport(info.viewportSize, padding, info.totalItemsCount, items)
+        }
+        ReorderLayout(
+            state = listState,
+            isGrid = false,
+            viewport = { viewport },
+            keepPosition = { listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) },
+        )
+    }
+    ReorderableContainer(groups, modifier, layout) { input, rows ->
+        LazyColumn(
+            state = listState,
+            contentPadding = contentPadding,
+            verticalArrangement = verticalArrangement,
+            modifier = Modifier.fillMaxWidth().then(listModifier).then(input),
+        ) {
+            content(ReorderableLazyListScope(rows::displayedKeys) { group, key ->
+                rows.Item(
+                    group, key,
+                    Modifier.animateItem(fadeInSpec = null, placementSpec = rows.placementSpec(key), fadeOutSpec = null),
+                )
+            })
+        }
+    }
+}
+
+@Composable
+internal fun ReorderableLazyGrid(
+    groups: List<ReorderableGroup<*>>,
+    columns: GridCells,
+    modifier: Modifier = Modifier.fillMaxSize(),
+    gridModifier: Modifier = Modifier,
+    gridState: LazyGridState = rememberLazyGridState(),
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.Start,
+    content: LazyGridScope.(ReorderableLazyGridScope) -> Unit,
+) {
+    val padding by rememberUpdatedState(contentPadding.horizontalPixels())
+    val layout = remember(gridState) {
+        val viewport by derivedStateOf {
+            val info = gridState.layoutInfo
+            val origin = IntOffset(padding.left, -info.viewportStartOffset)
+            val items = info.visibleItemsInfo.mapNotNull { item ->
+                if (item.row == LazyGridItemInfo.UnknownRow) return@mapNotNull null
+                // Grid offsets already account for RTL within the content area.
+                ReorderItem(item.index, item.key, item.offset + origin, item.size)
+            }
+            ReorderViewport(info.viewportSize, padding, info.totalItemsCount, items)
+        }
+        ReorderLayout(
+            state = gridState,
+            isGrid = true,
+            viewport = { viewport },
+            keepPosition = { gridState.requestScrollToItem(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset) },
+        )
+    }
+    ReorderableContainer(groups, modifier, layout) { input, rows ->
+        LazyVerticalGrid(
+            columns = columns,
+            state = gridState,
+            contentPadding = contentPadding,
+            verticalArrangement = verticalArrangement,
+            horizontalArrangement = horizontalArrangement,
+            modifier = Modifier.fillMaxWidth().then(gridModifier).then(input),
+        ) {
+            content(ReorderableLazyGridScope(rows::displayedKeys) { group, key ->
+                rows.Item(
+                    group, key,
+                    Modifier.animateItem(fadeInSpec = null, placementSpec = rows.placementSpec(key), fadeOutSpec = null),
+                )
+            })
+        }
+    }
+}
+
+@Composable
+private fun PaddingValues.horizontalPixels(): HorizontalPadding {
+    val direction = LocalLayoutDirection.current
+    return with(LocalDensity.current) {
+        HorizontalPadding(calculateLeftPadding(direction).roundToPx(), calculateRightPadding(direction).roundToPx())
+    }
+}
+
+@Composable
+private fun ReorderableContainer(
+    groups: List<ReorderableGroup<*>>,
+    modifier: Modifier,
+    layout: ReorderLayout,
+    content: @Composable (input: Modifier, rows: ReorderRows) -> Unit,
+) {
     val density = LocalDensity.current
     val edgeThreshold = with(density) { 72.dp.toPx() }
     val maxScrollPerSecond = with(density) { 1_100.dp.toPx() }
@@ -133,7 +267,7 @@ internal fun ReorderableLazyColumn(
     val layoutKeys = groups.map { it.id to it.keys }
     val currentLayoutKeys by rememberUpdatedState(layoutKeys)
     val eInk = LocalHoshiEInkMode.current
-    val reorder = remember(listState) { ListReorder(listState) }
+    val reorder = remember(layout) { ListReorder(layout) }
     val session = reorder.session
     val landing = session?.landing
     val presentedDrag = session?.takeUnless { it.menuVisible }
@@ -162,8 +296,8 @@ internal fun ReorderableLazyColumn(
         if (landing != null) {
             try {
                 if (!eInk) {
-                    Animatable(landing.start).animateTo(landing.end, tween(180, easing = FastOutSlowInEasing)) {
-                        session.settlingTop = value
+                    Animatable(landing.start, Offset.VectorConverter).animateTo(landing.end, tween(180, easing = FastOutSlowInEasing)) {
+                        session.settlingPosition = value
                     }
                 }
             } finally {
@@ -178,9 +312,9 @@ internal fun ReorderableLazyColumn(
                     break
                 }
                 reorder.updateTarget(session)
-                val pointerY = session.pointerY
+                val pointer = session.pointer
                 if (reorder.scrollDelta(session, edgeThreshold, maxScrollPerSecond) == 0f) {
-                    snapshotFlow { session.pointerY }.first { it != pointerY }
+                    snapshotFlow { session.pointer }.first { it != pointer }
                     previousFrame = null
                     continue
                 }
@@ -189,166 +323,160 @@ internal fun ReorderableLazyColumn(
                 val frameSeconds = previousFrame?.let { (frame - it).coerceAtMost(32L) / 1_000f } ?: 0f
                 previousFrame = frame
                 val delta = reorder.scrollDelta(session, edgeThreshold, maxScrollPerSecond * frameSeconds)
-                if (delta != 0f) listState.scrollBy(delta)
+                if (delta != 0f) layout.state.scrollBy(delta)
+            }
+        }
+    }
+
+    val input = Modifier.pointerInput(reorder) {
+        // The list owns the gesture because a lifted row's contents are removed from its lazy slot.
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val press = reorder.takePress(down.id) ?: return@awaitEachGesture
+            val group = currentGroups.firstOrNull { press.key in it.keys && it.enabled }
+                ?: return@awaitEachGesture
+            val canHoldMenu = press.longPress && group.hasHoldMenu
+            if (reorder.session != null || (group.keys.size < 2 && !canHoldMenu)) return@awaitEachGesture
+            var drag: DragSession? = null
+            try {
+                if (press.longPress) {
+                    val held = awaitLongPressOrCancellation(down.id)
+                        ?: return@awaitEachGesture
+                    if (held.id != down.id) return@awaitEachGesture
+                    val latest = currentGroups.firstOrNull {
+                        it.id == group.id && it.enabled && it.keys == group.keys
+                    } ?: return@awaitEachGesture
+                    drag = reorder.start(
+                        press.key, latest, currentLayoutKeys, down.position, held.position, fromHold = true,
+                    ) ?: return@awaitEachGesture
+                    latest.onDragStarted()
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
+                while (reorder.session === drag) {
+                    // Handle movement is claimed before the scrollable sees it on the main pass.
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (change.isConsumed) break
+                    val active = drag
+                    if (active != null) {
+                        val holdOrigin = active.holdOrigin
+                        if (active.moved || (holdOrigin != null &&
+                                (change.position - holdOrigin).getDistance() > viewConfiguration.touchSlop)
+                        ) {
+                            if (active.menuVisible) {
+                                group.showHoldMenu(active.key, ReorderHoldMenuPhase.Dismissed)
+                                active.menuVisible = false
+                            }
+                            active.moved = true
+                            active.pointer = change.position
+                        }
+                        change.consume()
+                        if (change.changedToUpIgnoreConsumed()) {
+                            if (active.menuVisible) {
+                                reorder.session = null
+                                group.showHoldMenu(active.key, ReorderHoldMenuPhase.Released)
+                            } else {
+                                val latest = currentGroups.firstOrNull { it.id == active.groupId && it.enabled }
+                                if (active.moved && latest != null && active.layoutKeys == currentLayoutKeys &&
+                                    reorder.matchesLayout(active)
+                                ) reorder.drop(active, latest.onMove)
+                            }
+                            break
+                        }
+                    } else {
+                        if (change.changedToUp()) break
+                        val distance = change.position - down.position
+                        val slop = viewConfiguration.touchSlop
+                        val horizontalDrag = abs(distance.x) > slop && abs(distance.x) > abs(distance.y)
+                        if (!layout.isGrid && horizontalDrag) {
+                            break
+                        }
+                        if ((if (layout.isGrid) distance.getDistance() else abs(distance.y)) <= slop) {
+                            continue
+                        }
+                        val latest = currentGroups.firstOrNull { it.id == group.id && it.enabled }
+                            ?: break
+                        drag = reorder.start(
+                            press.key, latest, currentLayoutKeys, down.position, change.position, fromHold = false,
+                        ) ?: break
+                        latest.onDragStarted()
+                        haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                        change.consume()
+                    }
+                }
+            } finally {
+                if (drag != null && reorder.session === drag && drag.landing == null) {
+                    if (drag.menuVisible) group.showHoldMenu(drag.key, ReorderHoldMenuPhase.Dismissed)
+                    reorder.session = null
+                }
             }
         }
     }
 
     Box(modifier.clipToBounds()) {
-        LazyColumn(
-            state = listState,
-            contentPadding = contentPadding,
-            verticalArrangement = verticalArrangement,
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(listModifier)
-                .pointerInput(reorder) {
-                    // The list owns the gesture because a lifted row's contents are removed from its lazy slot.
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val press = reorder.takePress(down.id) ?: return@awaitEachGesture
-                        val group = currentGroups.firstOrNull { press.key in it.keys && it.enabled }
-                            ?: return@awaitEachGesture
-                        val canHoldMenu = press.longPress && group.hasHoldMenu
-                        if (reorder.session != null || (group.keys.size < 2 && !canHoldMenu)) return@awaitEachGesture
-                        var drag: DragSession? = null
-                        try {
-                            if (press.longPress) {
-                                val held = awaitLongPressOrCancellation(down.id)
-                                    ?: return@awaitEachGesture
-                                if (held.id != down.id) return@awaitEachGesture
-                                val latest = currentGroups.firstOrNull {
-                                    it.id == group.id && it.enabled && it.keys == group.keys
-                                } ?: return@awaitEachGesture
-                                drag = reorder.start(
-                                    press.key, latest, currentLayoutKeys, down.position.y, held.position, fromHold = true,
-                                ) ?: return@awaitEachGesture
-                                latest.onDragStarted()
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            }
-                            while (reorder.session === drag) {
-                                // Handle movement is claimed before the scrollable sees it on the main pass.
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                if (change.isConsumed) break
-                                val active = drag
-                                if (active != null) {
-                                    val holdOrigin = active.holdOrigin
-                                    if (active.moved || (holdOrigin != null &&
-                                            (change.position - holdOrigin).getDistance() > viewConfiguration.touchSlop &&
-                                            active.original.size > 1)
-                                    ) {
-                                        if (active.menuVisible) {
-                                            group.showHoldMenu(active.key, ReorderHoldMenuPhase.Dismissed)
-                                            active.menuVisible = false
-                                        }
-                                        active.moved = true
-                                        active.pointerY = reorder.layoutY(change.position.y)
-                                    }
-                                    change.consume()
-                                    if (change.changedToUpIgnoreConsumed()) {
-                                        if (active.menuVisible) {
-                                            reorder.session = null
-                                            group.showHoldMenu(active.key, ReorderHoldMenuPhase.Released)
-                                        } else {
-                                            val latest = currentGroups.firstOrNull { it.id == active.groupId && it.enabled }
-                                            if (active.moved && latest != null && active.layoutKeys == currentLayoutKeys &&
-                                                reorder.matchesLayout(active)
-                                            ) reorder.drop(active, latest.onMove)
-                                        }
-                                        break
-                                    }
-                                } else {
-                                    if (change.changedToUp()) break
-                                    val distance = change.position - down.position
-                                    val slop = viewConfiguration.touchSlop
-                                    val horizontalDrag = abs(distance.x) > slop && abs(distance.x) > abs(distance.y)
-                                    if (horizontalDrag) {
-                                        break
-                                    }
-                                    if (abs(distance.y) <= slop) {
-                                        continue
-                                    }
-                                    val latest = currentGroups.firstOrNull { it.id == group.id && it.enabled }
-                                        ?: break
-                                    drag = reorder.start(
-                                        press.key, latest, currentLayoutKeys, down.position.y, change.position, fromHold = false,
-                                    ) ?: break
-                                    latest.onDragStarted()
-                                    haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
-                                    change.consume()
-                                }
-                            }
-                        } finally {
-                            if (drag != null && reorder.session === drag && drag.landing == null) {
-                                if (drag.menuVisible) group.showHoldMenu(drag.key, ReorderHoldMenuPhase.Dismissed)
-                                reorder.session = null
-                            }
-                        }
-                    }
-                },
-        ) {
-            val scope = ReorderableLazyListScope(
-                displayedKeys = { group ->
-                    if (presentedDrag?.groupId == group.id && presentedDrag.original == group.keys) {
-                        presentedDrag.preview
-                    } else {
-                        group.keys
-                    }
-                },
-                content = { group, key ->
-                    val slot = presentedDrag?.key == key
-                    val placement = Modifier.animateItem(
-                        fadeInSpec = null,
-                        fadeOutSpec = null,
-                        placementSpec = if (slot || eInk) null else tween(160),
-                    )
-                    if (presentedDrag != null && slot) {
-                        val measuredHeight = with(density) {
-                            (presentedDrag.height - 2 * group.verticalPadding.roundToPx()).coerceAtLeast(0).toDp()
-                        }
-                        val primary = MaterialTheme.colorScheme.primary
-                        Surface(
-                            modifier = placement.then(group.rowModifier(measuredHeight)),
-                            shape = reorderableItemShape,
-                            color = if (eInk) hoshiSurfaces.group else primary.copy(alpha = 0.08f),
-                            border = if (eInk) {
-                                BorderStroke(2.dp, MaterialTheme.colorScheme.outline)
-                            } else {
-                                BorderStroke(1.dp, primary.copy(alpha = 0.35f))
-                            },
-                            content = {},
-                        )
-                    } else {
-                        Box(placement.then(group.rowModifier())) {
-                            group.Content(
-                                key = key,
-                                handle = Modifier.reorderPress(reorder, key, longPress = false),
-                                longPress = Modifier.reorderPress(reorder, key, longPress = true),
-                                lifted = false,
-                                reordering = presentedDrag != null,
-                            )
-                        }
-                    }
-                },
-            )
-            content(scope)
-        }
+        content(input, ReorderRows(reorder, presentedDrag, eInk))
         val activeGroup = presentedDrag?.let { active -> groups.firstOrNull { it.id == active.groupId && active.key in it.keys } }
         if (presentedDrag != null && activeGroup != null) {
             val measuredHeight = with(density) {
-                (presentedDrag.height - 2 * activeGroup.verticalPadding.roundToPx()).coerceAtLeast(0).toDp()
+                (presentedDrag.size.height - 2 * activeGroup.verticalPadding.roundToPx()).coerceAtLeast(0).toDp()
             }
             Surface(
                 modifier = Modifier
-                    .offset { IntOffset(0, reorder.overlayTop(presentedDrag).roundToInt() - listState.layoutInfo.viewportStartOffset) }
+                    .align(AbsoluteAlignment.TopLeft)
+                    .absoluteOffset {
+                        val position = reorder.overlayPosition(presentedDrag)
+                        IntOffset(position.x.roundToInt(), position.y.roundToInt())
+                    }
+                    .width(with(density) { presentedDrag.size.width.toDp() })
                     .then(activeGroup.rowModifier(measuredHeight)),
-                shape = reorderableItemShape,
+                shape = activeGroup.itemShape,
                 color = if (eInk) hoshiSurfaces.group else MaterialTheme.colorScheme.secondaryContainer,
                 border = if (eInk) BorderStroke(2.dp, MaterialTheme.colorScheme.outline) else null,
                 shadowElevation = if (eInk) 0.dp else 6.dp,
             ) {
                 activeGroup.Content(presentedDrag.key, Modifier, Modifier, lifted = true, reordering = true)
+            }
+        }
+    }
+}
+
+private class ReorderRows(
+    private val reorder: ListReorder,
+    private val drag: DragSession?,
+    private val eInk: Boolean,
+) {
+    fun displayedKeys(group: ReorderableGroup<*>): List<String> =
+        if (drag?.groupId == group.id && drag.original == group.keys) drag.preview else group.keys
+
+    fun placementSpec(key: String) = if (drag?.key == key || eInk) null else tween<IntOffset>(160)
+
+    @Composable
+    fun Item(group: ReorderableGroup<*>, key: String, placement: Modifier) {
+        if (drag?.key == key) {
+            val measuredHeight = with(LocalDensity.current) {
+                (drag.size.height - 2 * group.verticalPadding.roundToPx()).coerceAtLeast(0).toDp()
+            }
+            val primary = MaterialTheme.colorScheme.primary
+            Surface(
+                modifier = placement.then(group.rowModifier(measuredHeight)),
+                shape = group.itemShape,
+                color = if (eInk) hoshiSurfaces.group else primary.copy(alpha = 0.08f),
+                border = if (eInk) {
+                    BorderStroke(2.dp, MaterialTheme.colorScheme.outline)
+                } else {
+                    BorderStroke(1.dp, primary.copy(alpha = 0.35f))
+                },
+                content = {},
+            )
+        } else {
+            Box(placement.then(group.rowModifier())) {
+                group.Content(
+                    key = key,
+                    handle = Modifier.reorderPress(reorder, key, longPress = false),
+                    longPress = Modifier.reorderPress(reorder, key, longPress = true),
+                    lifted = false,
+                    reordering = drag != null,
+                )
             }
         }
     }
@@ -384,7 +512,33 @@ internal fun ReorderDragHandle(
     }
 }
 
-private class ListReorder(private val listState: LazyListState) {
+private class ReorderLayout(
+    val state: ScrollableState,
+    val isGrid: Boolean,
+    val viewport: () -> ReorderViewport,
+    val keepPosition: () -> Unit,
+)
+
+private data class HorizontalPadding(val left: Int, val right: Int)
+
+private data class ReorderViewport(
+    val size: IntSize,
+    val padding: HorizontalPadding,
+    val totalItems: Int,
+    val items: List<ReorderItem>,
+)
+
+private data class ReorderItem(
+    val index: Int,
+    val key: Any,
+    val offset: IntOffset,
+    val size: IntSize,
+) {
+    val position: Offset get() = Offset(offset.x.toFloat(), offset.y.toFloat())
+    val center: Offset get() = position + Offset(size.width / 2f, size.height / 2f)
+}
+
+private class ListReorder(private val layout: ReorderLayout) {
     var session by mutableStateOf<DragSession?>(null)
     private var pressed: Press? = null
 
@@ -398,17 +552,16 @@ private class ListReorder(private val listState: LazyListState) {
         return press
     }
 
-    fun layoutY(y: Float): Float = y + listState.layoutInfo.viewportStartOffset
-
     fun start(
         key: String,
         group: ReorderableGroup<*>,
         layoutKeys: List<Pair<String, List<String>>>,
-        downY: Float,
+        down: Offset,
         pointer: Offset,
         fromHold: Boolean,
     ): DragSession? {
-        val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return null
+        val viewport = layout.viewport()
+        val item = viewport.items.firstOrNull { it.key == key } ?: return null
         val index = group.keys.indexOf(key)
         if (index < 0) return null
         return DragSession(
@@ -418,76 +571,79 @@ private class ListReorder(private val listState: LazyListState) {
             original = group.keys,
             firstIndex = item.index - index,
             sourceIndex = index,
-            totalItems = listState.layoutInfo.totalItemsCount,
-            height = item.size,
-            grabOffset = layoutY(downY) - item.offset,
-            initialPointerY = layoutY(pointer.y),
+            totalItems = viewport.totalItems,
+            size = item.size,
+            grabOffset = down - item.position,
+            initialPointer = pointer,
             holdOrigin = pointer.takeIf { fromHold },
         ).also { session = it }
     }
 
     fun matchesLayout(drag: DragSession): Boolean {
-        val info = listState.layoutInfo
-        return info.totalItemsCount == drag.totalItems && info.visibleItemsInfo.none { item ->
+        val viewport = layout.viewport()
+        return viewport.totalItems == drag.totalItems && viewport.items.none { item ->
             (item.index in drag.firstIndex..drag.lastIndex) != (item.key in drag.original)
         }
     }
 
-    fun overlayTop(drag: DragSession, info: LazyListLayoutInfo = listState.layoutInfo): Float {
-        if (drag.landing != null) return drag.settlingTop
-        val firstRow = info.visibleItemsInfo.firstOrNull { it.index == drag.firstIndex }
-        val lastRow = info.visibleItemsInfo.lastOrNull { it.index == drag.lastIndex }
-        val maxTop = (info.viewportEndOffset - drag.height).coerceAtLeast(info.viewportStartOffset)
-        val top = (firstRow?.offset ?: info.viewportStartOffset).coerceIn(info.viewportStartOffset, maxTop)
-        val bottom = (lastRow?.offset ?: maxTop).coerceIn(top, maxTop)
-        return (drag.pointerY - drag.grabOffset).coerceIn(top.toFloat(), bottom.toFloat())
+    fun overlayPosition(drag: DragSession, viewport: ReorderViewport = layout.viewport()): Offset {
+        if (drag.landing != null) return drag.settlingPosition
+        val first = viewport.items.firstOrNull { it.index == drag.firstIndex }
+        val last = viewport.items.lastOrNull { it.index == drag.lastIndex }
+        val maxTop = (viewport.size.height - drag.size.height).coerceAtLeast(0)
+        val top = (first?.offset?.y ?: 0).coerceIn(0, maxTop)
+        val bottom = (last?.offset?.y ?: maxTop).coerceIn(top, maxTop)
+        val left = viewport.padding.left
+        val right = (viewport.size.width - viewport.padding.right - drag.size.width).coerceAtLeast(left)
+        val position = drag.pointer - drag.grabOffset
+        return Offset(position.x.coerceIn(left.toFloat(), right.toFloat()), position.y.coerceIn(top.toFloat(), bottom.toFloat()))
     }
 
     fun scrollDelta(drag: DragSession, threshold: Float, maxDelta: Float): Float {
-        val info = listState.layoutInfo
+        val viewport = layout.viewport()
         val delta = ReorderableListGeometry.autoScrollDelta(
-            pointerY = drag.pointerY,
-            viewportStart = info.viewportStartOffset.toFloat(),
-            viewportEnd = info.viewportEndOffset.toFloat(),
+            pointerY = drag.pointer.y,
+            viewportStart = 0f,
+            viewportEnd = viewport.size.height.toFloat(),
             edgeThreshold = threshold,
             maxDelta = maxDelta,
         )
-        if (delta > 0f && listState.canScrollForward) {
-            val last = info.visibleItemsInfo.lastOrNull { it.index == drag.lastIndex } ?: return delta
-            return delta.coerceAtMost((last.offset + last.size - info.viewportEndOffset).coerceAtLeast(0).toFloat())
+        if (delta > 0f && layout.state.canScrollForward) {
+            val last = viewport.items.lastOrNull { it.index == drag.lastIndex } ?: return delta
+            return delta.coerceAtMost((last.offset.y + last.size.height - viewport.size.height).coerceAtLeast(0).toFloat())
         }
-        if (delta < 0f && listState.canScrollBackward) {
-            val first = info.visibleItemsInfo.firstOrNull { it.index == drag.firstIndex } ?: return delta
-            return delta.coerceAtLeast((first.offset - info.viewportStartOffset).coerceAtMost(0).toFloat())
+        if (delta < 0f && layout.state.canScrollBackward) {
+            val first = viewport.items.firstOrNull { it.index == drag.firstIndex } ?: return delta
+            return delta.coerceAtLeast(first.offset.y.coerceAtMost(0).toFloat())
         }
         return 0f
     }
 
-    fun updateTarget(drag: DragSession) {
-        val info = listState.layoutInfo
-        val visibleRows = info.visibleItemsInfo.mapNotNull { item ->
+    fun updateTarget(drag: DragSession, viewport: ReorderViewport = layout.viewport()) {
+        val centers = viewport.items.mapNotNull { item ->
             val index = item.index - drag.firstIndex
             if (index !in drag.original.indices || item.key !in drag.original) return@mapNotNull null
-            ReorderableListGeometry.RowBounds(index, item.offset.toFloat(), (item.offset + item.size).toFloat())
+            ReorderableListGeometry.ItemCenter(index, item.center)
         }
         val target = ReorderableListGeometry.targetIndex(
             startIndex = drag.targetIndex,
-            draggedCenterY = overlayTop(drag, info) + drag.height / 2f,
-            visibleRows = visibleRows,
+            draggedCenter = overlayPosition(drag, viewport) + Offset(drag.size.width / 2f, drag.size.height / 2f),
+            visibleItems = centers,
         )
         if (target == drag.targetIndex) return
         drag.targetIndex = target
-        // Equal-height slots keep their viewport positions when the order changes.
-        listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+        // Keep the current viewport when a new slot order moves its first visible key.
+        layout.keepPosition()
     }
 
     fun drop(drag: DragSession, onMove: (Int, Int) -> Unit) {
-        updateTarget(drag)
-        val top = overlayTop(drag)
-        val slot = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == drag.firstIndex + drag.targetIndex }
+        val viewport = layout.viewport()
+        updateTarget(drag, viewport)
+        val start = overlayPosition(drag, viewport)
+        val slot = viewport.items.firstOrNull { it.index == drag.firstIndex + drag.targetIndex }
         if (slot != null) {
-            drag.settlingTop = top
-            drag.landing = DragLanding(top, slot.offset.toFloat())
+            drag.settlingPosition = start
+            drag.landing = DragLanding(start, slot.position)
         }
         if (drag.targetIndex != drag.sourceIndex) onMove(drag.sourceIndex, drag.targetIndex)
     }
@@ -503,20 +659,20 @@ private class DragSession(
     val firstIndex: Int,
     val sourceIndex: Int,
     val totalItems: Int,
-    val height: Int,
-    val grabOffset: Float,
-    initialPointerY: Float,
+    val size: IntSize,
+    val grabOffset: Offset,
+    initialPointer: Offset,
     val holdOrigin: Offset?,
 ) {
     val lastIndex = firstIndex + original.lastIndex
     var moved by mutableStateOf(holdOrigin == null)
     var menuVisible by mutableStateOf(false)
-    var pointerY by mutableFloatStateOf(initialPointerY)
+    var pointer by mutableStateOf(initialPointer)
     var targetIndex by mutableIntStateOf(sourceIndex)
     var landing by mutableStateOf<DragLanding?>(null)
-    var settlingTop by mutableFloatStateOf(0f)
+    var settlingPosition by mutableStateOf(Offset.Zero)
     val preview: List<String>
         get() = ReorderableListGeometry.previewOrder(original, sourceIndex, targetIndex)
 }
 
-private data class DragLanding(val start: Float, val end: Float)
+private data class DragLanding(val start: Offset, val end: Offset)

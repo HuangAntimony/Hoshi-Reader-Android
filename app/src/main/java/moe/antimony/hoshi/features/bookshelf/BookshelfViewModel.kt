@@ -110,6 +110,8 @@ internal class BookshelfViewModel : ViewModel {
     @Volatile private var importInProgress = false
     private var reloadAfterImport = false
     private var reloadGeneration = 0
+    private var homeLayoutRevision = 0
+    private var showCompletedRevision = 0
     private var libraryRevision = 0
     private var libraryReloadRequired = false
     private var returningBook: BookEntry? = null
@@ -549,6 +551,7 @@ internal class BookshelfViewModel : ViewModel {
     fun createShelf(name: String) {
         launchBookshelfOperation {
             repository.createShelf(name)
+            setShelfExpanded(CustomShelvesCollapseKey, true)
             reloadBookEntriesSync()
         }
     }
@@ -686,6 +689,22 @@ internal class BookshelfViewModel : ViewModel {
         }
     }
 
+    fun changeHomeLayout(homeLayout: BookshelfHomeLayout) {
+        launchBookshelfOperation {
+            repository.changeHomeLayout(homeLayout)
+            homeLayoutRevision += 1
+            _uiState.update { it.copy(homeLayout = homeLayout) }
+        }
+    }
+
+    fun changeShowCompleted(showCompleted: Boolean) {
+        launchBookshelfOperation {
+            repository.changeShowCompleted(showCompleted)
+            showCompletedRevision += 1
+            _uiState.update { it.copy(showCompleted = showCompleted) }
+        }
+    }
+
     fun changeHideCollapsedShelfThumbnails(hide: Boolean) {
         _uiState.update { it.copy(hideCollapsedShelfThumbnails = hide) }
         launchBookshelfOperation {
@@ -777,7 +796,7 @@ internal class BookshelfViewModel : ViewModel {
                     ),
                     isSelecting = if (clearSelectionOnSuccess) false else state.isSelecting,
                     selectedBookIds = if (clearSelectionOnSuccess) emptySet() else state.selectedBookIds,
-                    shelfExpansionState = state.shelfExpansionState + ("shelf:$trimmedName" to true),
+                    shelfExpansionState = state.shelfExpansionState + (CustomShelvesCollapseKey to true),
                     shelfCreationMoveDialog = null,
                     shelfCreationMoveStatus = ShelfCreationMoveStatus.Succeeded(
                         shelfName = trimmedName,
@@ -868,6 +887,8 @@ internal class BookshelfViewModel : ViewModel {
         bookRefreshGenerations.clear()
         val generation = ++reloadGeneration
         val revision = libraryRevision
+        val layoutRevision = homeLayoutRevision
+        val completedRevision = showCompletedRevision
         libraryReloadRequired = true
         remoteLoadGeneration += 1
         remoteLoadJob?.cancel()
@@ -895,6 +916,8 @@ internal class BookshelfViewModel : ViewModel {
                 remoteBookEntries = it.remoteBookEntries.sortedRemoteBooks(result.settings.sortOption),
                 showReading = result.settings.showReading,
                 coverMode = result.settings.coverMode,
+                homeLayout = if (layoutRevision == homeLayoutRevision) result.settings.homeLayout else it.homeLayout,
+                showCompleted = if (completedRevision == showCompletedRevision) result.settings.showCompleted else it.showCompleted,
                 hideCollapsedShelfThumbnails = result.settings.hideCollapsedShelfThumbnails,
                 selectedBookIds = validSelectedIds,
                 hasLoadedBooks = true,

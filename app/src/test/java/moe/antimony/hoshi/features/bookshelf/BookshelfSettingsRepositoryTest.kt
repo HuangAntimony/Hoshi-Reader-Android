@@ -32,6 +32,8 @@ class BookshelfSettingsRepositoryTest {
             assertFalse(settings.showReading)
             assertFalse(settings.hideCollapsedShelfThumbnails)
             assertEquals(BookshelfCoverMode.Show, settings.coverMode)
+            assertEquals(BookshelfHomeLayout.Grid, settings.homeLayout)
+            assertTrue(settings.showCompleted)
         }
     }
 
@@ -68,7 +70,7 @@ class BookshelfSettingsRepositoryTest {
     }
 
     @Test
-    fun restoresCollapsedThumbnailPreferenceAndPreservesItAcrossOtherUpdates() = runBlocking {
+    fun restoresViewPreferencesAndPreservesThemAcrossOtherUpdates() = runBlocking {
         val file = tempFolder.newFile("restored-settings.preferences_pb")
         val firstJob = Job()
         val firstStore = PreferenceDataStoreFactory.create(
@@ -76,7 +78,9 @@ class BookshelfSettingsRepositoryTest {
             produceFile = { file },
         )
         try {
-            BookshelfSettingsRepository(firstStore).update { it.copy(hideCollapsedShelfThumbnails = true) }
+            BookshelfSettingsRepository(firstStore).update {
+                it.copy(hideCollapsedShelfThumbnails = true, homeLayout = BookshelfHomeLayout.List, showCompleted = false)
+            }
         } finally {
             firstJob.cancel()
             firstJob.join()
@@ -88,7 +92,10 @@ class BookshelfSettingsRepositoryTest {
         )
         try {
             val restored = BookshelfSettingsRepository(secondStore)
-            assertTrue(restored.settings.first().hideCollapsedShelfThumbnails)
+            val initial = restored.settings.first()
+            assertTrue(initial.hideCollapsedShelfThumbnails)
+            assertEquals(BookshelfHomeLayout.List, initial.homeLayout)
+            assertFalse(initial.showCompleted)
             restored.update { it.copy(sortOption = BookSortOption.Title, showReading = true, coverMode = BookshelfCoverMode.Hide) }
             assertTrue(restored.settings.first().hideCollapsedShelfThumbnails)
             restored.update { it.copy(hideCollapsedShelfThumbnails = false) }
@@ -97,6 +104,8 @@ class BookshelfSettingsRepositoryTest {
             assertEquals(BookSortOption.Title, settings.sortOption)
             assertTrue(settings.showReading)
             assertEquals(BookshelfCoverMode.Hide, settings.coverMode)
+            assertEquals(BookshelfHomeLayout.List, settings.homeLayout)
+            assertFalse(settings.showCompleted)
         } finally {
             secondJob.cancel()
             secondJob.join()

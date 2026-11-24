@@ -155,6 +155,12 @@
     <string name="bookshelf_mark_read_title_format">Mark \"%1$s\" as read?</string>
     <string name="bookshelf_title_label" comment="Text-field label for renaming a book, distinct from the sort option.">Title</string>
     <string name="bookshelf_section_reading">Reading</string>
+    <string name="bookshelf_section_completed">Completed</string>
+    <string name="bookshelf_home_search">Search books and shelves</string>
+    <string name="bookshelf_home_search_results">Search results</string>
+    <string name="bookshelf_home_search_empty">No matching books or shelves.</string>
+    <string name="bookshelf_home_shelf_empty">This shelf is empty.</string>
+    <string name="bookshelf_delete_shelf_preserves_books">Books on this shelf will stay in your library.</string>
     <string name="bookshelf_section_unshelved">Unshelved</string>
     <string name="bookshelf_section_google_drive" comment="Bookshelf remote section label, intentionally matching the Google Drive sync provider name.">Google Drive</string>
     <string name="bookshelf_selected_count_format">%1$d Selected</string>
@@ -163,13 +169,16 @@
     <string name="bookshelf_sort_recent">Recent</string>
     <string name="bookshelf_sort_title" comment="Sort option label, intentionally matching the title text-field label.">Title</string>
     <string name="bookshelf_select_books">Select books</string>
+    <string name="bookshelf_home_layout">View as</string>
+    <string name="bookshelf_home_layout_grid">Grid</string>
+    <string name="bookshelf_home_layout_list">List</string>
+    <string name="bookshelf_completed_shelf">Completed Shelf</string>
     <string name="bookshelf_move_selected_books">Move selected books</string>
     <string name="bookshelf_new_shelf">New shelf…</string>
     <string name="bookshelf_create_shelf">New Shelf</string>
     <string name="bookshelf_create_and_move">Create and Move</string>
     <string name="bookshelf_no_shelf" comment="Shelf picker empty value, intentionally matching generic none.">None</string>
     <string name="bookshelf_delete_selected_books">Delete selected books</string>
-    <string name="bookshelf_manage_shelves">Manage Shelves</string>
     <string name="bookshelf_hide_collapsed_shelf_thumbnails">Hide thumbnails when collapsed</string>
     <string name="bookshelf_covers">Covers</string>
     <string name="bookshelf_cover_mode_show">Show</string>
@@ -185,11 +194,8 @@
     <string name="bookshelf_mark_unread_confirmation">This will reset the reading position and clear all reading statistics for this book.</string>
     <string name="bookshelf_export_epub">Export EPUB</string>
     <string name="bookshelf_reading_shelf">Reading Shelf</string>
-    <string name="bookshelf_reading_shelf_description">Shows books you\'ve started but not finished.</string>
     <string name="bookshelf_shelves">Shelves</string>
-    <string name="bookshelf_no_shelves">No shelves</string>
     <string name="bookshelf_rename_shelf">Rename shelf</string>
-    <string name="bookshelf_save_shelf_name">Save shelf name</string>
     <string name="bookshelf_delete_shelf">Delete shelf</string>
     <string name="bookshelf_shelf_name_exists">A shelf with this name already exists.</string>
     <string name="bookshelf_create_shelf_failed">Failed to create the shelf. Try again.</string>
@@ -200,6 +206,10 @@
     <string name="bookshelf_selected">Selected</string>
     <string name="bookshelf_not_selected">Not selected</string>
     <string name="bookshelf_read">Read</string>
+    <plurals name="bookshelf_card_book_count">
+        <item quantity="one">%1$d book</item>
+        <item quantity="other">%1$d books</item>
+    </plurals>
     <plurals name="bookshelf_bulk_delete_title">
         <item quantity="one">Delete %1$d book?</item>
         <item quantity="other">Delete %1$d books?</item>

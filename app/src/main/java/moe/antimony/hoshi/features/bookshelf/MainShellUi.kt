@@ -191,6 +191,8 @@ data class BookshelfSectionModel(
         get() = when {
             isReading -> "__reading__"
             shelfName != null -> "shelf:$shelfName"
+            titleRes == R.string.bookshelf_section_completed -> "__completed__"
+            titleRes == R.string.bookshelf_home_search_results -> "__search__"
             else -> "unshelved"
         }
 

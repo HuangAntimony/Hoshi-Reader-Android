@@ -17,48 +17,55 @@ enum class BookshelfCoverMode {
     Hide,
 }
 
+enum class BookshelfHomeLayout {
+    Grid,
+    List,
+}
+
 data class BookshelfSettings(
     val sortOption: BookSortOption = BookSortOption.Recent,
     val showReading: Boolean = false,
     val hideCollapsedShelfThumbnails: Boolean = false,
     val coverMode: BookshelfCoverMode = BookshelfCoverMode.Show,
+    val homeLayout: BookshelfHomeLayout = BookshelfHomeLayout.Grid,
+    val showCompleted: Boolean = true,
 )
 
 class BookshelfSettingsRepository(
     private val dataStore: DataStore<Preferences>,
 ) {
-    val settings: Flow<BookshelfSettings> =
-        dataStore.data.map { preferences ->
-            BookshelfSettings(
-                sortOption = bookSortOptionFromRawValue(preferences[KEY_SORT_OPTION]),
-                showReading = preferences[KEY_SHOW_READING] ?: false,
-                coverMode = bookshelfCoverModeFromRawValue(preferences[KEY_COVER_MODE]),
-                hideCollapsedShelfThumbnails = preferences[KEY_HIDE_COLLAPSED_SHELF_THUMBNAILS] ?: false,
-            )
-        }
+    val settings: Flow<BookshelfSettings> = dataStore.data.map { it.toBookshelfSettings() }
 
     suspend fun update(transform: (BookshelfSettings) -> BookshelfSettings) {
         dataStore.edit { preferences ->
-            val next = transform(
-                BookshelfSettings(
-                    sortOption = bookSortOptionFromRawValue(preferences[KEY_SORT_OPTION]),
-                    showReading = preferences[KEY_SHOW_READING] ?: false,
-                    coverMode = bookshelfCoverModeFromRawValue(preferences[KEY_COVER_MODE]),
-                    hideCollapsedShelfThumbnails = preferences[KEY_HIDE_COLLAPSED_SHELF_THUMBNAILS] ?: false,
-                ),
-            )
+            val next = transform(preferences.toBookshelfSettings())
             preferences[KEY_SORT_OPTION] = next.sortOption.name
             preferences[KEY_SHOW_READING] = next.showReading
             preferences[KEY_HIDE_COLLAPSED_SHELF_THUMBNAILS] = next.hideCollapsedShelfThumbnails
             preferences[KEY_COVER_MODE] = next.coverMode.name
+            preferences[KEY_HOME_LAYOUT] = next.homeLayout.name
+            preferences[KEY_SHOW_COMPLETED] = next.showCompleted
         }
     }
+
+    private fun Preferences.toBookshelfSettings() = BookshelfSettings(
+        sortOption = bookSortOptionFromRawValue(this[KEY_SORT_OPTION]),
+        showReading = this[KEY_SHOW_READING] ?: false,
+        coverMode = bookshelfCoverModeFromRawValue(this[KEY_COVER_MODE]),
+        hideCollapsedShelfThumbnails = this[KEY_HIDE_COLLAPSED_SHELF_THUMBNAILS] ?: false,
+        homeLayout = this[KEY_HOME_LAYOUT].let { value ->
+            BookshelfHomeLayout.entries.firstOrNull { it.name == value } ?: BookshelfHomeLayout.Grid
+        },
+        showCompleted = this[KEY_SHOW_COMPLETED] ?: true,
+    )
 
     private companion object {
         val KEY_SORT_OPTION = stringPreferencesKey("bookshelfSortOption")
         val KEY_SHOW_READING = booleanPreferencesKey("bookshelfShowReading")
         val KEY_HIDE_COLLAPSED_SHELF_THUMBNAILS = booleanPreferencesKey("bookshelfHideCollapsedShelfThumbnails")
         val KEY_COVER_MODE = stringPreferencesKey("bookshelfCoverMode")
+        val KEY_HOME_LAYOUT = stringPreferencesKey("bookshelfHomeLayout")
+        val KEY_SHOW_COMPLETED = booleanPreferencesKey("bookshelfShowCompleted")
     }
 }
 
