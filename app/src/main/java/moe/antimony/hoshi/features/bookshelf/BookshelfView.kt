@@ -1169,7 +1169,7 @@ internal fun BooksTab(
                             onHoldMenu = { card, phase ->
                                 val shelfKey = card.section.layoutKey
                                 when (phase) {
-                                    ReorderHoldMenuPhase.Held -> shelfMenu = BookshelfHomeShelfMenu(shelfKey, held = true)
+                                    ReorderHoldMenuPhase.Lifted, ReorderHoldMenuPhase.Held -> shelfMenu = BookshelfHomeShelfMenu(shelfKey, phase)
                                     ReorderHoldMenuPhase.Released -> {
                                         if (shelfMenu?.key == shelfKey) shelfMenu = BookshelfHomeShelfMenu(shelfKey)
                                     }

@@ -46,20 +46,48 @@ class ReorderableLazyGridTest {
     private var phases by mutableStateOf(emptyList<ReorderHoldMenuPhase>())
 
     @Test
+    fun releasingOrDraggingBeforeTheMenuAppearsCancelsThePendingActions() {
+        showGrid(LayoutDirection.Rtl)
+        val start = cardCenter("Card 0")
+        val target = cardCenter("Card 1")
+        val root = compose.onRoot()
+        compose.mainClock.autoAdvance = false
+        try {
+            val liftTime = android.view.ViewConfiguration.getLongPressTimeout().toLong() + 64
+            root.performTouchInput { down(start) }
+            compose.mainClock.advanceTimeBy(liftTime)
+            root.performTouchInput { up() }
+            compose.mainClock.advanceTimeBy(300)
+            assertEquals(listOf(ReorderHoldMenuPhase.Lifted, ReorderHoldMenuPhase.Dismissed), phases)
+            assertTrue(moves.isEmpty())
+
+            root.performTouchInput { down(start) }
+            compose.mainClock.advanceTimeBy(liftTime)
+            root.performTouchInput { moveTo(target) }
+            compose.mainClock.advanceTimeBy(300)
+            root.performTouchInput { up() }
+            assertEquals(listOf(ReorderHoldMenuPhase.Lifted, ReorderHoldMenuPhase.Dismissed), phases.drop(2))
+            assertEquals(listOf(0 to 1), moves)
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
     fun stationaryHoldHandsOffToHorizontalDragInRtl() {
         showGrid(LayoutDirection.Rtl)
         val start = cardCenter("Card 0")
         val target = cardCenter("Card 1")
         val root = compose.onRoot()
         root.performTouchInput { down(start) }
-        compose.waitUntil(3_000) { phases == listOf(ReorderHoldMenuPhase.Held) }
+        compose.waitUntil(3_000) { phases == listOf(ReorderHoldMenuPhase.Lifted, ReorderHoldMenuPhase.Held) }
         compose.runOnIdle { assertEquals(emptyList<Pair<Int, Int>>(), moves) }
         root.performTouchInput { moveTo(target) }
         compose.onNodeWithTag("lifted-Card 0").assertIsDisplayed()
         assertEquals(target.x, cardCenter("Card 0").x, 1f)
         root.performTouchInput { up() }
         compose.runOnIdle {
-            assertEquals(listOf(ReorderHoldMenuPhase.Held, ReorderHoldMenuPhase.Dismissed), phases)
+            assertEquals(listOf(ReorderHoldMenuPhase.Lifted, ReorderHoldMenuPhase.Held, ReorderHoldMenuPhase.Dismissed), phases)
             assertEquals(listOf(0 to 1), moves)
         }
         assertEquals(target.x, cardCenter("Card 0").x, 1f)

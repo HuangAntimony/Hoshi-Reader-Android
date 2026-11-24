@@ -134,8 +134,9 @@ Names without an extension are searchable types, not necessarily filenames.
   item independently of lazy item composition. Each group supplies unique stable
   keys and consecutive, equal-height items while reordering is enabled. Long
   press claims only the body region supplied by the caller. Bookshelf supplies the
-  lifted shelf surface. Its `ShelfFocusMenu` measures the preview and actions in
-  one popup while the grid retains the original pointer to resume dragging. Only
+  lifted shelf surface. Its `ShelfFocusMenu` keeps one stationary preview from
+  pickup through the menu, reserving space for the actions before revealing them.
+  The grid retains the original pointer to resume dragging. Only
   release publishes a move, which the feature owner validates and persists.
 - Accessibility-only work (TalkBack, screen-reader semantics, announcements and
   focus/traversal adaptations) requires an explicit user request.

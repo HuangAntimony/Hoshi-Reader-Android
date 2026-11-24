@@ -30,7 +30,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -40,6 +39,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.ui.ReorderHoldMenuPhase
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
@@ -78,55 +79,50 @@ private fun ShelfPreviewSurface(modifier: Modifier, content: @Composable () -> U
 
 @Composable
 internal fun ShelfFocusMenu(
-    held: Boolean,
+    phase: ReorderHoldMenuPhase,
     onDismiss: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
     preview: @Composable () -> Unit,
 ) {
     var source by remember { mutableStateOf<Rect?>(null) }
-    var previewDrawn by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxSize().onGloballyPositioned {
+    // The grid and the popup present frames independently. Leave the original artwork
+    // in its slot so the window can open or close without exposing an empty cell.
+    Box(Modifier.fillMaxSize().clearAndSetSemantics {}.onGloballyPositioned {
         source = Rect(it.positionOnScreen(), it.size.toSize())
     }) {
-        // The popup has its own window. Keep the shelf visible through its first frame.
-        if (!previewDrawn) LiftedShelfPreview(preview)
+        preview()
     }
     val card = source ?: return
 
     // Keep the original finger with the grid until release, even when the menu covers it.
-    Popup(onDismissRequest = onDismiss, properties = PopupProperties(focusable = !held)) {
+    val showActions = phase != ReorderHoldMenuPhase.Lifted
+    Popup(onDismissRequest = onDismiss, properties = PopupProperties(focusable = phase == ReorderHoldMenuPhase.Released)) {
         val eInk = LocalHoshiEInkMode.current
-        val progress = remember { Animatable(if (eInk) 1f else 0f) }
+        val menuAlpha = remember { Animatable(if (eInk) 1f else 0f) }
         val fade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-        LaunchedEffect(Unit) { if (!eInk) progress.animateTo(1f, fade) }
+        LaunchedEffect(showActions) { if (showActions && !eInk) menuAlpha.animateTo(1f, fade) }
         val colors = MaterialTheme.colorScheme
-        var origin by remember { mutableStateOf(Offset.Zero) }
+        var origin by remember { mutableStateOf<Offset?>(null) }
         Box(Modifier.fillMaxSize()) {
             Spacer(
                 Modifier.matchParentSize()
-                    .graphicsLayer { alpha = progress.value }
+                    .graphicsLayer {
+                        // Let the actions gain contrast before the full-screen scrim draws attention.
+                        alpha = menuAlpha.value * menuAlpha.value
+                    }
                     .background(colors.scrim.copy(alpha = if (eInk) 0f else 0.22f))
                     .pointerInput(onDismiss) { detectTapGestures { onDismiss() } },
             )
             Layout(
-                modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(8.dp)
+                modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(4.dp)
                     .onGloballyPositioned { origin = it.positionOnScreen() },
                 content = {
-                    ShelfPreviewSurface(
-                        Modifier.testTag("shelf-focus-preview")
-                            .drawWithContent {
-                                drawContent()
-                                previewDrawn = true
-                            }
-                            .graphicsLayer {
-                                scaleX = 0.97f + 0.03f * progress.value
-                                scaleY = scaleX
-                            },
-                        preview,
-                    )
+                    ShelfPreviewSurface(Modifier.testTag("shelf-focus-preview"), preview)
                     Surface(
-                        modifier = Modifier.width(200.dp).graphicsLayer { alpha = progress.value },
+                        modifier = Modifier.width(200.dp)
+                            .then(if (showActions) Modifier else Modifier.clearAndSetSemantics {})
+                            .graphicsLayer { alpha = menuAlpha.value },
                         shape = MaterialTheme.shapes.medium,
                         color = hoshiSurfaces.overlay,
                         contentColor = colors.onSurface,
@@ -156,11 +152,11 @@ internal fun ShelfFocusMenu(
                 val actions = actionsItem.measure(Constraints(maxWidth = width, maxHeight = (height - gap) / 2))
                 val padding = 2 * PreviewInset.roundToPx()
                 val tile = previewItem.measure(Constraints.fixed(
-                    (card.width * 1.04f + padding).roundToInt().coerceAtMost(width),
-                    (card.height * 1.04f + padding).roundToInt().coerceAtMost(height - actions.height - gap),
+                    (card.width.roundToInt() + padding).coerceAtMost(width),
+                    (card.height.roundToInt() + padding).coerceAtMost(height - actions.height - gap),
                 ))
                 layout(width, height) {
-                    val center = card.center - origin
+                    val center = card.center - (origin ?: return@layout)
                     val x = (center.x - tile.width / 2f).roundToInt().coerceIn(0, width - tile.width)
                     val preferredY = (center.y - tile.height / 2f).roundToInt()
                     val actionSpace = actions.height + gap
@@ -170,7 +166,9 @@ internal fun ShelfFocusMenu(
                         else preferredY.coerceIn(0, height - tile.height - actionSpace)
                     val menuX = if (layoutDirection == LayoutDirection.Ltr) x else x + tile.width - actions.width
                     tile.place(x, y)
-                    actions.place(menuX.coerceIn(0, width - actions.width), if (above) y - actionSpace else y + tile.height + gap)
+                    if (showActions) {
+                        actions.place(menuX.coerceIn(0, width - actions.width), if (above) y - actionSpace else y + tile.height + gap)
+                    }
                 }
             }
         }

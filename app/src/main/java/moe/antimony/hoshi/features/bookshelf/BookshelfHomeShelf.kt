@@ -45,11 +45,12 @@ import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.features.sync.syncKey
 import moe.antimony.hoshi.ui.HoshiAlertDialog
+import moe.antimony.hoshi.ui.ReorderHoldMenuPhase
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
 import moe.antimony.hoshi.ui.hoshiSingleLineTextFieldLineLimits
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
-internal data class BookshelfHomeShelfMenu(val key: String, val held: Boolean = false)
+internal data class BookshelfHomeShelfMenu(val key: String, val phase: ReorderHoldMenuPhase = ReorderHoldMenuPhase.Released)
 
 @Composable
 internal fun BookshelfHomeShelfCard(
@@ -78,7 +79,7 @@ internal fun BookshelfHomeShelfCard(
     )
     Box(Modifier.fillMaxSize()) {
         if (menu != null) {
-            ShelfFocusMenu(menu.held, onDismissMenu, onRename, onDelete) {
+            ShelfFocusMenu(menu.phase, onDismissMenu, onRename, onDelete) {
                 ShelfCardContent(shelf.name, bookCount, listLayout, Modifier.fillMaxSize(), cover)
             }
         } else {

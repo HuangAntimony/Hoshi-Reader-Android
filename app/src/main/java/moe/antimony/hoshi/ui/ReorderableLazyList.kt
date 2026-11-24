@@ -58,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
@@ -67,7 +68,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -83,7 +83,9 @@ import kotlin.math.roundToInt
 
 internal val reorderableItemShape = RoundedCornerShape(20.dp)
 
-internal enum class ReorderHoldMenuPhase { Held, Released, Dismissed }
+private const val HoldMenuDelayAfterLiftMillis = 300L
+
+internal enum class ReorderHoldMenuPhase { Lifted, Held, Released, Dismissed }
 
 internal class ReorderableGroup<T>(
     val id: String,
@@ -262,7 +264,6 @@ private fun ReorderableContainer(
     val density = LocalDensity.current
     val edgeThreshold = with(density) { 72.dp.toPx() }
     val maxScrollPerSecond = with(density) { 1_100.dp.toPx() }
-    val menuHoldMillis = LocalViewConfiguration.current.longPressTimeoutMillis
     val haptics by rememberUpdatedState(LocalHapticFeedback.current)
     val currentGroups by rememberUpdatedState(groups)
     val layoutKeys = groups.map { it.id to it.keys }
@@ -277,17 +278,17 @@ private fun ReorderableContainer(
         if (active != null && active.landing == null) {
             val group = groups.firstOrNull { it.id == active.groupId }
             if (active.layoutKeys != layoutKeys || group?.enabled != true) {
-                if (active.menuVisible) group?.showHoldMenu(active.key, ReorderHoldMenuPhase.Dismissed)
+                if (active.holdMenuPhase != null) group?.showHoldMenu(active.key, ReorderHoldMenuPhase.Dismissed)
                 reorder.session = null
             }
         }
     }
     LaunchedEffect(session, session?.moved) {
-        if (session == null || session.holdOrigin == null || session.moved) return@LaunchedEffect
+        if (session == null || session.holdMenuPhase != ReorderHoldMenuPhase.Lifted) return@LaunchedEffect
         val group = currentGroups.firstOrNull { it.id == session.groupId && it.hasHoldMenu } ?: return@LaunchedEffect
-        delay(menuHoldMillis)
+        delay(HoldMenuDelayAfterLiftMillis)
         if (reorder.session === session && !session.moved && session.layoutKeys == currentLayoutKeys) {
-            session.menuVisible = true
+            session.holdMenuPhase = ReorderHoldMenuPhase.Held
             group.showHoldMenu(session.key, ReorderHoldMenuPhase.Held)
         }
     }
@@ -350,6 +351,10 @@ private fun ReorderableContainer(
                         press.key, latest, currentLayoutKeys, down.position, held.position, fromHold = true,
                     ) ?: return@awaitEachGesture
                     latest.onDragStarted()
+                    if (latest.hasHoldMenu) {
+                        drag.holdMenuPhase = ReorderHoldMenuPhase.Lifted
+                        latest.showHoldMenu(drag.key, ReorderHoldMenuPhase.Lifted)
+                    }
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 }
                 while (reorder.session === drag) {
@@ -363,16 +368,16 @@ private fun ReorderableContainer(
                         if (active.moved || (holdOrigin != null &&
                                 (change.position - holdOrigin).getDistance() > viewConfiguration.touchSlop)
                         ) {
-                            if (active.menuVisible) {
+                            if (active.holdMenuPhase != null) {
                                 group.showHoldMenu(active.key, ReorderHoldMenuPhase.Dismissed)
-                                active.menuVisible = false
+                                active.holdMenuPhase = null
                             }
                             active.moved = true
                             active.pointer = change.position
                         }
                         change.consume()
                         if (change.changedToUpIgnoreConsumed()) {
-                            if (active.menuVisible) {
+                            if (active.holdMenuPhase == ReorderHoldMenuPhase.Held) {
                                 reorder.session = null
                                 group.showHoldMenu(active.key, ReorderHoldMenuPhase.Released)
                             } else {
@@ -406,7 +411,7 @@ private fun ReorderableContainer(
                 }
             } finally {
                 if (drag != null && reorder.session === drag && drag.landing == null) {
-                    if (drag.menuVisible) group.showHoldMenu(drag.key, ReorderHoldMenuPhase.Dismissed)
+                    if (drag.holdMenuPhase != null) group.showHoldMenu(drag.key, ReorderHoldMenuPhase.Dismissed)
                     reorder.session = null
                 }
             }
@@ -414,9 +419,9 @@ private fun ReorderableContainer(
     }
 
     Box(modifier.clipToBounds()) {
-        // The slot hosts the menu while the lifted item stays under the same finger.
-        // Keeping that layer mounted avoids an empty frame when the popup window closes.
-        content(input, ReorderRows(reorder, session?.takeUnless { it.menuVisible }, eInk))
+        // The slot owns the stationary preview. Keep the drag surface measured and ready
+        // to follow the original pointer as soon as the user moves.
+        content(input, ReorderRows(reorder, session?.takeIf { it.holdMenuPhase == null }, eInk))
         val presentedDrag = session
         val activeGroup = presentedDrag?.let { active -> groups.firstOrNull { it.id == active.groupId && active.key in it.keys } }
         if (presentedDrag != null && activeGroup != null) {
@@ -431,7 +436,8 @@ private fun ReorderableContainer(
                         IntOffset(position.x.roundToInt(), position.y.roundToInt())
                     }
                     .width(with(density) { presentedDrag.size.width.toDp() })
-                    .then(activeGroup.rowModifier(measuredHeight)),
+                    .then(activeGroup.rowModifier(measuredHeight))
+                    .graphicsLayer { alpha = if (presentedDrag.holdMenuPhase == null) 1f else 0f },
                 propagateMinConstraints = true,
             ) {
                 activeGroup.liftedSurface {
@@ -680,7 +686,7 @@ private class DragSession(
 ) {
     val lastIndex = firstIndex + original.lastIndex
     var moved by mutableStateOf(holdOrigin == null)
-    var menuVisible by mutableStateOf(false)
+    var holdMenuPhase by mutableStateOf<ReorderHoldMenuPhase?>(null)
     var pointer by mutableStateOf(initialPointer)
     var targetIndex by mutableIntStateOf(sourceIndex)
     var landing by mutableStateOf<DragLanding?>(null)

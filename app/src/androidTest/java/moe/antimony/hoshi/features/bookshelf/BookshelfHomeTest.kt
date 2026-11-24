@@ -42,6 +42,34 @@ class BookshelfHomeTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
+    fun menuAppearsOnTheSameLiftedPreviewAfterABriefHold() {
+        val state = homeWithShelves("Novels", "Essays")
+        compose.setContent { HoshiReaderTheme { BookshelfFixture(state) } }
+        val grid = compose.onNodeWithTag(BookshelfHomeGridTag)
+        val start = compose.onNodeWithText("Novels").fetchSemanticsNode().boundsInRoot.center -
+            grid.fetchSemanticsNode().boundsInRoot.topLeft
+        val preview = compose.onNodeWithTag("shelf-focus-preview")
+        val rename = compose.onNodeWithText(text(R.string.bookshelf_rename_shelf))
+        compose.mainClock.autoAdvance = false
+        grid.performTouchInput { down(start) }
+        try {
+            compose.mainClock.advanceTimeBy(android.view.ViewConfiguration.getLongPressTimeout().toLong() + 80)
+            val lifted = preview.fetchSemanticsNode()
+            val bounds = lifted.boundsInWindow
+            compose.mainClock.advanceTimeBy(128)
+            rename.assertDoesNotExist()
+            compose.mainClock.advanceTimeBy(160)
+            rename.assertIsDisplayed()
+            val focused = preview.fetchSemanticsNode()
+            assertEquals(lifted.id, focused.id)
+            assertEquals(bounds, focused.boundsInWindow)
+        } finally {
+            grid.performTouchInput { up() }
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
     fun heldShelfPreviewContainsBothLabelsWithRoomForItsRoundedCorners() {
         val name = "A shelf with a long title that fills the width"
         val state = homeWithShelves("First", name)

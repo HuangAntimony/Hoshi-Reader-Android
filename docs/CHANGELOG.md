@@ -16,7 +16,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - When you tap a word in the reader, the first dictionary definition appears while the rest of the entry loads, and tapping another word while the popup is open switches to it sooner.
 - Long-press and drag an online or local database source in audio settings to change its playback priority.
 - The Books home shows cover cards for your shelves, searches across the library, and puts layout, sorting, and display preferences in the top-right menu.
-- Long-press a shelf to reorder it, or keep holding for a preview with rename and delete actions that closes when you drag with the same finger.
+- Long-press a shelf to lift it and drag to reorder, or pause for rename and delete actions that fade in beside the cover and close when you start dragging.
 - Long-press a dictionary to start reordering it, and swipe it sideways to reveal its delete action.
 
 ### Fixed
