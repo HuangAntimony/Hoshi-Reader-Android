@@ -239,7 +239,7 @@ internal fun ReorderableLazyGrid(
             content(ReorderableLazyGridScope(rows::displayedKeys) { group, key ->
                 rows.Item(
                     group, key,
-                    Modifier.animateItem(fadeInSpec = null, placementSpec = rows.placementSpec(key), fadeOutSpec = null),
+                    Modifier.animateItem(fadeInSpec = null, placementSpec = rows.gridPlacementSpec(group, key), fadeOutSpec = null),
                 )
             })
         }
@@ -469,6 +469,10 @@ private class ReorderRows(
         if (drag?.groupId == group.id && drag.original == group.keys) drag.preview else group.keys
 
     fun placementSpec(key: String) = if (drag?.key == key || eInk) null else tween<IntOffset>(160)
+
+    // Arm the group's neighbors on pickup so the first swap animates too.
+    fun gridPlacementSpec(group: ReorderableGroup<*>, key: String) =
+        if (reorder.session?.groupId == group.id) placementSpec(key) else null
 
     @Composable
     fun Item(group: ReorderableGroup<*>, key: String, placement: Modifier) {

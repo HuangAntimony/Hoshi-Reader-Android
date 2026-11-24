@@ -44,6 +44,29 @@ class ReorderableLazyGridTest {
     private val gridState = LazyGridState()
     private val moves = mutableListOf<Pair<Int, Int>>()
     private var phases by mutableStateOf(emptyList<ReorderHoldMenuPhase>())
+    private var sectionExpanded by mutableStateOf(false)
+
+    @Test
+    fun cardsMoveWithTheGridWhenTheSectionAboveExpandsOrCollapses() {
+        showGrid()
+        val cards = listOf("Card 0", "Card 1", "Card 2")
+        val collapsed = cards.map(::cardCenter)
+        compose.mainClock.autoAdvance = false
+        try {
+            for (expanded in listOf(true, false)) {
+                compose.runOnIdle { sectionExpanded = expanded }
+                compose.mainClock.advanceTimeByFrame()
+                val firstFrame = cards.map(::cardCenter)
+                compose.mainClock.advanceTimeBy(300)
+                val settled = cards.map(::cardCenter)
+                if (expanded) assertTrue(settled.first().y > collapsed.first().y)
+                else assertEquals(collapsed, settled)
+                assertEquals(settled, firstFrame)
+            }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+    }
 
     @Test
     fun releasingOrDraggingBeforeTheMenuAppearsCancelsThePendingActions() {
@@ -64,6 +87,9 @@ class ReorderableLazyGridTest {
             root.performTouchInput { down(start) }
             compose.mainClock.advanceTimeBy(liftTime)
             root.performTouchInput { moveTo(target) }
+            compose.mainClock.advanceTimeBy(80)
+            val neighborX = cardCenter("Card 1").x
+            assertTrue(neighborX > target.x && neighborX < start.x)
             compose.mainClock.advanceTimeBy(300)
             root.performTouchInput { up() }
             assertEquals(listOf(ReorderHoldMenuPhase.Lifted, ReorderHoldMenuPhase.Dismissed), phases.drop(2))
@@ -157,6 +183,11 @@ class ReorderableLazyGridTest {
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) { reorder ->
                             item(span = { GridItemSpan(maxLineSpan) }) { Text("Header") }
+                            if (sectionExpanded) {
+                                item(key = "section-content", span = { GridItemSpan(maxLineSpan) }) {
+                                    Box(Modifier.height(80.dp))
+                                }
+                            }
                             with(reorder) { reorderableItems(group) { GridItemSpan(2) } }
                         }
                     }
