@@ -2,18 +2,23 @@ package moe.antimony.hoshi.features.bookshelf
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -422,6 +427,32 @@ class BookshelfHomeTest {
             compose.onNodeWithText(text(label)).performClick()
         }
         compose.runOnIdle { assertEquals(listOf("files:null", "folder:null", "shelf", "files:Shelf", "folder:Shelf"), events) }
+    }
+
+    @Test
+    fun menuGlyphsStayPaintedWhenTheBooksTabMovesBetweenNavigationLayouts() {
+        var rail by mutableStateOf(false)
+        var iconColor = 0
+        val state = homeWithShelves("Novels")
+        compose.setContent { HoshiReaderTheme {
+            iconColor = MaterialTheme.colorScheme.onPrimaryContainer.toArgb()
+            val booksTab = remember { movableContentOf { BookshelfFixture(state) } }
+            if (rail) Row { booksTab() } else Column { booksTab() }
+        } }
+        fun assertGlyphs() {
+            for (label in listOf(R.string.action_more, R.string.bookshelf_add_to_library)) {
+                val icon = compose.onNodeWithContentDescription(text(label), useUnmergedTree = true)
+                    .captureToImage().asAndroidBitmap()
+                val pixels = IntArray(icon.width * icon.height)
+                icon.getPixels(pixels, 0, icon.width, 0, 0, icon.width, icon.height)
+                assertTrue("Missing ${text(label)} glyph (rail=$rail)", iconColor in pixels)
+            }
+        }
+        assertGlyphs()
+        compose.runOnIdle { rail = true }
+        assertGlyphs()
+        compose.runOnIdle { rail = false }
+        assertGlyphs()
     }
 
     @Test
