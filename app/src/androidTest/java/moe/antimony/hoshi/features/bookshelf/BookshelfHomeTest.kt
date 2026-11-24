@@ -2,11 +2,16 @@ package moe.antimony.hoshi.features.bookshelf
 
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -28,8 +33,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -716,6 +724,37 @@ class BookshelfHomeTest {
         compose.onNode(isDialog()).assertDoesNotExist()
         compose.onNodeWithContentDescription(text(R.string.bookshelf_close_search)).performClick()
         compose.onNodeWithText("Shelf 22").assertIsDisplayed()
+    }
+
+    @Test
+    fun searchFieldFitsTheHintAndTypedLineAtNormalAndLargeFontScales() {
+        var scale by mutableStateOf(1f)
+        var verticalPaddingPx = 0
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
+                val padding = TextFieldDefaults.contentPaddingWithoutLabel()
+                verticalPaddingPx = with(LocalDensity.current) {
+                    padding.calculateTopPadding().roundToPx() + padding.calculateBottomPadding().roundToPx()
+                }
+                HoshiReaderTheme { BookshelfFixture(homeWithShelves("Novels")) }
+            }
+        }
+        val input = compose.onNode(hasSetTextAction())
+        fun assertLineFits(line: SemanticsNodeInteraction) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            line.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val lineHeight = layouts.single().multiParagraph.height
+            val available = input.fetchSemanticsNode().boundsInRoot.height - verticalPaddingPx
+            assertTrue("At font scale $scale the line needs $lineHeight px, available $available", available + 1 >= lineHeight)
+        }
+        for (fontScale in listOf(1f, 1.6f)) {
+            compose.runOnIdle { scale = fontScale }
+            openSearch()
+            assertLineFits(compose.onNodeWithText(text(R.string.bookshelf_home_search), useUnmergedTree = true))
+            input.performTextInput("书架 イリヤ gyp２")
+            assertLineFits(input)
+            compose.onNodeWithContentDescription(text(R.string.bookshelf_close_search)).performClick()
+        }
     }
 
     @Test
