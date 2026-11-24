@@ -1311,7 +1311,10 @@ internal fun BooksTab(
                                     item(key = "library-search", span = { GridItemSpan(maxLineSpan) }) {
                                         HoshiSearchButton(
                                             placeholder = stringResource(R.string.bookshelf_home_search),
-                                            onOpen = ::openSearch,
+                                            onOpen = {
+                                                gridState.requestScrollToItem(0)
+                                                openSearch()
+                                            },
                                             enabled = !fileTaskBlocked,
                                         )
                                     }
@@ -1511,8 +1514,8 @@ internal fun BooksTab(
                 }
             },
         ) { innerPadding ->
-            if (term.isNotEmpty()) {
-                libraryContent(innerPadding, true, searchGridState)
+            if (searchVisible) {
+                libraryContent(innerPadding, term.isNotEmpty(), searchGridState)
             } else if (activeShelfKey == null) {
                 libraryContent(innerPadding, false, homeGridState)
             } else shelfStates.SaveableStateProvider(activeShelfKey) {

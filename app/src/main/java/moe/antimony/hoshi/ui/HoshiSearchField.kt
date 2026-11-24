@@ -39,6 +39,13 @@ import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
 private val CompactSearchHeight = 48.dp
+private val CompactSearchStartPadding = 12.dp
+private val CompactSearchIconSpacing = 8.dp
+
+@Composable
+private fun CompactSearchIcon(modifier: Modifier = Modifier) {
+    Icon(Icons.Rounded.Search, null, modifier.size(20.dp), tint = hoshiSurfaces.muted)
+}
 
 @Composable
 internal fun HoshiSearchField(
@@ -72,8 +79,9 @@ internal fun HoshiSearchField(
             scrollState = scrollState,
             lineLimits = TextFieldLineLimits.SingleLine,
             shape = SearchBarDefaults.inputFieldShape,
-            contentPadding = if (compact) TextFieldDefaults.contentPaddingWithoutLabel(top = 8.dp, bottom = 8.dp)
-                else TextFieldDefaults.contentPaddingWithoutLabel(),
+            contentPadding = if (compact) {
+                TextFieldDefaults.contentPaddingWithoutLabel(start = CompactSearchStartPadding, top = 8.dp, bottom = 8.dp)
+            } else TextFieldDefaults.contentPaddingWithoutLabel(),
             colors = SearchBarDefaults.inputFieldColors(
                 focusedContainerColor = fieldColor,
                 unfocusedContainerColor = fieldColor,
@@ -83,7 +91,11 @@ internal fun HoshiSearchField(
                 disabledIndicatorColor = Color.Transparent,
             ),
             placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            leadingIcon = { Icon(Icons.Rounded.Search, null) },
+            leadingIcon = if (compact) null else ({ Icon(Icons.Rounded.Search, null) }),
+            prefix = if (compact) ({
+                // Material adds 2 dp between a prefix and the editable text.
+                CompactSearchIcon(Modifier.padding(end = CompactSearchIconSpacing - 2.dp))
+            }) else null,
             trailingIcon = if (state.text.isEmpty()) null else ({
                 IconButton(onClick = onClear) {
                     Icon(Icons.Rounded.Cancel, stringResource(R.string.action_clear), Modifier.size(20.dp))
@@ -119,11 +131,11 @@ internal fun HoshiSearchButton(
         color = SearchBarDefaults.collapsedContainedSearchBarColor,
     ) {
         Row(
-            Modifier.padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.padding(start = if (compact) CompactSearchStartPadding else 16.dp, end = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) CompactSearchIconSpacing else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Rounded.Search, null, tint = hoshiSurfaces.muted)
+            if (compact) CompactSearchIcon() else Icon(Icons.Rounded.Search, null, tint = hoshiSurfaces.muted)
             Text(
                 placeholder,
                 style = MaterialTheme.typography.bodyLarge,

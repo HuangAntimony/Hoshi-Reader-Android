@@ -732,8 +732,11 @@ class BookshelfHomeTest {
         compose.onNodeWithTag(BookshelfSearchListTag).performScrollToNode(hasText("Shelf 29"))
         assertEquals(activeTop, input.fetchSemanticsNode().boundsInRoot.top, 1f)
         compose.onNodeWithContentDescription(text(R.string.search_close)).performClick()
-        compose.onNodeWithText("Shelf 22").assertIsDisplayed()
-        field.assertDoesNotExist()
+        field.assertIsDisplayed()
+        assertEquals(top, field.fetchSemanticsNode().boundsInRoot.top, 1f)
+        field.performClick()
+        compose.onNodeWithContentDescription(text(R.string.search_close)).performClick()
+        assertEquals(top, field.fetchSemanticsNode().boundsInRoot.top, 1f)
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -882,7 +885,7 @@ class BookshelfHomeTest {
         compose.onNode(shelfRow).assertIsDisplayed()
         compose.onNodeWithContentDescription(text(R.string.search_close)).performClick()
         compose.onNodeWithText("Novels").assertIsDisplayed()
-        compose.onNodeWithText("Book 38").assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.bookshelf_home_search)).assertIsDisplayed()
     }
 
     @Test
@@ -905,11 +908,7 @@ class BookshelfHomeTest {
         compose.setContent { HoshiReaderTheme { BookshelfFixture(state) } }
 
         compose.onNodeWithText("Shelf 40").assertDoesNotExist()
-        openSearch()
         compose.onNodeWithTag(BookshelfHomeGridTag).performScrollToNode(hasText("Shelf 40"))
-        compose.onNodeWithText("Shelf 40").assertIsDisplayed()
-        compose.onNode(hasSetTextAction()).performTextInput("Shelf 1")
-        compose.onNodeWithContentDescription(text(R.string.search_close)).performClick()
         compose.onNodeWithText("Shelf 40").assertIsDisplayed().performClick()
         compose.onNodeWithContentDescription(text(R.string.action_back)).performClick()
         compose.onNodeWithText("Shelf 40").assertIsDisplayed()

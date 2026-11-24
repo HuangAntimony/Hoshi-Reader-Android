@@ -246,7 +246,8 @@ Validation guidance and failure injection methods are in
   expansion state. The search entry scrolls with home and custom shelves. Activating it
   pins the shared `HoshiSearchField` above the content and searches across the library.
   A blank query keeps the current library view. `bookshelfSearchResults` groups matches by
-  membership for the existing grid/list renderer. Results and the origin retain independent scroll positions.
+  membership for the existing grid/list renderer. Search owns its grid position from activation,
+  including while the query is blank. Closing it reveals the search entry in the originating shelf or home.
   Selection belongs to the Books ViewModel and follows book IDs across these views.
   Selecting a whole shelf updates only its members. Reordering uses the full custom
   shelf order and is available from the unfiltered overview outside selection mode.
