@@ -27,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -399,23 +400,27 @@ class BookshelfHomeTest {
     }
 
     @Test
-    fun bookMenuStartsSelectionWithThePressedBook() {
+    fun selectionStartsFromTheFabWithNoPreselectedBook() {
         val book = testBook("one", "Only book")
         var state by mutableStateOf(BookshelfUiState(hasLoadedBooks = true, bookEntries = listOf(book),
             sections = bookshelfSections(listOf(book), emptyList())))
         compose.setContent { HoshiReaderTheme {
-            BookshelfFixture(state, onStartSelecting = { first ->
-                state = state.copy(isSelecting = true, selectedBookIds = setOf(checkNotNull(first).metadata.id))
-            })
+            BookshelfFixture(state,
+                onStartSelecting = { state = state.copy(isSelecting = true) },
+                onToggleSelectedBook = { state = state.copy(selectedBookIds = setOf(it.metadata.id)) },
+            )
         } }
         compose.onNodeWithText(book.displayTitle).performTouchInput { longClick() }
-        compose.onNodeWithText(text(R.string.bookshelf_select_books)).performClick()
-        compose.onNodeWithContentDescription(text(R.string.bookshelf_add_to_library)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.bookshelf_mark)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.bookshelf_tool_select)).assertDoesNotExist()
+        androidx.test.espresso.Espresso.pressBack()
+        chooseHomeAction(R.string.bookshelf_tool_select)
+        compose.onNodeWithText(book.displayTitle).assertIsOff().performClick().assertIsOn()
         compose.runOnIdle { assertEquals(setOf("one"), state.selectedBookIds) }
     }
 
     @Test
-    fun selectingFromAReadingPreviewExpandsTheSectionAndKeepsOtherShelvesGrouped() {
+    fun inSelectionModeAReadingPreviewStillExpandsItsSection() {
         val current = testBook("a", "Current book")
         val other = testBook("b", "Shelved book")
         val books = listOf(current, other)
@@ -425,15 +430,15 @@ class BookshelfHomeTest {
             bookProgressById = progress, sections = bookshelfSections(books, shelves, progress, showReading = true)))
         compose.setContent { HoshiReaderTheme {
             BookshelfFixture(state,
-                onStartSelecting = { state = state.copy(isSelecting = true, selectedBookIds = setOfNotNull(it?.metadata?.id)) },
+                onStartSelecting = { state = state.copy(isSelecting = true) },
                 onShelfExpandedChange = { key, expanded ->
                     state = state.copy(shelfExpansionState = state.shelfExpansionState + (key to expanded))
                 },
             )
         } }
-        compose.onNodeWithText(current.displayTitle).performTouchInput { longClick() }
-        compose.onNodeWithText(text(R.string.bookshelf_select_books)).performClick()
-        compose.onNodeWithText(current.displayTitle).assertIsOn()
+        chooseHomeAction(R.string.bookshelf_tool_select)
+        compose.onNodeWithText(current.displayTitle).performClick()
+        compose.onNodeWithText(current.displayTitle).assertIsOff()
         compose.onNodeWithText(text(R.string.bookshelf_deselect_all)).assertDoesNotExist()
         compose.onNodeWithText(text(R.string.bookshelf_select_all)).assertDoesNotExist()
         compose.onNodeWithText(other.displayTitle).assertDoesNotExist()
@@ -498,7 +503,7 @@ class BookshelfHomeTest {
             homeLayout = BookshelfHomeLayout.List, sections = bookshelfSections(books, shelves)))
         compose.setContent { HoshiReaderTheme {
             BookshelfFixture(state,
-                onStartSelecting = { state = state.copy(isSelecting = true, selectedBookIds = setOfNotNull(it?.metadata?.id)) },
+                onStartSelecting = { state = state.copy(isSelecting = true) },
                 onToggleSelectedBook = { book ->
                     val id = book.metadata.id
                     val ids = state.selectedBookIds
@@ -564,12 +569,55 @@ class BookshelfHomeTest {
         androidx.test.espresso.Espresso.pressBack()
         delete.assertDoesNotExist()
         chooseHomeAction(R.string.bookshelf_move)
-        compose.onNode(hasText(target.name) and hasAnyAncestor(isPopup())).performClick()
+        compose.onNode(hasText(target.name) and !hasAnyAncestor(hasTestTag(BookshelfHomeGridTag))).performClick()
         chooseHomeAction(R.string.action_delete)
         chooseHomeAction(R.string.bookshelf_mark)
         compose.onNodeWithText(text(R.string.bookshelf_unread)).assertIsNotEnabled()
         compose.onNodeWithContentDescription(text(R.string.bookshelf_finish_selection)).performClick()
         compose.runOnIdle { assertEquals(listOf(target.name, "delete", "finish"), events) }
+    }
+
+    @Test
+    fun moveInsideAShelfOffersNewShelfForOneBookOrTheWholeSelection() {
+        val books = listOf(testBook("a", "First book"), testBook("b", "Second book"))
+        val origin = BookShelf("Origin", listOf("a", "b"))
+        val shelves = listOf(origin) + (1..25).map { BookShelf("Shelf $it", emptyList()) }
+        var state by mutableStateOf(BookshelfUiState(
+            hasLoadedBooks = true, bookEntries = books, shelves = shelves, sections = bookshelfSections(books, shelves),
+            homeLayout = BookshelfHomeLayout.List,
+        ))
+        val requests = mutableListOf<Set<String>>()
+        compose.setContent { HoshiReaderTheme {
+            BookshelfFixture(state,
+                onStartSelecting = { state = state.copy(isSelecting = true) },
+                onSetShelfBooksSelected = { entries, _ -> state = state.copy(selectedBookIds = entries.map { it.metadata.id }.toSet()) },
+                onCreateShelfForBook = { requests += setOf(it.metadata.id) },
+                onCreateShelfForSelectedBooks = { requests += state.selectedBookIds },
+            )
+        } }
+        compose.onNodeWithText(origin.name).performClick()
+        compose.onNodeWithText("First book").performTouchInput { longClick() }
+        val move = compose.onNodeWithText(text(R.string.bookshelf_move))
+        val newShelf = compose.onNodeWithText(text(R.string.bookshelf_new_shelf))
+        move.performClick()
+        newShelf.performClick()
+        compose.runOnIdle { assertEquals(listOf(setOf("a")), requests) }
+
+        chooseHomeAction(R.string.bookshelf_tool_select)
+        compose.onNodeWithText(text(R.string.bookshelf_select_all)).performClick()
+        chooseHomeAction(R.string.bookshelf_move)
+        compose.onNode(isPopup()).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.action_delete)).assertDoesNotExist()
+        move.assertDoesNotExist()
+        compose.onNodeWithText(origin.name).assertIsNotEnabled()
+        compose.onNodeWithText("Shelf 25").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription(text(R.string.bookshelf_back_to_actions)).performClick()
+        move.performClick()
+        newShelf.assertIsDisplayed()
+        androidx.test.espresso.Espresso.pressBack()
+        move.performClick()
+        newShelf.performClick()
+        compose.runOnIdle { assertEquals(listOf(setOf("a"), setOf("a", "b")), requests) }
     }
 
     @Test

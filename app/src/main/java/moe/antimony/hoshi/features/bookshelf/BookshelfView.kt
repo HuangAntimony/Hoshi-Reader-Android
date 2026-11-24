@@ -51,24 +51,25 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material.icons.automirrored.rounded.FactCheck
+import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Info
@@ -380,10 +381,7 @@ fun BookshelfView(
             renameTextState.replaceTextAndSelectStart(it.displayTitle)
         },
         onMoveBook = booksViewModel::moveBook,
-        onCreateShelfForBook = { entry ->
-            contextMenuTarget = null
-            booksViewModel.beginShelfCreationMoveForBook(entry)
-        },
+        onCreateShelfForBook = booksViewModel::beginShelfCreationMoveForBook,
         profileState = profileState,
         onSetBookProfile = booksViewModel::setBookProfile,
         syncSettings = syncSettings,
@@ -937,7 +935,7 @@ internal fun BooksTab(
     layoutSpec: MainShellLayoutSpec,
     state: BookshelfUiState,
     onApplyView: (BookshelfSettings, BookshelfSettings) -> Unit,
-    onStartSelecting: (BookEntry?) -> Unit,
+    onStartSelecting: () -> Unit,
     onClearSelection: () -> Unit,
     onToggleSelectedBook: (BookEntry) -> Unit,
     onSetShelfBooksSelected: (List<BookEntry>, Boolean) -> Unit,
@@ -1047,17 +1045,6 @@ internal fun BooksTab(
         )
         LaunchedEffect(query, searchGridState) {
             snapshotFlow { query.text.toString().trim() }.drop(1).collect { searchGridState.scrollToItem(0) }
-        }
-        fun startSelecting(entry: BookEntry?) {
-            expandedMenu = null
-            if (searchState.currentValue == SearchBarValue.Expanded) {
-                val selectionShelf = if (searchResultShelfKey == null && entry != null) {
-                    home.shelves.firstOrNull { it.shelf.name == shelfNamesByBook[entry.metadata.id] }?.section?.layoutKey
-                } else activeShelfKey
-                setSearchOrigin(selectionShelf)
-                scope.launch { searchState.animateToCollapsed() }
-            }
-            onStartSelecting(entry)
         }
         val canShowSearch = !state.isSelecting && searchResultShelfKey == null
         val searchVisible = canShowSearch && searchState.currentValue == SearchBarValue.Expanded
@@ -1236,12 +1223,8 @@ internal fun BooksTab(
                                     expanded = (searching == searchVisible) &&
                                         isBookContextMenuExpanded(contextMenuTarget, section, entry),
                                     onDismiss = { onContextMenuTargetChange(null) },
-                                    onSelect = {
-                                        if (preview) onShelfExpandedChange(section.layoutKey, true)
-                                        startSelecting(entry)
-                                    },
                                     onMoveBook = onMoveBook,
-                                    onCreateShelfForBook = onCreateShelfForBook.takeIf { openedSection == null },
+                                    onCreateShelfForBook = onCreateShelfForBook,
                                     onMarkReadCandidate = onMarkReadCandidate,
                                     onMarkUnreadCandidate = onMarkUnreadCandidate,
                                     onRenameCandidate = onRenameCandidate,
@@ -1432,7 +1415,13 @@ internal fun BooksTab(
                             }
                         },
                         onView = { editingView = state.viewSettings },
-                        onSelect = { startSelecting(null) },
+                        onSelect = {
+                            if (searchState.currentValue == SearchBarValue.Expanded) {
+                                setSearchOrigin(activeShelfKey)
+                                scope.launch { searchState.animateToCollapsed() }
+                            }
+                            onStartSelecting()
+                        },
                         onImportFiles = { onImportFiles(detail?.shelfName) },
                         onImportFolder = { onImportFolder(detail?.shelfName) },
                         onCreateShelf = onCreateShelf.takeIf { detail == null },
@@ -1444,7 +1433,7 @@ internal fun BooksTab(
                         canMoveTo = { name -> state.selectedBookIds.any { shelfNamesByBook[it] != name } },
                         onFinish = onClearSelection,
                         onMove = onMoveSelectedBooks,
-                        onCreateShelf = onCreateShelfForSelectedBooks.takeIf { detail == null },
+                        onCreateShelf = onCreateShelfForSelectedBooks,
                         onMark = onMarkSelectedBooks,
                         onDelete = onDeleteSelectedBooks,
                     )
@@ -1908,6 +1897,8 @@ private fun ReadingProgressPill(progress: Double, modifier: Modifier = Modifier)
     }
 }
 
+private enum class BookSubmenu { Move, Profile, Mark, Sync }
+
 @Composable
 internal fun BookContextMenu(
     entry: BookEntry,
@@ -1916,10 +1907,9 @@ internal fun BookContextMenu(
     currentShelfName: String?,
     hideMove: Boolean,
     expanded: Boolean,
-    onSelect: () -> Unit,
     onDismiss: () -> Unit,
     onMoveBook: (BookEntry, String?) -> Unit,
-    onCreateShelfForBook: ((BookEntry) -> Unit)?,
+    onCreateShelfForBook: (BookEntry) -> Unit,
     onMarkReadCandidate: (BookEntry) -> Unit,
     onMarkUnreadCandidate: (BookEntry) -> Unit,
     onRenameCandidate: (BookEntry) -> Unit,
@@ -1931,31 +1921,21 @@ internal fun BookContextMenu(
     onSyncBook: (BookEntry, SyncDirection?) -> Unit,
     onDownloadBook: (BookEntry) -> Unit,
 ) {
-    var moveMenuExpanded by remember { mutableStateOf(false) }
-    var syncMenuExpanded by remember { mutableStateOf(false) }
-    var profileMenuExpanded by remember { mutableStateOf(false) }
-    var markMenuExpanded by remember { mutableStateOf(false) }
-    LaunchedEffect(expanded, hideMove) {
-        if (!expanded || hideMove) {
-            moveMenuExpanded = false
-        }
-        if (!expanded) {
-            syncMenuExpanded = false
-            profileMenuExpanded = false
-            markMenuExpanded = false
-        }
+    var submenu by remember(entry.metadata.id, expanded, hideMove) { mutableStateOf<BookSubmenu?>(null) }
+    fun dismiss() {
+        submenu = null
+        onDismiss()
     }
     val next = Icons.AutoMirrored.Rounded.KeyboardArrowRight
     DropdownMenuPopup(
-        expanded = expanded && !moveMenuExpanded && !syncMenuExpanded && !profileMenuExpanded,
+        expanded = expanded && submenu != BookSubmenu.Sync,
         onDismissRequest = onDismiss,
         modifier = Modifier.verticalScroll(rememberScrollState()).padding(BookMenuShadowGutter),
     ) {
-        BookActionGroup(contentModifier = Modifier.alpha(if (markMenuExpanded) 0.55f else 1f)) {
-            BookActionItem(R.string.bookshelf_select_books, Icons.Rounded.Checklist) { onDismiss(); onSelect() }
+        BookActionGroup(contentModifier = Modifier.alpha(if (submenu == null) 1f else 0.55f)) {
             if (syncSettings.enabled && syncSettings.provider == SyncProvider.Ttu) {
                 if (syncSettings.mode == SyncMode.Manual) {
-                    BookActionItem(R.string.bookshelf_sync, Icons.Rounded.Sync, next) { syncMenuExpanded = true }
+                    BookActionItem(R.string.bookshelf_sync, Icons.Rounded.Sync, next) { submenu = BookSubmenu.Sync }
                 } else {
                     BookActionItem(R.string.bookshelf_sync, Icons.Rounded.Sync) { onSyncBook(entry, null); onDismiss() }
                 }
@@ -1964,27 +1944,37 @@ internal fun BookContextMenu(
                 BookActionItem(R.string.action_download, Icons.Rounded.CloudDownload) { onDownloadBook(entry); onDismiss() }
             }
             if (!hideMove) {
-                BookActionItem(R.string.bookshelf_move, Icons.Rounded.FolderOpen, next) { moveMenuExpanded = true }
+                BookSubmenuItem(
+                    R.string.bookshelf_move, Icons.Rounded.FolderOpen, submenu == BookSubmenu.Move,
+                    onOpen = { submenu = BookSubmenu.Move }, onBack = { submenu = null },
+                ) {
+                    MoveDestinationItems(
+                        shelves = shelves, canMoveTo = { it != currentShelfName },
+                        onMove = { onMoveBook(entry, it); dismiss() },
+                        onCreateShelf = { dismiss(); onCreateShelfForBook(entry) },
+                    )
+                }
             }
-            BookActionItem(R.string.bookshelf_profile, Icons.Rounded.Person, next) { profileMenuExpanded = true }
-            Box {
-                BookActionItem(R.string.bookshelf_mark, Icons.AutoMirrored.Rounded.FactCheck, next) { markMenuExpanded = true }
-                BookMarkMenu(
-                    expanded = expanded && markMenuExpanded,
-                    canMarkRead = readingState.canMarkRead, canMarkUnread = readingState.canMarkUnread,
-                    onDismiss = { markMenuExpanded = false },
-                    onMark = { action ->
-                        markMenuExpanded = false
-                        when (action) {
-                            BookshelfMarkAction.Read -> onMarkReadCandidate(entry)
-                            BookshelfMarkAction.Unread -> onMarkUnreadCandidate(entry)
-                        }
-                        onDismiss()
-                    },
-                )
+            BookSubmenuItem(
+                R.string.bookshelf_profile, Icons.Rounded.Person, submenu == BookSubmenu.Profile,
+                onOpen = { submenu = BookSubmenu.Profile }, onBack = { submenu = null },
+            ) {
+                ProfileDestinationItems(entry, profileState) { id -> onSetBookProfile(entry, id); dismiss() }
+            }
+            BookSubmenuItem(
+                R.string.bookshelf_mark, Icons.Rounded.TaskAlt, submenu == BookSubmenu.Mark,
+                onOpen = { submenu = BookSubmenu.Mark }, onBack = { submenu = null },
+            ) {
+                ReadingStateActions(readingState.canMarkRead, readingState.canMarkUnread) { action ->
+                    when (action) {
+                        BookshelfMarkAction.Read -> onMarkReadCandidate(entry)
+                        BookshelfMarkAction.Unread -> onMarkUnreadCandidate(entry)
+                    }
+                    dismiss()
+                }
             }
             BookActionItem(R.string.action_rename, Icons.Rounded.Edit) { onRenameCandidate(entry); onDismiss() }
-            BookActionItem(R.string.bookshelf_export_epub, Icons.Rounded.Share, enabled = entry.metadata.epub != null) {
+            BookActionItem(R.string.action_export, Icons.Rounded.Share, enabled = entry.metadata.epub != null) {
                 onExportCandidate(entry)
                 onDismiss()
             }
@@ -1994,25 +1984,10 @@ internal fun BookContextMenu(
             }
         }
     }
-    MoveDestinationMenu(
-        shelves = shelves,
-        canMoveTo = { it != currentShelfName },
-        expanded = expanded && moveMenuExpanded,
-        onDismiss = onDismiss,
-        onMove = { onMoveBook(entry, it) },
-        onCreateShelf = onCreateShelfForBook?.let { create -> { create(entry) } },
-    )
-    ProfileDestinationMenu(
-        entry = entry,
-        profileState = profileState,
-        expanded = expanded && profileMenuExpanded,
-        onDismiss = onDismiss,
-        onSetBookProfile = onSetBookProfile,
-    )
     SyncDirectionMenu(
         entry = entry,
-        expanded = expanded && syncMenuExpanded,
-        onDismiss = onDismiss,
+        expanded = expanded && submenu == BookSubmenu.Sync,
+        onDismiss = ::dismiss,
         onSyncBook = onSyncBook,
     )
 }
@@ -2069,116 +2044,32 @@ private fun SyncDirectionMenu(
 }
 
 @Composable
-internal fun MoveDestinationMenu(
-    shelves: List<BookShelf>,
-    canMoveTo: (String?) -> Boolean,
-    expanded: Boolean,
-    onDismiss: () -> Unit,
-    onMove: (String?) -> Unit,
-    onCreateShelf: (() -> Unit)?,
-) {
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-    ) {
-        SortMenuHeader(text = stringResource(R.string.bookshelf_move))
-        HorizontalDivider()
-        if (onCreateShelf != null) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.bookshelf_new_shelf)) },
-                leadingIcon = {
-                    Icon(Icons.Rounded.Add, contentDescription = null)
-                },
-                onClick = {
-                    onCreateShelf()
-                    onDismiss()
-                },
-            )
-            HorizontalDivider()
-        }
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.bookshelf_no_shelf)) },
-            enabled = canMoveTo(null),
-            onClick = {
-                onMove(null)
-                onDismiss()
-            },
+private fun ProfileDestinationItems(entry: BookEntry, profileState: ProfileState, onSelect: (String?) -> Unit) {
+    val selectedId = selectedBookProfileId(entry.metadata.profileId, profileState)
+    val automaticProfile = profileState.automaticBookProfile(entry.metadata.bookLanguage)
+    @Composable
+    fun option(id: String?, label: String, detail: String) {
+        SelectableDropdownMenuItem(
+            selected = id == selectedId,
+            onClick = { onSelect(id) },
+            text = { Text(label) },
+            supportingText = { Text(detail, style = MaterialTheme.typography.bodySmall, color = hoshiSurfaces.muted) },
+            leadingIcon = { Icon(Icons.Rounded.Person, null) },
+            selectedLeadingIcon = { Icon(Icons.Rounded.Check, null) },
+            shapes = MenuDefaults.itemShapes(),
+            colors = MenuDefaults.selectableItemColors(
+                containerColor = Color.Transparent,
+                selectedContainerColor = Color.Transparent,
+                selectedTextColor = hoshiSurfaces.content,
+                selectedLeadingIconColor = hoshiSurfaces.content,
+            ),
         )
-        shelves.forEach { shelf ->
-            DropdownMenuItem(
-                text = { Text(shelf.name) },
-                enabled = canMoveTo(shelf.name),
-                onClick = {
-                    onMove(shelf.name)
-                    onDismiss()
-                },
-            )
-        }
     }
-}
-
-@Composable
-private fun ProfileDestinationMenu(
-    entry: BookEntry,
-    profileState: ProfileState,
-    expanded: Boolean,
-    onDismiss: () -> Unit,
-    onSetBookProfile: (BookEntry, String?) -> Unit,
-) {
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-    ) {
-        SortMenuHeader(text = stringResource(R.string.bookshelf_profile))
-        HorizontalDivider()
-        val automaticProfile = profileState.automaticBookProfile(entry.metadata.bookLanguage)
-        val selectedProfileId = selectedBookProfileId(entry.metadata.profileId, profileState)
-        DropdownMenuItem(
-            text = {
-                Column {
-                    Text(stringResource(R.string.bookshelf_profile_automatic))
-                    Text(
-                        text = stringResource(R.string.bookshelf_profile_automatic_uses_format, automaticProfile.name),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            },
-            leadingIcon = {
-                if (selectedProfileId == null) {
-                    Icon(Icons.Rounded.CheckCircle, contentDescription = null)
-                }
-            },
-            onClick = {
-                onSetBookProfile(entry, null)
-                onDismiss()
-            },
-        )
-        profileState.profiles.forEach { profile ->
-            val language = ContentLanguageProfile.fromDictionaryLanguageId(profile.dictionaryLanguageId)
-                ?: ContentLanguageProfile.Default
-            DropdownMenuItem(
-                text = {
-                    Column {
-                        Text(profile.name)
-                        Text(
-                            text = stringResource(language.displayNameRes),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
-                leadingIcon = {
-                    if (selectedProfileId == profile.id) {
-                        Icon(Icons.Rounded.CheckCircle, contentDescription = null)
-                    }
-                },
-                onClick = {
-                    onSetBookProfile(entry, profile.id)
-                    onDismiss()
-                },
-            )
-        }
+    option(null, stringResource(R.string.bookshelf_profile_automatic),
+        stringResource(R.string.bookshelf_profile_automatic_uses_format, automaticProfile.name))
+    profileState.profiles.forEach { profile ->
+        val language = ContentLanguageProfile.fromDictionaryLanguageId(profile.dictionaryLanguageId) ?: ContentLanguageProfile.Default
+        option(profile.id, profile.name, stringResource(language.displayNameRes))
     }
 }
 

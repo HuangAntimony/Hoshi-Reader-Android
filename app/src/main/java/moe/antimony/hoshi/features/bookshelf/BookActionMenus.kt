@@ -3,6 +3,7 @@ package moe.antimony.hoshi.features.bookshelf
 import androidx.annotation.StringRes
 import androidx.collection.intListOf
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
@@ -10,9 +11,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.FactCheck
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.FolderOff
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
@@ -27,9 +31,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
@@ -76,11 +82,31 @@ internal fun BookActionItem(
 
 internal val BookMenuShadowGutter = 8.dp
 
-// Keep the Mark control underneath the new surface so Material scales from the pressed control.
-private val MarkRowAnchor = MenuAnchorPosition.Custom(
+// Open from the pressed row and align the submenu header with it when space permits.
+private val BookActionRowAnchor = MenuAnchorPosition.Custom(
     xCandidates = { intListOf(anchorBounds.center.x - menuSize.width / 2) },
     yCandidates = { intListOf(anchorBounds.top, anchorBounds.bottom - menuSize.height) },
 )
+
+@Composable
+internal fun MoveDestinationItems(
+    shelves: List<BookShelf>,
+    canMoveTo: (String?) -> Boolean,
+    onMove: (String?) -> Unit,
+    onCreateShelf: () -> Unit,
+) {
+    BookActionItem(R.string.bookshelf_new_shelf, Icons.Rounded.CreateNewFolder, onClick = onCreateShelf)
+    BookActionItem(R.string.bookshelf_no_shelf, Icons.Rounded.FolderOff, enabled = canMoveTo(null)) { onMove(null) }
+    shelves.forEach { shelf ->
+        DropdownMenuItem(
+            text = { Text(shelf.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            leadingIcon = { Icon(Icons.Rounded.FolderOpen, null) },
+            shape = MaterialTheme.shapes.medium,
+            enabled = canMoveTo(shelf.name),
+            onClick = { onMove(shelf.name) },
+        )
+    }
+}
 
 @Composable
 internal fun ReadingStateActions(
@@ -93,24 +119,28 @@ internal fun ReadingStateActions(
 }
 
 @Composable
-internal fun BookMarkMenu(
+internal fun BookSubmenuItem(
+    @StringRes label: Int,
+    icon: ImageVector,
     expanded: Boolean,
-    canMarkRead: Boolean,
-    canMarkUnread: Boolean,
-    onDismiss: () -> Unit,
-    onMark: (BookshelfMarkAction) -> Unit,
+    onOpen: () -> Unit,
+    onBack: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
-    DropdownMenuPopup(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-        popupPositionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(
-            MarkRowAnchor, offset = DpOffset(0.dp, -BookMenuShadowGutter),
-        ),
-        modifier = Modifier.verticalScroll(rememberScrollState()).padding(BookMenuShadowGutter).widthIn(min = 160.dp),
-    ) {
-        BookActionGroup(nested = true) {
-            BookActionItem(R.string.bookshelf_mark, Icons.AutoMirrored.Rounded.FactCheck, Icons.Rounded.ExpandMore, onClick = onDismiss)
-            ReadingStateActions(canMarkRead, canMarkUnread, onMark)
+    Box {
+        BookActionItem(label, icon, Icons.AutoMirrored.Rounded.KeyboardArrowRight, onClick = onOpen)
+        DropdownMenuPopup(
+            expanded = expanded,
+            onDismissRequest = onBack,
+            popupPositionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(
+                BookActionRowAnchor, offset = DpOffset(0.dp, -BookMenuShadowGutter),
+            ),
+            modifier = Modifier.padding(BookMenuShadowGutter).widthIn(min = 160.dp),
+        ) {
+            BookActionGroup(nested = true) {
+                BookActionItem(label, icon, Icons.Rounded.ExpandMore, onClick = onBack)
+                Column(Modifier.verticalScroll(rememberScrollState()), content = content)
+            }
         }
     }
 }

@@ -699,8 +699,8 @@ internal class BookshelfViewModel : ViewModel {
         }
     }
 
-    fun startSelecting(first: BookEntry? = null) {
-        _uiState.update { it.copy(isSelecting = true, selectedBookIds = setOfNotNull(first?.metadata?.id)) }
+    fun startSelecting() {
+        _uiState.update { it.copy(isSelecting = true, selectedBookIds = emptySet()) }
     }
 
     fun clearSelection() {

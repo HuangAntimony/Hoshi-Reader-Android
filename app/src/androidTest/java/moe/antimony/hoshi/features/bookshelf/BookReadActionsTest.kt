@@ -5,19 +5,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookReadingState
 import moe.antimony.hoshi.features.sync.SyncSettings
+import moe.antimony.hoshi.profiles.HoshiProfile
 import moe.antimony.hoshi.profiles.ProfileState
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -35,6 +39,9 @@ class BookReadActionsTest {
     private var unreadCandidate by mutableStateOf<BookEntry?>(null)
     private var confirmed = 0
     private var markedRead = 0
+    private val moved = mutableListOf<String?>()
+    private val assigned = mutableListOf<String?>()
+    private var exported = 0
 
     @Test fun menuUsesStoredCapabilitiesForLocalAndCloudBooks() {
         setContent()
@@ -81,6 +88,36 @@ class BookReadActionsTest {
         compose.runOnIdle { assertEquals(1, confirmed) }
     }
 
+    @Test fun moveAndProfileReturnToTheirParentOrApplyTheSelectedDestination() {
+        setContent()
+        val move = compose.onNodeWithText(context.getString(R.string.bookshelf_move))
+        val profile = compose.onNodeWithText(context.getString(R.string.bookshelf_profile))
+        val export = compose.onNodeWithText(context.getString(R.string.action_export))
+        export.assertIsNotEnabled()
+        move.performClick()
+        compose.onNodeWithText("Shelf 1").assertIsNotEnabled()
+        compose.onNodeWithText("Shelf 25").performScrollTo().assertIsDisplayed()
+        androidx.test.espresso.Espresso.pressBack()
+        export.assertIsDisplayed()
+        move.performClick()
+        compose.onNodeWithText("Shelf 25").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(listOf("Shelf 25"), moved); expanded = true }
+        profile.performClick()
+        compose.onNodeWithText(context.getString(R.string.bookshelf_profile_automatic)).assertIsSelected()
+        compose.onNodeWithText("Study English").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf("en"), assigned)
+            entry = entry.copy(metadata = entry.metadata.copy(profileId = "en", epub = "fixture.epub"))
+            expanded = true
+        }
+        profile.performClick()
+        compose.onNodeWithText("Study English").assertIsSelected()
+        compose.onNodeWithText(context.getString(R.string.bookshelf_profile_automatic)).performClick()
+        compose.runOnIdle { assertEquals(listOf("en", null), assigned); expanded = true }
+        export.performClick()
+        compose.runOnIdle { assertEquals(1, exported) }
+    }
+
     private fun assertMainMenu() {
         compose.onNodeWithText(context.getString(R.string.bookshelf_mark)).assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.bookshelf_read)).assertDoesNotExist()
@@ -91,13 +128,14 @@ class BookReadActionsTest {
         compose.setContent {
             MaterialTheme {
                 BookContextMenu(
-                    entry = entry, readingState = readingState, shelves = emptyList(), currentShelfName = null,
-                    hideMove = false, onSelect = {}, expanded = expanded, onDismiss = { expanded = false },
-                    onMoveBook = { _, _ -> }, onCreateShelfForBook = {}, onMarkReadCandidate = { markedRead++ },
+                    entry = entry, readingState = readingState, shelves = (1..25).map { BookShelf("Shelf $it", emptyList()) }, currentShelfName = "Shelf 1",
+                    hideMove = false, expanded = expanded, onDismiss = { expanded = false },
+                    onMoveBook = { _, name -> moved += name }, onCreateShelfForBook = {}, onMarkReadCandidate = { markedRead++ },
                     onMarkUnreadCandidate = { unreadCandidate = it }, onRenameCandidate = {},
-                    onDeleteCandidate = {}, onExportCandidate = {},
-                    profileState = ProfileState(emptyList(), "fixture", "fixture", null, emptyMap()),
-                    onSetBookProfile = { _, _ -> }, syncSettings = SyncSettings(), onSyncBook = { _, _ -> }, onDownloadBook = {},
+                    onDeleteCandidate = {}, onExportCandidate = { exported++ },
+                    profileState = ProfileState(listOf(HoshiProfile("ja", "Japanese profile", "ja"), HoshiProfile("en", "Study English", "en")),
+                        "ja", "ja", null, emptyMap()),
+                    onSetBookProfile = { _, id -> assigned += id }, syncSettings = SyncSettings(), onSyncBook = { _, _ -> }, onDownloadBook = {},
                 )
                 unreadCandidate?.let {
                     MarkUnreadConfirmationDialog(it, onConfirm = { confirmed++; unreadCandidate = null },

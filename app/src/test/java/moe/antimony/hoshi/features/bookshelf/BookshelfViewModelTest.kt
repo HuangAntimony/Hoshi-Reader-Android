@@ -1529,7 +1529,8 @@ class BookshelfViewModelTest {
         vm.reloadBookEntries()
         val shelf = books.subList(1, 4)
 
-        vm.startSelecting(books.first())
+        vm.startSelecting()
+        vm.toggleSelectedBook(books.first())
         vm.setShelfBooksSelected(shelf, true)
         vm.setShelfBooksSelected(shelf, false)
         assertEquals(setOf("loose"), vm.uiState.value.selectedBookIds)

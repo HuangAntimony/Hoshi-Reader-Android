@@ -175,7 +175,6 @@
     <string name="bookshelf_sorting_by">Sorting by...</string>
     <string name="bookshelf_sort_recent">Recent ↓</string>
     <string name="bookshelf_sort_title">Title A–Z</string>
-    <string name="bookshelf_select_books">Select books</string>
     <string name="bookshelf_select_all">Select all</string>
     <string name="bookshelf_deselect_all">Deselect all</string>
     <string name="bookshelf_back_to_actions">Back to book actions</string>
@@ -211,7 +210,6 @@
     <string name="bookshelf_mark_unread">Mark Unread</string>
     <string name="bookshelf_mark_unread_title_format">Mark \"%1$s\" as unread?</string>
     <string name="bookshelf_mark_unread_confirmation">This will reset the reading position and clear all reading statistics for this book.</string>
-    <string name="bookshelf_export_epub">Export EPUB</string>
     <string name="bookshelf_reading_shelf">Reading Shelf</string>
     <string name="bookshelf_shelves">Shelves</string>
     <string name="bookshelf_rename_shelf">Rename shelf</string>
