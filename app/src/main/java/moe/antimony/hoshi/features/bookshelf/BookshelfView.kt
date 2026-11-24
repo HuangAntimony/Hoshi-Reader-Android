@@ -974,7 +974,7 @@ internal fun BooksTab(
     }
     var openSectionKey by rememberSaveable { mutableStateOf<String?>(null) }
     val query = rememberTextFieldState()
-    var addExpanded by rememberSaveable { mutableStateOf(false) }
+    var expandedMenu by rememberSaveable { mutableStateOf<BookshelfFabMenu?>(null) }
     var editingView by rememberSaveable { mutableStateOf<BookshelfSettings?>(null) }
     val scope = rememberCoroutineScope()
     val openedSection = openSectionKey?.let { key -> home.shelves.firstOrNull { it.section.layoutKey == key }?.section }
@@ -990,10 +990,10 @@ internal fun BooksTab(
             openSectionKey = null
         }
     }
-    BackHandler(enabled = state.isSelecting || openedSection != null || addExpanded) {
+    BackHandler(enabled = state.isSelecting || openedSection != null || expandedMenu != null) {
         when {
             state.isMarkingBooks -> Unit
-            addExpanded -> addExpanded = false
+            expandedMenu != null -> expandedMenu = null
             openedSection != null -> openSectionKey = null
             else -> onClearSelection()
         }
@@ -1014,7 +1014,7 @@ internal fun BooksTab(
         shapes = bookshelfHomeShapes,
         typography = MaterialTheme.typography,
     ) {
-        // Search opens from a toolbar icon, so there is no collapsed search field to expand from.
+        // Search opens from the FAB menu, so there is no collapsed search field to expand from.
         val searchState = rememberSearchBarState(
             animationSpecForExpand = snap(),
             animationSpecForCollapse = snap(),
@@ -1023,7 +1023,7 @@ internal fun BooksTab(
             snapshotFlow { query.text.toString().trim() }.drop(1).collect { searchGridState.scrollToItem(0) }
         }
         fun startSelecting(entry: BookEntry?) {
-            addExpanded = false
+            expandedMenu = null
             if (searchState.currentValue == SearchBarValue.Expanded) {
                 if (openedSection == null && entry != null) {
                     openSectionKey = home.shelves.firstOrNull { it.shelf.name == shelfNamesByBook[entry.metadata.id] }?.section?.layoutKey
@@ -1237,9 +1237,7 @@ internal fun BooksTab(
 
                         fun LazyGridScope.expandableBookSection(section: BookshelfSectionModel) {
                             val expanded = state.shelfExpansionState[section.layoutKey] == true
-                            homeSectionHeader(section, layoutSpec, expanded, enabled = !fileTaskBlocked, selectionAction = {
-                                if (expanded && state.isSelecting) ShelfSelectionButton(section, state.selectedBookIds, !fileTaskBlocked, onSetShelfBooksSelected)
-                            }) {
+                            homeSectionHeader(section, layoutSpec, expanded, enabled = !fileTaskBlocked) {
                                 onShelfExpandedChange(section.layoutKey, !expanded)
                             }
                             if (expanded) {
@@ -1399,8 +1397,8 @@ internal fun BooksTab(
                 }
                 if (browsing && !searching && !fileTaskBlocked && !draggingShelf) {
                     BookshelfHomeControls(
-                        expanded = addExpanded,
-                        onExpandedChange = { addExpanded = it },
+                        expandedMenu = expandedMenu,
+                        onMenuChange = { expandedMenu = it },
                         hasLoadedBooks = state.hasLoadedBooks,
                         onSearch = {
                             query.clearText()

@@ -12,6 +12,8 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.DpRect
@@ -31,16 +33,26 @@ class MainShellAdaptiveUiTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun booksTitleIsCenteredAndLibraryToolsShareTheBottomEdge() {
+    fun booksTitleIsCenteredAndBothFabMenusShareTheBottomEdge() {
         composeRule.setContent { MaterialTheme { BookshelfFixture(BookshelfUiState(hasLoadedBooks = true)) } }
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val title = composeRule.onNodeWithText(context.getString(R.string.main_tab_books)).fetchSemanticsNode().boundsInRoot
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         assertEquals(root.center.x, title.center.x, 1f)
-        for (action in listOf(R.string.bookshelf_add_to_library, R.string.bookshelf_view_options, R.string.bookshelf_home_search)) {
-            val button = composeRule.onNodeWithContentDescription(context.getString(action)).fetchSemanticsNode().boundsInRoot
-            assertTrue(button.center.y > root.center.y)
+        val more = composeRule.onNodeWithContentDescription(context.getString(R.string.action_more))
+        val add = composeRule.onNodeWithContentDescription(context.getString(R.string.bookshelf_add_to_library))
+        assertTrue(add.fetchSemanticsNode().boundsInRoot.center.y > root.center.y)
+        val toolsBounds = more.fetchSemanticsNode().boundsInRoot
+        val addBounds = add.fetchSemanticsNode().boundsInRoot
+        assertEquals(addBounds.center.y, toolsBounds.center.y, 1f)
+        assertTrue(toolsBounds.right < addBounds.left)
+        val actions = listOf(R.string.bookshelf_tool_search, R.string.bookshelf_tool_select, R.string.bookshelf_tool_view)
+        for (action in actions) {
+            composeRule.onNodeWithContentDescription(context.getString(action)).assertDoesNotExist()
+            composeRule.onNodeWithText(context.getString(action)).assertDoesNotExist()
         }
+        more.performClick()
+        for (action in actions) composeRule.onNodeWithText(context.getString(action)).assertIsDisplayed()
     }
 
     @Test

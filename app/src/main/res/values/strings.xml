@@ -157,6 +157,9 @@
     <string name="bookshelf_section_reading">Reading</string>
     <string name="bookshelf_section_completed">Completed</string>
     <string name="bookshelf_view_options">Library view</string>
+    <string name="bookshelf_tool_search" comment="Short command in the library tools menu.">Search</string>
+    <string name="bookshelf_tool_select">Select</string>
+    <string name="bookshelf_tool_view">View</string>
     <string name="bookshelf_add_to_library">Add to library</string>
     <string name="bookshelf_move_earlier">Move earlier</string>
     <string name="bookshelf_move_later">Move later</string>

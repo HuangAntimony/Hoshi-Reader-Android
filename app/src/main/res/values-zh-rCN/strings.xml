@@ -155,6 +155,9 @@
     <string name="bookshelf_section_reading">正在阅读</string>
     <string name="bookshelf_section_completed">已读</string>
     <string name="bookshelf_view_options">书库视图</string>
+    <string name="bookshelf_tool_search" comment="Short command in the library tools menu.">搜索</string>
+    <string name="bookshelf_tool_select">多选</string>
+    <string name="bookshelf_tool_view">视图</string>
     <string name="bookshelf_add_to_library">添加到书库</string>
     <string name="bookshelf_move_earlier">前移一位</string>
     <string name="bookshelf_move_later">后移一位</string>

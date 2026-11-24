@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ButtonGroupDefaults
@@ -53,6 +54,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -78,64 +81,74 @@ internal object BookshelfInkMotion : MotionScheme {
     override fun <T> slowEffectsSpec() = snap<T>()
 }
 
+internal enum class BookshelfFabMenu { Tools, Add }
+
 @Composable
 internal fun BookshelfHomeControls(
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
+    expandedMenu: BookshelfFabMenu?,
+    onMenuChange: (BookshelfFabMenu?) -> Unit,
     hasLoadedBooks: Boolean,
     onSearch: () -> Unit,
-    onView: () -> Unit,
     onSelect: () -> Unit,
+    onView: () -> Unit,
     onImportFiles: () -> Unit,
     onImportFolder: () -> Unit,
     onCreateShelf: () -> Unit,
 ) {
+    val eInk = LocalHoshiEInkMode.current
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
-        if (expanded) {
-            Spacer(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { onExpandedChange(false) } })
+        if (expandedMenu != null) {
+            Spacer(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { onMenuChange(null) } })
         }
-        FloatingActionButtonMenu(
-            expanded = expanded,
-            button = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    HorizontalFloatingToolbar(
-                        expanded = true,
-                        modifier = Modifier.hoshiContainerOutline(FloatingToolbarDefaults.ContainerShape),
-                        expandedShadowElevation = if (LocalHoshiEInkMode.current) 0.dp else FloatingToolbarDefaults.ContainerExpandedElevation,
+        for (menu in BookshelfFabMenu.entries) {
+            val tools = menu == BookshelfFabMenu.Tools
+            val expanded = expandedMenu == menu
+            FloatingActionButtonMenu(
+                expanded = expanded,
+                // Reserve the adjacent 56 dp Add button and a 12 dp gap.
+                modifier = if (tools) Modifier.padding(end = 68.dp) else Modifier,
+                button = {
+                    ToggleFloatingActionButton(
+                        checked = expanded,
+                        onCheckedChange = { onMenuChange(if (it) menu else null) },
                     ) {
-                        IconButton(onClick = { onExpandedChange(false); onSearch() }, enabled = hasLoadedBooks) {
-                            Icon(Icons.Rounded.Search, stringResource(R.string.bookshelf_home_search))
+                        val icon = when {
+                            expanded -> Icons.Rounded.Close
+                            tools -> Icons.Rounded.MoreHoriz
+                            else -> Icons.Rounded.Add
                         }
-                        IconButton(onClick = { onExpandedChange(false); onSelect() }, enabled = hasLoadedBooks) {
-                            Icon(Icons.Rounded.Checklist, stringResource(R.string.bookshelf_select_books))
+                        val label = when {
+                            expanded -> R.string.action_close
+                            tools -> R.string.action_more
+                            else -> R.string.bookshelf_add_to_library
                         }
-                        IconButton(onClick = { onExpandedChange(false); onView() }, enabled = hasLoadedBooks) {
-                            Icon(Icons.Rounded.Tune, stringResource(R.string.bookshelf_view_options))
-                        }
+                        Icon(icon, stringResource(label), Modifier.animateIcon({ checkedProgress }))
                     }
-                    ToggleFloatingActionButton(checked = expanded, onCheckedChange = onExpandedChange) {
-                        Icon(
-                            if (expanded) Icons.Rounded.Close else Icons.Rounded.Add,
-                            stringResource(if (expanded) R.string.action_close else R.string.bookshelf_add_to_library),
-                            Modifier.animateIcon({ checkedProgress }),
-                        )
-                    }
+                },
+            ) {
+                @Composable
+                fun action(@StringRes label: Int, image: ImageVector, invoke: () -> Unit) {
+                    FloatingActionButtonMenuItem(
+                        text = { Text(stringResource(label)) },
+                        icon = { Icon(image, null) },
+                        onClick = { onMenuChange(null); invoke() },
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
+                            .shadow(if (expanded && !eInk) 6.dp else 0.dp, CircleShape, clip = false)
+                            .hoshiContainerOutline(CircleShape),
+                        containerColor = hoshiSurfaces.overlay,
+                        contentColor = hoshiSurfaces.content,
+                    )
                 }
-            },
-        ) {
-            @Composable
-            fun action(@StringRes label: Int, image: ImageVector, invoke: () -> Unit) {
-                FloatingActionButtonMenuItem(
-                    text = { Text(stringResource(label)) },
-                    icon = { Icon(image, null) },
-                    onClick = { onExpandedChange(false); invoke() },
-                    containerColor = hoshiSurfaces.overlay,
-                    contentColor = hoshiSurfaces.content,
-                )
+                if (tools) {
+                    action(R.string.bookshelf_tool_search, Icons.Rounded.Search, onSearch)
+                    action(R.string.bookshelf_tool_select, Icons.Rounded.Checklist, onSelect)
+                    if (hasLoadedBooks) action(R.string.bookshelf_tool_view, Icons.Rounded.Tune, onView)
+                } else {
+                    action(R.string.bookshelf_import_files, Icons.Rounded.FileOpen, onImportFiles)
+                    action(R.string.bookshelf_import_folder, Icons.Rounded.FolderOpen, onImportFolder)
+                    if (hasLoadedBooks) action(R.string.bookshelf_new_shelf, Icons.Rounded.CreateNewFolder, onCreateShelf)
+                }
             }
-            action(R.string.bookshelf_import_files, Icons.Rounded.FileOpen, onImportFiles)
-            action(R.string.bookshelf_import_folder, Icons.Rounded.FolderOpen, onImportFolder)
-            if (hasLoadedBooks) action(R.string.bookshelf_new_shelf, Icons.Rounded.CreateNewFolder, onCreateShelf)
         }
     }
 }
@@ -159,7 +172,8 @@ internal fun BookshelfSelectionControls(
         HorizontalFloatingToolbar(
             expanded = true,
             modifier = Modifier.hoshiContainerOutline(FloatingToolbarDefaults.ContainerShape),
-            expandedShadowElevation = if (LocalHoshiEInkMode.current) 0.dp else FloatingToolbarDefaults.ContainerExpandedElevation,
+            colors = FloatingToolbarDefaults.standardFloatingToolbarColors(toolbarContainerColor = hoshiSurfaces.overlay),
+            expandedShadowElevation = if (LocalHoshiEInkMode.current) 0.dp else 6.dp,
         ) {
             Box {
                 IconButton(onClick = { moveMenu = true }, enabled = selected.isNotEmpty()) {
