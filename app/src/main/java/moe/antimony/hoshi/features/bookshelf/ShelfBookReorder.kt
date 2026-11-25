@@ -46,7 +46,7 @@ internal fun shelfBookGroup(
         onHoldMenu = onHold,
         liftedSurface = { contents ->
             if (layout == BookshelfHomeLayout.Spines) {
-                Box(Modifier.shadow(if (LocalHoshiEInkMode.current) 0.dp else 6.dp, RoundedCornerShape(2.dp))) { contents() }
+                Box(Modifier.shadow(if (LocalHoshiEInkMode.current) 0.dp else 6.dp, RoundedCornerShape(2.dp), clip = false)) { contents() }
             } else LiftedShelfPreview(contents)
         },
     ) { book, _, longPress, lifted, _ ->

@@ -7,7 +7,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Added
 
-- Long-press and drag a book in a custom shelf to preview the new order, including how spines of different widths wrap across rows. Release to save the order for Hoshi Drive sync, or use **⋯** to restore the library order.
+- Long-press and drag a book in a custom shelf to preview the new order. In Spines view the cover folds back as you drag, and neighboring spines wrap across rows according to their widths. Release to save the order for Hoshi Drive sync, or use **⋯** to restore the library order.
 - Choose or edit a completion date, including “Date unknown,” for local books and cloud books with a known length.
 - When marking a local book as finished or editing its completion date, you can remove its EPUB across synced devices while keeping the cover and reading history.
 - In **Spines** view, books share a height that scales with the shelf width, grow thicker with book length up to 250,000 characters, and leave room for two columns of title text even on thin books.

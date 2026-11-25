@@ -255,7 +255,8 @@ Validation guidance and failure injection methods are in
   in the same lazy grid. `BookshelfSpineGestures` tracks a horizontal scrub across rows against
   the visible resting spine positions. The grid handles vertical scrolling. In a custom shelf,
   the same slot keeps its cover pulled through a stationary hold and the book menu.
-  Movement past touch slop transfers the spine to the shared reorderable grid. Local thickness
+  Movement past touch slop transfers the spine to the shared reorderable grid. The shelf owns
+  pull progress by book ID so a returning cover can keep moving through pickup and landing. Local thickness
   uses the total from the existing reading-state load and remote thickness uses TTU book-data metadata.
   Spine colors reuse the cover thumbnail pipeline and its versioned source identity.
   For books without artwork, grid and list covers and pulled spine previews share the title/author

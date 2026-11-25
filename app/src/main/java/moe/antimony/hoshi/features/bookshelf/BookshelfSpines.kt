@@ -89,7 +89,7 @@ internal fun <T> LazyGridScope.spineRows(
 internal fun ShelfSpineItem(
     book: SpineBook, bookId: String, shelf: SpineShelfDimensions, widthDp: Int, startDp: Int,
     gestures: BookshelfSpineGestures, menuBookId: String?, coverMode: BookshelfCoverMode, enabled: Boolean,
-    onClick: () -> Unit, onLongClick: (() -> Unit)?, modifier: Modifier = Modifier,
+    onClick: () -> Unit, onLongClick: (() -> Unit)?, modifier: Modifier = Modifier, sharedPull: State<Float>? = null,
     menu: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -108,7 +108,7 @@ internal fun ShelfSpineItem(
     val left = if (LocalLayoutDirection.current == LayoutDirection.Rtl) shelf.rowWidthDp - startDp - widthDp else startDp
     SpineSlot(book, bookId, title, widthDp.dp, shelf.bookHeight, statusHeight, left, shelf.rowWidthDp,
         active && (menuBookId?.let { it == bookId } ?: target.revealed), LocalHoshiEInkMode.current, coverMode,
-        modifier.then(target.modifier).then(action).semantics { contentDescription = book.title }, menu)
+        modifier.then(target.modifier).then(action).semantics { contentDescription = book.title }, sharedPull, menu)
 }
 
 /** A span is one shelf dp. Distribute pixel rounding over the row to preserve each spine's width. */

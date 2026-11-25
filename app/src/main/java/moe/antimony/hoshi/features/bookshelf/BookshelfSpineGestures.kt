@@ -35,7 +35,8 @@ internal class BookshelfSpineGestures {
 
     private val slots = mutableSetOf<Slot>()
     private var grid: LayoutCoordinates? = null
-    private var current: Slot? = null
+    private var current by mutableStateOf<Slot?>(null)
+    val revealedBookId: String? get() = current?.bookId
 
     // A returning cover still draws above its neighbors until another book is touched.
     var frontBookId by mutableStateOf<String?>(null)

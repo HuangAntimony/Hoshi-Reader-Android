@@ -337,6 +337,15 @@ class BookshelfHomeTest {
         val preview = compose.onNodeWithTag("spine-preview:a", useUnmergedTree = true)
         val menu = compose.onNodeWithText(text(R.string.bookshelf_mark))
         val holdTimeout = android.view.ViewConfiguration.getLongPressTimeout().toLong()
+        // At this height the shelf is empty to the right of the two books.
+        fun rightEdgeOfArtwork(): Int {
+            val image = grid.captureToImage().asAndroidBitmap()
+            val y = first.y.toInt()
+            val background = image.getPixel(image.width - 1, y)
+            return (image.width - 1 downTo 0).first { x ->
+                ColorUtils.calculateContrast(image.getPixel(x, y), background) >= 1.3
+            }
+        }
         for (waitForMenu in listOf(false, true)) {
             compose.mainClock.autoAdvance = false
             grid.performTouchInput { down(first) }
@@ -354,8 +363,20 @@ class BookshelfHomeTest {
                     menu.assertIsDisplayed()
                     assertEquals(originalPreview, preview.fetchSemanticsNode().id)
                 }
-                grid.performTouchInput { moveTo(second) }
-                compose.mainClock.advanceTimeBy(240)
+                // Drag out into empty space. The pulled artwork should follow the book and
+                // narrow over several frames, including when pickup interrupts its opening.
+                val heldEdge = rightEdgeOfArtwork()
+                val destination = second + Offset(second.x - first.x, 0f)
+                grid.performTouchInput { moveTo(destination) }
+                compose.mainClock.advanceTimeByFrame()
+                val movingEdge = rightEdgeOfArtwork()
+                compose.mainClock.advanceTimeBy(112)
+                val returningEdge = rightEdgeOfArtwork()
+                compose.mainClock.advanceTimeBy(720)
+                val restingEdge = rightEdgeOfArtwork()
+                assertTrue("Expected the cover to follow the finger and retract: held=$heldEdge, " +
+                    "moving=$movingEdge, returning=$returningEdge, resting=$restingEdge",
+                    movingEdge > heldEdge && movingEdge > returningEdge && returningEdge > restingEdge)
                 menu.assertDoesNotExist()
                 preview.assertDoesNotExist()
                 compose.onNodeWithTag("lifted-book:a").assertIsDisplayed()

@@ -1,10 +1,11 @@
 package moe.antimony.hoshi.features.bookshelf
 
 import android.graphics.Matrix
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -17,9 +18,13 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
@@ -102,6 +107,28 @@ private fun BookSpine(
 // hinge and its centre is the perspective origin. One CSS pixel maps to one dp.
 internal const val SpineCoverAspectRatio = 2f / 3f
 private val spinePullEasing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+private val restingPull: State<Float> = mutableFloatStateOf(0f)
+
+private fun spinePullSpec(open: Boolean, ink: Boolean) =
+    if (ink) snap<Float>() else tween(if (open) 500 else 700, easing = spinePullEasing)
+
+/** The shelf, its moving overlay and the landed slot draw the same in-flight pose. */
+@Composable
+internal fun rememberShelfSpinePulls(ink: Boolean, revealedBook: () -> String?): (String) -> State<Float> {
+    val pulls = remember { mutableStateMapOf<String, Animatable<Float, AnimationVector1D>>() }
+    val revealed = revealedBook()
+    LaunchedEffect(revealed) {
+        if (revealed != null) pulls.getOrPut(revealed) { Animatable(0f) }
+    }
+    for ((id, pull) in pulls) key(id) {
+        val open = id == revealed
+        LaunchedEffect(open, ink) {
+            pull.animateTo(if (open) 1f else 0f, spinePullSpec(open, ink))
+            if (!open) pulls.remove(id)
+        }
+    }
+    return remember { { id -> pulls[id]?.asState() ?: restingPull } }
+}
 
 internal class PulledBookGeometry(
     bindingWidth: Float, private val height: Float, progress: Float,
@@ -150,17 +177,11 @@ internal class PulledBookGeometry(
 internal fun SpineSlot(
     book: SpineBook, id: String, title: SpineTitleLayout, width: Dp, height: Dp, statusHeight: Dp,
     slotLeftDp: Int, rowWidthDp: Int, revealed: Boolean, ink: Boolean,
-    coverMode: BookshelfCoverMode, action: Modifier, menu: @Composable () -> Unit,
+    coverMode: BookshelfCoverMode, action: Modifier, sharedPull: State<Float>?, menu: @Composable () -> Unit,
 ) {
     val colors = rememberSpineColors(id, book.cover, coverMode, ink)
     val binding = (width - SpineSlotGap).coerceAtLeast(1.dp)
-    val transition = updateTransition(revealed, label = "Book pull")
-    val pull = transition.animateFloat(
-        transitionSpec = {
-            if (ink) snap() else tween(if (targetState) 500 else 700, easing = spinePullEasing)
-        },
-        label = "Pull distance",
-    ) { if (it) 1f else 0f }
+    val pull = sharedPull ?: animateFloatAsState(if (revealed) 1f else 0f, spinePullSpec(revealed, ink), label = "Book pull")
     val returning by remember(pull) { derivedStateOf { pull.value > 0f } }
     Box(Modifier.width(width).height(height).zIndex(if (revealed) 2f else if (returning) 1f else 0f)
         .then(action)) {

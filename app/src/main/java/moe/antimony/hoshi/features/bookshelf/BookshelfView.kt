@@ -1287,6 +1287,11 @@ internal fun BooksTab(
                         // A custom shelf has only books. Give each spine its own keyed grid item
                         // so Compose can place and animate it across rows when the preview changes.
                         val spineGrid = spineShelf?.takeIf { detail?.books?.isNotEmpty() == true }
+                        val spinePulls = if (spineGrid != null) key(spineGestures) {
+                            rememberShelfSpinePulls(LocalHoshiEInkMode.current) {
+                                heldBookId ?: contextMenuTarget?.bookId ?: spineGestures.revealedBookId
+                            }
+                        } else null
                         val spineSlots = remember(detail?.books, spineGrid, state.bookReadingStateById) {
                             if (detail == null || spineGrid == null) emptyMap()
                             else packSpineRows(detail.books, spineGrid, false, ::characters).flatten().associateBy { it.entry.metadata.id }
@@ -1319,7 +1324,7 @@ internal fun BooksTab(
                                         describeSpine(entry), id, spineGrid, slot.widthDp, slot.startDp, spineGestures,
                                         heldBookId ?: contextMenuTarget?.bookId, state.coverMode, !fileTaskBlocked && !lifted,
                                         onClick = { if (state.isSelecting) onToggleSelectedBook(entry) else onOpenBook(entry) },
-                                        onLongClick = showMenu, modifier = modifier,
+                                        onLongClick = showMenu, modifier = modifier, sharedPull = spinePulls?.invoke(id),
                                     ) {}
                                 }
                                 if (!lifted) BookMenu(detail, entry)
