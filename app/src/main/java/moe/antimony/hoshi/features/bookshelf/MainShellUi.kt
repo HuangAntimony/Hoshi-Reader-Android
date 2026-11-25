@@ -118,7 +118,7 @@ data class MainShellLayoutSpec(
                 navigationLayout = MainShellNavigationLayout.NavigationRail,
                 pageHorizontalPaddingDp = 24,
                 contentMaxWidthDp = 640,
-                bookGridMinCellWidthDp = 176,
+                bookGridMinCellWidthDp = 148,
                 bookGridMaxColumns = 3,
                 bookGridSpacingDp = 20,
                 compactNavigationHeightDp = 64,

@@ -24,6 +24,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - When selecting across shelves and search results, the title shows your total, **Select all** adds the current custom shelf, and **⋯** lets you move, mark, or delete the whole selection.
 - Open **Move** to choose or create a shelf for one or more books, or long-press one book to change its profile or reading status directly from its menu.
 - Under smaller section headings, shelves stay in a cover grid and compact book rows show a title, a lighter author name, and a reading percentage that becomes a check circle during selection.
+- Grid view fits three books per row on more mid-sized screens with side navigation.
 - Book covers show their page edges and binding, and each custom shelf previews its first three books in a compact stack above the shelf name or in the collapsed Shelves row.
 - In grid, list and spine views, books without cover art show their title and author on a cover the same color as their spine.
 - Reading, Shelves, and Google Drive keep their previews when collapsed, and you can expand Reading or Completed in place by tapping its heading, or by tapping a Reading thumbnail in grid or list view.

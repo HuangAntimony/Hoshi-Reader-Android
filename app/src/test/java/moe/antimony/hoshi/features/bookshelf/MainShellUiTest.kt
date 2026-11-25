@@ -324,15 +324,16 @@ class MainShellUiTest {
 
     @Test
     fun mediumWindowsUseNavigationRailAndConstrainedBookGrid() {
-        val spec = MainShellLayoutSpec.forWidthDp(700)
+        val spec = MainShellLayoutSpec.forWidthDp(632)
 
         assertEquals(MainShellNavigationLayout.NavigationRail, spec.navigationLayout)
         assertEquals(640, spec.contentMaxWidthDp)
-        assertEquals(3, spec.bookGridColumns(contentWidthDp = 640))
+        assertEquals(3, spec.bookGridColumns(contentWidthDp = 552))
     }
 
     @Test
     fun expandedWindowsUseNavigationRailAndCapBookGridColumns() {
+        assertEquals(3, MainShellLayoutSpec.forWidthDp(840).bookGridColumns(contentWidthDp = 760))
         val spec = MainShellLayoutSpec.forWidthDp(1200)
 
         assertEquals(MainShellNavigationLayout.NavigationRail, spec.navigationLayout)
