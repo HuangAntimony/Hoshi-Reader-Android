@@ -852,6 +852,7 @@ private fun LazyGridScope.googleDriveSection(
     onRemoteContextMenuTargetChange: (RemoteBookContextMenuTarget?) -> Unit,
     itemSpan: Int,
     spineRowWidthDp: Int,
+    spineGestures: BookshelfSpineGestures,
     listLayout: Boolean,
     forceExpanded: Boolean,
 ) {
@@ -879,6 +880,7 @@ private fun LazyGridScope.googleDriveSection(
     }
     if (spineRowWidthDp > 0) {
         spineRows(
+            gestures = spineGestures,
             sectionKey = GoogleDriveSectionCollapseKey,
             books = remoteBookEntries, firstRowOnly = !presentation.isExpanded,
             characterCount = { it.characterCount },
@@ -1140,6 +1142,7 @@ internal fun BooksTab(
                             isSelecting = state.isSelecting,
                             fileTaskBlocked = fileTaskBlocked,
                         )
+                        val spineGestures = remember(gridState, detail?.layoutKey) { BookshelfSpineGestures() }
                         val spineRowWidthDp = if (state.homeLayout == BookshelfHomeLayout.Spines)
                             (contentWidthDp - layoutSpec.pageHorizontalPaddingDp * 2).coerceAtLeast(1)
                         else 0
@@ -1239,6 +1242,7 @@ internal fun BooksTab(
                             }
                             if (spineRowWidthDp > 0) {
                                 spineRows(
+                                    gestures = spineGestures,
                                     sectionKey = section.layoutKey,
                                     books = section.books, firstRowOnly = collapsed,
                                     characterCount = { state.bookReadingStateById[it.metadata.id]?.totalCharacters ?: it.metadata.characterCount },
@@ -1339,6 +1343,7 @@ internal fun BooksTab(
                                 gridModifier = Modifier
                                     .fillMaxSize()
                                     .testTag(if (searching) BookshelfSearchListTag else BookshelfHomeGridTag)
+                                    .then(if (spineRowWidthDp > 0 && !fileTaskBlocked) spineGestures.modifier else Modifier)
                                     .pullToRefresh(
                                         isRefreshing = false,
                                         state = pullRefreshState,
@@ -1431,6 +1436,7 @@ internal fun BooksTab(
                                         onRemoteContextMenuTargetChange = onRemoteContextMenuTargetChange,
                                         itemSpan = bookSpan,
                                         spineRowWidthDp = spineRowWidthDp,
+                                        spineGestures = spineGestures,
                                         listLayout = listLayout,
                                         forceExpanded = searching,
                                     )

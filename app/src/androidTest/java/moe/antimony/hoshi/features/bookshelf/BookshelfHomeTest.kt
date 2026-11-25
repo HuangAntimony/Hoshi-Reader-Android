@@ -1,6 +1,7 @@
 package moe.antimony.hoshi.features.bookshelf
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
@@ -29,7 +30,6 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.DeviceConfigurationOverride
@@ -1088,6 +1088,15 @@ class BookshelfHomeTest {
         assertTrue(point(18).y > first.y)
 
         compose.mainClock.autoAdvance = false
+        grid.performTouchInput { down(first) }
+        compose.mainClock.advanceTimeBy(80)
+        preview(1).assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(100)
+        preview(1).assertIsDisplayed()
+        grid.performTouchInput { cancel() }
+        compose.mainClock.advanceTimeByFrame()
+        preview(1).assertDoesNotExist()
+
         grid.performTouchInput { down(first); moveTo(second) }
         compose.mainClock.advanceTimeByFrame()
         preview(2).assertIsDisplayed()
@@ -1110,9 +1119,71 @@ class BookshelfHomeTest {
         compose.runOnIdle { state = state.copy(isSelecting = true) }
         grid.performTouchInput { click(first) }
         compose.runOnIdle { assertEquals(setOf("id-1"), state.selectedBookIds) }
-        grid.performTouchInput { swipeUp() }
+        compose.mainClock.autoAdvance = false
+        val upPage = first.copy(y = first.y - short.height / 3)
+        grid.performTouchInput {
+            down(first)
+            moveTo((first + upPage) / 2f)
+            moveTo(upPage)
+            moveTo(upPage.copy(x = second.x))
+        }
+        compose.mainClock.advanceTimeBy(200)
+        assertTrue(point(1).y < first.y)
         preview(1).assertDoesNotExist()
+        preview(2).assertDoesNotExist()
+        grid.performTouchInput { up() }
+        compose.mainClock.autoAdvance = true
         compose.runOnIdle { assertEquals(1, opened.size) }
+    }
+
+    @Test
+    fun horizontalScrubCanEnterFromBlankSpaceAndMoveBetweenShelfRowsUntilRelease() {
+        val books = (1..9).map { testBook("id-$it", "Volume $it") }
+        val shelf = BookShelf("Collection", books.map { it.metadata.id })
+        val state = BookshelfUiState(hasLoadedBooks = true, bookEntries = books, shelves = listOf(shelf),
+            sections = bookshelfSections(books, listOf(shelf)), homeLayout = BookshelfHomeLayout.Spines)
+        val opened = mutableListOf<String>()
+        compose.setContent {
+            HoshiReaderTheme {
+                Box(Modifier.width(320.dp)) {
+                    BookshelfFixture(state, onOpenBook = { opened += it.metadata.id })
+                }
+            }
+        }
+        compose.onNodeWithText(shelf.name).performClick()
+        val grid = compose.onNodeWithTag(BookshelfHomeGridTag)
+        val viewport = grid.fetchSemanticsNode().boundsInRoot
+        fun slot(i: Int) = compose.onNodeWithContentDescription(books[i - 1].displayTitle)
+            .fetchSemanticsNode().boundsInRoot.translate(-viewport.topLeft)
+        fun preview(i: Int) = compose.onNodeWithTag("spine-preview:id-$i", useUnmergedTree = true)
+        val upper = slot(1)
+        val lower = slot(9)
+        val blank = Offset((lower.right + viewport.width) / 2, lower.center.y)
+        assertTrue(lower.top > upper.bottom)
+
+        compose.mainClock.autoAdvance = false
+        grid.performTouchInput {
+            down(blank)
+            moveTo(blank.copy(x = (blank.x + lower.right) / 2))
+            moveTo(lower.center)
+        }
+        compose.mainClock.advanceTimeByFrame()
+        preview(9).assertIsDisplayed()
+        grid.performTouchInput { moveTo(Offset(upper.center.x, (lower.top + upper.bottom) / 2)) }
+        compose.mainClock.advanceTimeByFrame()
+        preview(9).assertDoesNotExist()
+        grid.performTouchInput { moveTo(upper.center) }
+        compose.mainClock.advanceTimeByFrame()
+        preview(1).assertIsDisplayed()
+        grid.performTouchInput { moveTo(lower.center) }
+        compose.mainClock.advanceTimeByFrame()
+        preview(1).assertDoesNotExist()
+        preview(9).assertIsDisplayed()
+        grid.performTouchInput { up() }
+        compose.mainClock.autoAdvance = true
+        preview(9).assertDoesNotExist()
+        assertEquals(upper, slot(1))
+        compose.runOnIdle { assertTrue(opened.isEmpty()) }
     }
 
     @Test

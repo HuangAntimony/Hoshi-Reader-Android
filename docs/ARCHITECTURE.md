@@ -246,8 +246,10 @@ Validation guidance and failure injection methods are in
   expansion state. The search entry scrolls with home and custom shelves. Activating it
   pins the shared `HoshiSearchField` above the content and searches across the library.
   A blank query keeps the current library view. `bookshelfSearchResults` groups matches by
-  membership for the current book layout. `BookshelfSpines.kt` renders rows in the same lazy
-  grid, packs by available width and tracks touch against resting spine positions. Local thickness
+  membership for the current book layout. `BookshelfSpines.kt` packs rows by available width
+  in the same lazy grid. `BookshelfSpineGestures` tracks a horizontal scrub across rows against
+  the visible resting spine positions. The grid handles vertical scrolling and each book owns
+  its tap and long-press actions. Local thickness
   uses the total from the existing reading-state load and remote thickness uses TTU book-data metadata.
   Spine colors reuse the cover thumbnail pipeline and its versioned source identity.
   For books without artwork, grid and list covers and pulled spine previews share the title/author
