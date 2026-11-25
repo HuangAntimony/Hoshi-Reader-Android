@@ -335,6 +335,7 @@ internal class AndroidBookshelfRepository @Inject constructor(
             folder = root.name,
             lastAccess = bookRepository.currentAppleReferenceDateSeconds(),
             renamedTitle = previous?.renamedTitle,
+            completed = previous?.completed,
             epub = epub,
             profileId = previous?.profileId,
             bookLanguage = previous?.bookLanguage ?: parsedBook.language,

@@ -12,6 +12,18 @@ class HoshiSyncModelsTest {
         assertEquals(original, Json.parseToJsonElement(SyncFormat.encode(book())))
     }
 
+    @Test fun desktopCompletionSurvivesBookmarkUpdateAndNewerClear() {
+        val legacy = SyncFormat.encode(book())
+        fun withCompletion(stamp: Long, value: String) = legacy.replaceFirst("{",
+            """{"completed":{"modified":$stamp,"value":$value},""")
+        for (value in listOf("1721000000000", "0", "null")) {
+            val desktop = withCompletion(20, value)
+            val older = SyncFormat.decode<SyncBook>(withCompletion(10, "100"))
+            val merged = SyncBook.merge(older, SyncFormat.decode(desktop))
+            assertEquals(Json.parseToJsonElement(desktop), Json.parseToJsonElement(SyncFormat.encode(merged)))
+        }
+    }
+
     @Test fun equalStampsKeepFirstAndDoNotRequireUpload() {
         val first = book()
         val second = first.copy(metadata = first.metadata.replacing(SyncMetadata("different")))

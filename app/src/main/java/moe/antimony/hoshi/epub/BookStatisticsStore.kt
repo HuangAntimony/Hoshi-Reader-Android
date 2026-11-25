@@ -164,6 +164,7 @@ class BookStatisticsStore private constructor(
             id = UUID.randomUUID().toString().uppercase(), title = metadata.displayTitle,
             author = metadata.author, folder = destination.name, cover = cover,
             lastAccess = metadata.lastAccess, modified = metadata.modified,
+            completed = Timestamped.newest(metadata.completed, readMetadata(destination).completed),
             characterCount = metadata.characterCount ?: runCatching { json.decodeFromString(BookInfo.serializer(), bookRoot.resolve("bookinfo.json").readText()).characterCount }.getOrNull(),
         )
         writeBookJson(destination.resolve("metadata.json"), json.encodeToString(BookMetadata.serializer(), archivedMetadata))
@@ -175,7 +176,16 @@ class BookStatisticsStore private constructor(
         val archived = archiveRoot(folder)
         if (!active.isDirectory || !archived.isDirectory) return@locked
         writeSessions(active, SyncBook.mergeRecords(readSessions(active), readSessions(archived)))
+        restoreCompletion(active, archived)
         removeArchive(archived)
+    }
+
+    private fun restoreCompletion(active: File, archived: File) {
+        val metadata = readMetadata(active)
+        val completed = Timestamped.newest(metadata.completed, readMetadata(archived).completed)
+        if (metadata.completed != completed) {
+            writeBookJson(active.resolve("metadata.json"), json.encodeToString(BookMetadata.serializer(), metadata.copy(completed = completed)))
+        }
     }
 
     internal suspend fun loadSnapshot(): StoredStatisticsSnapshot = locked {
@@ -267,7 +277,10 @@ class BookStatisticsStore private constructor(
             val coalesced = if (root == active) SyncBook.mergeRecords(stored, readSessions(archived)) else stored
             transform(coalesced).also { records ->
                 if (records != stored) writeSessions(root, records)
-                if (root == active && archived.exists()) removeArchive(archived)
+                if (root == active && archived.exists()) {
+                    restoreCompletion(active, archived)
+                    removeArchive(archived)
+                }
             }
         }
         onSave?.invoke(folder, records)

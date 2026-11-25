@@ -124,7 +124,7 @@ class SyncStorage @Inject constructor(
             val archived = root.parentFile!!.name == "statistics_archive"
             val sessions = statistics.loadSessions(root)
             val liveSessions = sessions.filterValues { it.value != null }
-            if (archived && liveSessions.isEmpty()) {
+            if (archived && liveSessions.isEmpty() && books.loadMetadata(root)?.completed?.value == null) {
                 cleared += root
                 continue
             }
@@ -160,10 +160,10 @@ class SyncStorage @Inject constructor(
                 if (record.deleted && root.isDirectory) updateRecord(key) { it.copy(pending = true) }
                 continue
             }
-            if (books.loadMetadata(root) == null) continue
+            val metadata = books.loadMetadata(root) ?: continue
             prepareBook(root)
             // Live sessions are read/migrated when syncing the book, not during startup.
-            if (archived && statistics.loadSessions(root).isEmpty()) empty += root
+            if (archived && metadata.completed == null && statistics.loadSessions(root).isEmpty()) empty += root
         }
         books.loadShelfList()
         save()
@@ -185,7 +185,7 @@ class SyncStorage @Inject constructor(
         val record = state.books[key] ?: return@transaction null
         val root = resolveBookDirectory(key)
         val metadata = books.loadMetadata(root)
-            ?: return@transaction if (remote != null && record.deleted) SyncBook(record.generation, true, remote.metadata, characterCount = remote.characterCount, files = record.files) else null
+            ?: return@transaction if (remote != null && record.deleted) SyncBook(record.generation, true, remote.metadata, characterCount = remote.characterCount, files = record.files, completed = remote.completed) else null
         var book = SyncBook(
             generation = record.generation,
             deleted = record.deleted,
@@ -193,6 +193,7 @@ class SyncStorage @Inject constructor(
             characterCount = maxOf(metadata.characterCount ?: 0, books.loadBookInfo(root)?.characterCount ?: 0),
             files = record.files,
             sessions = statistics.loadSessions(root),
+            completed = metadata.completed,
         )
         if (!record.deleted) {
             val bookmark = books.loadBookmark(root)
@@ -218,7 +219,7 @@ class SyncStorage @Inject constructor(
             bookURL.deleteRecursively()
         }
         val root = bookDirectory(folder, book.deleted)
-        val stored = book.deleted && book.sessions.isEmpty()
+        val stored = book.deleted && book.sessions.isEmpty() && book.completed == null
         val oldMetadata = books.loadMetadata(root)
         val title = oldMetadata?.title ?: book.metadata.value.title
         val metadata = BookMetadata(
@@ -232,6 +233,7 @@ class SyncStorage @Inject constructor(
             renamedTitle = book.metadata.value.title.takeIf { it != title },
             modified = book.metadata.modified,
             characterCount = book.characterCount,
+            completed = book.completed,
             shelves = book.shelves.takeUnless { book.deleted },
             profileId = oldMetadata?.profileId,
             bookLanguage = oldMetadata?.bookLanguage,
@@ -324,7 +326,7 @@ class SyncStorage @Inject constructor(
             val root = bookDirectory(key)
             statistics.archiveBook(root)
             val archive = bookDirectory(key, true)
-            val stored = statistics.loadSessions(archive).isEmpty()
+            val stored = statistics.loadSessions(archive).isEmpty() && books.loadMetadata(archive)?.completed == null
             if (stored && !state.books.getValue(key).attached && syncEnabled?.invoke() != true) {
                 removeRecord(key)
                 save()

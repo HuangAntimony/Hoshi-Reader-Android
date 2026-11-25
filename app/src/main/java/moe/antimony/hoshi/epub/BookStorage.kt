@@ -49,6 +49,7 @@ data class BookMetadata(
     val modified: Long? = null,
     val characterCount: Int? = null,
     val shelves: Map<String, moe.antimony.hoshi.features.sync.Timestamped<Boolean>>? = null,
+    val completed: moe.antimony.hoshi.features.sync.Timestamped<Long?>? = null,
 ) {
     val displayTitle: String
         get() = renamedTitle?.takeIf { it.isNotBlank() } ?: title.orEmpty()

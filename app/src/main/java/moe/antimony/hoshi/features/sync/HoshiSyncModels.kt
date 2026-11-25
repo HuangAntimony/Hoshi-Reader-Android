@@ -105,6 +105,9 @@ data class SyncBook(
     @Required val highlights: Map<String, Timestamped<SyncHighlight?>> = emptyMap(),
     @Required val sessions: Map<String, Timestamped<ReadingSession?>> = emptyMap(),
     @Required val shelves: Map<String, Timestamped<Boolean>> = emptyMap(),
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val completed: Timestamped<Long?>? = null,
 ) {
     fun delete(): SyncBook = copy(
         deleted = true,
@@ -126,6 +129,7 @@ data class SyncBook(
                     bookmark = Timestamped.newest(first.bookmark, second.bookmark),
                     audiobook = Timestamped.newest(first.audiobook, second.audiobook),
                     highlights = mergeRecords(first.highlights, second.highlights),
+                    completed = Timestamped.newest(first.completed, second.completed),
                     shelves = Timestamped.merge(first.shelves, second.shelves),
                 ).let { if (first.deleted || second.deleted) it.delete() else it }
             }

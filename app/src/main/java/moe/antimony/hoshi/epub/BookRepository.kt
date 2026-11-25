@@ -167,8 +167,9 @@ class BookRepository private constructor(
     override suspend fun saveMetadata(bookRoot: File, metadata: BookMetadata) = storageLock.withLock {
         val old = loadMetadata(bookRoot)
         val changed = old != null && (old.displayTitle != metadata.displayTitle || old.author != metadata.author)
-        sidecarDataSource.saveMetadata(bookRoot, metadata)
-        if (changed || old?.shelves != metadata.shelves || old?.characterCount != metadata.characterCount) onBookChange?.invoke(bookRoot.name.syncKey(), null)
+        val completed = Timestamped.newest(old?.completed, metadata.completed)
+        sidecarDataSource.saveMetadata(bookRoot, metadata.copy(completed = completed))
+        if (changed || old?.completed != completed || old?.shelves != metadata.shelves || old?.characterCount != metadata.characterCount) onBookChange?.invoke(bookRoot.name.syncKey(), null)
     }
 
     suspend fun coverFile(entry: BookEntry): File? = fileDataSource.coverFile(entry)

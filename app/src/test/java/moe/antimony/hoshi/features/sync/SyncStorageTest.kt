@@ -43,6 +43,20 @@ class SyncStorageTest {
         shelves = mapOf("Shelf" to Timestamped(100, true)),
     ).let { if (deleted) it.delete() else it }
 
+    @Test fun completionSurvivesStaleReaderMetadataAndArchivingWithoutSessions() = runBlocking {
+        val root = local()
+        val stale = repository.loadMetadata(root)!!
+        val key = root.name
+        storage.prepareLibrary()
+        val completed = Timestamped<Long?>(500, 0)
+        storage.applyBook(key, storage.loadBook(key)!!.copy(completed = completed))
+        repository.saveMetadata(root, stale.copy(lastAccess = 100.0))
+        assertEquals(completed, storage.loadBook(key)!!.completed)
+        storage.deleteBook(key)
+        storage.prepareLibrary()
+        assertEquals(completed, repository.loadMetadata(storage.bookDirectory(key, true))?.completed)
+    }
+
     @Test fun exactDirectoryLookupDoesNotEnumerateLargeLibrary() {
         val parent = temporary.newFolder("directory-lookup")
         val book = parent.resolve("Book").apply { mkdirs() }
