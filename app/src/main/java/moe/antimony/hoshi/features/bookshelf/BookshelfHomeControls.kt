@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalToggleButton
+import androidx.compose.material3.FilledTonalToggleButtonDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuItem
@@ -359,6 +360,15 @@ internal fun BookshelfViewSheet(
 
 @Composable
 private fun <T> ViewChoice(@StringRes title: Int, values: List<T>, selected: T, label: (T) -> Int, onSelect: (T) -> Unit) {
+    val colors = if (LocalHoshiEInkMode.current) {
+        val surfaces = hoshiSurfaces
+        FilledTonalToggleButtonDefaults.colors(
+            containerColor = surfaces.overlay,
+            contentColor = surfaces.content,
+            checkedContainerColor = surfaces.selected,
+            checkedContentColor = surfaces.onSelected,
+        )
+    } else FilledTonalToggleButtonDefaults.colors()
     Text(stringResource(title), Modifier.padding(top = 16.dp, bottom = 6.dp), style = MaterialTheme.typography.titleSmall)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         values.forEachIndexed { index, value ->
@@ -367,6 +377,7 @@ private fun <T> ViewChoice(@StringRes title: Int, values: List<T>, selected: T, 
                 checked = checked,
                 onCheckedChange = { onSelect(value) },
                 modifier = Modifier.weight(1f),
+                colors = colors,
                 border = hoshiContainerBorder(),
                 shapes = when (index) {
                     0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()

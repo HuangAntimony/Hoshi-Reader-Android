@@ -415,6 +415,44 @@ class BookshelfHomeTest {
     }
 
     @Test
+    fun eInkViewChoicesInvertOnlyTheSelectedSegment() {
+        var settings by mutableStateOf(BookshelfSettings())
+        var dark by mutableStateOf(false)
+        compose.setContent { HoshiReaderTheme(darkTheme = dark, eInkMode = true) {
+            BookshelfViewSheet(settings, onDismiss = {}, onSettingsChange = { settings = it(settings) })
+        } }
+        fun assertSegment(label: Int, checked: Boolean) {
+            val node = compose.onNodeWithText(text(label))
+            if (checked) node.assertIsOn() else node.assertIsOff()
+            val image = node.captureToImage().asAndroidBitmap()
+            val whiteFill = dark == checked
+            val fill = if (whiteFill) android.graphics.Color.WHITE else android.graphics.Color.BLACK
+            // Inspect the interior so the outline cannot be mistaken for a legible label.
+            val width = image.width * 2 / 3
+            val height = image.height / 2
+            val pixels = IntArray(width * height)
+            image.getPixels(pixels, 0, width, image.width / 6, image.height / 4, width, height)
+            assertTrue("Wrong fill for ${text(label)} (checked=$checked, dark=$dark)", pixels.count { it == fill } > pixels.size / 2)
+            val contrast = pixels.maxOf { ColorUtils.calculateContrast(it, fill) }
+            assertTrue("Low label contrast in ${text(label)} (checked=$checked, dark=$dark): $contrast", contrast >= 4.5)
+        }
+        for (darkTheme in listOf(false, true)) {
+            compose.runOnIdle { dark = darkTheme; settings = BookshelfSettings() }
+            for ((initial, next) in listOf(
+                R.string.bookshelf_home_layout_grid to R.string.bookshelf_home_layout_spines,
+                R.string.bookshelf_sort_recent to R.string.bookshelf_sort_title,
+                R.string.bookshelf_cover_mode_show to R.string.bookshelf_cover_mode_blur,
+            )) {
+                assertSegment(initial, true)
+                assertSegment(next, false)
+                compose.onNodeWithText(text(next)).performClick()
+                assertSegment(initial, false)
+                assertSegment(next, true)
+            }
+        }
+    }
+
+    @Test
     fun addMenuDispatchesEachActionOnce() {
         val events = mutableListOf<String>()
         compose.setContent {

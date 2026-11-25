@@ -17,7 +17,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - When you tap a word in the reader, the first dictionary definition appears while the rest of the entry loads, and tapping another word while the popup is open switches to it sooner.
 - Long-press and drag an online or local database source in audio settings to change its playback priority.
 - Tap **+** on the Books home to create a shelf or import books, or tap **+** inside a shelf to import files or a folder directly into it.
-- From home or inside a shelf, tap **⋯** to select books or open **Library view**, where each change takes effect as you tap it.
+- From home or inside a shelf, tap **⋯** to select books or open **Library view**, where choices apply immediately and a contrasting fill marks the selected layout, sort order and cover option in E-ink mode.
 - The search field scrolls with your books, stays at the top while you browse matches grouped by shelf in your chosen layout, and returns below the library or shelf title when you close search.
 - In Dictionary’s compact search field, tap the inner **×** to type another word while keeping the current definition, or the outer **×** to close the keyboard and return to lookup history.
 - When selecting across shelves and search results, the title shows your total, **Select all** adds the current custom shelf, and **⋯** lets you move, mark, or delete the whole selection.
