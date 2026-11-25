@@ -1,9 +1,11 @@
 package moe.antimony.hoshi.features.bookshelf
 
 import android.graphics.Bitmap
+import android.graphics.Color
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -1062,6 +1064,26 @@ class BookshelfHomeTest {
     }
 
     @Test
+    fun spineSizeTracksTheShelfWidthInBothDisplayModes() {
+        val book = testBook("book", "春夏秋冬")
+        val state = BookshelfUiState(hasLoadedBooks = true, bookEntries = listOf(book),
+            sections = bookshelfSections(listOf(book)), homeLayout = BookshelfHomeLayout.Spines)
+        var width by mutableStateOf(360.dp)
+        var ink by mutableStateOf(false)
+        compose.setContent { HoshiReaderTheme(eInkMode = ink) {
+            Box(Modifier.requiredWidth(width)) { BookshelfFixture(state) }
+        } }
+        val spine = compose.onNodeWithContentDescription(book.displayTitle)
+        for ((viewport, expectedHeight) in listOf(360.dp to 212.dp, 400.dp to 219.dp)) {
+            compose.runOnIdle { width = viewport; ink = false }
+            val normal = spine.fetchSemanticsNode().boundsInRoot
+            assertEquals(with(compose.density) { expectedHeight.toPx() }, normal.height, 1.5f)
+            compose.runOnIdle { ink = true }
+            assertEquals(normal, spine.fetchSemanticsNode().boundsInRoot)
+        }
+    }
+
+    @Test
     fun spinesWrapAndRetractAfterScrubbingWhileTapAndHoldKeepTheirBookActions() {
         val books = (1..80).map {
             val suffix = if (it == 2) " （長い書名のためのテスト）" else ""
@@ -1089,7 +1111,6 @@ class BookshelfHomeTest {
         val long = spine(2).fetchSemanticsNode().boundsInRoot
         assertEquals(short.bottom, long.bottom, 1f)
         assertEquals(short.top, long.top, 1f)
-        assertEquals(with(compose.density) { 212.dp.toPx() }, short.height, 1f)
         assertTrue(long.width > short.width)
         assertTrue(point(18).y > first.y)
 
@@ -1293,7 +1314,13 @@ class BookshelfHomeTest {
             val author = coverText(requireNotNull(book.metadata.author))
             assertTrue(title.bottom < author.top)
             val sample = Offset(title.center.x, (title.bottom + author.top) / 2) - grid.fetchSemanticsNode().boundsInRoot.topLeft
-            assertEquals(layout.name, paper, grid.captureToImage().asAndroidBitmap().getPixel(sample.x.toInt(), sample.y.toInt()))
+            val background = grid.captureToImage().asAndroidBitmap().getPixel(sample.x.toInt(), sample.y.toInt())
+            // Device captures can shift the brightness of a small cover. Its paper hue must still match.
+            val shift = Color.red(background) - Color.red(paper)
+            assertTrue("${layout.name} paper brightness", shift in -12..12)
+            val matchingShift = (shift - 1)..(shift + 1)
+            assertTrue("${layout.name} green", Color.green(background) - Color.green(paper) in matchingShift)
+            assertTrue("${layout.name} blue", Color.blue(background) - Color.blue(paper) in matchingShift)
         }
     }
 

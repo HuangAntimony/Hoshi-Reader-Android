@@ -19,6 +19,18 @@ class BookSpineProjectionTest {
     }
 
     @Test
+    fun thickerBooksKeepTheirRelativeWidthsAsTheShelfGrows() {
+        val books = listOf(150_000, 200_000, 250_000, 300_000)
+        fun widths(rowWidth: Int) = packSpineRows(books, rowWidth, firstRowOnly = false) { it }
+            .single().map { it.widthDp }
+        assertEquals(listOf(48, 56, 60, 60), widths(328))
+        assertEquals(listOf(55, 64, 69, 69), widths(504))
+        assertEquals(listOf(58, 67, 72, 72), widths(568))
+        assertEquals(widths(568), widths(900))
+        assertEquals(9, packSpineRows(List(10) { 150_000 }, 504, firstRowOnly = true) { it }.single().size)
+    }
+
+    @Test
     fun variableWidthsWrapInOrderAndCollapsedShelvesUseTheSameFirstRow() {
         val books = listOf(0, 120_000, 2_000_000, null, 5_000)
         val rowWidth = spineWidth(0) + spineWidth(120_000)

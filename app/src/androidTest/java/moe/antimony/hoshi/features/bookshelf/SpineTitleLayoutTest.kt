@@ -79,15 +79,16 @@ class SpineTitleLayoutTest {
 
     @Test
     fun shortTitlesGrowWithinTheBindingAndLongTitlesKeepTheirTypesetting() {
-        fun layout(text: String, twoColumns: Boolean = false) = SpineTitleLayout(text, 10f, 156f, twoColumns)
+        fun layout(text: String, twoColumns: Boolean = false) = SpineTitleLayout(text, 14f, 211f, twoColumns)
+        fun SpineTitleLayout.fontSize(width: Float, height: Float = 211f) = 14f * scaleToFit(width, height, 18f)
         val short = layout("こころ")
-        assertEquals(1.5f, short.scaleToFit(28f, 144f), 0.01f)
-        assertTrue(short.scaleToFit(16f, 144f) in 1.01f..1.49f)
-        assertTrue(layout("春夏秋冬".repeat(3)).scaleToFit(28f, 150f) in 1.01f..1.49f)
-        assertTrue(layout("i".repeat(15)).scaleToFit(28f, 150f) > layout("春".repeat(15)).scaleToFit(28f, 150f))
+        assertEquals(18f, short.fontSize(28f), 0.01f)
+        assertEquals(16f, short.fontSize(20f), 0.01f)
+        assertTrue(layout("春夏秋冬".repeat(3)).fontSize(28f) in 14.1f..17.9f)
+        assertTrue(layout("i".repeat(15)).fontSize(28f) > layout("春".repeat(15)).fontSize(28f))
         for (twoColumns in listOf(true, false)) {
-            assertEquals(1f, layout("春夏秋冬".repeat(5), twoColumns).scaleToFit(60f, 188f), 0f)
+            assertEquals(14f, layout("春夏秋冬".repeat(5), twoColumns).fontSize(60f), 0f)
         }
-        assertEquals(1f, layout("").scaleToFit(28f, 144f), 0f)
+        assertEquals(14f, layout("").fontSize(28f), 0f)
     }
 }

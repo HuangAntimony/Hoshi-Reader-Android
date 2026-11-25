@@ -7,7 +7,8 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Added
 
-- Choose **Spines** for rows of equal-height book spines with larger lettering for short titles, widths that increase with book length up to 250,000 characters, cover colors on standard displays and monochrome outlines in E-ink mode.
+- In **Spines** view, books share a height that scales with the shelf width, grow thicker with book length up to 250,000 characters, and use larger lettering for short titles.
+- Spines use cover colors on standard displays and monochrome outlines in E-ink mode, with the same book sizes and title lettering in both.
 - Even when Reading shows only its first row of spines, you can tap to open or select a book, long-press for its menu, or swipe across rows from a book or empty space to preview each full cover until you lift your finger.
 - Boost or reduce playback volume for individual audiobooks. ([#181](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/181))
 

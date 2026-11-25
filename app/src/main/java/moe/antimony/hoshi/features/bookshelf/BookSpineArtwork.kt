@@ -72,7 +72,7 @@ private fun BookSpine(
         Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
             Spacer(Modifier.fillMaxSize().drawWithCache {
                 val color = lettering.toArgb()
-                val titleScale = title.scaleToFit(size.width, size.height)
+                val titleScale = title.scaleToFit(size.width, size.height, 18.sp.toPx())
                 val top = (size.height - title.height) / 2f
                 onDrawBehind {
                     scale(titleScale) { title.draw(drawContext.canvas.nativeCanvas, center.x, top, color) }
