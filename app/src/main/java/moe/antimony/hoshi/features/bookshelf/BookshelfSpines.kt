@@ -115,19 +115,21 @@ internal data class ShelfSpine<T>(val entry: T, val widthDp: Int, val startDp: I
 private val spineWidthStops = arrayOf(
     0 to 28,
     85_000 to 35,
-    150_000 to 53,
+    150_000 to 48,
     200_000 to 56,
-    600_000 to 60,
+    250_000 to 60,
 )
 
 internal fun spineWidth(characters: Int?): Int {
     if (characters == null || characters < 0) return 40
     for (index in 1..spineWidthStops.lastIndex) {
         val (endCount, endWidth) = spineWidthStops[index]
-        if (characters <= endCount) {
+        if (characters < endCount) {
             val (startCount, startWidth) = spineWidthStops[index - 1]
             val fraction = (characters - startCount).toDouble() / (endCount - startCount)
+            // Reserve the maximum width for books that reach the final character count.
             return (startWidth + fraction * (endWidth - startWidth)).roundToInt()
+                .coerceAtMost(spineWidthStops.last().second - 1)
         }
     }
     return spineWidthStops.last().second

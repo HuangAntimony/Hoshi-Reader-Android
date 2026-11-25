@@ -10,8 +10,8 @@ class BookSpineProjectionTest {
     fun spineThicknessInterpolatesByCharacterCountAndCapsLongBooks() {
         val cases = listOf(
             null to 40, -1 to 40, 0 to 28, 2_000 to 28, 50_000 to 32, 85_000 to 35,
-            100_000 to 39, 120_000 to 45, 150_000 to 53, 175_000 to 55, 200_000 to 56,
-            249_999 to 56, 250_000 to 57, 600_000 to 60, Int.MAX_VALUE to 60,
+            100_000 to 38, 120_000 to 42, 150_000 to 48, 175_000 to 52, 200_000 to 56,
+            225_000 to 58, 249_999 to 59, 250_000 to 60, 250_001 to 60, Int.MAX_VALUE to 60,
         )
         for ((characters, width) in cases) {
             assertEquals("Width for $characters characters", width, spineWidth(characters))
@@ -21,14 +21,15 @@ class BookSpineProjectionTest {
     @Test
     fun variableWidthsWrapInOrderAndCollapsedShelvesUseTheSameFirstRow() {
         val books = listOf(0, 120_000, 2_000_000, null, 5_000)
-        val rows = packSpineRows(books, 73, firstRowOnly = false) { it }
+        val rowWidth = spineWidth(0) + spineWidth(120_000)
+        val rows = packSpineRows(books, rowWidth, firstRowOnly = false) { it }
         assertEquals(listOf(0, 120_000), rows.first().map { it.entry })
         assertEquals(listOf(0, 28), rows.first().map { it.startDp })
         assertTrue(rows.all { it.first().startDp == 0 })
         assertEquals(books, rows.flatten().map { it.entry })
-        assertTrue(rows.all { row -> row.sumOf { it.widthDp } <= 73 })
-        assertEquals(rows.take(1), packSpineRows(books, 73, firstRowOnly = true) { it })
-        assertEquals(listOf(0), packSpineRows(books, 72, firstRowOnly = true) { it }.single().map { it.entry })
+        assertTrue(rows.all { row -> row.sumOf { it.widthDp } <= rowWidth })
+        assertEquals(rows.take(1), packSpineRows(books, rowWidth, firstRowOnly = true) { it })
+        assertEquals(listOf(0), packSpineRows(books, rowWidth - 1, firstRowOnly = true) { it }.single().map { it.entry })
         assertEquals(12, packSpineRows(books, 12, firstRowOnly = true) { it }.single().single().widthDp)
         assertTrue(spineWidth(120_000) < spineWidth(2_000_000))
     }
