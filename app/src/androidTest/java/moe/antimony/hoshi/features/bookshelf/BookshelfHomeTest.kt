@@ -61,6 +61,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -1085,12 +1086,13 @@ class BookshelfHomeTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun thinnestSpinePaintsTwoTitleColumnsAtNormalAndLargeFontSizes() {
+    fun thinnestSpineFitsTwoTitleColumnsAndFullProgressAtNormalAndLargeFontSizes() {
         val book = testBook("bonus", "書".repeat(40)).let {
-            it.copy(metadata = it.metadata.copy(characterCount = 1_000))
+            it.copy(metadata = it.metadata.copy(characterCount = 1_000, epub = "bonus.epub"))
         }
         val state = BookshelfUiState(hasLoadedBooks = true, bookEntries = listOf(book),
-            sections = bookshelfSections(listOf(book)), homeLayout = BookshelfHomeLayout.Spines)
+            sections = bookshelfSections(listOf(book)), homeLayout = BookshelfHomeLayout.Spines,
+            bookProgressById = mapOf(book.metadata.id to 1.0))
         var fontScale by mutableStateOf(1f)
         compose.setContent {
             DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(fontScale)) {
@@ -1101,6 +1103,13 @@ class BookshelfHomeTest {
         for (scale in listOf(1f, 1.5f)) {
             compose.runOnIdle { fontScale = scale }
             val image = compose.onNodeWithContentDescription(book.displayTitle).captureToImage().asAndroidBitmap()
+            val progress = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText("100%", useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(progress) }
+            val label = progress.single()
+            assertEquals(12.sp, label.layoutInput.style.fontSize)
+            assertTrue("At font scale $scale, progress needs ${label.multiParagraph.width} × ${label.multiParagraph.height} px, " +
+                "available ${label.size}, width overflow ${label.didOverflowWidth}", !label.hasVisualOverflow)
             assertTrue(image.width > previousWidth)
             previousWidth = image.width
             val paper = image.getPixel(image.width / 2, image.height / 50)

@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,7 +45,7 @@ import kotlin.math.sin
 
 @Composable
 private fun BookSpine(
-    book: SpineBook, title: SpineTitleLayout, colors: SpineColors, ink: Boolean, modifier: Modifier,
+    book: SpineBook, title: SpineTitleLayout, colors: SpineColors, statusHeight: Dp, ink: Boolean, modifier: Modifier,
 ) {
     val palette = MaterialTheme.colorScheme
     val paper = colors.paper
@@ -62,11 +63,11 @@ private fun BookSpine(
                     if (shading != null) drawRect(shading)
                     drawLine(trim, Offset(0f, 7.dp.toPx()), Offset(size.width, 7.dp.toPx()), hairline)
                     drawLine(trim, Offset(0f, 9.dp.toPx()), Offset(size.width, 9.dp.toPx()), hairline)
-                    val foot = size.height - 21.dp.toPx()
+                    val foot = size.height - (statusHeight + SpineBottomInset + 1.dp).toPx()
                     drawLine(trim, Offset(0f, foot), Offset(size.width, foot), hairline)
                 }
             }
-            .padding(top = 12.dp, bottom = 2.dp),
+            .padding(top = SpineTitleTopInset, bottom = SpineBottomInset),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
@@ -79,7 +80,7 @@ private fun BookSpine(
                 }
             })
         }
-        Box(Modifier.fillMaxWidth().height(18.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(statusHeight), contentAlignment = Alignment.Center) {
             when {
                 book.selected != null -> BookSelectionIcon(book.selected,
                     Modifier.size(16.dp).background(palette.surface, RoundedCornerShape(100)))
@@ -88,7 +89,8 @@ private fun BookSpine(
                 )
                 book.cloudOnly -> Icon(Icons.Rounded.CloudDownload, null, Modifier.size(13.dp), tint = lettering)
                 book.progress > 0 -> Text(bookshelfProgressText(book.progress, wholePercent = true),
-                    color = lettering, fontSize = 9.sp, maxLines = 1)
+                    modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, color = lettering,
+                    style = MaterialTheme.typography.labelMedium, letterSpacing = 0.sp, maxLines = 1)
             }
         }
     }
@@ -144,7 +146,7 @@ internal class PulledBookGeometry(
 
 @Composable
 internal fun SpineSlot(
-    book: SpineBook, id: String, title: SpineTitleLayout, width: Dp, height: Dp,
+    book: SpineBook, id: String, title: SpineTitleLayout, width: Dp, height: Dp, statusHeight: Dp,
     slotLeftDp: Int, rowWidthDp: Int, revealed: Boolean, ink: Boolean,
     coverMode: BookshelfCoverMode, action: Modifier, menu: @Composable () -> Unit,
 ) {
@@ -174,11 +176,11 @@ internal fun SpineSlot(
                         Modifier.fillMaxSize().hoshiContainerOutline(RectangleShape), colors)
                 }
                 ProjectedBookFace(binding, height, geometry, cover = false) {
-                    BookSpine(book, title, colors, ink, Modifier.fillMaxSize())
+                    BookSpine(book, title, colors, statusHeight, ink, Modifier.fillMaxSize())
                 }
             }
         } else {
-            BookSpine(book, title, colors, ink, Modifier.align(AbsoluteAlignment.TopLeft).size(binding, height))
+            BookSpine(book, title, colors, statusHeight, ink, Modifier.align(AbsoluteAlignment.TopLeft).size(binding, height))
         }
         if (revealed) Spacer(Modifier.matchParentSize().testTag("spine-preview:$id"))
         menu()
