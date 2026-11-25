@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -87,6 +88,7 @@ private fun BookSpine(
                 book.downloadProgress != null -> LinearProgressIndicator(
                     progress = { book.downloadProgress.coerceIn(0.0, 1.0).toFloat() }, modifier = Modifier.fillMaxWidth(0.78f),
                 )
+                book.archived -> Icon(Icons.Rounded.Inventory2, androidx.compose.ui.res.stringResource(moe.antimony.hoshi.R.string.bookshelf_archive_icon), Modifier.size(13.dp), tint = lettering)
                 book.cloudOnly -> Icon(Icons.Rounded.CloudDownload, null, Modifier.size(13.dp), tint = lettering)
                 book.progress > 0 -> Text(bookshelfProgressText(book.progress, wholePercent = true),
                     modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, color = lettering,

@@ -34,6 +34,7 @@ internal data class SpineBook(
     val downloadProgress: Double?,
     val selected: Boolean? = null,
     val busy: Boolean = false,
+    val archived: Boolean = false,
 )
 
 internal fun <T> LazyGridScope.spineRows(

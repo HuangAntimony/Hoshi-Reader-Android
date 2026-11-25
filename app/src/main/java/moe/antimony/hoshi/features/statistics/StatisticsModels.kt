@@ -61,6 +61,7 @@ internal data class StatisticsBookContribution(
     val coverPath: String?,
     val characters: Int,
     val readingSeconds: Double,
+    val epubRemoved: Boolean = false,
 )
 
 internal data class StatisticsDayAggregate(
@@ -105,6 +106,7 @@ internal data class BookDistributionRow(
     val characters: Int,
     val readingSeconds: Double,
     val timeFraction: Float,
+    val epubRemoved: Boolean = false,
 )
 
 internal data class StatisticsHeatmapDayUi(

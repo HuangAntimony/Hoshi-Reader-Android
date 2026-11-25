@@ -152,6 +152,12 @@
     <string name="bookshelf_delete_remote_book">Delete from Google Drive</string>
     <string name="bookshelf_delete_remote_book_title_format">Delete \"%1$s\" from Google Drive?</string>
     <string name="bookshelf_delete_remote_book_confirmation">This moves the remote Google Drive folder to trash. Local books are not deleted.</string>
+    <string name="bookshelf_completion_date">Completion date</string>
+    <string name="bookshelf_completion_unknown">Date unknown</string>
+    <string name="bookshelf_remove_epub">Remove EPUB</string>
+    <string name="bookshelf_remove_epub_hint">Frees %1$s on this device and removes the EPUB from Google Drive when synced. Your cover and reading history are kept.</string>
+    <string name="bookshelf_epub_archived">The EPUB was removed. Reimport it to read this book.</string>
+    <string name="bookshelf_archive_icon">Archived EPUB</string>
     <string name="bookshelf_mark_read_title_format">Mark \"%1$s\" as read?</string>
     <string name="bookshelf_title_label" comment="Text-field label for renaming a book, distinct from the sort option.">Title</string>
     <string name="bookshelf_section_reading">Reading</string>

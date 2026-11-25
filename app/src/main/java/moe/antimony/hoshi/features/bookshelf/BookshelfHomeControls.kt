@@ -243,9 +243,10 @@ internal fun BookshelfSelectionControls(
 ) {
     val selected = state.selectedBookIds
     var menu by rememberSaveable(selected.isEmpty()) { mutableStateOf<SelectionMenu?>(null) }
-    var pendingMark by rememberSaveable { mutableStateOf<BookshelfMarkAction?>(null) }
+    var confirmUnread by rememberSaveable { mutableStateOf(false) }
     val canMarkRead = selected.any { BookshelfMarkAction.Read.appliesTo(state.bookReadingStateById[it]) }
     val canMarkUnread = selected.any { BookshelfMarkAction.Unread.appliesTo(state.bookReadingStateById[it]) }
+    val editDate = selected.singleOrNull()?.let { id -> state.bookEntries.find { it.metadata.id == id }?.metadata?.completed?.value } != null
     val submenu = menu == SelectionMenu.Move || menu == SelectionMenu.Mark
     val expanded = menu != null
     fun back() { menu = if (submenu) SelectionMenu.Actions else null }
@@ -267,16 +268,16 @@ internal fun BookshelfSelectionControls(
                                 onCreateShelf = { menu = null; onCreateShelf() },
                             )
                         } else {
-                            ReadingStateActions(canMarkRead, canMarkUnread) { action ->
+                            ReadingStateActions(canMarkRead, canMarkUnread, editDate) { action ->
                                 menu = null
-                                pendingMark = action
+                                if (action == BookshelfMarkAction.Read) onMark(action) else confirmUnread = true
                             }
                         }
                     }
                 }
             } else {
                 MenuAction(R.string.bookshelf_move, Icons.Rounded.FolderOpen, expanded) { menu = SelectionMenu.Move }
-                if (canMarkRead || canMarkUnread) {
+                if (canMarkRead || canMarkUnread || editDate) {
                     MenuAction(R.string.bookshelf_mark, Icons.Rounded.TaskAlt, expanded) { menu = SelectionMenu.Mark }
                 }
                 MenuAction(R.string.action_delete, Icons.Rounded.Delete, expanded, MaterialTheme.colorScheme.error) {
@@ -291,25 +292,20 @@ internal fun BookshelfSelectionControls(
             }
         },
     )
-    pendingMark?.let { action ->
-        val unread = action == BookshelfMarkAction.Unread
-        val count = selected.count { action.appliesTo(state.bookReadingStateById[it]) }
+    if (confirmUnread) {
+        val count = selected.count { BookshelfMarkAction.Unread.appliesTo(state.bookReadingStateById[it]) }
         HoshiAlertDialog(
-            onDismissRequest = { pendingMark = null },
-            title = {
-                Text(pluralStringResource(
-                    if (unread) R.plurals.bookshelf_bulk_mark_unread_title else R.plurals.bookshelf_bulk_mark_read_title,
-                    count, count,
-                ))
-            },
-            text = if (unread) ({ Text(stringResource(R.string.bookshelf_bulk_unread_confirmation)) }) else null,
+            onDismissRequest = { confirmUnread = false },
+            title = { Text(pluralStringResource(R.plurals.bookshelf_bulk_mark_unread_title, count, count)) },
+            text = { Text(stringResource(R.string.bookshelf_bulk_unread_confirmation)) },
             confirmButton = {
-                TextButton(onClick = { pendingMark = null; onMark(action) }, enabled = count > 0) {
-                    Text(stringResource(if (unread) R.string.bookshelf_mark_unread else R.string.action_confirm))
-                }
+                TextButton(enabled = count > 0, onClick = {
+                    confirmUnread = false
+                    onMark(BookshelfMarkAction.Unread)
+                }) { Text(stringResource(R.string.bookshelf_mark_unread)) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingMark = null }) { Text(stringResource(R.string.action_cancel)) }
+                TextButton(onClick = { confirmUnread = false }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }

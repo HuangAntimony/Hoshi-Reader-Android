@@ -60,10 +60,17 @@ internal enum class BookshelfMarkAction {
     Read, Unread;
 
     fun appliesTo(state: BookReadingState?): Boolean = when (this) {
-        Read -> state?.canMarkRead == true && !isBookCompleted(state.progress)
+        Read -> state?.canMarkRead == true
         Unread -> state?.canMarkUnread == true
     }
 }
+
+internal fun BookshelfUiState.markTargets(action: BookshelfMarkAction): List<BookEntry> =
+    bookEntries.filter { entry ->
+        entry.metadata.id in selectedBookIds &&
+            (action.appliesTo(bookReadingStateById[entry.metadata.id]) ||
+                (action == BookshelfMarkAction.Read && selectedBookIds.size == 1 && entry.metadata.completed?.value != null))
+    }
 
 internal val BookshelfUiState.viewSettings get() = BookshelfSettings(
     homeLayout = homeLayout,

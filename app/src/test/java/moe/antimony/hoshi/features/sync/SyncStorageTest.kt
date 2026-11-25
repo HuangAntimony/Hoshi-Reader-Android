@@ -13,6 +13,10 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import moe.antimony.hoshi.epub.BookMetadata
+import moe.antimony.hoshi.epub.BookEntry
+import moe.antimony.hoshi.epub.BookInfo
+import moe.antimony.hoshi.epub.EpubBookParser
+import moe.antimony.hoshi.epub.writeMinimalEpubArchive
 import moe.antimony.hoshi.epub.BookRepository
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.ReadingSession
@@ -208,9 +212,156 @@ class SyncStorageTest {
         storage.deleteLocalBook("book-a")
         assertFalse(root.resolve("book-a.epub").exists())
         assertNull(repository.loadMetadata(root)!!.epub)
+        assertFalse(repository.loadMetadata(root)!!.epubRemoved)
         assertEquals(remote().files, storage.state.books.getValue("book-a").files)
         assertNull(storage.state.books.getValue("book-a").sources[SyncFileType.epub])
         assertEquals(70, storage.loadBook("book-a")!!.bookmark!!.value.characterCount)
+    }
+
+    @Test fun removeEpubKeepsReadingDataAndSurvivesResetBeforeFirstUpload() = runBlocking {
+        val parser = EpubBookParser(temporary.newFolder("cache"))
+        val store = SyncStorage(temporary.root, repository, Dispatchers.IO, parser)
+        val root = local()
+        val epub = root.resolve("book-a.epub")
+        writeMinimalEpubArchive(epub)
+        val parsed = parser.parse(epub)
+        val extracted = parsed.rootDirectory!!
+        repository.saveBookInfo(root, parsed.bookInfo)
+        val metadata = repository.loadMetadata(root)!!.copy(completed = Timestamped(321, 0L))
+        repository.saveMetadata(root, metadata)
+        repository.saveShelves(listOf(BookShelf("Shelf", listOf(metadata.id))))
+        repository.statisticsStore.saveTrackedSession(root, "SESSION", ReadingSession(1, 2, 10, 1.0))
+        val match = root.resolve("sasayaki_match.json").apply { writeText("{}") }
+        val transcript = root.resolve("sasayaki_transcript.json").apply { writeText("{}") }
+
+        store.removeBookEpub(BookEntry(root, metadata))
+
+        assertFalse(epub.exists())
+        assertFalse(extracted.exists())
+        assertFalse(transcript.exists())
+        assertTrue(match.exists())
+        val archived = repository.loadMetadata(root)!!
+        assertTrue(archived.epubRemoved)
+        assertNull(archived.epub)
+        assertEquals(metadata.completed, archived.completed)
+        assertEquals(true, archived.shelves?.get("Shelf")?.value)
+        assertEquals(parsed.bookInfo, repository.loadBookInfo(root))
+        assertEquals(10, repository.loadSessions(root)["SESSION"]?.value?.charactersRead)
+        assertTrue(store.hasData())
+        val tombstone = store.loadBook(root.name)!!.files.getValue(SyncFileType.epub)
+        assertNull(tombstone.value)
+        assertEquals(setOf(1), store.state.books.getValue(root.name).cleanup)
+        store.resetSyncState()
+        store.reload()
+        assertEquals(tombstone, store.loadBook(root.name)!!.files.getValue(SyncFileType.epub))
+
+        // A leftover conventional filename from a restore cannot make this entry readable.
+        writeMinimalEpubArchive(epub)
+        assertNull(repository.epubFile(root))
+        assertTrue(runCatching { parser.parse(root) }.isFailure)
+    }
+
+    @Test fun remoteRemovalKeepsBookInfoAndNewerImportBeatsOldTombstone() = runBlocking {
+        val root = local()
+        val info = BookInfo(1000, emptyMap())
+        repository.saveBookInfo(root, info)
+        storage.prepareLibrary()
+        val removedAt = storage.state.books.getValue(root.name).sources.getValue(SyncFileType.epub) + 10
+        val removed = remote().copy(files = mapOf(SyncFileType.epub to Timestamped(removedAt, null)))
+        root.resolve("sasayaki_transcript.json").writeText("{}")
+        storage.applyBook(root.name, removed)
+        assertTrue(repository.loadMetadata(root)!!.epubRemoved)
+        assertFalse(root.resolve("book-a.epub").exists())
+        assertFalse(root.resolve("sasayaki_transcript.json").exists())
+        assertEquals(info, repository.loadBookInfo(root))
+
+        val archived = repository.loadMetadata(root)!!
+        val epub = root.resolve("new.epub").apply { writeText("replacement") }
+        storage.handleBookImport(archived.copy(epub = epub.name, epubRemoved = false), root)
+        storage.applyBook(root.name, removed)
+        val restored = repository.loadMetadata(root)!!
+        assertFalse(restored.epubRemoved)
+        assertEquals(epub.name, restored.epub)
+        assertEquals("replacement", epub.readText())
+        assertTrue(storage.state.books.getValue(root.name).sources.getValue(SyncFileType.epub) > removedAt)
+    }
+
+    @Test fun remoteFileReturnMakesArchiveDownloadableAgain() = runBlocking {
+        val removed = remote().copy(files = mapOf(SyncFileType.epub to Timestamped(90, null)))
+        storage.applyBook("book-a", removed)
+        val root = storage.bookDirectory("book-a")
+        assertTrue(repository.loadMetadata(root)!!.epubRemoved)
+        storage.applyBook("book-a", remote())
+        assertFalse(repository.loadMetadata(root)!!.epubRemoved)
+        assertNull(repository.loadMetadata(root)!!.epub)
+    }
+
+    @Test fun staleCompletionConfirmationLeavesEpubAvailable() = runBlocking {
+        val root = local()
+        val old = repository.loadMetadata(root)!!.copy(completed = Timestamped(1, 0L))
+        storage.removeBookEpub(BookEntry(root, old))
+        assertTrue(root.resolve("book-a.epub").isFile)
+        assertFalse(repository.loadMetadata(root)!!.epubRemoved)
+    }
+
+    @Test fun completionAloneCountsAsLocalDataForPlaceholdersAndStatisticsArchives() = runBlocking {
+        val live = local(epub = false)
+        val archive = storage.bookDirectory("archived", archived = true)
+        val metadata = repository.loadMetadata(live)!!
+        for (root in listOf(live, archive)) {
+            repository.sidecarDataSource.saveMetadata(root, metadata.copy(folder = root.name))
+            assertFalse(storage.hasData())
+            for (date in listOf(0L, 1234L)) {
+                repository.sidecarDataSource.saveMetadata(root, metadata.copy(folder = root.name, completed = Timestamped(10, date)))
+                assertTrue(storage.hasData())
+            }
+            repository.sidecarDataSource.saveMetadata(root, metadata.copy(folder = root.name, completed = Timestamped(11, null)))
+            assertFalse(storage.hasData())
+        }
+    }
+
+    @Test fun recoverySnapshotCannotRemoveAReplacementWithANewIdentity() = runBlocking {
+        val root = local()
+        val old = repository.loadMetadata(root)!!
+        storage.prepareLibrary()
+        val source = storage.state.books.getValue(root.name).sources.getValue(SyncFileType.epub)
+        storage.updateRecord(root.name) { it.copy(files = mapOf(SyncFileType.epub to Timestamped(source + 1, null))) }
+        val replacement = old.copy(id = "REPLACEMENT")
+        repository.sidecarDataSource.saveMetadata(root, replacement)
+        assertEquals(replacement, storage.reconcileEpubRemovals(listOf(BookEntry(root, old))).single().metadata)
+        assertTrue(root.resolve("book-a.epub").isFile)
+    }
+
+    @Test fun loadsLegacyCachedTombstoneWithoutACloudConnection() = runBlocking {
+        val root = local()
+        val original = repository.loadMetadata(root)!!
+        storage.prepareLibrary()
+        val source = storage.state.books.getValue(root.name).sources.getValue(SyncFileType.epub)
+        storage.updateRecord(root.name) { it.copy(files = mapOf(SyncFileType.epub to Timestamped(source + 1, null)), pending = false) }
+        storage.save()
+        val entry = storage.reconcileEpubRemovals(listOf(BookEntry(root, original))).single()
+        assertTrue(entry.metadata.epubRemoved)
+        assertFalse(root.resolve("book-a.epub").exists())
+        assertEquals(entry.metadata, repository.loadMetadata(root))
+        assertEquals(listOf(entry), storage.reconcileEpubRemovals(listOf(entry)))
+    }
+
+    @Test fun interruptedRemovalResumesFromPersistedIntent() = runBlocking {
+        val root = local()
+        val metadata = repository.loadMetadata(root)!!.copy(completed = Timestamped(1, 0L))
+        repository.saveMetadata(root, metadata)
+        val transcript = root.resolve("sasayaki_transcript.json").apply { mkdir(); resolve("block").writeText("") }
+        assertTrue(runCatching { storage.removeBookEpub(BookEntry(root, metadata)) }.isFailure)
+        assertTrue(repository.loadMetadata(root)!!.epubRemoved)
+        assertNull(repository.epubFile(root))
+        assertTrue(transcript.deleteRecursively())
+        val restarted = SyncStorage(temporary.root, repository, Dispatchers.IO)
+        val book = restarted.loadBook(root.name)!!
+        assertNull(book.files.getValue(SyncFileType.epub).value)
+        assertNull(repository.loadMetadata(root)!!.epub)
+        assertFalse(root.resolve("book-a.epub").exists())
+        restarted.removeBookEpub(BookEntry(root, metadata))
+        assertEquals(book, restarted.loadBook(root.name))
     }
 
     @Test fun deletionKeepsSessionsAndReimportAdvancesGeneration() = runBlocking {

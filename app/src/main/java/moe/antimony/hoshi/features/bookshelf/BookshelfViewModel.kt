@@ -193,6 +193,10 @@ internal class BookshelfViewModel : ViewModel {
     }
 
     fun openBook(entry: BookEntry) {
+        if (entry.metadata.epubRemoved) {
+            _uiState.update { it.copy(errorMessage = UiText.Resource(R.string.bookshelf_epub_archived)) }
+            return
+        }
         if (openingBookId == entry.metadata.id) return
         openBookJob?.cancel()
         openingBookId = entry.metadata.id
@@ -636,33 +640,47 @@ internal class BookshelfViewModel : ViewModel {
         }
     }
 
-    fun markRead(entry: BookEntry) {
+    suspend fun bookEpubSize(entry: BookEntry): Long? = repository.bookEpubSize(entry)
+
+    private suspend fun saveCompletion(entry: BookEntry, date: Long, removeEpub: Boolean) {
+        if (entry.metadata.completed?.value == null) repository.markRead(entry, date)
+        else repository.updateCompletionDate(entry, date)
+        if (removeEpub) repository.removeBookEpub(entry)
+    }
+
+    fun markRead(entry: BookEntry, date: Long = System.currentTimeMillis(), removeEpub: Boolean = false) {
         launchBookshelfOperation {
-            repository.markRead(entry)
-            reloadBookEntriesSync()
+            try {
+                saveCompletion(entry, date, removeEpub)
+            } finally {
+                reloadBookEntriesSync()
+            }
         }
     }
 
-    internal fun markSelectedBooks(action: BookshelfMarkAction) {
+    internal fun markSelectedBooks(
+        action: BookshelfMarkAction,
+        date: Long = System.currentTimeMillis(),
+        removeEpub: Boolean = false,
+        confirmedIds: Set<String> = _uiState.value.selectedBookIds,
+    ) {
         val state = _uiState.value
         if (!state.isSelecting || state.isMarkingBooks) return
-        val targets = state.bookEntries.filter {
-            it.metadata.id in state.selectedBookIds && action.appliesTo(state.bookReadingStateById[it.metadata.id])
-        }
+        val targets = state.markTargets(action).filter { it.metadata.id in confirmedIds }
         if (targets.isEmpty()) return
         _uiState.update { it.copy(isMarkingBooks = true) }
         launchBookshelfOperation {
             try {
                 for (entry in targets) {
                     when (action) {
-                        BookshelfMarkAction.Read -> repository.markRead(entry)
+                        BookshelfMarkAction.Read -> saveCompletion(entry, date, removeEpub && targets.size == 1)
                         BookshelfMarkAction.Unread -> repository.markUnread(entry)
                     }
                 }
             } finally {
                 // Earlier books may already have changed if a later write fails.
                 try {
-                    refreshBookProgress(targets)
+                    reloadBookEntriesSync()
                 } finally {
                     _uiState.update { it.copy(isMarkingBooks = false) }
                 }

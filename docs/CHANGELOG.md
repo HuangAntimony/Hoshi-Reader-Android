@@ -7,6 +7,9 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Added
 
+- The sort button inside a custom shelf lets you drag books into an order that syncs through Hoshi Drive or restore the library order.
+- Choose or edit a completion date, including “Date unknown,” for local books and cloud books with a known length.
+- When marking a local book as finished or editing its completion date, you can remove its EPUB across synced devices while keeping the cover and reading history.
 - In **Spines** view, books share a height that scales with the shelf width, grow thicker with book length up to 250,000 characters, and leave room for two columns of title text even on thin books.
 - Spines use cover colors on standard displays and monochrome outlines in E-ink mode, with matching book sizes, enlarged short titles, and a reading percentage at the foot.
 - Even when Reading shows only its first row of spines, you can tap to open or select a book, long-press for its menu, or swipe across rows from a book or empty space to preview each full cover until you lift your finger.
@@ -14,6 +17,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Changed
 
+- With recent sorting, the Completed shelf shows dated books first, most recently finished at the top.
 - In continuous mode, you can scroll and select text across chapters, and the page stays still when you swipe past either end of the book. ([#110](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/110), [#185](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/185))
 - Drag a slider to set the font size or page margins, or use + and − to adjust them one step at a time.
 - When you tap a word in the reader, the first dictionary definition appears while the rest of the entry loads, and tapping another word while the popup is open switches to it sooner.
@@ -34,6 +38,8 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Fixed
 
+- Syncing from Android preserves completion dates recorded on another device.
+- Downloading a Hoshi Drive book restores its reading position to the corresponding chapter, whether you download it in advance or open it directly.
 - Dragging a dictionary to the edge of the list scrolls to offscreen entries, and releasing it places the card in the highlighted slot.
 - The previous and next buttons on Bluetooth headsets and car controls now follow your audiobook **Skip Action** setting. ([#186](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/186))
 - About now shows a dialog when a manual update check fails and no longer repeats old preview download errors when you return.

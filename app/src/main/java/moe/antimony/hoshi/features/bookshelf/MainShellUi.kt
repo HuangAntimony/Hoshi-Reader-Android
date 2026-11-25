@@ -241,7 +241,7 @@ fun bookshelfSections(
         val reading = entries
             .filter { entry ->
                 val progress = progressById[entry.metadata.id] ?: 0.0
-                progress > 0.0 && progress < 0.999
+                entry.metadata.completed?.value == null && progress > 0.0 && !isBookCompleted(progress)
             }
             .sortedForShelf()
         if (reading.isNotEmpty()) {

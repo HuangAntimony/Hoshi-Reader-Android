@@ -33,7 +33,8 @@ class BookReadingStateTest {
         repository.statisticsStore.applySessions(root, sessions)
 
         assertTrue(repository.loadReadingState(root).canMarkRead)
-        repository.markRead(root)
+        val completedDate = 1_700_000_000_000L
+        repository.markRead(root, completedDate)
 
         val bookmark = repository.loadBookmark(root)!!
         assertEquals(7, bookmark.chapterIndex)
@@ -41,18 +42,91 @@ class BookReadingStateTest {
         assertEquals(200, bookmark.characterCount)
         assertNotNull(bookmark.lastModified)
         assertEquals(sessions, repository.loadSessions(root))
-        assertEquals(BookReadingState(1.0, canMarkRead = true, canMarkUnread = true, totalCharacters = 200), repository.loadReadingState(root))
+        assertEquals(completedDate, repository.loadMetadata(root)!!.completed!!.value)
+        assertEquals(BookReadingState(1.0, canMarkRead = false, canMarkUnread = true, totalCharacters = 200), repository.loadReadingState(root))
     }
 
-    @Test fun markReadRequiresBookInfoEvenWhenAnEpubOrTotalCountExists() = runBlocking {
+    @Test fun markReadUsesThePublishedTotalBeforeBookInfoIsAvailable() = runBlocking {
         for (epub in listOf(null, "book.epub")) {
             val root = book(if (epub == null) "cloud" else "local", epub)
             repository.saveBookmark(root, Bookmark(0, 0.5, 100, 10.0))
-            val before = repository.loadBookmark(root)
-            assertEquals(BookReadingState(0.5, canMarkRead = false, canMarkUnread = true, totalCharacters = 200), repository.loadReadingState(root))
+            assertEquals(BookReadingState(0.5, canMarkRead = true, canMarkUnread = true, totalCharacters = 200), repository.loadReadingState(root))
             repository.markRead(root)
-            assertEquals(before, repository.loadBookmark(root))
+            val bookmark = repository.loadBookmark(root)!!
+            assertEquals(Bookmark(0, 1.0, 200, bookmark.lastModified), bookmark)
+            assertNotNull(bookmark.lastModified)
+            assertFalse(repository.loadReadingState(root).canMarkRead)
         }
+    }
+
+    @Test fun missingOrNonpositiveCloudCountsCannotCreateCompletion() = runBlocking {
+        for (count in listOf(null, 0, -1)) {
+            val root = book("count-$count")
+            repository.saveMetadata(root, repository.loadMetadata(root)!!.copy(characterCount = count))
+            assertFalse(repository.loadReadingState(root).canMarkRead)
+            repository.markRead(root)
+            assertNull(repository.loadBookmark(root))
+            assertNull(repository.loadMetadata(root)!!.completed)
+        }
+    }
+
+    @Test fun completionCanBeRecordedAtTheEndAndClearedWithoutProgressOrSessions() = runBlocking {
+        val root = book()
+        repository.saveBookmark(root, Bookmark(1, 1.0, 200, 20.0))
+        assertTrue(repository.loadReadingState(root).canMarkRead)
+        repository.markRead(root, 1_000L)
+        val completion = repository.loadMetadata(root)!!.completed!!
+        repository.markRead(root, 2_000L)
+        assertEquals(completion, repository.loadMetadata(root)!!.completed)
+        repository.saveBookmark(root, Bookmark(0, 0.0, 0))
+        assertTrue(repository.loadReadingState(root).canMarkUnread)
+        repository.markUnread(root)
+        val cleared = repository.loadMetadata(root)!!.completed!!
+        assertNull(cleared.value)
+        assertTrue(cleared.modified > completion.modified)
+        assertFalse(repository.loadReadingState(root).canMarkUnread)
+    }
+
+    @Test fun archivedEpubRejectsStaleReadAndUnreadActions() = runBlocking {
+        val root = book()
+        val metadata = repository.loadMetadata(root)!!.copy(epubRemoved = true)
+        repository.saveMetadata(root, metadata)
+        val bookmark = Bookmark(0, 0.5, 100, 42.0)
+        repository.saveBookmark(root, bookmark)
+        val state = repository.loadReadingState(root)
+        assertFalse(state.canMarkRead)
+        assertFalse(state.canMarkUnread)
+        repository.markRead(root)
+        repository.markUnread(root)
+        assertEquals(bookmark, repository.loadBookmark(root))
+        assertEquals(metadata, repository.loadMetadata(root))
+    }
+
+    @Test fun markingAnOldEntryLeavesItsReplacementUntouched() = runBlocking {
+        val root = book()
+        val current = repository.loadMetadata(root)!!
+        val bookmark = Bookmark(0, 0.5, 100, 42.0)
+        repository.saveBookmark(root, bookmark)
+        val stale = BookEntry(root, current.copy(id = "previous"))
+        repository.markRead(root, 1_000L, stale.metadata.id)
+        repository.markUnread(root, stale.metadata.id)
+        assertEquals(bookmark, repository.loadBookmark(root))
+        assertNull(repository.loadMetadata(root)!!.completed)
+        repository.markRead(root, 1_000L, current.id)
+        repository.updateCompletionDate(stale, 2_000L)
+        assertEquals(1_000L, repository.loadMetadata(root)!!.completed!!.value)
+    }
+
+    @Test fun failedBookmarkWriteDoesNotPublishACompletionDate() = runBlocking {
+        val root = book()
+        val metadata = repository.loadMetadata(root)
+        root.resolve("bookmark.json").mkdir()
+        val changes = mutableListOf<String>()
+        repository.onBookChange = { key, _ -> changes += key }
+
+        assertTrue(runCatching { repository.markRead(root) }.isFailure)
+        assertEquals(metadata, repository.loadMetadata(root))
+        assertTrue(changes.isEmpty())
     }
 
     @Test fun unreadActionRecognizesEachBookmarkCoordinateAndLiveStatistics() = runBlocking {
@@ -73,7 +147,8 @@ class BookReadingStateTest {
         val root = book()
         val sync = SyncStorage(temporary.root, repository, Dispatchers.IO)
         repository.saveBookInfo(root, BookInfo(200, mapOf("one" to BookInfo.ChapterInfo(0, 0, 200))))
-        repository.saveBookmark(root, Bookmark(0, 0.75, 150, 10.0))
+        // A bookmark previously synced from a device with a fast clock must also be reset.
+        repository.saveBookmark(root, Bookmark(0, 0.75, 150, repository.currentAppleReferenceDateSeconds() + 86_400))
         val session = ReadingSession(0, 10, 150, 5.0)
         val sessions = mapOf("A" to Timestamped<ReadingSession?>(1, session), "DELETED" to Timestamped<ReadingSession?>(2, null))
         repository.statisticsStore.applySessions(root, sessions)

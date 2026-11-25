@@ -112,9 +112,10 @@ internal fun MoveDestinationItems(
 internal fun ReadingStateActions(
     canMarkRead: Boolean,
     canMarkUnread: Boolean,
+    editDate: Boolean = false,
     onMark: (BookshelfMarkAction) -> Unit,
 ) {
-    BookActionItem(R.string.bookshelf_read, Icons.Rounded.Check, enabled = canMarkRead) { onMark(BookshelfMarkAction.Read) }
+    BookActionItem(if (editDate) R.string.bookshelf_completion_date else R.string.bookshelf_read, Icons.Rounded.Check, enabled = editDate || canMarkRead) { onMark(BookshelfMarkAction.Read) }
     BookActionItem(R.string.bookshelf_unread, Icons.Rounded.Close, enabled = canMarkUnread) { onMark(BookshelfMarkAction.Unread) }
 }
 

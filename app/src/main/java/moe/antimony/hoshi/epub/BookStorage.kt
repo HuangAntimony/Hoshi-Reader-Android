@@ -50,9 +50,18 @@ data class BookMetadata(
     val characterCount: Int? = null,
     val shelves: Map<String, moe.antimony.hoshi.features.sync.Timestamped<Boolean>>? = null,
     val completed: moe.antimony.hoshi.features.sync.Timestamped<Long?>? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val epubRemoved: Boolean = false,
 ) {
     val displayTitle: String
         get() = renamedTitle?.takeIf { it.isNotBlank() } ?: title.orEmpty()
+}
+
+internal fun BookMetadata.withCompletionDate(date: Long?): BookMetadata {
+    val last = completed?.modified ?: 0L
+    val stamp = maxOf(System.currentTimeMillis(), (last.coerceAtMost(Long.MAX_VALUE - 1) + 1))
+    return copy(completed = moe.antimony.hoshi.features.sync.Timestamped(stamp, date))
 }
 
 @Serializable

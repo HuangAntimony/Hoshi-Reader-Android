@@ -26,6 +26,7 @@ internal fun bookshelfHomeContent(
     progressById: Map<String, Double>,
     pendingOrder: List<String>?,
     showCompleted: Boolean,
+    sortByCompletionDate: Boolean = true,
 ): BookshelfHomeContent {
     val shelvesByKey = shelves.associateBy { it.name.syncKey() }
     val orderedShelves = if (pendingOrder != null &&
@@ -39,11 +40,13 @@ internal fun bookshelfHomeContent(
     }
     val sectionsByShelf = sections.filter { it.shelfName != null }.associateBy { it.shelfName }
     val completed = if (showCompleted) {
-        books.filter { isBookCompleted(progressById[it.metadata.id] ?: 0.0) }
+        val finished = books.filter { it.metadata.completed?.value != null || isBookCompleted(progressById[it.metadata.id] ?: 0.0) }
+        if (sortByCompletionDate) finished.sortedByDescending { it.metadata.completed?.value?.takeUnless { date -> date == 0L } } else finished
     } else {
         emptyList()
     }
 
+    val completedIds = completed.mapTo(mutableSetOf()) { it.metadata.id }
     return BookshelfHomeContent(
         reading = sections.firstOrNull { it.isReading },
         shelves = orderedShelves.map { shelf ->
@@ -59,7 +62,10 @@ internal fun bookshelfHomeContent(
         completed = completed.takeIf { it.isNotEmpty() }?.let {
             BookshelfSectionModel("Completed", it, titleRes = R.string.bookshelf_section_completed, isCollapsible = true)
         },
-        unshelved = sections.firstOrNull { it.titleRes == R.string.bookshelf_section_unshelved },
+        unshelved = sections.firstOrNull { it.titleRes == R.string.bookshelf_section_unshelved }?.let { section ->
+            val remaining = section.books.filterNot { it.metadata.id in completedIds }
+            section.copy(books = remaining).takeIf { remaining.isNotEmpty() }
+        },
     )
 }
 

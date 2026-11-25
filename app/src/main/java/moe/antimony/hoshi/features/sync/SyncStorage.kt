@@ -1,6 +1,7 @@
 package moe.antimony.hoshi.features.sync
 
 import java.io.File
+import java.nio.file.Files
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -14,16 +15,20 @@ import moe.antimony.hoshi.di.IoDispatcher
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookRepository
+import moe.antimony.hoshi.epub.EpubBookParser
 import moe.antimony.hoshi.epub.Bookmark
 import moe.antimony.hoshi.epub.ReadingSessions
 import moe.antimony.hoshi.epub.SasayakiPlaybackData
 import moe.antimony.hoshi.epub.writeBookJson
+import moe.antimony.hoshi.epub.writeBookCoverThumbnail
+import moe.antimony.hoshi.features.sasayaki.SasayakiTranscriptStore
 
 @Singleton
 class SyncStorage @Inject constructor(
     @param:FilesDir private val filesDir: File,
     private val books: BookRepository,
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    private val epubParser: EpubBookParser = EpubBookParser(),
 ) {
     private val mutableRecords = MutableStateFlow(SyncState())
     val records = mutableRecords.asStateFlow()
@@ -104,17 +109,30 @@ class SyncStorage @Inject constructor(
     suspend fun resetSyncState() = transaction {
         state = state.copy(books = state.books.filterKeys { books.loadMetadata(resolveBookDirectory(it)) != null })
         for ((key, record) in state.books) {
-            val archived = books.loadMetadata(bookDirectory(key)) == null
-            updateRecord(key) { record.copy(generation = if (archived) 0 else 1, deleted = archived, files = emptyMap(), attached = false, pending = true) }
+            val root = bookDirectory(key)
+            val metadata = books.loadMetadata(root)
+            val archived = metadata == null
+            val removal = metadata?.let(record::unappliedEpubRemoval)
+            if (metadata != null && metadata.epub == null && removal != null) {
+                removeEpubPayload(root, metadata)
+                sidecars.saveMetadata(root, metadata.copy(epubRemoved = true))
+            }
+            val files = if (metadata?.epubRemoved == true || removal != null) {
+                val modified = maxOf(record.sources[SyncFileType.epub] ?: 0L, record.files[SyncFileType.epub]?.modified ?: 0L)
+                mapOf(SyncFileType.epub to Timestamped<String?>(modified, null))
+            } else emptyMap()
+            updateRecord(key) { record.copy(generation = if (archived) 0 else 1, deleted = archived, files = files, attached = false, pending = true) }
         }
         setShelvesPending(true)
         saveChanges()
     }
 
     suspend fun hasData(): Boolean = transaction {
-        bookDirectories().any { root ->
+        bookDirectoryCandidates().any { root ->
+            val metadata = books.loadMetadata(root) ?: return@any false
+            if (metadata.completed?.value != null) return@any true
             if (root.parentFile!!.name == "statistics_archive") statistics.loadSessions(root).values.any { it.value != null }
-            else books.loadMetadata(root)?.epub != null
+            else metadata.epub != null || metadata.epubRemoved || state.books[root.name.syncKey()]?.unappliedEpubRemoval(metadata) != null
         }
     }
 
@@ -177,6 +195,10 @@ class SyncStorage @Inject constructor(
         if (state.books[key] != null) return@transaction
         val archived = root.parentFile!!.name == "statistics_archive"
         var record = SyncRecord(generation = if (archived) 0 else 1, deleted = archived)
+        if (!archived && books.loadMetadata(root)?.epubRemoved == true) {
+            val stamp = System.currentTimeMillis()
+            record = record.copy(files = mapOf(SyncFileType.epub to Timestamped(stamp, null)), sources = mapOf(SyncFileType.epub to stamp))
+        }
         for (type in SyncFileType.entries) {
             if (sourceURL(key, type) != null) record = record.copy(sources = record.sources + (type to System.currentTimeMillis()))
         }
@@ -184,10 +206,19 @@ class SyncStorage @Inject constructor(
     }
 
     suspend fun loadBook(key: String, remote: SyncBook? = null): SyncBook? = transaction {
-        val record = state.books[key] ?: return@transaction null
         val root = resolveBookDirectory(key)
-        val metadata = books.loadMetadata(root)
-            ?: return@transaction if (remote != null && record.deleted) SyncBook(record.generation, true, remote.metadata, characterCount = remote.characterCount, files = record.files, completed = remote.completed) else null
+        val metadata = books.loadMetadata(root)?.let { stored ->
+            val pendingStamp = state.books[key]?.unappliedEpubRemoval(stored)
+            when {
+                stored.epubRemoved && stored.epub != null -> finishEpubRemoval(root, stored, resuming = true)
+                stored.epub == null && pendingStamp != null -> applyStoredEpubRemoval(root, stored, pendingStamp)
+                else -> stored
+            }
+        }
+        val record = state.books[key] ?: return@transaction null
+        if (metadata == null) {
+            return@transaction if (remote != null && record.deleted) SyncBook(record.generation, true, remote.metadata, characterCount = remote.characterCount, files = record.files, completed = remote.completed) else null
+        }
         var book = SyncBook(
             generation = record.generation,
             deleted = record.deleted,
@@ -223,12 +254,24 @@ class SyncStorage @Inject constructor(
         val root = bookDirectory(folder, book.deleted)
         val stored = book.deleted && book.sessions.isEmpty() && book.completed == null
         val oldMetadata = books.loadMetadata(root)
+        val published = book.files[SyncFileType.epub]
+        val localSource = oldRecord?.sources?.get(SyncFileType.epub) ?: Long.MIN_VALUE
+        val epubRemoved = !book.deleted && when {
+            published == null -> oldMetadata?.epubRemoved == true
+            published.modified < localSource -> oldMetadata?.epubRemoved == true
+            published.modified == localSource && oldMetadata?.epub != null -> false
+            else -> published.value == null
+        }
+        if (epubRemoved && oldMetadata?.epubRemoved != true) {
+            removeEpubPayload(root, oldMetadata)
+        }
         val title = oldMetadata?.title ?: book.metadata.value.title
         val metadata = BookMetadata(
             id = oldMetadata?.id ?: UUID.randomUUID().toString().uppercase(),
             title = title,
             author = book.metadata.value.author,
-            epub = oldMetadata?.epub,
+            epub = oldMetadata?.epub.takeUnless { epubRemoved },
+            epubRemoved = epubRemoved,
             cover = oldMetadata?.cover,
             folder = oldMetadata?.folder ?: folder,
             lastAccess = if (!book.deleted && book.bookmark != null) maxOf(oldMetadata?.lastAccess ?: DistantPast.appleDateSeconds(), book.bookmark.modified.appleDateSeconds()) else oldMetadata?.lastAccess ?: DistantPast.appleDateSeconds(),
@@ -247,6 +290,9 @@ class SyncStorage @Inject constructor(
         var record = (state.books[key] ?: SyncRecord(book.generation, book.deleted)).copy(
             generation = book.generation, deleted = book.deleted, files = book.files, attached = true,
         )
+        if (epubRemoved && published != null && published.value == null && published.modified > localSource) {
+            record = record.copy(sources = record.sources + (SyncFileType.epub to published.modified))
+        }
         if (statistics.loadSessions(root) != book.sessions) {
             statistics.applySessions(root, book.sessions)
             changed = true
@@ -307,15 +353,101 @@ class SyncStorage @Inject constructor(
         statistics.restore(book.folder)
         prepareBook(root)
         for (type in SyncFileType.entries) if (sourceURL(key, type) != null) markFileChanged(key, type)
-        updateRecord(key) { it.copy(pending = true) }
+        updateRecord(key) { it.copy(pending = true, cleanup = it.cleanup + it.generation) }
         saveChanges()
+    }
+
+    suspend fun removeBookEpub(entry: BookEntry) = books.workRegistry.delete(entry.root) {
+        transaction {
+            val root = entry.root
+            val metadata = books.loadMetadata(root) ?: return@transaction
+            if (metadata.id != entry.metadata.id || metadata.epub == null) return@transaction
+            if (!metadata.epubRemoved && (metadata.completed?.value == null || metadata.epub != entry.metadata.epub)) return@transaction
+            prepareBook(root)
+            // Keep the exact payload path until cleanup completes. On interruption, a shelf
+            // load or sync resumes this intent before publishing the book again.
+            val removing = metadata.copy(epubRemoved = true)
+            if (!metadata.epubRemoved) sidecars.saveMetadata(root, removing)
+            finishEpubRemoval(root, removing, resuming = metadata.epubRemoved)
+            Unit
+        }
+    }
+
+    /** Also projects file tombstones cached by Android versions predating EPUB removal. */
+    suspend fun reconcileEpubRemovals(entries: List<BookEntry>): List<BookEntry> {
+        fun needsRecovery(entry: BookEntry) = entry.metadata.epubRemoved && entry.metadata.epub != null ||
+            state.books[entry.root.name.syncKey()]?.unappliedEpubRemoval(entry.metadata) != null
+        val pending = transaction { entries.filter(::needsRecovery).toSet() }
+        if (pending.isEmpty()) return entries
+        return entries.mapNotNull { entry ->
+            if (entry !in pending) return@mapNotNull entry
+            books.workRegistry.delete(entry.root) {
+                transaction {
+                    val metadata = books.loadMetadata(entry.root) ?: return@transaction null
+                    if (metadata.id != entry.metadata.id) return@transaction entry.copy(metadata = metadata)
+                    val stamp = state.books[entry.root.name.syncKey()]?.unappliedEpubRemoval(metadata)
+                    entry.copy(metadata = when {
+                        metadata.epubRemoved && metadata.epub != null -> finishEpubRemoval(entry.root, metadata, resuming = true)
+                        stamp != null -> applyStoredEpubRemoval(entry.root, metadata, stamp)
+                        else -> metadata
+                    })
+                }
+            }
+        }
+    }
+
+    private suspend fun applyStoredEpubRemoval(root: File, metadata: BookMetadata, stamp: Long): BookMetadata {
+        val key = root.name.syncKey()
+        removeEpubPayload(root, metadata)
+        val removed = metadata.copy(epub = null, epubRemoved = true)
+        sidecars.saveMetadata(root, removed)
+        updateRecord(key) { record ->
+            record.copy(files = record.files + (SyncFileType.epub to Timestamped(stamp, null)),
+                sources = record.sources + (SyncFileType.epub to stamp), pending = true, cleanup = record.cleanup + record.generation)
+        }
+        saveChanges()
+        return removed
+    }
+
+    private suspend fun finishEpubRemoval(root: File, metadata: BookMetadata, resuming: Boolean): BookMetadata {
+        val key = root.name.syncKey()
+        prepareBook(root)
+        val cover = books.coverFile(BookEntry(root, metadata))
+        val archivedCover = root.resolve("cover_archived.jpg")
+        val coverChanged = cover != null && cover.canonicalFile != archivedCover.canonicalFile &&
+            try { writeBookCoverThumbnail(cover, archivedCover, 720) } catch (_: java.io.IOException) { false }
+        val recoveredCover = resuming && cover == null && metadata.cover != null && archivedCover.isFile
+        markFileChanged(key, SyncFileType.epub)
+        if (coverChanged) markFileChanged(key, SyncFileType.cover)
+        updateRecord(key) { record ->
+            val stamp = record.sources.getValue(SyncFileType.epub)
+            record.copy(files = record.files + (SyncFileType.epub to Timestamped(stamp, null)), cleanup = record.cleanup + record.generation)
+        }
+        save()
+        removeEpubPayload(root, metadata)
+        if (coverChanged) Files.deleteIfExists(cover.toPath())
+        val archived = metadata.copy(epub = null,
+            cover = if (coverChanged || recoveredCover) "Books/${root.name}/${archivedCover.name}" else metadata.cover)
+        sidecars.saveMetadata(root, archived)
+        notifyBooksChanged()
+        onChange?.invoke()
+        return archived
+    }
+
+    private suspend fun removeEpubPayload(root: File, metadata: BookMetadata?) {
+        Files.deleteIfExists(root.resolve(SasayakiTranscriptStore.FileName).toPath())
+        if (metadata?.epub != null) books.epubFile(root, metadata.copy(epubRemoved = false))?.let { epub ->
+            epubParser.removePackedExtraction(epub)
+            Files.deleteIfExists(epub.toPath())
+        }
     }
 
     suspend fun deleteLocalBook(key: String) = books.workRegistry.delete(bookDirectory(key)) {
         transaction {
             val root = bookDirectory(key)
-            val metadata = books.loadMetadata(root)!!
-            root.resolve(metadata.epub!!).delete()
+            val metadata = books.loadMetadata(root) ?: return@transaction
+            if (metadata.epub == null || metadata.epubRemoved) return@transaction
+            books.epubFile(root, metadata)?.let { Files.deleteIfExists(it.toPath()) }
             sidecars.saveMetadata(root, metadata.copy(epub = null))
             updateRecord(key) { it.copy(sources = it.sources - SyncFileType.epub) }
             save()
@@ -359,7 +491,11 @@ class SyncStorage @Inject constructor(
     }
 
     suspend fun markFileChanged(key: String, fileType: SyncFileType) = transaction {
-        updateRecord(key) { it.copy(sources = it.sources + (fileType to System.currentTimeMillis()), pending = true) }
+        updateRecord(key) { record ->
+            val previous = maxOf(record.sources[fileType] ?: Long.MIN_VALUE, record.files[fileType]?.modified ?: Long.MIN_VALUE)
+            val stamp = maxOf(System.currentTimeMillis(), previous + 1)
+            record.copy(sources = record.sources + (fileType to stamp), pending = true)
+        }
     }
 
     suspend fun handleShelvesChange() = transaction {
@@ -380,7 +516,7 @@ class SyncStorage @Inject constructor(
         val root = resolveBookDirectory(key)
         val metadata = books.loadMetadata(root)
         when (fileType) {
-            SyncFileType.epub -> metadata?.epub?.let { root.resolve(it) }
+            SyncFileType.epub -> metadata?.takeUnless { it.epubRemoved }?.epub?.let { root.resolve(it) }
             SyncFileType.cover -> metadata?.let { books.coverFile(BookEntry(root, it)) }
             SyncFileType.sasayaki -> root.resolve("sasayaki_match.json").takeIf { it.isFile }
         }
@@ -413,7 +549,7 @@ class SyncStorage @Inject constructor(
             books.coverFile(BookEntry(root, metadata))?.delete()
             listOf("bookinfo.json", "sasayaki_match.json", "sasayaki_transcript.json", "bookmark.json", "highlights.json").forEach { root.resolve(it).delete() }
             books.loadSasayakiPlayback(root)?.let { sidecars.saveSasayakiPlayback(root, it.copy(lastPosition = 0.0, delay = 0.0, rate = 1f, modified = null)) }
-            sidecars.saveMetadata(root, metadata.copy(epub = null, cover = null))
+            sidecars.saveMetadata(root, metadata.copy(epub = null, epubRemoved = false, cover = null))
         }
         updateRecord(key) { it.copy(sources = emptyMap()) }
     }
@@ -450,6 +586,17 @@ class SyncStorage @Inject constructor(
     companion object {
         const val DistantPast = -62_135_769_600_000L
     }
+}
+
+internal fun SyncRecord.unappliedEpubRemoval(metadata: BookMetadata): Long? {
+    if (deleted || metadata.epubRemoved) return null
+    val reference = files[SyncFileType.epub]
+    val source = sources[SyncFileType.epub]
+    // Desktop records an offline removal by bumping its source stamp after
+    // clearing metadata.epub. Its published reference can still name the old file.
+    if (metadata.epub == null && source != null && (reference == null || source > reference.modified)) return source
+    if (reference == null || reference.value != null) return null
+    return reference.modified.takeIf { source == null || it > source || it == source && metadata.epub == null }
 }
 
 internal fun findSyncBookDirectory(directory: File, folder: String): File {

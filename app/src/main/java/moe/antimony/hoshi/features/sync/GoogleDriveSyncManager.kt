@@ -37,8 +37,11 @@ import moe.antimony.hoshi.di.FilesDir
 import moe.antimony.hoshi.di.IoDispatcher
 import moe.antimony.hoshi.di.MainDispatcher
 import moe.antimony.hoshi.epub.BookEntry
+import moe.antimony.hoshi.epub.fitUtf8PathComponent
+import moe.antimony.hoshi.epub.MAX_PATH_COMPONENT_UTF8_BYTES
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookRepository
+import moe.antimony.hoshi.epub.EpubBookParser
 import moe.antimony.hoshi.epub.writeBookJson
 import moe.antimony.hoshi.features.bookshelf.BookCoverSource
 import moe.antimony.hoshi.features.bookshelf.toBookCoverSource
@@ -152,6 +155,7 @@ class GoogleDriveSyncManager internal constructor(
     nowMillis: () -> Long = { System.nanoTime() / 1_000_000 },
     private val authorizationRecoveryRequired: suspend () -> Boolean = { false },
     private val completeAuthorizationRecovery: suspend () -> Unit = {},
+    private val epubParser: EpubBookParser = EpubBookParser(),
 ) {
     @Inject constructor(
         store: SyncStorage,
@@ -166,9 +170,10 @@ class GoogleDriveSyncManager internal constructor(
         @ApplicationScope scope: CoroutineScope,
         @MainDispatcher mainDispatcher: CoroutineDispatcher,
         @IoDispatcher ioDispatcher: CoroutineDispatcher,
+        epubParser: EpubBookParser,
     ) : this(store, drive, client, settings, books, filesDir, scope, mainDispatcher, ioDispatcher,
         { auth.status(SyncProvider.Gdrive).isLinked }, auth::revokeAccess, ttu::clearCache, fileTransfer,
-        SystemClock::elapsedRealtime, auth::recoveryRequired, auth::completeRecovery)
+        SystemClock::elapsedRealtime, auth::recoveryRequired, auth::completeRecovery, epubParser)
 
     private val mutableState = MutableStateFlow(GoogleDriveSyncState())
     val state = mutableState.asStateFlow()
@@ -766,7 +771,7 @@ class GoogleDriveSyncManager internal constructor(
             if (source != null) {
                 optionalQueueFileInfo { store.sourceURL(key, type) }?.let { file ->
                     val payload = SyncPayload(key, type, record.generation, record.deleted, source,
-                        SyncTransferDirection.Upload, uploadName(type, source, file))
+                        SyncTransferDirection.Upload, record.uploadName(type, source, file))
                     payloads[payload] = file.payloadSize()
                 }
             }
@@ -1159,6 +1164,13 @@ class GoogleDriveSyncManager internal constructor(
             return
         }
         val replaced = remote.generation > record.generation && (record.attached || record.deleted)
+        val publishedEpub = remote.files[SyncFileType.epub]
+        val sameLibraryBook = remote.generation == record.generation || (!record.deleted && !record.attached)
+        val removingLocalEpub = !remote.deleted && sameLibraryBook &&
+            publishedEpub != null && publishedEpub.value == null &&
+            publishedEpub.modified > (record.sources[SyncFileType.epub] ?: Long.MIN_VALUE) &&
+            publishedEpub.modified >= (record.files[SyncFileType.epub]?.modified ?: Long.MIN_VALUE) &&
+            books.loadMetadata(store.bookDirectory(key))?.epub != null
         val resetTime = books.statisticsStore.resetMinutes()
         suspend fun applyBook() = store.transaction {
             var local = store.loadBook(key, remote)!!
@@ -1171,7 +1183,7 @@ class GoogleDriveSyncManager internal constructor(
             val merged = SyncBook.merge(local, remote)
             store.applyBook(key, merged.copy(sessions = TtuStatistics.reconciled(merged.sessions, key, resetTime)))
         }
-        if (replaced || (remote.deleted && remote.generation >= record.generation)) {
+        if (replaced || removingLocalEpub || (remote.deleted && remote.generation >= record.generation)) {
             books.workRegistry.delete(store.bookDirectory(key)) {
                 stopReader?.invoke(key)
                 applyBook()
@@ -1211,16 +1223,16 @@ class GoogleDriveSyncManager internal constructor(
             }
             Triple(record, source, url)
         } ?: return
-        val name = uploadName(fileType, source, url)
+        val name = record.uploadName(fileType, source, url)
         val payload = SyncPayload(key, fileType, record.generation, record.deleted, source, SyncTransferDirection.Upload, name)
         val request = upload(listing, epoch, payload, url)
         currentCoroutineContext().ensureActive()
         store.transaction {
             if (!canPublish(key, fileType, source, record.generation)) return@transaction
             store.updateRecord(key) {
-                val old = it.files[SyncFileType.sasayaki]?.value
+                val old = it.files[fileType]?.value
                 it.copy(files = it.files + (fileType to Timestamped(source, name)), pending = true,
-                    cleanup = if (fileType == SyncFileType.sasayaki && old != null && old != name) it.cleanup + record.generation else it.cleanup)
+                    cleanup = if (old != null && old != name) it.cleanup + record.generation else it.cleanup)
             }
             listing.published = true
             store.saveChanges(false)
@@ -1336,7 +1348,7 @@ class GoogleDriveSyncManager internal constructor(
         onProgress: (Double) -> Unit = {}, retainReaderError: Boolean = false,
     ) {
         val epoch = queueEpoch
-        val (record, reference, root) = store.transaction {
+        val (record, reference, bookId) = store.transaction {
             val record = store.state.books.getValue(key)
             val reference = record.downloadReference(fileType) ?: return@transaction null
             if (reference.value == null) {
@@ -1345,7 +1357,8 @@ class GoogleDriveSyncManager internal constructor(
             }
             val root = store.bookDirectory(key, record.deleted)
             if (record.deleted && books.loadSessions(root).values.all { it.value == null }) return@transaction null
-            Triple(record, reference, root)
+            val bookId = if (fileType == SyncFileType.epub) books.loadMetadata(root)?.id ?: return@transaction null else null
+            Triple(record, reference, bookId)
         } ?: return
         val name = reference.value!!
         val payload = SyncPayload(key, fileType, record.generation, record.deleted, reference.modified, SyncTransferDirection.Download, name)
@@ -1364,16 +1377,32 @@ class GoogleDriveSyncManager internal constructor(
                 withContext(ioDispatcher) { temporary.length() }
             }
             currentCoroutineContext().ensureActive()
+            // Build from the private payload while the library stays available. Reader retries
+            // parsing on open if the downloaded EPUB cannot supply its cached facts.
+            val info = if (fileType == SyncFileType.epub) withContext(ioDispatcher) {
+                try {
+                    epubParser.readPackedBookInfo(temporary)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+            } else null
             val cover = store.transaction {
-                val current = store.state.books.getValue(key)
+                val current = store.state.books[key] ?: return@transaction null
                 if (current.generation != record.generation || current.deleted != record.deleted || current.files[fileType] != reference) return@transaction null
                 if ((current.sources[fileType] ?: Long.MIN_VALUE) >= reference.modified) return@transaction null
-                root.mkdirs()
+                val root = store.bookDirectory(key, current.deleted)
+                if (bookId != null && books.loadMetadata(root)?.id != bookId) return@transaction null
                 val fileName = if (fileType == SyncFileType.sasayaki) "sasayaki_match.json" else name
                 val destination = root.resolve(fileName)
-                Files.move(temporary.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-                val relative = "Books/" + (if (record.deleted) "statistics_archive/" else "") + root.name + "/" + fileName
-                applyDownloadedFile(key, fileType, relative, reference)
+                withContext(NonCancellable) {
+                    root.mkdirs()
+                    Files.move(temporary.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                    if (info != null) books.sidecarDataSource.saveProcessedBookInfo(root, info)
+                    val relative = "Books/" + (if (record.deleted) "statistics_archive/" else "") + root.name + "/" + fileName
+                    applyDownloadedFile(key, fileType, relative, reference)
+                }
                 destination.takeIf { fileType == SyncFileType.cover }?.toBookCoverSource()
             }
             if (cover != null && epoch == queueEpoch) {
@@ -1393,7 +1422,7 @@ class GoogleDriveSyncManager internal constructor(
             val oldPath = if (fileType == SyncFileType.epub) existing.epub?.let { root.resolve(it) } else books.coverFile(BookEntry(root, existing))
             val newPath = path?.let { filesDir.resolve(it) }
             if (oldPath != null && oldPath.canonicalFile != newPath?.canonicalFile) oldPath.delete()
-            val metadata = if (fileType == SyncFileType.epub) existing.copy(epub = path?.let { File(it).name }) else existing.copy(cover = path)
+            val metadata = if (fileType == SyncFileType.epub) existing.copy(epub = path?.let { File(it).name }, epubRemoved = path == null) else existing.copy(cover = path)
             books.sidecarDataSource.saveMetadata(root, metadata)
         }
         if (fileType == SyncFileType.sasayaki && path == null) root.resolve("sasayaki_match.json").delete()
@@ -1424,10 +1453,10 @@ class GoogleDriveSyncManager internal constructor(
                 forgetFolder(listing, key, generation)
                 currentCoroutineContext().ensureActive()
             } else if (folder != null) {
-                for (file in drive.children(folder).filter { !it.isFolder && it.name != book.files[SyncFileType.cover]?.value }) {
+                for (file in drive.children(folder).filterNot { it.isFolder }) {
                     val current = store.state.books.getValue(key)
-                    val stale = file.name.endsWith("sasayaki_match.json") && file.name != current.files[SyncFileType.sasayaki]?.value
-                    if (!current.deleted && !stale) continue
+                    if (current.pending || current.generation != book.generation) return
+                    if (current.files.values.any { it.value == file.name }) continue
                     if (file.isRecent) {
                         recent = true
                         continue
@@ -1447,8 +1476,8 @@ class GoogleDriveSyncManager internal constructor(
     private suspend fun removePlaceholders() {
         for (root in books.loadAllBooks()) {
             val book = books.loadMetadata(root) ?: continue
-            if (book.epub != null) continue
-            if (books.loadSessions(root).values.any { it.value != null }) books.statisticsStore.archiveBook(root)
+            if (book.epub != null || book.epubRemoved || store.state.books[root.name.syncKey()]?.unappliedEpubRemoval(book) != null) continue
+            if (book.completed?.value != null || books.loadSessions(root).values.any { it.value != null }) books.statisticsStore.archiveBook(root)
             else store.removeRecord(book.folder!!.syncKey())
             root.deleteRecursively()
         }
@@ -1475,8 +1504,18 @@ private inline fun <T> optionalQueueFileInfo(read: () -> T): T? =
         null
     }
 
-private fun uploadName(type: SyncFileType, source: Long, file: File): String =
-    if (type == SyncFileType.sasayaki) "$source-${file.name.syncKey()}" else file.name.syncKey()
+private fun SyncRecord.uploadName(type: SyncFileType, source: Long, file: File): String {
+    // Re-import can race deferred orphan cleanup. A fresh payload name prevents
+    // Drive's name-based deduplication from reusing the removed book's bytes.
+    val epub = files[SyncFileType.epub]
+    val afterRemoval = epub != null && epub.value == null
+    val replacingCover = type == SyncFileType.cover && files[type] != null
+    if (type == SyncFileType.sasayaki) return "$source-${file.name.syncKey()}"
+    if (!afterRemoval && !replacingCover) return file.name.syncKey()
+    val extension = file.extension.takeIf { it.length in 1..10 && it.all(Char::isLetterOrDigit) }?.let { ".$it" }.orEmpty()
+    val stem = "$source-${file.name.removeSuffix(extension).syncKey()}"
+    return stem.fitUtf8PathComponent(MAX_PATH_COMPONENT_UTF8_BYTES - extension.toByteArray().size) + extension
+}
 
 private val SyncRecord.missingEpub: Boolean
     get() = !deleted && files[SyncFileType.epub]?.let { published -> published.value != null && (sources[SyncFileType.epub]?.let { it < published.modified } ?: true) } == true

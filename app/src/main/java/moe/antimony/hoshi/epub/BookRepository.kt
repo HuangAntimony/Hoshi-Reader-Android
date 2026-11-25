@@ -36,6 +36,8 @@ import kotlinx.serialization.json.jsonObject
 import moe.antimony.hoshi.features.sync.Timestamped
 import moe.antimony.hoshi.features.sync.SyncFormat
 import moe.antimony.hoshi.features.sync.appleDateMilliseconds
+import moe.antimony.hoshi.features.sync.appleDateSeconds
+import moe.antimony.hoshi.features.sync.resolveTtuCharacterPosition
 import moe.antimony.hoshi.features.sync.syncKey
 import kotlinx.serialization.json.Json
 import moe.antimony.hoshi.di.FilesDir
@@ -165,12 +167,19 @@ class BookRepository private constructor(
     suspend fun loadMetadata(bookRoot: File): BookMetadata? =
         sidecarDataSource.loadMetadata(bookRoot)
 
-    override suspend fun saveMetadata(bookRoot: File, metadata: BookMetadata) = storageLock.withLock {
+    suspend fun saveMetadata(bookRoot: File, metadata: BookMetadata) = storageLock.withLock {
         val old = loadMetadata(bookRoot)
         val changed = old != null && (old.displayTitle != metadata.displayTitle || old.author != metadata.author)
         val completed = Timestamped.newest(old?.completed, metadata.completed)
         sidecarDataSource.saveMetadata(bookRoot, metadata.copy(completed = completed))
         if (changed || old?.completed != completed || old?.shelves != metadata.shelves || old?.characterCount != metadata.characterCount) onBookChange?.invoke(bookRoot.name.syncKey(), null)
+    }
+
+    suspend fun updateCompletionDate(entry: BookEntry, date: Long) = withContext(ioDispatcher) {
+        storageLock.withLock {
+            val metadata = loadMetadata(entry.root) ?: return@withLock
+            if (metadata.id == entry.metadata.id && metadata.completed?.value != null) saveMetadata(entry.root, metadata.withCompletionDate(date))
+        }
     }
 
     suspend fun coverFile(entry: BookEntry): File? = fileDataSource.coverFile(entry)
@@ -195,10 +204,28 @@ class BookRepository private constructor(
         metadataCoverPath(bookRoot, parsedBook.coverHref)
             ?: fileDataSource.writeCoverResource(bookRoot, parsedBook)
 
-    override suspend fun restoreCoverIfNeeded(bookRoot: File, parsedBook: EpubBook) = withContext(ioDispatcher) {
+    internal suspend fun restoreImportedCover(root: File, parsedBook: EpubBook, previous: BookMetadata): String? =
+        fileDataSource.writeCoverResource(root, parsedBook) ?: previous.cover
+
+    override suspend fun updateOpenedMetadata(entry: BookEntry, parsedBook: EpubBook): BookEntry = storageLock.withLock {
+        entry.requireCurrentEpub(loadMetadata(entry.root))
+        restoreCoverIfNeeded(entry.root, parsedBook)
+        val current = checkNotNull(loadMetadata(entry.root))
+        val opened = current.copy(
+            title = current.title ?: parsedBook.title,
+            folder = entry.root.name,
+            lastAccess = currentAppleReferenceDateSeconds(),
+            bookLanguage = current.bookLanguage ?: parsedBook.language,
+        )
+        saveMetadata(entry.root, opened)
+        entry.copy(metadata = opened)
+    }
+
+    private suspend fun restoreCoverIfNeeded(bookRoot: File, parsedBook: EpubBook) = withContext(ioDispatcher) {
         try {
             storageLock.withLock {
                 val metadata = loadMetadata(bookRoot) ?: return@withLock
+                if (metadata.epubRemoved) return@withLock
                 val current = fileDataSource.coverFile(BookEntry(bookRoot, metadata))
                 if (current != null && !current.isSvgCover()) return@withLock
                 val href = parsedBook.coverHref ?: return@withLock
@@ -451,9 +478,16 @@ class BookRepository private constructor(
     override suspend fun loadReaderBookInfo(bookRoot: File): BookInfo? =
         loadBookInfo(bookRoot)
 
-    override suspend fun saveBookInfo(bookRoot: File, bookInfo: BookInfo) = storageLock.withLock {
+    suspend fun saveBookInfo(bookRoot: File, bookInfo: BookInfo) = storageLock.withLock {
         sidecarDataSource.saveBookInfo(bookRoot, bookInfo)
         onBookChange?.invoke(bookRoot.name.syncKey(), null)
+        Unit
+    }
+
+    override suspend fun saveProcessedBookInfo(entry: BookEntry, info: BookInfo) = storageLock.withLock {
+        entry.requireCurrentEpub(loadMetadata(entry.root))
+        sidecarDataSource.saveProcessedBookInfo(entry.root, info)
+        onBookChange?.invoke(entry.root.name.syncKey(), null)
         Unit
     }
 
@@ -503,17 +537,17 @@ class BookRepository private constructor(
             val info = loadBookInfo(bookRoot)
             val bookmark = loadBookmark(bookRoot)
             val total = info?.characterCount ?: metadata.characterCount
-            val canMarkUnread = bookmark?.hasReadingProgress == true || try {
+            val canMarkUnread = !metadata.epubRemoved && (metadata.completed?.value != null || bookmark?.hasReadingProgress == true || try {
                 statisticsStore.hasLiveSessions(bookRoot.name)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 ErrorDiagnosticEvents.buffer.record(UiText.Resource(R.string.statistics_operation_failed), error)
                 false
-            }
+            })
             BookReadingState(
                 progress = if (total != null && total > 0) (bookmark?.characterCount ?: 0).toDouble().div(total).coerceIn(0.0, 1.0) else 0.0,
-                canMarkRead = info != null,
+                canMarkRead = !metadata.epubRemoved && metadata.completed?.value == null && (info != null || (total ?: 0) > 0),
                 canMarkUnread = canMarkUnread,
                 totalCharacters = total,
             )
@@ -544,31 +578,52 @@ class BookRepository private constructor(
         }
     }
 
-    suspend fun markRead(bookRoot: File) = withContext(ioDispatcher) {
+    suspend fun markRead(bookRoot: File, completedDate: Long = System.currentTimeMillis(), expectedBookId: String? = null) = withContext(ioDispatcher) {
         // Reader disposal queues saves in app scope; drain them before taking their storage lock.
         awaitReaderSaves(bookRoot)
         storageLock.withLock {
-            if (loadMetadata(bookRoot) == null) return@withLock
-            val info = loadBookInfo(bookRoot) ?: return@withLock
-            saveBookmark(bookRoot, Bookmark(
-                chapterIndex = info.chapterInfo.values.mapNotNull { it.spineIndex }.maxOrNull() ?: 0,
-                progress = 1.0,
-                characterCount = info.characterCount,
-                lastModified = currentAppleReferenceDateSeconds(),
-            ))
+            val metadata = loadMetadata(bookRoot) ?: return@withLock
+            if (expectedBookId != null && metadata.id != expectedBookId) return@withLock
+            if (metadata.epubRemoved || metadata.completed?.value != null) return@withLock
+            val info = loadBookInfo(bookRoot)
+            val count = info?.characterCount ?: metadata.characterCount?.takeIf { it > 0 } ?: return@withLock
+            val lastChapter = info?.chapterInfo?.values?.mapNotNull { it.spineIndex }?.maxOrNull() ?: 0
+            withContext(NonCancellable) {
+                saveReadingStatus(bookRoot, metadata, completedDate, Bookmark(lastChapter, 1.0, count))
+            }
         }
     }
 
-    suspend fun markUnread(bookRoot: File) = withContext(ioDispatcher) {
+    suspend fun markUnread(bookRoot: File, expectedBookId: String? = null) = withContext(ioDispatcher) {
         awaitReaderSaves(bookRoot)
         storageLock.withLock {
-            if (loadMetadata(bookRoot) == null) return@withLock
-            if (loadBookmark(bookRoot)?.hasReadingProgress != true && !statisticsStore.hasLiveSessions(bookRoot.name)) return@withLock
+            val metadata = loadMetadata(bookRoot) ?: return@withLock
+            if (expectedBookId != null && metadata.id != expectedBookId) return@withLock
+            if (metadata.epubRemoved) return@withLock
+            if (metadata.completed?.value == null && loadBookmark(bookRoot)?.hasReadingProgress != true && !statisticsStore.hasLiveSessions(bookRoot.name)) return@withLock
             withContext(NonCancellable) {
                 statisticsStore.deleteAll(bookRoot.name)
-                saveBookmark(bookRoot, Bookmark(0, 0.0, 0, currentAppleReferenceDateSeconds()))
+                // Coalescing archived statistics can also restore a newer completion record.
+                saveReadingStatus(bookRoot, checkNotNull(loadMetadata(bookRoot)), null, Bookmark(0, 0.0, 0))
             }
         }
+    }
+
+    private suspend fun saveReadingStatus(bookRoot: File, metadata: BookMetadata, completedDate: Long?, bookmark: Bookmark) {
+        val previous = loadBookmark(bookRoot)?.lastModified?.appleDateMilliseconds() ?: 0L
+        val modified = maxOf(currentAppleReferenceDateSeconds().appleDateMilliseconds(), previous.coerceAtMost(Long.MAX_VALUE - 1) + 1)
+        sidecarDataSource.saveMetadata(bookRoot, metadata.withCompletionDate(completedDate))
+        try {
+            sidecarDataSource.saveBookmark(bookRoot, bookmark.copy(lastModified = modified.appleDateSeconds()))
+        } catch (error: Exception) {
+            try {
+                sidecarDataSource.saveMetadata(bookRoot, metadata)
+            } catch (rollbackError: Exception) {
+                error.addSuppressed(rollbackError)
+            }
+            throw error
+        }
+        onBookChange?.invoke(bookRoot.name.syncKey(), null)
     }
 
     override fun currentAppleReferenceDateSeconds(): Double = clock.currentAppleReferenceDateSeconds()
@@ -607,7 +662,7 @@ class BookRepository private constructor(
     }
 
     private fun shouldMigrateLegacyExtractedBookToPackedEpub(root: File, metadata: BookMetadata?): Boolean =
-        metadata?.epub.isNullOrBlank() && root.resolve("META-INF/container.xml").isFile
+        metadata?.epubRemoved != true && metadata?.epub.isNullOrBlank() && root.resolve("META-INF/container.xml").isFile
 
     // Legacy migration for Android builds that predate iOS-compatible Books backup.
     // Once supported users have upgraded through this path, remove this function and
@@ -621,7 +676,7 @@ class BookRepository private constructor(
 
     private suspend fun migrateLegacyExtractedBookToPackedEpub(root: File, metadata: BookMetadata): BookMetadata =
         withContext(ioDispatcher) {
-            if (!metadata.epub.isNullOrBlank()) return@withContext metadata
+            if (metadata.epubRemoved || !metadata.epub.isNullOrBlank()) return@withContext metadata
             if (!root.resolve("META-INF/container.xml").isFile) return@withContext metadata
 
             val epubName = "${root.name}.epub"
@@ -717,15 +772,20 @@ data class LegacyBookMigrationProgress(
 
 interface ReaderRouteBookRepository {
     suspend fun loadBookEntry(bookId: String): BookEntry?
-    suspend fun restoreCoverIfNeeded(bookRoot: File, parsedBook: EpubBook)
-    suspend fun saveMetadata(bookRoot: File, metadata: BookMetadata)
+    suspend fun updateOpenedMetadata(entry: BookEntry, parsedBook: EpubBook): BookEntry
     suspend fun loadBookmark(bookRoot: File): Bookmark?
     suspend fun saveBookmark(bookRoot: File, bookmark: Bookmark)
     suspend fun loadSessions(bookRoot: File): ReadingSessions
     suspend fun saveTrackedSessions(bookRoot: File, sessions: ReadingSessions)
     suspend fun loadReaderBookInfo(bookRoot: File): BookInfo?
-    suspend fun saveBookInfo(bookRoot: File, bookInfo: BookInfo)
+    suspend fun saveProcessedBookInfo(entry: BookEntry, info: BookInfo)
     fun currentAppleReferenceDateSeconds(): Double
+}
+
+internal fun BookEntry.requireCurrentEpub(current: BookMetadata?) {
+    check(current != null && current.id == metadata.id && current.epub == metadata.epub && !current.epubRemoved) {
+        "Book changed while processing its EPUB"
+    }
 }
 
 interface SasayakiSidecarRepository {
@@ -787,6 +847,7 @@ class BookFileDataSource(
     }
 
     suspend fun epubFile(bookRoot: File, metadata: BookMetadata?): File? = withContext(ioDispatcher) {
+        if (metadata?.epubRemoved == true) return@withContext null
         val epubName = metadata?.epub?.takeIf { it.isNotBlank() } ?: "${bookRoot.name}.epub"
         val root = bookRoot.canonicalFile
         val epub = root.resolve(epubName).canonicalFile
@@ -892,18 +953,25 @@ class BookImportDataSource(
             archiveFile.outputStream().use { output -> input.copyTo(output) }
             archiveExtractor.extract(archiveFile, extractedRoot)
             val parsedBook = parser.parse(extractedRoot, fallbackTitle = fallbackTitle)
-            val targetRoot = fileDataSource.createBookDirectoryForImportedTitle(parsedBook.title)
-            if (sidecarDataSource.loadMetadata(targetRoot)?.epub != null) {
-                targetRoot
-            } else {
-                targetRoot.mkdirs()
+            sidecarDataSource.storageLock.withLock {
+                val targetRoot = fileDataSource.createBookDirectoryForImportedTitle(parsedBook.title)
+                val previous = sidecarDataSource.loadMetadata(targetRoot)
+                if (previous?.epub != null) return@withLock targetRoot
                 val packedEpub = targetRoot.resolve(File(displayName).name)
-                archiveFile.copyTo(packedEpub, overwrite = true)
+                Files.move(archiveFile.toPath(), packedEpub.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
                 try {
                     onImported(targetRoot, packedEpub)
                 } catch (error: Exception) {
-                    packedEpub.delete()
+                    withContext(NonCancellable) {
+                        if (previous != null) sidecarDataSource.saveMetadata(targetRoot, previous)
+                        packedEpub.delete()
+                    }
                     throw error
+                }
+                if (previous?.epubRemoved == true) {
+                    val old = fileDataSource.coverFile(BookEntry(targetRoot, previous))
+                    val current = sidecarDataSource.loadMetadata(targetRoot)
+                    if (old?.name == "cover_archived.jpg" && current != null && old != fileDataSource.coverFile(BookEntry(targetRoot, current))) old.delete()
                 }
                 targetRoot
             }
@@ -981,7 +1049,7 @@ class EpubArchiveExtractor {
 
 class BookSidecarDataSource(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val storageLock: BookStorageLock = BookStorageLock(),
+    internal val storageLock: BookStorageLock = BookStorageLock(),
 ) {
     @OptIn(ExperimentalSerializationApi::class)
     private val json = Json {
@@ -1053,6 +1121,16 @@ class BookSidecarDataSource(
 
     suspend fun saveBookInfo(bookRoot: File, bookInfo: BookInfo) {
         saveJson(bookRoot, BOOKINFO_FILE_NAME, BookInfo.serializer(), bookInfo)
+    }
+
+    internal suspend fun saveProcessedBookInfo(bookRoot: File, info: BookInfo) = locked {
+        loadBookmark(bookRoot)?.let { bookmark ->
+            val position = info.resolveTtuCharacterPosition(bookmark.characterCount)
+            val resolved = bookmark.copy(chapterIndex = position?.spineIndex ?: 0, progress = position?.progress ?: 0.0)
+            if (bookmark != resolved) saveBookmark(bookRoot, resolved)
+        }
+        // The next open should retry the resolution if publishing the new facts fails.
+        saveBookInfo(bookRoot, info)
     }
 
     suspend fun loadSasayakiMatch(bookRoot: File): SasayakiMatchData? =

@@ -48,6 +48,23 @@ class BookshelfHomeContentTest {
     }
 
     @Test
+    fun explicitCompletionsUseTheirDateAndOnlyDisappearFromUnshelvedWhenShown() {
+        fun dated(id: String, day: Long) = book(id, id).let {
+            it.copy(metadata = it.metadata.copy(completed = moe.antimony.hoshi.features.sync.Timestamped(100, day)))
+        }
+        val newest = dated("newest", 20)
+        val oldest = dated("oldest", 10)
+        val unknown = dated("unknown", 0)
+        val unread = book("unread", "Unread")
+        val all = listOf(unknown, oldest, newest, unread)
+        val sections = bookshelfSections(all, emptyList())
+        fun home(show: Boolean) = bookshelfHomeContent(emptyList(), sections, all, emptyMap(), null, show)
+        assertEquals(listOf(newest, oldest, unknown), home(true).completed?.books)
+        assertEquals(listOf(unread), home(true).unshelved?.books)
+        assertEquals(all.toSet(), home(false).unshelved?.books?.toSet())
+    }
+
+    @Test
     fun searchMatchesTitlesAndAuthorsWithoutCaseOrOuterSpaces() {
         val titleMatch = book("title", "A Moon")
         val authorMatch = book("author", "The lake", "Moon Smith")

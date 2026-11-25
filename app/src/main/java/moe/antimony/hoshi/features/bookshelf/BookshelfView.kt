@@ -3,6 +3,8 @@ package moe.antimony.hoshi.features.bookshelf
 import moe.antimony.hoshi.features.sync.syncKey
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
+import moe.antimony.hoshi.epub.BookSortOption
+import androidx.compose.runtime.produceState
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -229,7 +231,8 @@ fun BookshelfView(
     var deleteCandidate by remember { mutableStateOf<BookEntry?>(null) }
     var remoteDeleteCandidate by remember { mutableStateOf<RemoteBookEntry?>(null) }
     var exportCandidate by remember { mutableStateOf<BookEntry?>(null) }
-    var markReadCandidate by remember { mutableStateOf<BookEntry?>(null) }
+    var completionIds by rememberSaveable { mutableStateOf<List<String>?>(null) }
+    var completingSelection by rememberSaveable { mutableStateOf(false) }
     var markUnreadCandidate by remember { mutableStateOf<BookEntry?>(null) }
     var renameCandidate by remember { mutableStateOf<BookEntry?>(null) }
     val folderScanner = remember(context) { SafImportDirectoryScanner(context.contentResolver) }
@@ -351,7 +354,12 @@ fun BookshelfView(
         onClearSelection = booksViewModel::clearSelection,
         onToggleSelectedBook = booksViewModel::toggleSelectedBook,
         onSetShelfBooksSelected = booksViewModel::setShelfBooksSelected,
-        onMarkSelectedBooks = booksViewModel::markSelectedBooks,
+        onMarkSelectedBooks = { action ->
+            if (action == BookshelfMarkAction.Read) {
+                completingSelection = true
+                completionIds = ArrayList(uiState.markTargets(action).map { it.metadata.id })
+            } else booksViewModel.markSelectedBooks(action)
+        },
         onShelfExpandedChange = booksViewModel::setShelfExpanded,
         onMoveSelectedBooks = booksViewModel::moveSelectedBooks,
         onCreateShelfForSelectedBooks = {
@@ -384,7 +392,10 @@ fun BookshelfView(
             exportCandidate = entry
             epubExporter.launch("${entry.displayTitle.sanitizeExportFileName()}.epub")
         },
-        onMarkReadCandidate = { markReadCandidate = it },
+        onMarkReadCandidate = {
+            completingSelection = false
+            completionIds = arrayListOf(it.metadata.id)
+        },
         onMarkUnreadCandidate = { markUnreadCandidate = it },
         onRenameCandidate = {
             renameCandidate = it
@@ -491,26 +502,22 @@ fun BookshelfView(
         )
     }
 
-    markReadCandidate?.let { candidate ->
-        AlertDialog(
-            onDismissRequest = { markReadCandidate = null },
-            title = { Text(stringResource(R.string.bookshelf_mark_read_title_format, candidate.displayTitle)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        booksViewModel.markRead(candidate)
-                        markReadCandidate = null
-                    },
-                ) {
-                    Text(stringResource(R.string.action_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { markReadCandidate = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
-        )
+    completionIds?.let { ids ->
+        val confirmedIds = remember(ids) { ids.toSet() }
+        val targets = uiState.bookEntries.filter { it.metadata.id in confirmedIds }
+        if (targets.isNotEmpty()) {
+            val single = targets.singleOrNull()
+            val epubSize by produceState<Long?>(null, single) {
+                value = single?.takeIf { it.metadata.epub != null }?.let { booksViewModel.bookEpubSize(it) }
+            }
+            CompletionDateDialog(targets, epubSize, onDismiss = { completionIds = null }) { date, remove ->
+                completionIds = null
+                if (completingSelection) booksViewModel.markSelectedBooks(BookshelfMarkAction.Read, date, remove, confirmedIds)
+                else if (single != null) booksViewModel.markRead(single, date, remove)
+            }
+        } else if (uiState.hasLoadedBooks) {
+            LaunchedEffect(ids) { completionIds = null }
+        }
     }
 
     markUnreadCandidate?.let { candidate ->
@@ -1011,7 +1018,7 @@ internal fun BooksTab(
     snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
 ) {
-    val home = remember(state.shelves, state.sections, state.bookEntries, state.bookProgressById, state.pendingShelfOrder, state.showCompleted) {
+    val home = remember(state.shelves, state.sections, state.bookEntries, state.bookProgressById, state.pendingShelfOrder, state.showCompleted, state.sortOption) {
         bookshelfHomeContent(
             shelves = state.shelves,
             sections = state.sections,
@@ -1019,6 +1026,7 @@ internal fun BooksTab(
             progressById = state.bookProgressById,
             pendingOrder = state.pendingShelfOrder,
             showCompleted = state.showCompleted,
+            sortByCompletionDate = state.sortOption == BookSortOption.Recent,
         )
     }
     var openSectionKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1249,7 +1257,7 @@ internal fun BooksTab(
                                         val id = entry.metadata.id
                                         SpineBook(
                                             title = entry.displayTitle, author = entry.metadata.author, cover = state.coverSourcesById[id],
-                                            progress = state.bookProgressById[id] ?: 0.0, cloudOnly = entry.metadata.epub == null,
+                                            progress = state.bookProgressById[id] ?: 0.0, cloudOnly = entry.metadata.epub == null, archived = entry.metadata.epubRemoved,
                                             downloadProgress = state.remoteImportProgressById[id],
                                             selected = if (state.isSelecting) id in state.selectedBookIds else null,
                                         )
@@ -1769,7 +1777,7 @@ private fun BookGridCell(
                 coverMode = coverMode,
                 neutralFallback = neutralFallback,
             )
-            if (!isSelecting && isBookCompleted(progress)) {
+            if (!isSelecting && (entry.metadata.completed?.value != null || isBookCompleted(progress))) {
                 Icon(
                     imageVector = Icons.Rounded.CheckCircle,
                     contentDescription = stringResource(R.string.bookshelf_read),
@@ -1785,7 +1793,7 @@ private fun BookGridCell(
         summary = {
             BookshelfBookTitle(
                 title = entry.displayTitle,
-                cloudOnly = entry.metadata.epub == null,
+                cloudOnly = entry.metadata.epub == null, archived = entry.metadata.epubRemoved,
                 layoutSpec = layoutSpec,
                 maxLines = if (downloadProgress == null) 2 else 1,
             )
@@ -1862,19 +1870,21 @@ private fun BookshelfBookTitle(
     cloudOnly: Boolean,
     layoutSpec: MainShellLayoutSpec,
     maxLines: Int = 2,
+    archived: Boolean = false,
     color: Color = MaterialTheme.colorScheme.onBackground,
 ) {
+    val archivedLabel = stringResource(R.string.bookshelf_archive_icon)
     Text(
         text = buildAnnotatedString {
             if (cloudOnly) {
-                appendInlineContent("cloud")
+                appendInlineContent("availability", if (archived) archivedLabel else "☁")
                 append(" ")
             }
             append(title)
         },
         inlineContent = mapOf(
-            "cloud" to InlineTextContent(Placeholder(1.em, 1.em, PlaceholderVerticalAlign.TextCenter)) {
-                Icon(Icons.Rounded.CloudDownload, contentDescription = null, tint = color, modifier = Modifier.fillMaxSize())
+            "availability" to InlineTextContent(Placeholder(1.em, 1.em, PlaceholderVerticalAlign.TextCenter)) {
+                Icon(if (archived) Icons.Rounded.Inventory2 else Icons.Rounded.CloudDownload, contentDescription = null, tint = color, modifier = Modifier.fillMaxSize())
             },
         ),
         style = layoutSpec.bookTitleTextStyle.toTextStyle(),
@@ -2032,7 +2042,7 @@ internal fun BookContextMenu(
                     BookActionItem(R.string.bookshelf_sync, Icons.Rounded.Sync) { onSyncBook(entry, null); onDismiss() }
                 }
             }
-            if (syncSettings.enabled && syncSettings.provider == SyncProvider.Gdrive && entry.metadata.epub == null) {
+            if (syncSettings.enabled && syncSettings.provider == SyncProvider.Gdrive && entry.metadata.epub == null && !entry.metadata.epubRemoved) {
                 BookActionItem(R.string.action_download, Icons.Rounded.CloudDownload) { onDownloadBook(entry); onDismiss() }
             }
             if (!hideMove) {
@@ -2057,7 +2067,7 @@ internal fun BookContextMenu(
                 R.string.bookshelf_mark, Icons.Rounded.TaskAlt, submenu == BookSubmenu.Mark,
                 onOpen = { submenu = BookSubmenu.Mark }, onBack = { submenu = null },
             ) {
-                ReadingStateActions(readingState.canMarkRead, readingState.canMarkUnread) { action ->
+                ReadingStateActions(readingState.canMarkRead, readingState.canMarkUnread, editDate = entry.metadata.completed?.value != null) { action ->
                     when (action) {
                         BookshelfMarkAction.Read -> onMarkReadCandidate(entry)
                         BookshelfMarkAction.Unread -> onMarkUnreadCandidate(entry)

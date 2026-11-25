@@ -4,7 +4,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import moe.antimony.hoshi.features.sync.resolveTtuCharacterPosition
 import moe.antimony.hoshi.epub.Bookmark
 import moe.antimony.hoshi.epub.BookInfo
 import moe.antimony.hoshi.epub.BookMetadata
@@ -12,6 +11,7 @@ import moe.antimony.hoshi.epub.EpubBook
 import moe.antimony.hoshi.epub.EpubBookParser
 import moe.antimony.hoshi.epub.ReadingSessions
 import moe.antimony.hoshi.epub.ReaderRouteBookRepository
+import moe.antimony.hoshi.epub.requireCurrentEpub
 import java.io.File
 
 internal class ReaderRouteStateHolder(
@@ -26,33 +26,19 @@ internal class ReaderRouteStateHolder(
         runCatching {
             val entry = repository.loadBookEntry(bookId)
                 ?: error("Book not found.")
+            check(!entry.metadata.epubRemoved) { "The EPUB was removed." }
             val cachedBookInfo = repository.loadReaderBookInfo(entry.root)
             val parsedBook = parser.parse(entry.root, cachedBookInfo)
-            repository.restoreCoverIfNeeded(entry.root, parsedBook)
-            val currentMetadata = repository.loadBookEntry(bookId)!!.metadata
-            val metadata = currentMetadata.copy(
-                title = currentMetadata.title ?: parsedBook.title,
-                folder = entry.root.name,
-                lastAccess = repository.currentAppleReferenceDateSeconds(),
-                bookLanguage = currentMetadata.bookLanguage ?: parsedBook.language,
-            )
-            repository.saveMetadata(
-                entry.root,
-                metadata,
-            )
-            val displayEntry = entry.copy(metadata = metadata)
+            val displayEntry = repository.updateOpenedMetadata(entry, parsedBook)
             val displayBook = parsedBook.copy(title = displayEntry.displayTitle)
             if (cachedBookInfo != displayBook.bookInfo) {
-                repository.loadBookmark(entry.root)?.let { bookmark ->
-                    val position = displayBook.bookInfo.resolveTtuCharacterPosition(bookmark.characterCount)
-                    repository.saveBookmark(entry.root, bookmark.copy(chapterIndex = position?.spineIndex ?: 0, progress = position?.progress ?: 0.0))
-                }
-                repository.saveBookInfo(entry.root, displayBook.bookInfo)
+                repository.saveProcessedBookInfo(entry, displayBook.bookInfo)
             }
             beforeBookmarkLoad(displayEntry)
-            val refreshed = repository.loadBookEntry(bookId)!!
-            val bookCoverFile = resolveMetadataCoverFile(entry.root, refreshed.metadata.cover)
             val bookmark = repository.loadBookmark(entry.root)
+            val refreshed = repository.loadBookEntry(bookId) ?: error("Book not found.")
+            entry.requireCurrentEpub(refreshed.metadata)
+            val bookCoverFile = resolveMetadataCoverFile(entry.root, refreshed.metadata.cover)
             ReaderRouteLoadState.Ready(
                 entry = refreshed,
                 bookRoot = entry.root,

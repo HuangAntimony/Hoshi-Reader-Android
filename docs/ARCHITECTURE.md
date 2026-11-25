@@ -240,6 +240,11 @@ Validation guidance and failure injection methods are in
   writes, preserving shelf order and book memberships when validation fails.
   `BookRepository.reorderShelves` checks the displayed order under the storage
   lock and updates shelf indexes without rewriting book memberships.
+  Book order within each custom shelf lives in `Books/shelf_orders.json` and syncs
+  via `SyncShelves.orders`. Each shelf owns a timestamped list of normalized book
+  folder keys. Reset publishes a timestamped null. A draft checks the membership
+  and order version under the storage lock before saving. Unranked members follow
+  the active library sort.
 - `BookshelfHomeContent` projects the loaded library into the overview and shelf
   details, including empty custom shelves and the pending order after a drop.
   Reading and Completed expand in the home grid using the ViewModel's shelf
@@ -260,8 +265,9 @@ Validation guidance and failure injection methods are in
   the query and result position. Closing search reveals the entry on the overview.
   Selection belongs to the Books ViewModel across home, shelf details and search.
   Filtering changes the displayed books. Bulk actions use the full set of selected IDs.
-  Selecting a whole shelf updates only its members. Reordering uses the full custom
-  shelf order and is available from the unfiltered overview outside selection mode.
+  Selecting a whole shelf updates only its members. The unfiltered overview supports
+  dragging entire shelves outside selection mode. The sort action in a custom shelf
+  opens a draft of its book order in every layout.
   The view sheet reads the current library settings. Each control updates its field
   through `BookshelfSettingsRepository` in tap order. In-flight library loads
   preserve view settings committed since the load began.
@@ -274,7 +280,12 @@ Validation guidance and failure injection methods are in
   A final shelf-load failure is reported as a shelf refresh error independently
   of per-book import results.
 - Bookshelf progress and read/unread capabilities come from `BookRepository`'s
-  persisted reading state, including cached bookinfo on cloud placeholders.
+  persisted reading state, including cached bookinfo or a positive character count
+  on cloud placeholders. Local metadata and Hoshi sync share the timestamped
+  `completed` field. Its value is a Unix millisecond date, zero for an unknown
+  date, or null to clear completion. Older records may omit the field. Reader,
+  archive and sync writes preserve the newest completion edit independently of
+  the bookmark. Editing a date alone leaves the bookmark in place.
   Corrupt statistics leave other shelf state available with diagnostics; resets
   fail without replacing unreadable statistics. Read/unread actions join the
   reader route's registered pending saves before acquiring the storage lock.
@@ -299,6 +310,10 @@ Validation guidance and failure injection methods are in
   boundary and queues completed segments through the reader's serialized saves.
   Pending segments remain in totals and save snapshots until store readback
   confirms their values or deletions; late readback must not drop unsaved segments.
+- Removing a completed book’s EPUB retains the live library record and its reading
+  sidecars. `SyncStorage` owns the removal intent, EPUB and transcript cleanup,
+  retained cover and sync file tombstone. The tombstone distinguishes this state
+  from an ordinary downloadable placeholder. Reimport supplies a new file version.
 - Sidecars preserve iOS contracts. Bookmark dates use the Apple reference epoch;
   sync/session timestamps use Unix milliseconds. Provider conversion belongs
   at the sync boundary. JSON uses Kotlin Serialization or Moshi. Compatibility
@@ -722,6 +737,7 @@ and copying an asset snapshot creates independent template caches.
 | Hoshi automatic retries | `GoogleDriveSyncManager.requestSync` gates new automatic requests through `DriveSyncRetry`; the first fresh network or native authorization-recovery failure per admitted request advances a monotonic deadline from 30 seconds exponentially to one hour. State checks, in-flight transfers and publication continue without consulting that deadline, so healthy uploaded references publish immediately. Failed book checks rejoin later state passes; failed payloads are not replayed within the same file pass. Manual requests and recovered network capabilities release the deadline immediately; successful idle completion resets outage history. Automatic diagnostics retain the first network failure and first authorization-recovery transition separately per outage. WorkManager owns persistent background retries and shares diagnostic suppression. |
 | Hoshi reconnection | `GoogleDriveSyncManager.reauthorize` stops transport and persists root verification before accepting credentials, blocking lifecycle restarts until acceptance finishes. Before consuming an old cursor or starting payloads, verify the new authorization's root: the same root retains generations, file references and cloud placeholders; a different root follows the existing reset/attach flow. Priority reader downloads require a completed state pass and verified connection too; a superseded check cancels that download before looking up old references. Native recovery stays persisted until the manager saves a successful root check; entry points reconstruct verification from that auth marker before requesting tokens, including after process death. Recovery failures stop queued and priority payloads; same-root silent recovery needs no attach choice. Verification survives process death, offline failures and cache clearing. |
 | Hoshi file transport | `GoogleDriveFileTransfer` owns cancellable OkHttp payload I/O and resumable uploads; metadata and TTU stay on `GoogleDriveClient`. Socket and response I/O retain `DrivePayloadNetworkIOException` classification through credential redaction; upload source and download destination failures remain local errors. `GoogleDriveSyncManager` stages downloads under `files/.drive-downloads/` (excluded from Android backup and device transfer), removes abandoned parts before the first transfer of a process, and atomically moves validated downloads into the book directory with regular app ownership. `DriveUploadSessions` atomically persists local-only session capabilities in `noBackupFilesDir`, never diagnostics or backups. Resume queries the server offset; completed responses survive until local file references are saved. Payload requests start at 4 MiB and adapt from confirmed bytes / full request duration toward 30 seconds, aligned to 256 KiB within 256 KiB–8 MiB; network failures reduce the next chunk. Source versions, connection resets and removed books invalidate sessions. |
+| Hoshi EPUB downloads | The manager parses the staged file outside the book storage lock. Publication validates the book identity, generation and file reference, writes chapter counts and translates the latest character bookmark to a chapter position while preserving its timestamp. Queued downloads and reader opens use this path. |
 | Hoshi transfer queue | `BookTransferScheduler` shares the configured 1–8 book slots across uploads, queued downloads and priority reader downloads; the default is 8 and saved choices take precedence. Reductions drain existing work. `SyncTransferTracker` accepts identity-checked byte callbacks, uses a monotonic clock, and the manager publishes every 500 ms only while active. UI progress and effective speed are per file: useful progress since this attempt’s starting offset / elapsed payload time, including confirmation and retry waits, excluding preparation and duplicate retransmitted bytes. In-flight progress is provisional and can roll back on recovery; 60 seconds without payload or acknowledgement progress yields zero. `SyncQueueAccounting` combines each file pass’s completed payloads with planned sizes and live bytes by file version, deduplicating priority downloads against queued work. Archive covers with reading sessions contribute while waiting through a read-only session check. Queue planning rechecks file-task ownership after storage reads and starts a new pass if the previous owner drained. Each direction sums active effective rates and estimates remaining time as soon as total bytes and a positive rate are known and work can proceed. Interrupted rows retain confirmed upload offsets or received download bytes in memory, outside aggregate progress, until retry, invalidation or stop/reset. A failed priority EPUB download retains its error on the interrupted payload for display, independent of background retry state and reader diagnostics. Sync settings and the grouped queue share this state. The manager exposes ownership of the state pass separately from overall sync activity. The settings entry and empty queue distinguish checking (including state publication) from other sync work. When transfers are present their progress stays visible, and an empty queue only claims completion after a successful state check and idle sync. |
 | Authentication | Hoshi uses native Google authorization or browser PKCE; TTU keeps device-code auth. Native `hasResolution` preserves the connected flag as `RecoveryRequired`, allowing automatic and manual retries plus explicit recovery/sign-out actions; only explicit sign-out/provider replacement clears that native link. Browser tokens stay under `noBackupFilesDir`; credentials and token bodies must not enter diagnostics. `NativeDriveAuthorization` preserves SDK error codes/causes and safe consent, token-presence, Play Services and network flags when authorization fails or requires resolution; HTTP 401 token invalidation is recorded without its token. Never dump authorization results, Intents, accounts or scope contents. Build configuration is in VALIDATION. |
 | Reader sync | Flush pending local saves before reconciliation; suppress write-back during remote restore. `SyncStorage` reports audiobook changes against the persisted position/delay/rate under the storage lock; local snapshot echoes and timestamp-only updates must not seek live playback. Reader highlights refresh only when visible records change; reading back local snapshots or timestamps must not overwrite pending highlight edits in the UI. Remote deletion/replacement closes the reader after statistics/audio cleanup. |

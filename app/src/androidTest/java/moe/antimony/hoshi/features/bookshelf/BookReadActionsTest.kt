@@ -8,6 +8,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
@@ -15,11 +17,17 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookReadingState
+import moe.antimony.hoshi.features.sync.SyncProvider
+import moe.antimony.hoshi.features.sync.Timestamped
 import moe.antimony.hoshi.features.sync.SyncSettings
 import moe.antimony.hoshi.profiles.HoshiProfile
 import moe.antimony.hoshi.profiles.ProfileState
@@ -69,6 +77,54 @@ class BookReadActionsTest {
         compose.onNodeWithText(context.getString(R.string.bookshelf_read)).performClick()
         compose.runOnIdle { assertEquals(1, markedRead); expanded = true }
         assertMainMenu()
+    }
+
+    @Test fun completionDialogCanRecordUnknownDateAndOnlyRemovesEpubWhenChosen() {
+        entry = entry.copy(metadata = entry.metadata.copy(epub = "fixture.epub"))
+        var result: Pair<Long, Boolean>? = null
+        compose.setContent {
+            MaterialTheme {
+                CompletionDateDialog(listOf(entry), 12_000, onDismiss = {}) { date, remove -> result = date to remove }
+            }
+        }
+        compose.onNodeWithText(context.getString(R.string.bookshelf_completion_unknown)).performClick()
+        compose.onNodeWithText(context.getString(R.string.action_confirm)).performClick()
+        compose.runOnIdle { assertEquals(0L to false, result) }
+        compose.onNodeWithText(context.getString(R.string.bookshelf_remove_epub)).performClick()
+        compose.onNodeWithText(context.getString(R.string.action_confirm)).performClick()
+        compose.runOnIdle { assertEquals(0L to true, result) }
+    }
+
+    @Test fun calendarEditSavesTheChosenLocalDay() {
+        val day = LocalDate.of(2024, 3, 11)
+        val zone = ZoneId.systemDefault()
+        entry = entry.copy(metadata = entry.metadata.copy(
+            completed = Timestamped(10, day.atTime(15, 0).atZone(zone).toInstant().toEpochMilli()),
+        ))
+        var confirmed: Long? = null
+        compose.setContent {
+            MaterialTheme {
+                CompletionDateDialog(listOf(entry), null, onDismiss = {}) { date, _ -> confirmed = date }
+            }
+        }
+        val confirm = context.getString(R.string.action_confirm)
+        compose.onNodeWithText(day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG))).performClick()
+        // The calendar exposes a localized full date to accessibility services.
+        compose.onNode(hasText("12", substring = true) or hasContentDescription("12", substring = true)).performClick()
+        compose.onNodeWithText(confirm).performClick()
+        compose.onNodeWithText(confirm).performClick()
+        compose.runOnIdle { assertEquals(day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(), confirmed) }
+    }
+
+    @Test fun archivedBookCanEditCompletionDateButCannotDownloadOrResetHistory() {
+        entry = entry.copy(metadata = entry.metadata.copy(epubRemoved = true,
+            completed = Timestamped(10, 0)))
+        setContent(SyncSettings(enabled = true, provider = SyncProvider.Gdrive))
+        compose.onNodeWithText(context.getString(R.string.action_download)).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.bookshelf_mark)).performClick()
+        compose.onNodeWithText(context.getString(R.string.bookshelf_unread)).assertIsNotEnabled()
+        compose.onNodeWithText(context.getString(R.string.bookshelf_completion_date)).assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(1, markedRead) }
     }
 
     @Test fun unreadRequiresConfirmationAndCancelDoesNotReset() {
@@ -124,7 +180,7 @@ class BookReadActionsTest {
         compose.onNodeWithText(context.getString(R.string.bookshelf_unread)).assertDoesNotExist()
     }
 
-    private fun setContent() {
+    private fun setContent(syncSettings: SyncSettings = SyncSettings()) {
         compose.setContent {
             MaterialTheme {
                 BookContextMenu(
@@ -135,7 +191,7 @@ class BookReadActionsTest {
                     onDeleteCandidate = {}, onExportCandidate = { exported++ },
                     profileState = ProfileState(listOf(HoshiProfile("ja", "Japanese profile", "ja"), HoshiProfile("en", "Study English", "en")),
                         "ja", "ja", null, emptyMap()),
-                    onSetBookProfile = { _, id -> assigned += id }, syncSettings = SyncSettings(), onSyncBook = { _, _ -> }, onDownloadBook = {},
+                    onSetBookProfile = { _, id -> assigned += id }, syncSettings = syncSettings, onSyncBook = { _, _ -> }, onDownloadBook = {},
                 )
                 unreadCandidate?.let {
                     MarkUnreadConfirmationDialog(it, onConfirm = { confirmed++; unreadCandidate = null },

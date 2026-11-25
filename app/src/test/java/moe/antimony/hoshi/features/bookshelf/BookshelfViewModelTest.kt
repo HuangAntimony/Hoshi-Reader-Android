@@ -24,6 +24,7 @@ import moe.antimony.hoshi.features.sync.SyncResult
 import moe.antimony.hoshi.ui.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -1542,7 +1543,7 @@ class BookshelfViewModelTest {
         assertEquals(setOf("loose"), vm.uiState.value.selectedBookIds)
         vm.setShelfBooksSelected(shelf, true)
         vm.markSelectedBooks(BookshelfMarkAction.Read)
-        assertEquals(setOf("loose", "started"), repository.markedReadEntries.map { it.metadata.id }.toSet())
+        assertEquals(setOf("loose", "started", "finished"), repository.markedReadEntries.map { it.metadata.id }.toSet())
         assertFalse(vm.uiState.value.isSelecting)
 
         vm.startSelecting()
@@ -1552,6 +1553,27 @@ class BookshelfViewModelTest {
         assertEquals(0.0, vm.uiState.value.bookProgressById.getValue("started"), 0.0)
         assertFalse(vm.uiState.value.isMarkingBooks)
         assertFalse(vm.uiState.value.isSelecting)
+    }
+
+    @Test
+    fun editingOneArchivedBooksDateDoesNotRewriteItsBookmarkOrRemoveOtherBooks() {
+        val book = bookEntry("archived").let {
+            it.copy(metadata = it.metadata.copy(epub = null, epubRemoved = true,
+                completed = moe.antimony.hoshi.features.sync.Timestamped(5, 0)))
+        }
+        val repository = FakeBookshelfRepository(entries = listOf(book))
+        val vm = BookshelfViewModel(repository, testScope())
+        vm.reloadBookEntries()
+        vm.startSelecting()
+        vm.toggleSelectedBook(book)
+        vm.markSelectedBooks(BookshelfMarkAction.Read, date = 42)
+        assertEquals(listOf(book to 42L), repository.editedDates)
+        assertTrue(repository.markedReadEntries.isEmpty())
+        assertTrue(repository.removedEpubs.isEmpty())
+        assertFalse(vm.uiState.value.isSelecting)
+        vm.openBook(book)
+        assertNull(vm.uiState.value.openReaderBookId)
+        assertNotNull(vm.uiState.value.errorMessage)
     }
 
     @Test
@@ -2201,6 +2223,8 @@ class BookshelfViewModelTest {
         val deletedShelves = mutableListOf<String>()
         val renamedShelves = mutableListOf<Pair<String, String>>()
         val reorderedShelves = mutableListOf<Pair<List<String>, List<String>>>()
+        val editedDates = mutableListOf<Pair<BookEntry, Long>>()
+        val removedEpubs = mutableListOf<BookEntry>()
         val markedReadEntries = mutableListOf<BookEntry>()
         val markedUnreadEntries = mutableListOf<BookEntry>()
         val importedRemoteEntries = mutableListOf<ImportedRemoteBook>()
@@ -2343,7 +2367,11 @@ class BookshelfViewModelTest {
         override suspend fun setShelfBookOrder(shelf: BookShelf, folders: List<String>?): Boolean =
             error("Unexpected shelf book order change")
 
-        override suspend fun markRead(entry: BookEntry) {
+        override suspend fun removeBookEpub(entry: BookEntry) { removedEpubs += entry }
+
+        override suspend fun updateCompletionDate(entry: BookEntry, date: Long) { editedDates += entry to date }
+
+        override suspend fun markRead(entry: BookEntry, completedDate: Long) {
             markedReadEntries += entry
         }
 
