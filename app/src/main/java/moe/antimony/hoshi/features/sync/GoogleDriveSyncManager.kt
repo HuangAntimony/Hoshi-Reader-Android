@@ -1185,12 +1185,14 @@ class GoogleDriveSyncManager internal constructor(
         val files = drive.children(cache.stateFolder, ".shelves.json")
         val remote = readState(files, SyncShelves::merge)
         val merged = store.transaction {
-            val local = SyncShelves(books.loadShelfList())
-            (remote?.let { SyncShelves.merge(it, local) } ?: local).also { store.applyShelves(it.shelves) }
+            val local = store.loadShelves()
+            (remote?.let { SyncShelves.merge(it, local) } ?: local).also { store.applyShelves(it) }
         }
-        if ((merged != remote && merged.shelves.isNotEmpty()) || files.size > 1) writeState(merged, ".shelves.json", files)
+        if ((merged != remote && (merged.shelves.isNotEmpty() || merged.orders.isNotEmpty())) || files.size > 1) {
+            writeState(merged, ".shelves.json", files)
+        }
         store.transaction {
-            store.setShelvesPending(books.loadShelfList() != merged.shelves)
+            store.setShelvesPending(store.loadShelves() != merged)
             store.save()
         }
     }

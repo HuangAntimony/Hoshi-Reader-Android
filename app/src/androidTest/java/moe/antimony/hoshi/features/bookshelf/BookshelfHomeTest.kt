@@ -211,6 +211,39 @@ class BookshelfHomeTest {
     }
 
     @Test
+    fun dragAndResetBookOrderFromShelfDetails() {
+        val books = listOf(testBook("a", "First"), testBook("b", "Second"), testBook("c", "Third"))
+        var shelf by mutableStateOf(BookShelf("Novels", listOf("a", "b", "c")))
+        val saved = mutableListOf<List<String>?>()
+        compose.setContent {
+            HoshiReaderTheme {
+                BookshelfFixture(BookshelfUiState(
+                    hasLoadedBooks = true, bookEntries = books, shelves = listOf(shelf),
+                    sections = bookshelfSections(books, listOf(shelf)), homeLayout = BookshelfHomeLayout.Spines,
+                ), onSetShelfBookOrder = { _, order ->
+                    saved.add(order)
+                    shelf = shelf.copy(bookOrder = moe.antimony.hoshi.features.sync.Timestamped(1, order))
+                })
+            }
+        }
+        compose.onNodeWithText("Novels").performClick()
+        val reorder = compose.onNodeWithContentDescription(text(R.string.bookshelf_order_books))
+        reorder.performClick()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        fun handle(title: String) = compose.onNodeWithContentDescription(context.getString(R.string.bookshelf_order_drag, title))
+        val first = handle("First")
+        val distance = handle("Second").fetchSemanticsNode().boundsInRoot.center - first.fetchSemanticsNode().boundsInRoot.center
+        first.performTouchInput { down(center); moveBy(distance); up() }
+        compose.onNodeWithText(text(R.string.action_save)).performClick()
+        compose.runOnIdle { assertEquals(listOf(listOf("b", "a", "c")), saved) }
+
+        reorder.performClick()
+        compose.onNodeWithText(text(R.string.bookshelf_order_reset)).performClick()
+        compose.onNodeWithText(text(R.string.action_confirm)).performClick()
+        compose.runOnIdle { assertEquals(listOf(listOf("b", "a", "c"), null), saved) }
+    }
+
+    @Test
     fun draggingAcrossScreensDropsIntoTheLastShelfSlot() {
         val names = (1..12).map { "Shelf $it" }
         var state by mutableStateOf(homeWithShelves(*names.toTypedArray()))

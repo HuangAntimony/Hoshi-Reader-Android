@@ -142,6 +142,8 @@ class SyncStorage @Inject constructor(
         }
         val shelves = books.loadShelfList()
         if (shelves.any { it.value.value == null }) books.saveShelfList(shelves.filterValues { it.value != null })
+        val orders = books.loadShelfOrders()
+        if (orders.any { it.value.value == null }) sidecars.saveShelfOrders(booksDirectory, orders.filterValues { it.value != null })
         state = state.copy(books = state.books - cleared.map { it.name.syncKey() }.toSet())
         save()
         cleared.forEach { it.deleteRecursively() }
@@ -365,11 +367,13 @@ class SyncStorage @Inject constructor(
         saveChanges()
     }
 
-    suspend fun applyShelves(shelves: Map<String, Timestamped<Int?>>) = transaction {
-        if (shelves != books.loadShelfList()) {
-            sidecars.saveShelfList(booksDirectory, shelves)
-            notifyBooksChanged()
-        }
+    suspend fun loadShelves(): SyncShelves = transaction { SyncShelves(books.loadShelfList(), books.loadShelfOrders()) }
+
+    suspend fun applyShelves(shelves: SyncShelves) = transaction {
+        val local = loadShelves()
+        if (local.shelves != shelves.shelves) sidecars.saveShelfList(booksDirectory, shelves.shelves)
+        if (local.orders != shelves.orders) sidecars.saveShelfOrders(booksDirectory, shelves.orders)
+        if (local != shelves) notifyBooksChanged()
     }
 
     suspend fun sourceURL(key: String, fileType: SyncFileType): File? = transaction {

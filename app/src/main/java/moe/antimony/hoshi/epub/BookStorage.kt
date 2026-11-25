@@ -59,6 +59,7 @@ data class BookMetadata(
 data class BookShelf(
     val name: String,
     val bookIds: List<String>,
+    @kotlinx.serialization.Transient val bookOrder: moe.antimony.hoshi.features.sync.Timestamped<List<String>?>? = null,
 )
 
 data class BookEntry(

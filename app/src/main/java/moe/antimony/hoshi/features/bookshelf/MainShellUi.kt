@@ -5,6 +5,7 @@ import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.BookSortOption
+import moe.antimony.hoshi.features.sync.syncKey
 
 enum class MainTab(@param:StringRes val labelRes: Int) {
     Books(R.string.main_tab_books),
@@ -255,9 +256,15 @@ fun bookshelfSections(
     }
 
     shelves.forEach { shelf ->
+        val sorted = shelf.bookIds.mapNotNull(entriesById::get).sortedForShelf()
+        val order = shelf.bookOrder?.value
+        val books = if (order.isNullOrEmpty()) sorted else {
+            val ranks = order.mapIndexed { index, folder -> folder.syncKey() to index }.toMap()
+            sorted.sortedBy { ranks[it.root.name.syncKey()] ?: Int.MAX_VALUE }
+        }
         sections += BookshelfSectionModel(
             title = shelf.name,
-            books = shelf.bookIds.mapNotNull(entriesById::get).sortedForShelf(),
+            books = books,
             shelfName = shelf.name,
             isCollapsible = true,
         )

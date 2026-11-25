@@ -26,6 +26,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.BookEntry
+import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.LegacyBookMigrationProgress
 import moe.antimony.hoshi.epub.BookSortOption
 import moe.antimony.hoshi.features.sync.isTransientDriveNetworkFailure
@@ -617,6 +618,14 @@ internal class BookshelfViewModel : ViewModel {
             } finally {
                 _uiState.update { it.copy(pendingShelfOrder = null) }
             }
+        }
+    }
+
+    fun setShelfBookOrder(shelf: BookShelf, folders: List<String>?) {
+        launchBookshelfOperation {
+            val applied = repository.setShelfBookOrder(shelf, folders)
+            reloadBookEntriesSync()
+            if (!applied) _uiState.update { it.copy(errorMessage = UiText.Resource(R.string.bookshelf_order_changed)) }
         }
     }
 

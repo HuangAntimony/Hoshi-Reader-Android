@@ -75,6 +75,26 @@ class GoogleDriveSyncManagerTest {
     @Before fun clearDiagnostics() { ErrorDiagnosticEvents.buffer.drain() }
     @After fun drainDiagnostics() { ErrorDiagnosticEvents.buffer.drain() }
 
+    @Test fun shelfOrderChangesMergeAndPublishIndependentlyOfShelfPositions() = runTest {
+        val f = fixture()
+        val desktop = SyncFormat.decode<SyncShelves>(javaClass.getResource("/sync/shelves.json")!!.readText())
+        f.remote.addState("shelves", ".shelves.json", SyncFormat.encode(desktop))
+        f.manager.sync()
+        runCurrent()
+        assertEquals(desktop.orders, f.books.loadShelfOrders())
+
+        assertTrue(f.books.setShelfBookOrder(f.books.loadShelves().single(), null))
+        assertTrue(f.store.state.shelvesPending)
+        f.manager.sync()
+        runCurrent()
+        val published = SyncFormat.decode<SyncShelves>(f.remote.entries.getValue("shelves").data)
+        assertEquals(desktop.shelves, published.shelves)
+        val reset = published.orders.getValue("Reading")
+        assertNull(reset.value)
+        assertTrue(reset.modified > desktop.orders.getValue("Reading").modified)
+        assertFalse(f.store.state.shelvesPending)
+    }
+
     private fun UiText?.details(): String = this?.resolve(
         { id, args -> when (id) {
             R.string.sync_file_cover -> "cover image"

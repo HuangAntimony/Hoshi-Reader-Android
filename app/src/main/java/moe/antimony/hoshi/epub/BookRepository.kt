@@ -24,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.builtins.MapSerializer
@@ -253,6 +254,9 @@ class BookRepository private constructor(
     suspend fun saveShelfList(shelves: Map<String, Timestamped<Int?>>) =
         sidecarDataSource.saveShelfList(fileDataSource.booksDirectory, shelves)
 
+    internal suspend fun loadShelfOrders(): Map<String, Timestamped<List<String>?>> =
+        sidecarDataSource.loadShelfOrders(fileDataSource.booksDirectory)
+
     /** Reuse the snapshot from [loadBookEntries], which has already migrated legacy shelves. */
     suspend fun loadShelves(entries: List<BookEntry>): List<BookShelf> =
         resolveShelves(loadShelfList(), entries.map { it.metadata })
@@ -263,10 +267,12 @@ class BookRepository private constructor(
         return resolveShelves(list, books)
     }
 
-    private fun resolveShelves(list: Map<String, Timestamped<Int?>>, books: List<BookMetadata>): List<BookShelf> =
-        orderedShelfNames(list).map { name ->
-            BookShelf(name, books.filter { it.shelves?.get(name)?.value == true }.map { it.id })
+    private suspend fun resolveShelves(list: Map<String, Timestamped<Int?>>, books: List<BookMetadata>): List<BookShelf> {
+        val orders = loadShelfOrders()
+        return orderedShelfNames(list).map { name ->
+            BookShelf(name, books.filter { it.shelves?.get(name)?.value == true }.map { it.id }, orders[name])
         }
+    }
 
     private fun orderedShelfNames(shelves: Map<String, Timestamped<Int?>>): List<String> =
         shelves.entries.filter { it.value.value != null }
@@ -318,6 +324,28 @@ class BookRepository private constructor(
         true
     }
 
+    internal suspend fun setShelfBookOrder(shelf: BookShelf, folders: List<String>?): Boolean = storageLock.withLock {
+        val name = orderedShelfNames(loadShelfList()).singleOrNull { it.syncKey() == shelf.name.syncKey() }
+            ?: return@withLock false
+        val orders = loadShelfOrders().toMutableMap()
+        if (orders[name] != shelf.bookOrder) return@withLock false
+        val order = folders?.map(String::syncKey)
+        if (order != null) {
+            val members = loadAllBooks().mapNotNull { root ->
+                val metadata = loadMetadata(root) ?: return@mapNotNull null
+                if (metadata.shelves?.get(name)?.value == true) root.name.syncKey() to metadata.id else null
+            }
+            if (order.size != members.size || order.toSet() != members.map { it.first }.toSet() ||
+                shelf.bookIds.toSet() != members.map { it.second }.toSet()
+            ) return@withLock false
+        }
+        if (orders[name]?.value == order) return@withLock true
+        orders.updateBookOrder(name, order, System.currentTimeMillis())
+        sidecarDataSource.saveShelfOrders(fileDataSource.booksDirectory, orders)
+        onShelvesChange?.invoke()
+        true
+    }
+
     suspend fun saveShelves(shelves: List<BookShelf>) = storageLock.withLock {
         val normalized = shelves.map { it.copy(name = it.name.syncKey()) }
         val order = normalized.map { it.name }
@@ -327,6 +355,14 @@ class BookRepository private constructor(
         val list = old.toMutableMap()
         val now = System.currentTimeMillis()
         val oldNames = orderedShelfNames(old)
+        val orders = loadShelfOrders()
+        val updatedOrders = orders.toMutableMap()
+        for (removed in oldNames - names) {
+            if (orders[removed]?.value != null) updatedOrders.updateBookOrder(removed, null, now)
+        }
+        for (added in normalized.filterNot { it.name in oldNames }) {
+            added.bookOrder?.value?.let { folders -> updatedOrders.updateBookOrder(added.name, folders, now) }
+        }
         old.filterValues { it.value != null }.keys.filterNot { it in names }.forEach { list[it] = Timestamped(now, null) }
         if (oldNames != order) updateShelfIndexes(list, order, now)
         for (root in loadAllBooks()) {
@@ -338,8 +374,9 @@ class BookRepository private constructor(
             }
             if (memberships != metadata.shelves.orEmpty()) saveMetadata(root, metadata.copy(shelves = memberships))
         }
+        if (orders != updatedOrders) sidecarDataSource.saveShelfOrders(fileDataSource.booksDirectory, updatedOrders)
         saveShelfList(list)
-        if (old != list) onShelvesChange?.invoke()
+        if (old != list || orders != updatedOrders) onShelvesChange?.invoke()
         Unit
     }
 
@@ -347,6 +384,11 @@ class BookRepository private constructor(
         order.forEachIndexed { index, name ->
             if (shelves[name]?.value != index) shelves[name] = Timestamped(now, index)
         }
+    }
+
+    private fun MutableMap<String, Timestamped<List<String>?>>.updateBookOrder(name: String, order: List<String>?, now: Long) {
+        val previous = this[name]?.modified ?: 0L
+        this[name] = Timestamped(maxOf(now, previous.coerceAtMost(Long.MAX_VALUE - 1) + 1), order)
     }
 
     private suspend fun replaceShelfBookIds(idReplacements: Map<String, String>) {
@@ -1076,6 +1118,17 @@ class BookSidecarDataSource(
         writeBookJson(booksRoot.resolve(SHELVES_FILE_NAME), SyncFormat.json.encodeToString(shelfSerializer, shelves))
     }
 
+    suspend fun loadShelfOrders(booksRoot: File): Map<String, Timestamped<List<String>?>> = locked {
+        val file = booksRoot.resolve(SHELF_ORDERS_FILE_NAME)
+        if (!file.isFile) return@locked emptyMap()
+        SyncFormat.json.decodeFromString(file.readText())
+    }
+
+    suspend fun saveShelfOrders(booksRoot: File, orders: Map<String, Timestamped<List<String>?>>) = locked {
+        booksRoot.mkdirs()
+        writeBookJson(booksRoot.resolve(SHELF_ORDERS_FILE_NAME), SyncFormat.json.encodeToString(orders))
+    }
+
     private suspend fun <T> loadJson(serializer: KSerializer<T>, file: File): T? = locked {
         if (!file.isFile) return@locked null
         runCatching { json.decodeFromString(serializer, file.readText()) }.getOrNull()
@@ -1107,6 +1160,7 @@ private const val STATISTICS_FILE_NAME = "statistics.json"
 private const val HIGHLIGHTS_FILE_NAME = "highlights.json"
 private const val BOOKINFO_FILE_NAME = "bookinfo.json"
 private const val SHELVES_FILE_NAME = "shelves.json"
+private const val SHELF_ORDERS_FILE_NAME = "shelf_orders.json"
 private const val SASAYAKI_MATCH_FILE_NAME = "sasayaki_match.json"
 private const val SASAYAKI_PLAYBACK_FILE_NAME = "sasayaki_playback.json"
 private const val SASAYAKI_DIRECTORY_NAME = "Sasayaki"

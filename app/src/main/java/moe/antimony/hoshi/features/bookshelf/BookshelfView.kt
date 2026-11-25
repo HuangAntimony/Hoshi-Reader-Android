@@ -59,6 +59,7 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.Reorder
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Share
@@ -361,6 +362,7 @@ fun BookshelfView(
         onRenameShelf = { renameShelfCandidate = it },
         onDeleteShelf = { deleteShelfCandidate = it },
         onReorderShelves = booksViewModel::reorderShelves,
+        onSetShelfBookOrder = booksViewModel::setShelfBookOrder,
         onImportFiles = ::launchBookImporter,
         onImportFolder = ::launchBookFolderImporter,
         onOpenBook = booksViewModel::openBook,
@@ -982,6 +984,7 @@ internal fun BooksTab(
     onRenameShelf: (BookShelf) -> Unit,
     onDeleteShelf: (BookShelf) -> Unit,
     onReorderShelves: (List<String>, List<String>) -> Unit,
+    onSetShelfBookOrder: (BookShelf, List<String>?) -> Unit,
     onImportFiles: (String?) -> Unit,
     onImportFolder: (String?) -> Unit,
     onOpenBook: (BookEntry) -> Unit,
@@ -1029,7 +1032,9 @@ internal fun BooksTab(
     val searchVisible = atHome && searchActive
     val showSearchEntry = atHome && !searchActive
     val term = if (searchVisible) query.text.toString().trim() else ""
-    val openedSection = openSectionKey?.let { key -> home.shelves.firstOrNull { it.section.layoutKey == key }?.section }
+    val openedShelf = openSectionKey?.let { key -> home.shelves.firstOrNull { it.section.layoutKey == key } }
+    val openedSection = openedShelf?.section
+    var editingBookOrder by remember(openSectionKey) { mutableStateOf(false) }
     val emptyLibrary = state.bookEntries.isEmpty() && state.remoteBookEntries.isEmpty() && home.shelves.isEmpty()
     val fileTaskBlocked = state.blockingProgressMessage != null || state.isMarkingBooks
     val homeGridState = rememberLazyGridState()
@@ -1517,6 +1522,9 @@ internal fun BooksTab(
                         BookshelfTopBar(
                             shelf = openedSection, selecting = state.isSelecting, selectedIds = state.selectedBookIds,
                             enabled = !fileTaskBlocked, onBack = { openSectionKey = null }, onSetSelected = onSetShelfBooksSelected,
+                            onReorderBooks = if (openedShelf != null &&
+                                (openedShelf.section.books.size > 1 || openedShelf.shelf.bookOrder?.value != null)
+                            ) ({ editingBookOrder = true }) else null,
                         )
                     }
                     if (searchVisible) {
@@ -1554,6 +1562,16 @@ internal fun BooksTab(
             } else key(openSectionKey) {
                 libraryContent(innerPadding, false, rememberLazyGridState())
             }
+        }
+        if (editingBookOrder && openedShelf != null) {
+            BookshelfBookOrderSheet(
+                shelf = openedShelf.shelf, books = openedShelf.section.books,
+                onSave = { shelf, order ->
+                    editingBookOrder = false
+                    onSetShelfBookOrder(shelf, order)
+                },
+                onDismiss = { editingBookOrder = false },
+            )
         }
         if (showViewSettings && state.hasLoadedBooks) {
             BookshelfViewSheet(
@@ -1616,6 +1634,7 @@ private fun BookshelfTopBar(
     enabled: Boolean,
     onBack: () -> Unit,
     onSetSelected: (List<BookEntry>, Boolean) -> Unit,
+    onReorderBooks: (() -> Unit)?,
 ) {
     CenterAlignedTopAppBar(
         title = {
@@ -1641,6 +1660,10 @@ private fun BookshelfTopBar(
                     val allSelected = books.isNotEmpty() && books.all { it.metadata.id in selectedIds }
                     TextButton(onClick = { onSetSelected(books, !allSelected) }, enabled = enabled && books.isNotEmpty()) {
                         Text(stringResource(if (allSelected) R.string.bookshelf_deselect_all else R.string.bookshelf_select_all))
+                    }
+                } else if (onReorderBooks != null) {
+                    IconButton(onClick = onReorderBooks, enabled = enabled) {
+                        Icon(Icons.Rounded.Reorder, stringResource(R.string.bookshelf_order_books))
                     }
                 } else {
                     // Balance the back button so even an ellipsized shelf name stays centered.

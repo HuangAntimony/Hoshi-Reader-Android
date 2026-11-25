@@ -3,8 +3,10 @@ package moe.antimony.hoshi.features.bookshelf
 import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
 import moe.antimony.hoshi.epub.BookMetadata
+import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookRepository
 import moe.antimony.hoshi.epub.BookShelf
+import moe.antimony.hoshi.epub.BookSortOption
 import moe.antimony.hoshi.features.sync.Timestamped
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -13,6 +15,80 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BookshelfOrderPersistenceTest {
+    @Test
+    fun anOlderBookOrderDraftCannotUndoASyncOrDropANewMember() = runBlocking {
+        val files = Files.createTempDirectory("bookshelf-book-order-stale").toFile()
+        try {
+            val repository = BookRepository(files)
+            for (folder in listOf("a", "b", "c")) {
+                repository.saveMetadata(repository.createBookDirectory(folder), BookMetadata("id-$folder", lastAccess = 0.0))
+            }
+            val original = BookShelf("Collection", listOf("id-a", "id-b"))
+            repository.saveShelves(listOf(original))
+            assertTrue(repository.setShelfBookOrder(original, listOf("b", "a")))
+            assertFalse(repository.setShelfBookOrder(original, listOf("a", "b")))
+            val reopened = BookRepository(files).loadShelves().single()
+            assertEquals(listOf("b", "a"), reopened.bookOrder?.value)
+
+            repository.saveShelves(listOf(reopened.copy(bookIds = reopened.bookIds + "id-c")))
+            assertFalse(repository.setShelfBookOrder(reopened, listOf("a", "b")))
+            val current = repository.loadShelves().single()
+            assertFalse(repository.setShelfBookOrder(current, listOf("a", "c", "c")))
+            assertEquals(reopened.bookOrder, current.bookOrder)
+            assertTrue(repository.setShelfBookOrder(current, listOf("c", "a", "b")))
+            assertEquals(listOf("c", "a", "b"), repository.loadShelves().single().bookOrder?.value)
+        } finally {
+            files.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun renamingCopiesTheFolderOrderAndDeletingPreventsItReturningWithARecreatedShelf() = runBlocking {
+        val files = Files.createTempDirectory("bookshelf-book-order-rename").toFile()
+        try {
+            val repository = BookRepository(files)
+            repository.saveShelves(listOf(BookShelf("Old", emptyList())))
+            files.resolve("Books/shelf_orders.json").writeText("""{"Old":{"modified":50,"value":["b","a"]}}""")
+            repository.updateShelves { renameShelfList(it, "Old", "New") }
+            val renamed = repository.loadShelfOrders()
+            assertEquals(listOf("b", "a"), renamed.getValue("New").value)
+            assertEquals(null, renamed.getValue("Old").value)
+            assertTrue(renamed.getValue("Old").modified > 50)
+
+            repository.saveShelves(emptyList())
+            repository.saveShelves(listOf(BookShelf("New", emptyList())))
+            val deleted = BookRepository(files).loadShelfOrders().getValue("New")
+            assertEquals(null, deleted.value)
+            assertTrue(deleted.modified > renamed.getValue("New").modified)
+        } finally {
+            files.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun desktopFolderOrderRanksOnlyCurrentMembersAndAppendsNewBooksInLibrarySortOrder() = runBlocking {
+        val files = Files.createTempDirectory("bookshelf-book-order").toFile()
+        try {
+            val repository = BookRepository(files)
+            val entries = listOf("a", "b", "c", "d").map { folder ->
+                val root = repository.createBookDirectory(folder)
+                val metadata = BookMetadata("local-id-$folder", folder.uppercase(), lastAccess = 0.0)
+                repository.saveMetadata(root, metadata)
+                BookEntry(root, metadata)
+            }
+            repository.saveShelves(listOf(BookShelf("Novels", entries.map { it.metadata.id })))
+            files.resolve("Books/shelf_orders.json").writeText(
+                """{"Novels":{"modified":50,"value":["missing","c","b"]}}""",
+            )
+
+            val shelves = BookRepository(files).loadShelves()
+            val section = bookshelfSections(entries, shelves, sortOption = BookSortOption.Title).single()
+            assertEquals(listOf("c", "b", "a", "d"), section.books.map { it.root.name })
+        } finally {
+            files.deleteRecursively()
+        }
+    }
+
     @Test
     fun canonicalOrderMatchesStoredNamesWithoutRewritingTheirSpelling() = runBlocking {
         val files = Files.createTempDirectory("bookshelf-order-legacy-names").toFile()

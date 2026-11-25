@@ -2340,6 +2340,9 @@ class BookshelfViewModelTest {
             return true
         }
 
+        override suspend fun setShelfBookOrder(shelf: BookShelf, folders: List<String>?): Boolean =
+            error("Unexpected shelf book order change")
+
         override suspend fun markRead(entry: BookEntry) {
             markedReadEntries += entry
         }

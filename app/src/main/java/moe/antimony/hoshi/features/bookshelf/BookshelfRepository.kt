@@ -81,6 +81,7 @@ internal interface BookshelfRepository {
     suspend fun deleteShelf(name: String)
     suspend fun renameShelf(oldName: String, newName: String)
     suspend fun reorderShelves(expectedOrder: List<String>, newOrder: List<String>): Boolean
+    suspend fun setShelfBookOrder(shelf: BookShelf, folders: List<String>?): Boolean
     suspend fun markRead(entry: BookEntry)
     suspend fun markUnread(entry: BookEntry)
     suspend fun renameBook(entry: BookEntry, title: String?)
@@ -288,6 +289,9 @@ internal class AndroidBookshelfRepository @Inject constructor(
 
     override suspend fun reorderShelves(expectedOrder: List<String>, newOrder: List<String>): Boolean =
         withContext(ioDispatcher) { bookRepository.reorderShelves(expectedOrder, newOrder) }
+
+    override suspend fun setShelfBookOrder(shelf: BookShelf, folders: List<String>?): Boolean =
+        withContext(ioDispatcher) { bookRepository.setShelfBookOrder(shelf, folders) }
 
     override suspend fun markRead(entry: BookEntry) = bookRepository.markRead(entry.root)
 
