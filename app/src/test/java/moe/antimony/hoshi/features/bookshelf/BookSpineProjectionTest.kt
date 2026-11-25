@@ -39,6 +39,7 @@ class BookSpineProjectionTest {
         val short = spineHeight(0f)
         val long = spineHeight(1_000f)
         assertEquals(16f, long - short, 0.001f)
+        assertEquals(SpinePreviewHeightDp, (short + long) / 2f, 0.001f)
         assertTrue(spineHeight(80f) in (short + 1f)..(long - 1f))
         fun projectedHeight(height: Float): Float {
             val cover = PulledBookGeometry(32f, height, 1f).corners(true)
@@ -49,10 +50,10 @@ class BookSpineProjectionTest {
 
     @Test
     fun fullPullMatchesTheReferencePerspectiveWithTheFrontCoverOnTheLeft() {
-        val book = PulledBookGeometry(36f, 180f, 1f)
-        assertArrayEquals(floatArrayOf(-47.249f, -11.343f, 33.802f, -20.221f,
-            33.802f, 174.287f, -47.249f, 167.497f), book.corners(true), 0.002f)
-        assertArrayEquals(floatArrayOf(33.802f, -20.221f, 61.678f, -17.673f,
-            61.678f, 172.338f, 33.802f, 174.287f), book.corners(false), 0.002f)
+        val book = PulledBookGeometry(36f, 204f, 1f)
+        assertArrayEquals(floatArrayOf(-57.080f, -10.062f, 33.802f, -21.188f,
+            33.802f, 199.254f, -57.080f, 190.470f), book.corners(true), 0.002f)
+        assertArrayEquals(floatArrayOf(33.802f, -21.188f, 61.678f, -18.340f,
+            61.678f, 197.006f, 33.802f, 199.254f), book.corners(false), 0.002f)
     }
 }

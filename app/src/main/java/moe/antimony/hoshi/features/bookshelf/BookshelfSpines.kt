@@ -99,7 +99,11 @@ internal fun <T> LazyGridScope.spineRows(
 }
 
 private val ShelfFoot = 6.dp
-private val MaxSpineTitleHeight = 156.dp
+private const val MinSpineHeightDp = 196f
+private const val MaxSpineHeightDp = 212f
+internal const val SpinePreviewHeightDp = (MinSpineHeightDp + MaxSpineHeightDp) / 2f
+// BookSpine reserves 12 dp above the title and 20 dp for the status and bottom inset.
+private val MaxSpineTitleHeight = (MaxSpineHeightDp - 32f).dp
 
 internal data class ShelfSpine<T>(val entry: T, val widthDp: Int)
 
@@ -110,7 +114,7 @@ internal fun spineWidth(characters: Int?): Int {
 }
 
 internal fun spineHeight(titleHeightDp: Float): Float =
-    172f + 16f * (titleHeightDp / MaxSpineTitleHeight.value).coerceIn(0f, 1f)
+    MinSpineHeightDp + (MaxSpineHeightDp - MinSpineHeightDp) * (titleHeightDp / MaxSpineTitleHeight.value).coerceIn(0f, 1f)
 
 internal fun <T> packSpineRows(
     books: List<T>, rowWidthDp: Int, firstRowOnly: Boolean, characterCount: (T) -> Int?,

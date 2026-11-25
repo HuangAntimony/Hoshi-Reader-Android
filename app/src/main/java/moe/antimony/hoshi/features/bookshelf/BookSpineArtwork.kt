@@ -103,7 +103,7 @@ internal class PulledBookGeometry(bindingWidth: Float, height: Float, progress: 
     private val pull = progress.coerceIn(0f, 1f)
     // Normalize the whole book about its foot as it comes forward; the joined faces
     // retain their proportions and short titles get the same preview format as long ones.
-    private val modelHeight = height + (180f - height) * pull
+    private val modelHeight = height + (SpinePreviewHeightDp - height) * pull
     private val halfHeight = modelHeight / 2f
     private val halfWidth = bindingWidth / 2f * (modelHeight / height)
     private val centerX = bindingWidth / 2f
