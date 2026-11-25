@@ -851,6 +851,7 @@ private fun LazyGridScope.googleDriveSection(
     remoteContextMenuTarget: RemoteBookContextMenuTarget?,
     onRemoteContextMenuTargetChange: (RemoteBookContextMenuTarget?) -> Unit,
     itemSpan: Int,
+    spineRowWidthDp: Int,
     listLayout: Boolean,
     forceExpanded: Boolean,
 ) {
@@ -876,7 +877,29 @@ private fun LazyGridScope.googleDriveSection(
             ),
         )
     }
-    if (presentation.isExpanded) {
+    if (spineRowWidthDp > 0) {
+        spineRows(
+            sectionKey = GoogleDriveSectionCollapseKey,
+            books = remoteBookEntries, firstRowOnly = !presentation.isExpanded,
+            characterCount = { it.characterCount },
+            rowWidthDp = spineRowWidthDp, menuBookId = remoteContextMenuTarget?.remoteBookId,
+            id = { it.id },
+            describe = { entry ->
+                SpineBook(
+                    title = entry.title, cover = remoteCoverSourcesById[entry.id],
+                    progress = remoteProgressById[entry.id] ?: 0.0, cloudOnly = true,
+                    downloadProgress = remoteImportProgressById[entry.id], busy = presentation.isExpanded && entry.id in remoteBusyBookIds,
+                )
+            },
+            coverMode = coverMode, enabled = presentation.allowsHitTesting && !fileTaskBlocked,
+            onClick = if (presentation.isExpanded) onImportRemoteBook else ({ onShelfExpandedChange(GoogleDriveSectionCollapseKey, true) }),
+            onLongClick = if (presentation.isExpanded) ({ onRemoteContextMenuTargetChange(remoteBookContextMenuTarget(it)) }) else null,
+            menu = { entry ->
+                if (presentation.isExpanded) RemoteBookContextMenu(entry, isRemoteBookContextMenuExpanded(remoteContextMenuTarget, entry),
+                    onDismiss = { onRemoteContextMenuTargetChange(null) }, onDeleteCandidate = onDeleteRemoteCandidate)
+            },
+        )
+    } else if (presentation.isExpanded) {
         items(
             items = remoteBookEntries,
             key = { "google-drive:${it.id}" },
@@ -1116,6 +1139,9 @@ internal fun BooksTab(
                             isSelecting = state.isSelecting,
                             fileTaskBlocked = fileTaskBlocked,
                         )
+                        val spineRowWidthDp = if (state.homeLayout == BookshelfHomeLayout.Spines)
+                            (contentWidthDp - layoutSpec.pageHorizontalPaddingDp * 2).coerceAtLeast(1)
+                        else 0
                         val bookColumns = layoutSpec.bookGridColumns(contentWidthDp)
                         val shelfColumns = if (contentWidthDp < 310) 1 else if (contentWidthDp >= 680) 3 else 2
                         val gridColumns = bookColumns * shelfColumns
@@ -1185,7 +1211,58 @@ internal fun BooksTab(
                                 },
                             )
                         }
-                        fun LazyGridScope.bookItems(section: BookshelfSectionModel) {
+                        fun LazyGridScope.bookItems(section: BookshelfSectionModel, collapsed: Boolean = false) {
+                            val menu: @Composable (BookEntry) -> Unit = { entry ->
+                                val id = entry.metadata.id
+                                BookContextMenu(
+                                    entry = entry,
+                                    readingState = state.bookReadingStateById[id] ?: BookReadingState(),
+                                    shelves = state.shelves,
+                                    currentShelfName = section.shelfName ?: shelfNamesByBook[id],
+                                    hideMove = section.isReading,
+                                    expanded = isBookContextMenuExpanded(contextMenuTarget, section, entry),
+                                    onDismiss = { onContextMenuTargetChange(null) },
+                                    onMoveBook = onMoveBook,
+                                    onCreateShelfForBook = onCreateShelfForBook,
+                                    onMarkReadCandidate = onMarkReadCandidate,
+                                    onMarkUnreadCandidate = onMarkUnreadCandidate,
+                                    onRenameCandidate = onRenameCandidate,
+                                    onDeleteCandidate = onDeleteCandidate,
+                                    onExportCandidate = onExportCandidate,
+                                    profileState = profileState,
+                                    onSetBookProfile = onSetBookProfile,
+                                    syncSettings = syncSettings,
+                                    onSyncBook = onSyncBook,
+                                    onDownloadBook = onDownloadBook,
+                                )
+                            }
+                            if (spineRowWidthDp > 0) {
+                                spineRows(
+                                    sectionKey = section.layoutKey,
+                                    books = section.books, firstRowOnly = collapsed,
+                                    characterCount = { state.bookReadingStateById[it.metadata.id]?.totalCharacters ?: it.metadata.characterCount },
+                                    rowWidthDp = spineRowWidthDp, menuBookId = contextMenuTarget?.takeIf { it.sectionKey == section.layoutKey }?.bookId,
+                                    id = { it.metadata.id },
+                                    describe = { entry ->
+                                        val id = entry.metadata.id
+                                        SpineBook(
+                                            title = entry.displayTitle, cover = state.coverSourcesById[id],
+                                            progress = state.bookProgressById[id] ?: 0.0, cloudOnly = entry.metadata.epub == null,
+                                            downloadProgress = state.remoteImportProgressById[id],
+                                            selected = if (state.isSelecting && !collapsed) id in state.selectedBookIds else null,
+                                        )
+                                    },
+                                    coverMode = state.coverMode, enabled = !fileTaskBlocked,
+                                    onClick = when {
+                                        collapsed -> ({ onShelfExpandedChange(section.layoutKey, true) })
+                                        state.isSelecting -> onToggleSelectedBook
+                                        else -> onOpenBook
+                                    },
+                                    onLongClick = if (collapsed) null else ({ onContextMenuTargetChange(bookContextMenuTarget(section, it)) }),
+                                    menu = { if (!collapsed) menu(it) },
+                                )
+                                return
+                            }
                             items(
                                 items = section.books,
                                 key = { "${section.layoutKey}:${it.metadata.id}" },
@@ -1213,27 +1290,7 @@ internal fun BooksTab(
                                         onToggleSelected = { onToggleSelectedBook(entry) },
                                         onLongPress = showMenu,
                                     )
-                                    BookContextMenu(
-                                        entry = entry,
-                                        readingState = state.bookReadingStateById[id] ?: BookReadingState(),
-                                        shelves = state.shelves,
-                                        currentShelfName = section.shelfName ?: shelfNamesByBook[id],
-                                        hideMove = section.isReading,
-                                        expanded = isBookContextMenuExpanded(contextMenuTarget, section, entry),
-                                        onDismiss = { onContextMenuTargetChange(null) },
-                                        onMoveBook = onMoveBook,
-                                        onCreateShelfForBook = onCreateShelfForBook,
-                                        onMarkReadCandidate = onMarkReadCandidate,
-                                        onMarkUnreadCandidate = onMarkUnreadCandidate,
-                                        onRenameCandidate = onRenameCandidate,
-                                        onDeleteCandidate = onDeleteCandidate,
-                                        onExportCandidate = onExportCandidate,
-                                        profileState = profileState,
-                                        onSetBookProfile = onSetBookProfile,
-                                        syncSettings = syncSettings,
-                                        onSyncBook = onSyncBook,
-                                        onDownloadBook = onDownloadBook,
-                                    )
+                                    menu(entry)
                                 }
                             }
                         }
@@ -1245,6 +1302,8 @@ internal fun BooksTab(
                             }
                             if (expanded) {
                                 bookItems(section)
+                            } else if (section.isReading && spineRowWidthDp > 0) {
+                                bookItems(section, collapsed = true)
                             } else if (section.isReading) {
                                 item(key = "preview:reading", span = { GridItemSpan(maxLineSpan) }) {
                                     val previewWidth = layoutSpec.collapsedShelfPreviewCoverWidthDp(contentWidthDp).dp
@@ -1369,6 +1428,7 @@ internal fun BooksTab(
                                         remoteContextMenuTarget = remoteContextMenuTarget,
                                         onRemoteContextMenuTargetChange = onRemoteContextMenuTargetChange,
                                         itemSpan = bookSpan,
+                                        spineRowWidthDp = spineRowWidthDp,
                                         listLayout = listLayout,
                                         forceExpanded = searching,
                                     )
@@ -1861,7 +1921,7 @@ private fun BookshelfBookCell(
 }
 
 @Composable
-private fun BookSelectionIcon(selected: Boolean, modifier: Modifier) {
+internal fun BookSelectionIcon(selected: Boolean, modifier: Modifier) {
     Icon(
         imageVector = if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
         contentDescription = null,

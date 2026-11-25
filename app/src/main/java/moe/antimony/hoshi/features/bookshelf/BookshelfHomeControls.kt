@@ -330,7 +330,11 @@ internal fun BookshelfViewSheet(
             Text(stringResource(R.string.bookshelf_view_options), style = MaterialTheme.typography.titleLarge)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
                 ViewChoice(R.string.bookshelf_home_layout, BookshelfHomeLayout.entries, settings.homeLayout, {
-                    if (it == BookshelfHomeLayout.Grid) R.string.bookshelf_home_layout_grid else R.string.bookshelf_home_layout_list
+                    when (it) {
+                        BookshelfHomeLayout.Grid -> R.string.bookshelf_home_layout_grid
+                        BookshelfHomeLayout.List -> R.string.bookshelf_home_layout_list
+                        BookshelfHomeLayout.Spines -> R.string.bookshelf_home_layout_spines
+                    }
                 }) { value -> onSettingsChange { it.copy(homeLayout = value) } }
                 ViewChoice(R.string.bookshelf_sort_books, BookSortOption.entries, settings.sortOption, {
                     if (it == BookSortOption.Recent) R.string.bookshelf_sort_recent else R.string.bookshelf_sort_title

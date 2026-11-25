@@ -190,6 +190,7 @@
     <string name="bookshelf_home_layout">书籍显示方式</string>
     <string name="bookshelf_home_layout_grid">网格</string>
     <string name="bookshelf_home_layout_list">列表</string>
+    <string name="bookshelf_home_layout_spines">书脊</string>
     <string name="bookshelf_completed_shelf">已读书架</string>
     <string name="bookshelf_new_shelf">新建书架…</string>
     <string name="bookshelf_create_shelf">新建书架</string>

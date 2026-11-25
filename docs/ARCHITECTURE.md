@@ -246,7 +246,11 @@ Validation guidance and failure injection methods are in
   expansion state. The search entry scrolls with home and custom shelves. Activating it
   pins the shared `HoshiSearchField` above the content and searches across the library.
   A blank query keeps the current library view. `bookshelfSearchResults` groups matches by
-  membership for the existing grid/list renderer. Search owns its grid position from activation,
+  membership for the current book layout. `BookshelfSpines.kt` renders rows in the same lazy
+  grid, packs by available width and tracks touch against resting spine positions. Local thickness
+  uses the total from the existing reading-state load and remote thickness uses TTU book-data metadata.
+  Spine colors reuse the cover thumbnail pipeline and its versioned source identity.
+  Search owns its grid position from activation,
   including while the query is blank. The results viewport follows the keyboard insets,
   and the library FABs stay anchored to the page. Closing search reveals the entry in the originating shelf or home.
   Selection belongs to the Books ViewModel across home, shelf details and search.

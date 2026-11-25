@@ -28,6 +28,8 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.DeviceConfigurationOverride
@@ -1018,12 +1020,108 @@ class BookshelfHomeTest {
     }
 
     @Test
+    fun spinesWrapAndRetractAfterScrubbingWhileTapAndHoldKeepTheirBookActions() {
+        val books = (1..80).map {
+            val suffix = if (it == 2) " （長い書名のためのテスト）" else ""
+            val book = testBook("id-$it", "Volume %02d".format(it) + suffix)
+            book.copy(metadata = book.metadata.copy(characterCount = it * 20_000))
+        }
+        val shelf = BookShelf("Collection", books.map { it.metadata.id })
+        var state by mutableStateOf(BookshelfUiState(hasLoadedBooks = true, bookEntries = books, shelves = listOf(shelf),
+            sections = bookshelfSections(books, listOf(shelf)), homeLayout = BookshelfHomeLayout.Spines))
+        val opened = mutableListOf<String>()
+        compose.setContent { HoshiReaderTheme {
+            BookshelfFixture(state, onOpenBook = { opened += it.metadata.id },
+                onToggleSelectedBook = { state = state.copy(selectedBookIds = setOf(it.metadata.id)) })
+        } }
+        compose.onNodeWithText("Collection").performClick()
+        val grid = compose.onNodeWithTag(BookshelfHomeGridTag)
+        val origin = grid.fetchSemanticsNode().boundsInRoot.topLeft
+        fun spine(i: Int) = compose.onNodeWithContentDescription(books[i - 1].displayTitle)
+        fun point(i: Int) = spine(i).fetchSemanticsNode().boundsInRoot.center - origin
+        fun preview(i: Int) = compose.onNodeWithTag("spine-preview:id-$i", useUnmergedTree = true)
+        val first = point(1)
+        val second = point(2).copy(y = first.y)
+        val fifth = point(5).copy(y = first.y)
+        val short = spine(1).fetchSemanticsNode().boundsInRoot
+        val long = spine(2).fetchSemanticsNode().boundsInRoot
+        assertEquals(short.bottom, long.bottom, 1f)
+        assertTrue(long.height > short.height && long.width > short.width)
+        assertTrue(point(18).y > first.y)
+
+        compose.mainClock.autoAdvance = false
+        grid.performTouchInput { down(first); moveTo(second) }
+        compose.mainClock.advanceTimeByFrame()
+        preview(2).assertIsDisplayed()
+        grid.performTouchInput { moveTo(fifth) }
+        compose.mainClock.advanceTimeByFrame()
+        preview(5).assertIsDisplayed()
+        grid.performTouchInput { up() }
+        compose.mainClock.autoAdvance = true
+        preview(5).assertDoesNotExist()
+        compose.runOnIdle { assertTrue(opened.isEmpty()) }
+
+        grid.performTouchInput { click(first) }
+        compose.runOnIdle { assertEquals(listOf("id-1"), opened) }
+        grid.performTouchInput { longClick(second) }
+        compose.onNodeWithText(text(R.string.bookshelf_mark)).assertIsDisplayed()
+        preview(2).assertIsDisplayed()
+        androidx.test.espresso.Espresso.pressBack()
+        preview(2).assertDoesNotExist()
+
+        compose.runOnIdle { state = state.copy(isSelecting = true) }
+        grid.performTouchInput { click(first) }
+        compose.runOnIdle { assertEquals(setOf("id-1"), state.selectedBookIds) }
+        grid.performTouchInput { swipeUp() }
+        preview(1).assertDoesNotExist()
+        compose.runOnIdle { assertEquals(1, opened.size) }
+    }
+
+    @Test
+    fun collapsedSpinesExpandTheirSectionBeforeBookOrDriveActions() {
+        val book = testBook("local", "Local book")
+        val shelf = BookShelf("Storage", listOf("local"))
+        val remote = RemoteBookEntry("remote", "folder", "folder", "Remote book",
+            moe.antimony.hoshi.features.sync.DriveSyncFiles(progress = null, statistics = null, audioBook = null))
+        val progress = mapOf("local" to 0.3)
+        var state by mutableStateOf(BookshelfUiState(hasLoadedBooks = true, bookEntries = listOf(book),
+            shelves = listOf(shelf), remoteBookEntries = listOf(remote), bookProgressById = progress,
+            sections = bookshelfSections(listOf(book), listOf(shelf), progress, showReading = true),
+            homeLayout = BookshelfHomeLayout.Spines, shelfExpansionState = mapOf(CustomShelvesCollapseKey to false)))
+        val opened = mutableListOf<String>()
+        compose.setContent { HoshiReaderTheme {
+            BookshelfFixture(state, onOpenBook = { opened += it.metadata.id }, onImportRemoteBook = { opened += it.id },
+                onShelfExpandedChange = { key, expanded ->
+                    state = state.copy(shelfExpansionState = state.shelfExpansionState + (key to expanded))
+                })
+        } }
+        fun tapSpine(title: String, collapsed: Boolean) {
+            val spine = compose.onNodeWithContentDescription(title)
+            spine.performScrollTo()
+            if (collapsed) assertTrue(SemanticsActions.OnLongClick !in spine.fetchSemanticsNode().config)
+            spine.performTouchInput { click() }
+        }
+        tapSpine(book.displayTitle, collapsed = true)
+        compose.runOnIdle { assertTrue(opened.isEmpty()); assertEquals(true, state.shelfExpansionState["__reading__"]) }
+        tapSpine(book.displayTitle, collapsed = false)
+        compose.runOnIdle { assertEquals(listOf("local"), opened) }
+        compose.onNodeWithText(text(R.string.bookshelf_section_reading)).performClick()
+        tapSpine(remote.title, collapsed = true)
+        compose.runOnIdle { assertEquals(listOf("local"), opened); assertEquals(true, state.shelfExpansionState[GoogleDriveSectionCollapseKey]) }
+        tapSpine(remote.title, collapsed = false)
+        compose.runOnIdle { assertEquals(listOf("local", "remote"), opened) }
+    }
+
+    @Test
     fun matchedBooksUseTheChosenLayoutUnderTheirShelfHeading() {
         val books = listOf(testBook("a", "First story"), testBook("b", "Second story"))
         val shelves = listOf(BookShelf("Stories", listOf("a", "b")))
         var state by mutableStateOf(BookshelfUiState(hasLoadedBooks = true, bookEntries = books, shelves = shelves,
             sections = bookshelfSections(books, shelves)))
-        compose.setContent { HoshiReaderTheme { BookshelfFixture(state) } }
+        val opened = mutableListOf<String>()
+        compose.setContent { HoshiReaderTheme {
+            BookshelfFixture(state, onOpenBook = { opened += it.metadata.id })
+        } }
         openSearch()
         compose.onNode(hasSetTextAction()).performTextInput("story")
         compose.onNode(hasText("Stories") and hasText("2")).assertIsDisplayed()
@@ -1032,6 +1130,9 @@ class BookshelfHomeTest {
         compose.runOnIdle { state = state.copy(homeLayout = BookshelfHomeLayout.List) }
         assertTrue(bounds("Second story").top >= bounds("First story").bottom)
         assertEquals(bounds("First story").left, bounds("Second story").left, 1f)
+        compose.runOnIdle { state = state.copy(homeLayout = BookshelfHomeLayout.Spines) }
+        compose.onNodeWithContentDescription("First story").performClick()
+        compose.runOnIdle { assertEquals(listOf("a"), opened) }
     }
 
     @Test

@@ -72,6 +72,7 @@ data class BookReadingState(
     val progress: Double = 0.0,
     val canMarkRead: Boolean = false,
     val canMarkUnread: Boolean = false,
+    val totalCharacters: Int? = null,
 )
 
 enum class BookSortOption {

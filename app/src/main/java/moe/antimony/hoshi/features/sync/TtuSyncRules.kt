@@ -62,6 +62,12 @@ object TtuSyncRules {
         return parseTtuTimestamp(file, prefix = "bookdata_", index = 4)
     }
 
+    fun parseBookDataCharacterCount(file: DriveFile?): Int? {
+        val name = file?.name ?: return null
+        if (!name.startsWith("bookdata_")) return null
+        return name.removeSuffix(".zip").split('_').getOrNull(3)?.toIntOrNull()?.takeIf { it >= 0 }
+    }
+
     fun parseBookDataLastAccessMillis(file: DriveFile?): Long? {
         val name = file?.name ?: return null
         if (!name.startsWith("bookdata_")) return null

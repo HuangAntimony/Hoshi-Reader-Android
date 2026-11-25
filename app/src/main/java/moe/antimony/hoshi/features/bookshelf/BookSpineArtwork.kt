@@ -1,0 +1,186 @@
+package moe.antimony.hoshi.features.bookshelf
+
+import android.graphics.Matrix
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.graphics.withSave
+import kotlin.math.cos
+import kotlin.math.sin
+
+@Composable
+private fun BookSpine(
+    book: SpineBook, title: SpineTitleLayout, colors: SpineColors, ink: Boolean, modifier: Modifier,
+) {
+    val palette = MaterialTheme.colorScheme
+    val paper = colors.paper
+    val lettering = colors.lettering
+    val trim = lettering.copy(alpha = if (ink) 0.65f else 0.26f)
+    Column(
+        modifier.background(paper)
+            .drawWithCache {
+                val shading = if (ink) null else Brush.horizontalGradient(
+                    0f to Color.Black.copy(alpha = 0.12f), 0.11f to Color.White.copy(alpha = 0.17f),
+                    0.32f to Color.Transparent, 0.88f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.13f),
+                )
+                val hairline = 0.65.dp.toPx()
+                onDrawBehind {
+                    if (shading != null) drawRect(shading)
+                    drawLine(trim, Offset(0f, 7.dp.toPx()), Offset(size.width, 7.dp.toPx()), hairline)
+                    drawLine(trim, Offset(0f, 9.dp.toPx()), Offset(size.width, 9.dp.toPx()), hairline)
+                    val foot = size.height - 21.dp.toPx()
+                    drawLine(trim, Offset(0f, foot), Offset(size.width, foot), hairline)
+                    if (ink) drawLine(trim, Offset.Zero, Offset(0f, size.height), hairline)
+                }
+            }
+            .padding(top = 12.dp, bottom = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+            Spacer(Modifier.fillMaxSize().drawWithCache {
+                val color = lettering.toArgb()
+                onDrawBehind { title.draw(drawContext.canvas.nativeCanvas, size.width / 2f, (size.height - title.height) / 2f, color) }
+            })
+        }
+        Box(Modifier.fillMaxWidth().height(18.dp), contentAlignment = Alignment.Center) {
+            when {
+                book.selected != null -> BookSelectionIcon(book.selected,
+                    Modifier.size(16.dp).background(palette.surface, RoundedCornerShape(100)))
+                book.downloadProgress != null -> LinearProgressIndicator(
+                    progress = { book.downloadProgress.coerceIn(0.0, 1.0).toFloat() }, modifier = Modifier.fillMaxWidth(0.78f),
+                )
+                book.cloudOnly -> Icon(Icons.Rounded.CloudDownload, null, Modifier.size(13.dp), tint = lettering)
+                book.progress > 0 -> Text(bookshelfProgressText(book.progress, wholePercent = true),
+                    color = lettering, fontSize = 9.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+// Both faces use coordinates relative to the resting spine. Its left edge is the
+// hinge and its centre is the perspective origin. One CSS pixel maps to one dp.
+internal const val SpineCoverAspectRatio = 2f / 3f
+private val spinePullEasing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+
+internal class PulledBookGeometry(bindingWidth: Float, height: Float, progress: Float) {
+    private val pull = progress.coerceIn(0f, 1f)
+    // Normalize the whole book about its foot as it comes forward; the joined faces
+    // retain their proportions and short titles get the same preview format as long ones.
+    private val modelHeight = height + (180f - height) * pull
+    private val halfHeight = modelHeight / 2f
+    private val halfWidth = bindingWidth / 2f * (modelHeight / height)
+    private val centerX = bindingWidth / 2f
+    private val centerY = height - halfHeight
+    private val angle = Math.toRadians(42.0 * pull)
+    private val sinYaw = sin(angle).toFloat()
+    private val cosYaw = cos(angle).toFloat()
+    private val depth = modelHeight * SpineCoverAspectRatio
+
+    private fun edge(x: Float, z: Float): FloatArray {
+        val rotatedX = x * cosYaw + z * sinYaw
+        val rotatedZ = z * cosYaw - x * sinYaw
+        val scale = 1100f / (1100f - rotatedZ - 70f * pull)
+        val projectedX = centerX + (rotatedX + 28f * pull) * scale
+        return floatArrayOf(projectedX, centerY + (-halfHeight - 12f * pull) * scale,
+            projectedX, centerY + (halfHeight - 12f * pull) * scale)
+    }
+
+    private val hinge = edge(-halfWidth, 0f)
+    private val outerCover = edge(-halfWidth, -depth)
+    private val outerSpine = edge(halfWidth, 0f)
+
+    fun corners(cover: Boolean): FloatArray {
+        val left = if (cover) outerCover else hinge
+        val right = if (cover) hinge else outerSpine
+        return floatArrayOf(left[0], left[1], right[0], right[1], right[2], right[3], left[2], left[3])
+    }
+}
+
+@Composable
+internal fun SpineSlot(
+    book: SpineBook, id: String, title: SpineTitleLayout, width: Dp, height: Dp, revealed: Boolean, ink: Boolean,
+    coverMode: BookshelfCoverMode, action: Modifier, menu: @Composable () -> Unit,
+) {
+    val colors = rememberSpineColors(id, book.cover, coverMode, ink)
+    val binding = (width - 1.dp).coerceAtLeast(1.dp)
+    val transition = updateTransition(revealed, label = "Book pull")
+    val pull = transition.animateFloat(
+        transitionSpec = {
+            if (ink) snap() else tween(if (targetState) 500 else 700, easing = spinePullEasing)
+        },
+        label = "Pull distance",
+    ) { if (it) 1f else 0f }
+    val returning by remember(pull) { derivedStateOf { pull.value > 0f } }
+    Box(Modifier.width(width).height(height).zIndex(if (revealed) 2f else if (returning) 1f else 0f)
+        .then(action)) {
+        if (revealed || returning) {
+            // Only a touched book needs artwork. Keep both faces together through the return.
+            Box(Modifier.size(binding, height).align(AbsoluteAlignment.TopLeft)) {
+                ProjectedBookFace(binding, height, pull, cover = true) {
+                    BookCoverFace(book.title, book.cover, coverMode, Modifier.fillMaxSize())
+                }
+                ProjectedBookFace(binding, height, pull, cover = false) {
+                    BookSpine(book, title, colors, ink, Modifier.fillMaxSize())
+                }
+            }
+        } else {
+            BookSpine(book, title, colors, ink, Modifier.align(AbsoluteAlignment.TopLeft).size(binding, height))
+        }
+        if (revealed) Spacer(Modifier.matchParentSize().testTag("spine-preview:$id"))
+        menu()
+    }
+}
+
+@Composable
+private fun BoxScope.ProjectedBookFace(
+    binding: Dp, height: Dp, pull: State<Float>, cover: Boolean, content: @Composable () -> Unit,
+) {
+    val width = if (cover) height * SpineCoverAspectRatio else binding
+    Box(Modifier.matchParentSize().clearAndSetSemantics {}.drawWithCache {
+        val w = width.roundToPx().toFloat()
+        val h = height.roundToPx().toFloat()
+        val source = floatArrayOf(0f, 0f, w, 0f, w, h, 0f, h)
+        val quad = PulledBookGeometry(binding.value, height.value, pull.value).corners(cover)
+        for (i in quad.indices) quad[i] *= density
+        val transform = Matrix()
+        val visible = quad[0] < quad[2] && transform.setPolyToPoly(source, 0, quad, 0, 4)
+        onDrawWithContent {
+            if (visible) drawContext.canvas.nativeCanvas.withSave {
+                concat(transform)
+                clipRect(0f, 0f, w, h)
+                this@onDrawWithContent.drawContent()
+            }
+        }
+    }.wrapContentSize(AbsoluteAlignment.TopLeft, unbounded = true).size(width, height)) { content() }
+}

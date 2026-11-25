@@ -192,6 +192,7 @@
     <string name="bookshelf_home_layout">Book layout</string>
     <string name="bookshelf_home_layout_grid">Grid</string>
     <string name="bookshelf_home_layout_list">List</string>
+    <string name="bookshelf_home_layout_spines">Spines</string>
     <string name="bookshelf_completed_shelf">Completed Shelf</string>
     <string name="bookshelf_new_shelf">New shelf…</string>
     <string name="bookshelf_create_shelf">New Shelf</string>

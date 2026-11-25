@@ -41,7 +41,7 @@ class BookReadingStateTest {
         assertEquals(200, bookmark.characterCount)
         assertNotNull(bookmark.lastModified)
         assertEquals(sessions, repository.loadSessions(root))
-        assertEquals(BookReadingState(1.0, canMarkRead = true, canMarkUnread = true), repository.loadReadingState(root))
+        assertEquals(BookReadingState(1.0, canMarkRead = true, canMarkUnread = true, totalCharacters = 200), repository.loadReadingState(root))
     }
 
     @Test fun markReadRequiresBookInfoEvenWhenAnEpubOrTotalCountExists() = runBlocking {
@@ -49,7 +49,7 @@ class BookReadingStateTest {
             val root = book(if (epub == null) "cloud" else "local", epub)
             repository.saveBookmark(root, Bookmark(0, 0.5, 100, 10.0))
             val before = repository.loadBookmark(root)
-            assertEquals(BookReadingState(0.5, canMarkRead = false, canMarkUnread = true), repository.loadReadingState(root))
+            assertEquals(BookReadingState(0.5, canMarkRead = false, canMarkUnread = true, totalCharacters = 200), repository.loadReadingState(root))
             repository.markRead(root)
             assertEquals(before, repository.loadBookmark(root))
         }
@@ -90,7 +90,7 @@ class BookReadingStateTest {
         val bookmark = reloaded.loadBookmark(root)!!
         assertEquals(Bookmark(0, 0.0, 0, bookmark.lastModified), bookmark)
         assertTrue(bookmark.lastModified!! >= before)
-        assertEquals(BookReadingState(0.0, true, false), reloaded.loadReadingState(root))
+        assertEquals(BookReadingState(0.0, true, false, totalCharacters = 200), reloaded.loadReadingState(root))
         assertTrue(sync.state.books.getValue("book").pending)
         assertNull(reloaded.loadSessions(root).getValue("A").value)
         assertEquals(sessions.getValue("DELETED"), reloaded.loadSessions(root).getValue("DELETED"))
@@ -152,7 +152,7 @@ class BookReadingStateTest {
             repository.saveBookInfo(root, BookInfo(200, emptyMap()))
             root.resolve("statistics.json").writeText("broken statistics")
 
-            assertEquals(BookReadingState(canMarkRead = true), repository.loadReadingState(root))
+            assertEquals(BookReadingState(canMarkRead = true, totalCharacters = 200), repository.loadReadingState(root))
             assertEquals(1, ErrorDiagnosticEvents.buffer.drain().size)
             assertTrue(runCatching { repository.markUnread(root) }.isFailure)
             assertEquals("broken statistics", root.resolve("statistics.json").readText())

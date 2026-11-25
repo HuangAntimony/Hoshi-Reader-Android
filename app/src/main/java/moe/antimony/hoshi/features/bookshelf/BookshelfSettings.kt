@@ -20,6 +20,7 @@ enum class BookshelfCoverMode {
 enum class BookshelfHomeLayout {
     Grid,
     List,
+    Spines,
 }
 
 data class BookshelfSettings(

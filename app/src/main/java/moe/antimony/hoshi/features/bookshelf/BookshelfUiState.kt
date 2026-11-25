@@ -81,6 +81,7 @@ data class RemoteBookEntry(
     val syncFiles: moe.antimony.hoshi.features.sync.DriveSyncFiles,
 ) {
     val lastAccessMillis: Long? get() = syncFiles.lastAccessMillis
+    val characterCount: Int? get() = moe.antimony.hoshi.features.sync.TtuSyncRules.parseBookDataCharacterCount(syncFiles.bookData)
 }
 
 data class BookCoverSource(

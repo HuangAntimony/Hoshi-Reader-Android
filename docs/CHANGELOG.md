@@ -7,6 +7,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Added
 
+- Choose **Spines** in Library view to browse compact rows with thicker spines for longer books and colors drawn from their covers, then swipe to peek, lift to put the books back, or tap to open one.
 - Boost or reduce playback volume for individual audiobooks. ([#181](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/181))
 
 ### Changed
@@ -17,7 +18,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Long-press and drag an online or local database source in audio settings to change its playback priority.
 - Tap **+** on the Books home to create a shelf or import books, or tap **+** inside a shelf to import files or a folder directly into it.
 - From home or inside a shelf, tap **⋯** to select books or open **Library view**, where each change takes effect as you tap it.
-- The search field scrolls with your books, stays at the top while you browse matches grouped by shelf in your chosen grid or list layout, and returns below the library or shelf title when you close search.
+- The search field scrolls with your books, stays at the top while you browse matches grouped by shelf in your chosen layout, and returns below the library or shelf title when you close search.
 - In Dictionary’s compact search field, tap the inner **×** to type another word while keeping the current definition, or the outer **×** to close the keyboard and return to lookup history.
 - When selecting across shelves and search results, the title shows your total, **Select all** adds the current custom shelf, and **⋯** lets you move, mark, or delete the whole selection.
 - Open **Move** to choose or create a shelf for one or more books, or long-press one book to change its profile or reading status directly from its menu.

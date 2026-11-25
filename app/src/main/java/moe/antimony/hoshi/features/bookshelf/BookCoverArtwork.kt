@@ -84,17 +84,27 @@ internal fun BookCoverCard(
             .padding(3.dp)
             .clip(RoundedCornerShape(6.dp))
     }
+    BookCoverFace(title, coverSource, coverMode, modifier.fillMaxWidth().aspectRatio(BookCoverAspectRatio).then(finish)) {
+        BookCoverFallback(title, author, Modifier.fillMaxSize(), neutral = neutralFallback || eInk)
+    }
+}
+
+@Composable
+internal fun BookCoverFace(
+    title: String,
+    coverSource: BookCoverSource?,
+    coverMode: BookshelfCoverMode,
+    modifier: Modifier,
+    fallback: @Composable () -> Unit = {},
+) {
     val artwork = resolveBookCoverArtwork(coverMode, Build.VERSION.SDK_INT, coverSource)
     Box(
-        modifier = modifier.fillMaxWidth().aspectRatio(BookCoverAspectRatio).then(finish)
-            .background(MaterialTheme.colorScheme.surfaceContainer),
+        modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainer),
         contentAlignment = Alignment.Center,
     ) {
         val source = artwork.coverSource
         var showFallback by remember(source) { mutableStateOf(source == null) }
-        if (showFallback) {
-            BookCoverFallback(title, author, Modifier.fillMaxSize(), neutral = neutralFallback || eInk)
-        }
+        if (showFallback) fallback()
         if (source != null) {
             val image: @Composable (Modifier) -> Unit = { imageModifier ->
                 AsyncImage(

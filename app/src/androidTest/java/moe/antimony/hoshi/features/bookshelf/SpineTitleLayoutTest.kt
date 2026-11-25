@@ -1,0 +1,79 @@
+package moe.antimony.hoshi.features.bookshelf
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Rect
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class SpineTitleLayoutTest {
+    private fun inkBounds(text: String): Rect {
+        val bitmap = Bitmap.createBitmap(96, 128, Bitmap.Config.ARGB_8888)
+        SpineTitleLayout(text, 64f, bitmap.height.toFloat()).draw(Canvas(bitmap), 48f, 16f, Color.BLACK)
+        val ink = Rect()
+        for (y in 0 until bitmap.height) for (x in 0 until bitmap.width) {
+            if (Color.alpha(bitmap.getPixel(x, y)) > 64) ink.union(x, y, x + 1, y + 1)
+        }
+        assertTrue("Missing ink for $text", !ink.isEmpty)
+        return ink
+    }
+
+    @Test
+    fun japaneseBracketsDotsAndVowelMarkUseTheirVerticalForms() {
+        for (text in listOf("（", "）", "(", ")")) {
+            val bounds = inkBounds(text)
+            assertTrue("$text should span the column horizontally: $bounds", bounds.width() > 2 * bounds.height())
+        }
+        assertTrue(inkBounds("（").centerY() > inkBounds("）").centerY())
+        for (text in listOf("、", "。")) {
+            val bounds = inkBounds(text)
+            assertTrue("$text should sit in the upper right of its em: $bounds",
+                bounds.centerX() > 48 && bounds.centerY() < 48)
+        }
+        val vowel = inkBounds("ー")
+        assertTrue("Long vowel should run down the column: $vowel", vowel.height() > 2 * vowel.width())
+    }
+
+    @Test
+    fun longTitleReadsRightToLeftAndTheSecondColumnDoesNotStartWithAStop() {
+        val size = 50f
+        val limit = 3 * size + 1
+        fun bitmap() = Bitmap.createBitmap(180, 185, Bitmap.Config.ARGB_8888)
+        val actual = bitmap()
+        val expected = bitmap()
+        SpineTitleLayout("春夏秋。冬", size, limit, twoColumns = true).draw(Canvas(actual), 90f, 10f, Color.BLACK)
+        val canvas = Canvas(expected)
+        SpineTitleLayout("春夏", size, limit).draw(canvas, 121f, 10f, Color.BLACK)
+        SpineTitleLayout("秋。冬", size, limit).draw(canvas, 59f, 10f, Color.BLACK)
+        assertTrue(actual.sameAs(expected))
+    }
+
+    @Test
+    fun spineColorUsesOnlyTheBindingEdgeAndChoosesContrastingType() {
+        val cover = Bitmap.createBitmap(60, 80, Bitmap.Config.ARGB_8888)
+        cover.eraseColor(Color.RED)
+        val edge = IntArray(6 * 80)
+        for (color in listOf(Color.WHITE, Color.BLACK)) {
+            edge.fill(color)
+            cover.setPixels(edge, 0, 6, 54, 0, 6, 80)
+            val sample = requireNotNull(sampleSpineColors(cover))
+            assertEquals(androidx.compose.ui.graphics.Color(color), sample.paper)
+            assertEquals(color == Color.BLACK, sample.lettering.red > 0.5f)
+        }
+        edge.fill(Color.TRANSPARENT)
+        cover.setPixels(edge, 0, 6, 54, 0, 6, 80)
+        assertEquals(null, sampleSpineColors(cover))
+    }
+
+    @Test
+    fun voicedKanaStayInOneCellAndLatinUsesAWordRun() {
+        fun height(text: String) = SpineTitleLayout(text, 64f, 1000f).height
+        assertEquals(height("が"), height("か\u3099"), 1f)
+        assertTrue(height("日本ii") < height("日本語"))
+    }
+}

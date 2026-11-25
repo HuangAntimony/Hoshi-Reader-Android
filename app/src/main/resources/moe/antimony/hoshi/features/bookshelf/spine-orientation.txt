@@ -1,0 +1,44 @@
+[\u00A7 \u00A9 \u00AE \u00B1 \u00BC-\u00BE \u00D7 \u00F7 \u02EA-\u02EB \u1100-\u11FF \u1401-\u167F \u18B0-\u18FF \u2016 \u2018-\u2019 \u201C-\u201D \u2020-\u2021 \u2030-\u2031 \u203B-\u203C \u2042 \u2047-\u2049 \u2051 \u2065 \u20DD-\u20E0 \u20E2-\u20E4 \u2100-\u2101 \u2103-\u2109 \u210F \u2113-\u2114 \u2116-\u2117 \u211E-\u2123 \u2125 \u2127 \u2129 \u212E \u2135-\u213F \u2145-\u214A \u214C-\u214D \u214F-\u2189 \u218C-\u218F \u221E \u2234-\u2235 \u2300-\u2307 \u230C-\u231F \u2324-\u232B \u237D-\u239A \u23BE-\u23CD \u23CF \u23D1-\u23DB \u23E2-\u2422 \u2424-\u24FF \u25A0-\u2619 \u2620-\u2767 \u2776-\u2793 \u2B12-\u2B2F \u2B50-\u2B59 \u2B97 \u2BB8-\u2BD1 \u2BD3-\u2BEB \u2BF0-\u2BFF \u2E50-\u2E51 \u2E80-\uA4CF \uA960-\uA97F \uAC00-\uD7FF \uE000-\uFAFF \uFE10-\uFE1F \uFE30-\uFE48 \uFE50-\uFE57 \uFE59-\uFE62 \uFE67-\uFE6F \uFF01-\uFF0C \uFF0E-\uFF1B \uFF1F-\uFF60 \uFFE0-\uFFE7 \uFFF0-\uFFF8 \uFFFC-\uFFFD \U00010980-\U0001099F \U00011580-\U000115FF \U00011A00-\U00011ABF \U00013000-\U0001467F \U00016FE0-\U00018DFF \U0001AFF0-\U0001B2FF \U0001CEC0-\U0001CFCF \U0001D000-\U0001D1FF \U0001D2E0-\U0001D37F \U0001D800-\U0001DAAF \U0001F000-\U0001F7FF \U0001F900-\U0001FAFF \U00020000-\U0002FFFD \U00030000-\U0003FFFD \U000F0000-\U000FFFFD \U00100000-\U0010FFFD]
+[\u2018-\u2019 \u201C-\u201D \u2329-\u232A \u3008-\u3011 \u3014-\u301F \u3030 \u30A0 \u30FC \uFE59-\uFE5E \uFF08-\uFF09 \uFF1A-\uFF1B \uFF3B \uFF3D \uFF3F \uFF5B-\uFF60 \uFFE3]
+
+Unicode VerticalOrientation-17.0.0, https://www.unicode.org/Public/17.0.0/ucd/VerticalOrientation.txt
+
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 1991-2026 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.

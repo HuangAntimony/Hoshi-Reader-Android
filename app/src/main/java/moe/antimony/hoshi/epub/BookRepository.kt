@@ -459,7 +459,7 @@ class BookRepository private constructor(
             val metadata = loadMetadata(bookRoot) ?: return@withLock BookReadingState()
             val info = loadBookInfo(bookRoot)
             val bookmark = loadBookmark(bookRoot)
-            val total = info?.characterCount ?: metadata.characterCount ?: 0
+            val total = info?.characterCount ?: metadata.characterCount
             val canMarkUnread = bookmark?.hasReadingProgress == true || try {
                 statisticsStore.hasLiveSessions(bookRoot.name)
             } catch (error: CancellationException) {
@@ -469,9 +469,10 @@ class BookRepository private constructor(
                 false
             }
             BookReadingState(
-                progress = if (total > 0) (bookmark?.characterCount ?: 0).toDouble().div(total).coerceIn(0.0, 1.0) else 0.0,
+                progress = if (total != null && total > 0) (bookmark?.characterCount ?: 0).toDouble().div(total).coerceIn(0.0, 1.0) else 0.0,
                 canMarkRead = info != null,
                 canMarkUnread = canMarkUnread,
+                totalCharacters = total,
             )
         }
     }
