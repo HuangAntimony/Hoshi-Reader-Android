@@ -29,6 +29,19 @@ class BookshelfHomeContentTest {
     }
 
     @Test
+    fun droppedOrderAppearsImmediatelyAndYieldsToChangedMembership() {
+        val books = listOf(book("a", "First"), book("b", "Second"), book("c", "Third"))
+        val original = BookShelf("Novels", listOf("a", "b"))
+        fun displayed(shelf: BookShelf) = bookshelfHomeContent(
+            listOf(shelf), bookshelfSections(books, listOf(shelf)), books, emptyMap(), null, true,
+            pendingBookOrders = mapOf(original to listOf("b", "a")),
+        ).shelves.single().section.books.map { it.metadata.id }
+
+        assertEquals(listOf("b", "a"), displayed(original))
+        assertEquals(listOf("a", "b", "c"), displayed(original.copy(bookIds = listOf("a", "b", "c"))))
+    }
+
+    @Test
     fun completedShortcutKeepsBookMembershipAndRespectsVisibility() {
         val finished = book("finished", "Finished")
         val partial = book("partial", "Partial")

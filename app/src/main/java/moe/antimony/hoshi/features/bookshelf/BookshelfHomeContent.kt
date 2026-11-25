@@ -27,6 +27,7 @@ internal fun bookshelfHomeContent(
     pendingOrder: List<String>?,
     showCompleted: Boolean,
     sortByCompletionDate: Boolean = true,
+    pendingBookOrders: Map<BookShelf, List<String>?> = emptyMap(),
 ): BookshelfHomeContent {
     val shelvesByKey = shelves.associateBy { it.name.syncKey() }
     val orderedShelves = if (pendingOrder != null &&
@@ -50,14 +51,11 @@ internal fun bookshelfHomeContent(
     return BookshelfHomeContent(
         reading = sections.firstOrNull { it.isReading },
         shelves = orderedShelves.map { shelf ->
-            BookshelfHomeShelf(
-                shelf,
-                sectionsByShelf[shelf.name] ?: BookshelfSectionModel(
-                    title = shelf.name,
-                    books = emptyList(),
-                    shelfName = shelf.name,
-                ),
+            val section = sectionsByShelf[shelf.name] ?: BookshelfSectionModel(
+                title = shelf.name, books = emptyList(), shelfName = shelf.name,
             )
+            val pending = pendingBookOrders[shelf]
+            BookshelfHomeShelf(shelf, if (pending == null) section else section.copy(books = section.books.inShelfBookOrder(pending)))
         },
         completed = completed.takeIf { it.isNotEmpty() }?.let {
             BookshelfSectionModel("Completed", it, titleRes = R.string.bookshelf_section_completed, isCollapsible = true)

@@ -61,13 +61,13 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.rounded.TaskAlt
-import androidx.compose.material.icons.rounded.Reorder
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SelectableDropdownMenuItem
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.Icons
@@ -140,6 +140,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -1018,13 +1019,14 @@ internal fun BooksTab(
     snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
 ) {
-    val home = remember(state.shelves, state.sections, state.bookEntries, state.bookProgressById, state.pendingShelfOrder, state.showCompleted, state.sortOption) {
+    val home = remember(state.shelves, state.sections, state.bookEntries, state.bookProgressById, state.pendingShelfOrder, state.pendingBookOrders, state.showCompleted, state.sortOption) {
         bookshelfHomeContent(
             shelves = state.shelves,
             sections = state.sections,
             books = state.bookEntries,
             progressById = state.bookProgressById,
             pendingOrder = state.pendingShelfOrder,
+            pendingBookOrders = state.pendingBookOrders,
             showCompleted = state.showCompleted,
             sortByCompletionDate = state.sortOption == BookSortOption.Recent,
         )
@@ -1042,7 +1044,7 @@ internal fun BooksTab(
     val term = if (searchVisible) query.text.toString().trim() else ""
     val openedShelf = openSectionKey?.let { key -> home.shelves.firstOrNull { it.section.layoutKey == key } }
     val openedSection = openedShelf?.section
-    var editingBookOrder by remember(openSectionKey) { mutableStateOf(false) }
+    var resetOrderShelf by remember(openSectionKey) { mutableStateOf<BookShelf?>(null) }
     val emptyLibrary = state.bookEntries.isEmpty() && state.remoteBookEntries.isEmpty() && home.shelves.isEmpty()
     val fileTaskBlocked = state.blockingProgressMessage != null || state.isMarkingBooks
     val homeGridState = rememberLazyGridState()
@@ -1108,6 +1110,18 @@ internal fun BooksTab(
                 if (home.shelves.none { it.section.layoutKey == shelfMenu?.key }) shelfMenu = null
             }
             var draggingShelf by remember { mutableStateOf(false) }
+            val bookDrag = if (detail != null && openedShelf != null && detail.books.size > 1 && openedShelf.shelf !in state.pendingBookOrders &&
+                !state.isSelecting && !fileTaskBlocked
+            ) {
+                val setMenu by rememberUpdatedState(onContextMenuTargetChange)
+                val save by rememberUpdatedState(onSetShelfBookOrder)
+                remember(openedShelf.shelf, detail.books, state.homeLayout) {
+                    ShelfBookDrag(detail.books, listLayout,
+                        onMenu = { entry -> setMenu(entry?.let { bookContextMenuTarget(detail, it) }) },
+                        onDrop = { order -> save(openedShelf.shelf, order) },
+                    )
+                }
+            } else null
             BoxWithConstraints(Modifier.fillMaxSize().padding(innerPadding)) {
                 val searchImePadding = if (searchVisible) Modifier.imePadding() else Modifier
                 val searchKeyboardVisible = searchVisible && WindowInsets.isImeVisible
@@ -1230,6 +1244,7 @@ internal fun BooksTab(
                                     currentShelfName = section.shelfName ?: shelfNamesByBook[id],
                                     hideMove = section.isReading,
                                     expanded = isBookContextMenuExpanded(contextMenuTarget, section, entry),
+                                    focusable = bookDrag?.holding != true,
                                     onDismiss = { onContextMenuTargetChange(null) },
                                     onMoveBook = onMoveBook,
                                     onCreateShelfForBook = onCreateShelfForBook,
@@ -1264,7 +1279,8 @@ internal fun BooksTab(
                                     },
                                     coverMode = state.coverMode, enabled = !fileTaskBlocked,
                                     onClick = if (state.isSelecting) onToggleSelectedBook else onOpenBook,
-                                    onLongClick = { onContextMenuTargetChange(bookContextMenuTarget(section, it)) },
+                                    onLongClick = if (bookDrag == null) ({ onContextMenuTargetChange(bookContextMenuTarget(section, it)) }) else null,
+                                    bookDrag = bookDrag,
                                     menu = menu,
                                 )
                                 return
@@ -1294,7 +1310,8 @@ internal fun BooksTab(
                                         enabled = !fileTaskBlocked,
                                         onOpen = { onOpenBook(entry) },
                                         onToggleSelected = { onToggleSelectedBook(entry) },
-                                        onLongPress = showMenu,
+                                        onLongPress = showMenu.takeIf { bookDrag == null },
+                                        bookModifier = bookDrag?.run { Modifier.bookDragSlot(id) } ?: Modifier,
                                     )
                                     menu(entry)
                                 }
@@ -1344,6 +1361,7 @@ internal fun BooksTab(
                                 gridModifier = Modifier
                                     .fillMaxSize()
                                     .testTag(if (searching) BookshelfSearchListTag else BookshelfHomeGridTag)
+                                    .then(bookDrag?.run { Modifier.bookDragInput(gridState) } ?: Modifier)
                                     .then(if (spineShelf != null && !fileTaskBlocked) spineGestures.modifier else Modifier)
                                     .pullToRefresh(
                                         isRefreshing = false,
@@ -1475,6 +1493,7 @@ internal fun BooksTab(
                                     }
                                 }
                             }
+                            bookDrag?.DragLabel()
                             if (pullRefreshEnabled) {
                                 PullToRefreshDefaults.Indicator(
                                     modifier = Modifier.align(Alignment.TopCenter),
@@ -1485,13 +1504,16 @@ internal fun BooksTab(
                         }
                     }
                 }
-                if (!state.isSelecting && !fileTaskBlocked && !draggingShelf) {
+                if (!state.isSelecting && !fileTaskBlocked && !draggingShelf && bookDrag?.dragging != true) {
                     BookshelfHomeControls(
                         expandedMenu = expandedMenu,
                         onMenuChange = { expandedMenu = it },
                         hasLoadedBooks = state.hasLoadedBooks,
                         onView = { showViewSettings = true },
                         onSelect = onStartSelecting,
+                        onResetOrder = openedShelf?.shelf?.takeIf { it.bookOrder?.value != null && it !in state.pendingBookOrders }?.let { shelf ->
+                            { resetOrderShelf = shelf }
+                        },
                         onImportFiles = { onImportFiles(openedSection?.shelfName) },
                         onImportFolder = { onImportFolder(openedSection?.shelfName) },
                         onCreateShelf = onCreateShelf.takeIf { openedSection == null },
@@ -1530,9 +1552,6 @@ internal fun BooksTab(
                         BookshelfTopBar(
                             shelf = openedSection, selecting = state.isSelecting, selectedIds = state.selectedBookIds,
                             enabled = !fileTaskBlocked, onBack = { openSectionKey = null }, onSetSelected = onSetShelfBooksSelected,
-                            onReorderBooks = if (openedShelf != null &&
-                                (openedShelf.section.books.size > 1 || openedShelf.shelf.bookOrder?.value != null)
-                            ) ({ editingBookOrder = true }) else null,
                         )
                     }
                     if (searchVisible) {
@@ -1571,14 +1590,16 @@ internal fun BooksTab(
                 libraryContent(innerPadding, false, rememberLazyGridState())
             }
         }
-        if (editingBookOrder && openedShelf != null) {
-            BookshelfBookOrderSheet(
-                shelf = openedShelf.shelf, books = openedShelf.section.books,
-                onSave = { shelf, order ->
-                    editingBookOrder = false
-                    onSetShelfBookOrder(shelf, order)
-                },
-                onDismiss = { editingBookOrder = false },
+        resetOrderShelf?.let { shelf ->
+            AlertDialog(
+                onDismissRequest = { resetOrderShelf = null },
+                title = { Text(stringResource(R.string.bookshelf_order_reset)) },
+                text = { Text(stringResource(R.string.bookshelf_order_reset_message)) },
+                confirmButton = { TextButton(onClick = {
+                    resetOrderShelf = null
+                    onSetShelfBookOrder(shelf, null)
+                }) { Text(stringResource(R.string.action_confirm)) } },
+                dismissButton = { TextButton(onClick = { resetOrderShelf = null }) { Text(stringResource(R.string.action_cancel)) } },
             )
         }
         if (showViewSettings && state.hasLoadedBooks) {
@@ -1642,7 +1663,6 @@ private fun BookshelfTopBar(
     enabled: Boolean,
     onBack: () -> Unit,
     onSetSelected: (List<BookEntry>, Boolean) -> Unit,
-    onReorderBooks: (() -> Unit)?,
 ) {
     CenterAlignedTopAppBar(
         title = {
@@ -1668,10 +1688,6 @@ private fun BookshelfTopBar(
                     val allSelected = books.isNotEmpty() && books.all { it.metadata.id in selectedIds }
                     TextButton(onClick = { onSetSelected(books, !allSelected) }, enabled = enabled && books.isNotEmpty()) {
                         Text(stringResource(if (allSelected) R.string.bookshelf_deselect_all else R.string.bookshelf_select_all))
-                    }
-                } else if (onReorderBooks != null) {
-                    IconButton(onClick = onReorderBooks, enabled = enabled) {
-                        Icon(Icons.Rounded.Reorder, stringResource(R.string.bookshelf_order_books))
                     }
                 } else {
                     // Balance the back button so even an ellipsized shelf name stays centered.
@@ -1757,7 +1773,8 @@ private fun BookGridCell(
     enabled: Boolean,
     onOpen: () -> Unit,
     onToggleSelected: () -> Unit,
-    onLongPress: () -> Unit,
+    onLongPress: (() -> Unit)?,
+    bookModifier: Modifier = Modifier,
 ) {
     BookshelfBookCell(
         listLayout = listLayout,
@@ -1766,7 +1783,7 @@ private fun BookGridCell(
         modifier = if (isSelecting) {
             Modifier.toggleable(value = isSelected, enabled = enabled, role = Role.Checkbox, onValueChange = { onToggleSelected() })
         } else {
-            Modifier.combinedClickable(enabled = enabled, onClick = onOpen, onLongClick = onLongPress)
+            bookModifier.combinedClickable(enabled = enabled, onClick = onOpen, onLongClick = onLongPress)
         },
         cover = {
             BookCoverCard(
@@ -2009,6 +2026,7 @@ internal fun BookContextMenu(
     currentShelfName: String?,
     hideMove: Boolean,
     expanded: Boolean,
+    focusable: Boolean = true,
     onDismiss: () -> Unit,
     onMoveBook: (BookEntry, String?) -> Unit,
     onCreateShelfForBook: (BookEntry) -> Unit,
@@ -2031,6 +2049,7 @@ internal fun BookContextMenu(
     val next = Icons.AutoMirrored.Rounded.KeyboardArrowRight
     DropdownMenuPopup(
         expanded = expanded && submenu != BookSubmenu.Sync,
+        properties = PopupProperties(focusable = focusable),
         onDismissRequest = onDismiss,
         modifier = Modifier.verticalScroll(rememberScrollState()).padding(BookMenuShadowGutter),
     ) {

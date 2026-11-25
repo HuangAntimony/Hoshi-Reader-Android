@@ -242,7 +242,7 @@ Validation guidance and failure injection methods are in
   lock and updates shelf indexes without rewriting book memberships.
   Book order within each custom shelf lives in `Books/shelf_orders.json` and syncs
   via `SyncShelves.orders`. Each shelf owns a timestamped list of normalized book
-  folder keys. Reset publishes a timestamped null. A draft checks the membership
+  folder keys. Reset publishes a timestamped null. A drop checks the membership
   and order version under the storage lock before saving. Unranked members follow
   the active library sort.
 - `BookshelfHomeContent` projects the loaded library into the overview and shelf
@@ -253,8 +253,8 @@ Validation guidance and failure injection methods are in
   A blank query keeps the current library view. `bookshelfSearchResults` groups matches by
   membership for the current book layout. `BookshelfSpines.kt` packs rows by available width
   in the same lazy grid. `BookshelfSpineGestures` tracks a horizontal scrub across rows against
-  the visible resting spine positions. The grid handles vertical scrolling and each book owns
-  its tap and long-press actions. Local thickness
+  the visible resting spine positions. The grid handles vertical scrolling. In a custom shelf, a stationary hold opens the book menu
+  and movement after pickup transfers the pointer to `ShelfBookDrag`. Local thickness
   uses the total from the existing reading-state load and remote thickness uses TTU book-data metadata.
   Spine colors reuse the cover thumbnail pipeline and its versioned source identity.
   For books without artwork, grid and list covers and pulled spine previews share the title/author
@@ -266,8 +266,9 @@ Validation guidance and failure injection methods are in
   Selection belongs to the Books ViewModel across home, shelf details and search.
   Filtering changes the displayed books. Bulk actions use the full set of selected IDs.
   Selecting a whole shelf updates only its members. The unfiltered overview supports
-  dragging entire shelves outside selection mode. The sort action in a custom shelf
-  opens a draft of its book order in every layout.
+  dragging entire shelves outside selection mode. Shelf details use measured book bounds for in-place ordering in all three layouts.
+  The insertion gap follows the resting book bounds during edge scrolling. A drop immediately projects the
+  pending order for that shelf version until the repository reloads the stored order.
   The view sheet reads the current library settings. Each control updates its field
   through `BookshelfSettingsRepository` in tap order. In-flight library loads
   preserve view settings committed since the load began.

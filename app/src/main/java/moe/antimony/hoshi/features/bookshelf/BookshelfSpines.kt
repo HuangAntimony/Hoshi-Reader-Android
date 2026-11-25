@@ -51,6 +51,7 @@ internal fun <T> LazyGridScope.spineRows(
     enabled: Boolean,
     onClick: (T) -> Unit,
     onLongClick: ((T) -> Unit)?,
+    bookDrag: ShelfBookDrag? = null,
     menu: @Composable (T) -> Unit,
 ) {
     val bookHeight = shelf.bookHeight
@@ -94,9 +95,10 @@ internal fun <T> LazyGridScope.spineRows(
                             onLongClick = onLongClick?.let { { it(entry) } })
                     }
                     val slotLeft = if (rtl) rowWidthDp - slot.startDp - slot.widthDp else slot.startDp
+                    val slotModifier = bookDrag?.run { target.modifier.bookDragSlot(bookId) } ?: target.modifier
                     SpineSlot(book, bookId, title, slot.widthDp.dp, bookHeight, statusHeight, slotLeft, rowWidthDp,
                         if (menuBookId == null) target.revealed else menuBookId == bookId, ink, coverMode,
-                        target.modifier.then(action).semantics { contentDescription = book.title }) { menu(entry) }
+                        slotModifier.then(action).semantics { contentDescription = book.title }) { menu(entry) }
                 }
             }
         }

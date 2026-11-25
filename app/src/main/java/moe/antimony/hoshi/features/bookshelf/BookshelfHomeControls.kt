@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
@@ -103,6 +104,7 @@ internal fun BookshelfHomeControls(
     onMenuChange: (BookshelfFabMenu?) -> Unit,
     hasLoadedBooks: Boolean,
     onSelect: () -> Unit,
+    onResetOrder: (() -> Unit)? = null,
     onView: () -> Unit,
     onImportFiles: () -> Unit,
     onImportFolder: () -> Unit,
@@ -121,6 +123,7 @@ internal fun BookshelfHomeControls(
         onDismiss = { onMenuChange(null) },
         moreItems = {
             MenuAction(R.string.bookshelf_tool_select, Icons.Rounded.Checklist, toolsExpanded) { choose(onSelect) }
+            if (onResetOrder != null) MenuAction(R.string.bookshelf_order_reset, Icons.Rounded.Restore, toolsExpanded) { choose(onResetOrder) }
             if (hasLoadedBooks) MenuAction(R.string.bookshelf_tool_view, Icons.Rounded.Tune, toolsExpanded) { choose(onView) }
         },
         endExpanded = addExpanded,

@@ -7,7 +7,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Added
 
-- The sort button inside a custom shelf lets you drag books into an order that syncs through Hoshi Drive or restore the library order.
+- Long-press a book in a custom shelf and drag it into place, including between rows of spines. The order syncs through Hoshi Drive, and **⋯** lets you restore the library order.
 - Choose or edit a completion date, including “Date unknown,” for local books and cloud books with a known length.
 - When marking a local book as finished or editing its completion date, you can remove its EPUB across synced devices while keeping the cover and reading history.
 - In **Spines** view, books share a height that scales with the shelf width, grow thicker with book length up to 250,000 characters, and leave room for two columns of title text even on thin books.

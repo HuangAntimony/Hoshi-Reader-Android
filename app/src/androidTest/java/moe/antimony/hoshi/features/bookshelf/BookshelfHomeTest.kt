@@ -211,36 +211,119 @@ class BookshelfHomeTest {
     }
 
     @Test
-    fun dragAndResetBookOrderFromShelfDetails() {
-        val books = listOf(testBook("a", "First"), testBook("b", "Second"), testBook("c", "Third"))
-        var shelf by mutableStateOf(BookShelf("Novels", listOf("a", "b", "c")))
+    fun dragSpineAcrossShelvesAndResetFromMore() {
+        val books = (1..60).map { n ->
+            val book = testBook("id-$n", "Volume %02d".format(n))
+            book.copy(metadata = book.metadata.copy(characterCount = if (n % 2 == 0) 240_000 else 3_000))
+        }
+        val ids = books.map { it.metadata.id }
+        var shelf by mutableStateOf(BookShelf("Novels", ids))
         val saved = mutableListOf<List<String>?>()
         compose.setContent {
             HoshiReaderTheme {
                 BookshelfFixture(BookshelfUiState(
                     hasLoadedBooks = true, bookEntries = books, shelves = listOf(shelf),
                     sections = bookshelfSections(books, listOf(shelf)), homeLayout = BookshelfHomeLayout.Spines,
-                ), onSetShelfBookOrder = { _, order ->
+                ), onSetShelfBookOrder = { original, order ->
+                    assertEquals(shelf, original)
                     saved.add(order)
                     shelf = shelf.copy(bookOrder = moe.antimony.hoshi.features.sync.Timestamped(1, order))
-                })
+                }, onOpenBook = { error("Dropping a book must not open it") })
             }
         }
         compose.onNodeWithText("Novels").performClick()
-        val reorder = compose.onNodeWithContentDescription(text(R.string.bookshelf_order_books))
-        reorder.performClick()
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        fun handle(title: String) = compose.onNodeWithContentDescription(context.getString(R.string.bookshelf_order_drag, title))
-        val first = handle("First")
-        val distance = handle("Second").fetchSemanticsNode().boundsInRoot.center - first.fetchSemanticsNode().boundsInRoot.center
-        first.performTouchInput { down(center); moveBy(distance); up() }
-        compose.onNodeWithText(text(R.string.action_save)).performClick()
-        compose.runOnIdle { assertEquals(listOf(listOf("b", "a", "c")), saved) }
-
-        reorder.performClick()
-        compose.onNodeWithText(text(R.string.bookshelf_order_reset)).performClick()
+        val grid = compose.onNodeWithTag(BookshelfHomeGridTag)
+        val bounds = grid.fetchSemanticsNode().boundsInRoot
+        fun spine(n: Int) = compose.onNodeWithContentDescription(books[n - 1].displayTitle)
+        val first = spine(1).fetchSemanticsNode().boundsInRoot
+        grid.performTouchInput { down(first.center - bounds.topLeft) }
+        try {
+            compose.waitUntil(4_000) { compose.onNodeWithText(text(R.string.bookshelf_mark)).isDisplayed() }
+            // Move through the second row, then hold at the lower edge until the final row scrolls into view.
+            val secondRow = compose.onAllNodes(hasContentDescription("Volume ", substring = true))
+                .fetchSemanticsNodes().first { it.boundsInRoot.top > first.bottom }.boundsInRoot
+            grid.performTouchInput { moveTo(secondRow.center - bounds.topLeft) }
+            compose.onNodeWithText(text(R.string.bookshelf_mark)).assertDoesNotExist()
+            grid.performTouchInput { moveTo(Offset(bounds.width - 2f, bounds.height - 2f)) }
+            compose.waitUntil(12_000) { spine(books.size).isDisplayed() }
+            val last = spine(books.size).fetchSemanticsNode().boundsInRoot
+            grid.performTouchInput { moveTo(Offset(last.right - 2f, last.center.y) - bounds.topLeft) }
+            compose.runOnIdle { assertTrue(saved.isEmpty()) }
+        } finally {
+            grid.performTouchInput { up() }
+        }
+        compose.runOnIdle { assertEquals(listOf(ids.drop(1) + ids.first()), saved) }
+        chooseHomeAction(R.string.bookshelf_order_reset)
         compose.onNodeWithText(text(R.string.action_confirm)).performClick()
-        compose.runOnIdle { assertEquals(listOf(listOf("b", "a", "c"), null), saved) }
+        compose.runOnIdle { assertEquals(listOf(ids.drop(1) + ids.first(), null), saved) }
+    }
+
+    @Test
+    fun draggingAWideSpineBeforeANarrowOneInEInkMode() {
+        val books = (1..3).map { n ->
+            val book = testBook("id-$n", "Volume $n")
+            book.copy(metadata = book.metadata.copy(characterCount = if (n == 1) 1_000 else 230_000))
+        }
+        val shelf = BookShelf("Novels", books.map { it.metadata.id })
+        val moves = mutableListOf<List<String>?>()
+        compose.setContent { HoshiReaderTheme(eInkMode = true) {
+            BookshelfFixture(BookshelfUiState(
+                hasLoadedBooks = true, bookEntries = books, shelves = listOf(shelf),
+                sections = bookshelfSections(books, listOf(shelf)), homeLayout = BookshelfHomeLayout.Spines,
+            ), onSetShelfBookOrder = { _, order -> moves.add(order) })
+        } }
+        compose.onNodeWithText("Novels").performClick()
+        val grid = compose.onNodeWithTag(BookshelfHomeGridTag)
+        val origin = grid.fetchSemanticsNode().boundsInRoot.topLeft
+        val first = compose.onNodeWithContentDescription("Volume 1").fetchSemanticsNode().boundsInRoot
+        val third = compose.onNodeWithContentDescription("Volume 3").fetchSemanticsNode().boundsInRoot
+        assertTrue(third.width > first.width)
+        grid.performTouchInput {
+            down(third.center - origin)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 32)
+            moveTo(Offset(first.left + 2f, first.center.y) - origin)
+            up()
+        }
+        compose.runOnIdle { assertEquals(listOf(listOf("id-3", "id-1", "id-2")), moves) }
+    }
+
+    @Test
+    fun dragGridBookInPlace() = checkBookDrag(BookshelfHomeLayout.Grid)
+
+    @Test
+    fun dragListBookInPlace() = checkBookDrag(BookshelfHomeLayout.List)
+
+    private fun checkBookDrag(layout: BookshelfHomeLayout) {
+        val books = listOf(testBook("a", "First"), testBook("b", "Second"), testBook("c", "Third"))
+        val shelf = BookShelf("Novels", books.map { it.metadata.id })
+        val moves = mutableListOf<List<String>?>()
+        compose.setContent { HoshiReaderTheme {
+            BookshelfFixture(BookshelfUiState(
+                hasLoadedBooks = true, bookEntries = books, shelves = listOf(shelf),
+                sections = bookshelfSections(books, listOf(shelf)), homeLayout = layout,
+            ), onSetShelfBookOrder = { _, order -> moves.add(order) },
+                onOpenBook = { error("Dropping a book must not open it") })
+        } }
+        compose.onNodeWithText("Novels").performClick()
+        val grid = compose.onNodeWithTag(BookshelfHomeGridTag)
+        val origin = grid.fetchSemanticsNode().boundsInRoot.topLeft
+        val first = compose.onNodeWithText("First").fetchSemanticsNode().boundsInRoot.center - origin
+        val second = compose.onNodeWithText("Second").fetchSemanticsNode().boundsInRoot
+        val end = Offset(second.right - 2f, second.bottom - 2f) - origin
+        grid.performTouchInput {
+            down(first)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 32)
+            moveTo(end)
+            cancel()
+        }
+        compose.runOnIdle { assertTrue(moves.isEmpty()) }
+        grid.performTouchInput {
+            down(first)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 32)
+            moveTo(end)
+            up()
+        }
+        compose.runOnIdle { assertEquals(listOf(listOf("b", "a", "c")), moves) }
     }
 
     @Test

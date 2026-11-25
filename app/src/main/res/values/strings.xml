@@ -168,11 +168,9 @@
     <string name="bookshelf_add_to_library">Add to library</string>
     <string name="bookshelf_move_earlier">Move earlier</string>
     <string name="bookshelf_move_later">Move later</string>
-    <string name="bookshelf_order_books">Reorder books</string>
-    <string name="bookshelf_order_drag">Reorder %1$s</string>
     <string name="bookshelf_order_reset">Restore library order</string>
     <string name="bookshelf_order_reset_message">Books on this shelf will follow the library sort setting. If you use Hoshi Sync, the change also applies to your other devices.</string>
-    <string name="bookshelf_order_changed">This shelf changed. Reopen the book order to edit the latest list.</string>
+    <string name="bookshelf_order_changed">This shelf changed. Try again with the updated order.</string>
     <string name="bookshelf_home_search">Search books and shelves</string>
     <string name="bookshelf_home_search_empty">No matching books or shelves.</string>
     <string name="search_close">Close search</string>

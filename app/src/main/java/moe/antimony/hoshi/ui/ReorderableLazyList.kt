@@ -84,7 +84,7 @@ import kotlin.math.roundToInt
 
 internal val reorderableItemShape = RoundedCornerShape(20.dp)
 
-private const val HoldMenuDelayAfterLiftMillis = 300L
+internal const val HoldMenuDelayAfterLiftMillis = 300L
 
 internal enum class ReorderHoldMenuPhase { Lifted, Held, Released, Dismissed }
 

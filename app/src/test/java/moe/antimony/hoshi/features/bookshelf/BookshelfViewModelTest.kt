@@ -1781,6 +1781,24 @@ class BookshelfViewModelTest {
     }
 
     @Test
+    fun bookDropShowsPendingOrderUntilStorageReturnsAndRollsBackAStaleMove() {
+        val shelf = BookShelf("Novels", listOf("a", "b"))
+        val gate = CompletableDeferred<Boolean>()
+        val repository = FakeBookshelfRepository(shelves = listOf(shelf), bookReorderGate = gate)
+        val viewModel = BookshelfViewModel(repository, testScope())
+
+        viewModel.setShelfBookOrder(shelf, listOf("b", "a"))
+        viewModel.setShelfBookOrder(shelf, null)
+        assertEquals(listOf("b", "a"), viewModel.uiState.value.pendingBookOrders[shelf])
+        gate.complete(false)
+
+        assertTrue(viewModel.uiState.value.pendingBookOrders.isEmpty())
+        assertEquals(listOf(shelf), viewModel.uiState.value.shelves)
+        assertEquals(1, repository.loadRequests.size)
+        assertEquals(UiText.Resource(R.string.bookshelf_order_changed), viewModel.uiState.value.errorMessage)
+    }
+
+    @Test
     fun staleShelfReorderClearsPendingOrderAndReloadsCurrentShelves() {
         val shelves = listOf(BookShelf("Novels", emptyList()), BookShelf("Mystery", emptyList()))
         val repository = FakeBookshelfRepository(shelves = shelves, shelfReorderGate = CompletableDeferred(false))
@@ -2204,6 +2222,7 @@ class BookshelfViewModelTest {
         val createShelfAndMoveError: Throwable? = null,
         val coverModeGate: CompletableDeferred<Unit>? = null,
         val shelfReorderGate: CompletableDeferred<Boolean>? = null,
+        val bookReorderGate: CompletableDeferred<Boolean>? = null,
         private val loadPlans: ArrayDeque<LoadPlan> = ArrayDeque(),
     ) : BookshelfRepository {
         data class LoadPlan(
@@ -2365,7 +2384,7 @@ class BookshelfViewModelTest {
         }
 
         override suspend fun setShelfBookOrder(shelf: BookShelf, folders: List<String>?): Boolean =
-            error("Unexpected shelf book order change")
+            checkNotNull(bookReorderGate).await()
 
         override suspend fun removeBookEpub(entry: BookEntry) { removedEpubs += entry }
 
