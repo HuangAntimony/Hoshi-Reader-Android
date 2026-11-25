@@ -75,7 +75,7 @@ internal fun BookCoverCard(
 ) {
     val eInk = LocalHoshiEInkMode.current
     val finish = if (threeDimensional) {
-        Modifier.bookCover3D(eInk)
+        if (eInk) Modifier else Modifier.bookCover3D()
     } else {
         val shape = RoundedCornerShape(7.dp)
         val border = if (LocalHoshiDarkTheme.current) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.06f)

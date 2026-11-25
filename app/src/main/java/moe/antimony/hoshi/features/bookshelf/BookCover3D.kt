@@ -5,7 +5,6 @@ import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
@@ -17,7 +16,7 @@ import androidx.core.graphics.withSave
 import kotlin.math.ceil
 
 /** Keep lettering face-on. Only the exposed pages recede to the left and below the cover. */
-internal fun Modifier.bookCover3D(eInk: Boolean): Modifier = drawWithCache {
+internal fun Modifier.bookCover3D(): Modifier = drawWithCache {
     if (size.width <= 0f || size.height <= 0f) return@drawWithCache onDrawWithContent {}
     val fit = Matrix().apply {
         setRectToRect(BookBinding.bounds, RectF(0f, 0f, size.width, size.height), Matrix.ScaleToFit.CENTER)
@@ -32,7 +31,7 @@ internal fun Modifier.bookCover3D(eInk: Boolean): Modifier = drawWithCache {
                 scale(scaleX, scaleY)
                 this@onDrawWithContent.drawContent()
             }
-            BookBinding.drawFinish(this, eInk)
+            BookBinding.drawFinish(this)
         }
     }
 }
@@ -45,23 +44,11 @@ private object BookBinding {
     private const val corner = 2f
     private const val shadowMargin = 6f
     val bounds = RectF(-edge - shadowMargin, -shadowMargin, width + shadowMargin, height + drop + shadowMargin)
-    private val pages = Path().apply {
-        moveTo(0f, 0f)
-        lineTo(-edge, drop)
-        lineTo(-edge, height + drop - corner)
-        quadTo(-edge, height + drop, -edge + corner, height + drop)
-        lineTo(width - edge, height + drop)
-        lineTo(width, height)
-        lineTo(0f, height)
-        close()
-    }
-    private val inkPaper = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xffbdbdbd.toInt() }
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val finish by lazy { makeFinish() }
 
-    fun drawFinish(canvas: Canvas, eInk: Boolean) {
-        if (eInk) canvas.drawPath(pages, inkPaper)
-        else canvas.drawBitmap(finish, null, bounds, bitmapPaint)
+    fun drawFinish(canvas: Canvas) {
+        canvas.drawBitmap(finish, null, bounds, bitmapPaint)
     }
 
     // Only the binding is rasterized. All sizes and books share this transparent texture.
