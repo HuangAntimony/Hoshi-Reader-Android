@@ -146,6 +146,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -850,7 +851,7 @@ private fun LazyGridScope.googleDriveSection(
     remoteContextMenuTarget: RemoteBookContextMenuTarget?,
     onRemoteContextMenuTargetChange: (RemoteBookContextMenuTarget?) -> Unit,
     itemSpan: Int,
-    spineRowWidthDp: Int,
+    spineShelf: SpineShelfDimensions?,
     spineGestures: BookshelfSpineGestures,
     listLayout: Boolean,
     forceExpanded: Boolean,
@@ -877,13 +878,13 @@ private fun LazyGridScope.googleDriveSection(
             ),
         )
     }
-    if (spineRowWidthDp > 0) {
+    if (spineShelf != null) {
         spineRows(
             gestures = spineGestures,
             sectionKey = GoogleDriveSectionCollapseKey,
             books = remoteBookEntries, firstRowOnly = !presentation.isExpanded,
             characterCount = { it.characterCount },
-            rowWidthDp = spineRowWidthDp, menuBookId = remoteContextMenuTarget?.remoteBookId,
+            shelf = spineShelf, menuBookId = remoteContextMenuTarget?.remoteBookId,
             id = { it.id },
             describe = { entry ->
                 SpineBook(
@@ -1136,9 +1137,11 @@ internal fun BooksTab(
                             fileTaskBlocked = fileTaskBlocked,
                         )
                         val spineGestures = remember(gridState, detail?.layoutKey) { BookshelfSpineGestures() }
-                        val spineRowWidthDp = if (state.homeLayout == BookshelfHomeLayout.Spines)
-                            (contentWidthDp - layoutSpec.pageHorizontalPaddingDp * 2).coerceAtLeast(1)
-                        else 0
+                        val spineShelf = if (state.homeLayout == BookshelfHomeLayout.Spines) {
+                            val width = (contentWidthDp - layoutSpec.pageHorizontalPaddingDp * 2).coerceAtLeast(1)
+                            val titleSize = with(LocalDensity.current) { SpineTitleSize.toDp() }
+                            remember(width, titleSize) { SpineShelfDimensions(width, titleSize) }
+                        } else null
                         val bookColumns = layoutSpec.bookGridColumns(contentWidthDp)
                         val shelfColumns = if (contentWidthDp < 310) 1 else if (contentWidthDp >= 680) 3 else 2
                         val gridColumns = bookColumns * shelfColumns
@@ -1229,13 +1232,13 @@ internal fun BooksTab(
                                     onDownloadBook = onDownloadBook,
                                 )
                             }
-                            if (spineRowWidthDp > 0) {
+                            if (spineShelf != null) {
                                 spineRows(
                                     gestures = spineGestures,
                                     sectionKey = section.layoutKey,
                                     books = section.books, firstRowOnly = firstSpineRowOnly,
                                     characterCount = { state.bookReadingStateById[it.metadata.id]?.totalCharacters ?: it.metadata.characterCount },
-                                    rowWidthDp = spineRowWidthDp, menuBookId = contextMenuTarget?.takeIf { it.sectionKey == section.layoutKey }?.bookId,
+                                    shelf = spineShelf, menuBookId = contextMenuTarget?.takeIf { it.sectionKey == section.layoutKey }?.bookId,
                                     id = { it.metadata.id },
                                     describe = { entry ->
                                         val id = entry.metadata.id
@@ -1292,7 +1295,7 @@ internal fun BooksTab(
                             }
                             if (expanded) {
                                 bookItems(section)
-                            } else if (section.isReading && spineRowWidthDp > 0) {
+                            } else if (section.isReading && spineShelf != null) {
                                 bookItems(section, firstSpineRowOnly = true)
                             } else if (section.isReading) {
                                 item(key = "preview:reading", span = { GridItemSpan(maxLineSpan) }) {
@@ -1328,7 +1331,7 @@ internal fun BooksTab(
                                 gridModifier = Modifier
                                     .fillMaxSize()
                                     .testTag(if (searching) BookshelfSearchListTag else BookshelfHomeGridTag)
-                                    .then(if (spineRowWidthDp > 0 && !fileTaskBlocked) spineGestures.modifier else Modifier)
+                                    .then(if (spineShelf != null && !fileTaskBlocked) spineGestures.modifier else Modifier)
                                     .pullToRefresh(
                                         isRefreshing = false,
                                         state = pullRefreshState,
@@ -1339,7 +1342,7 @@ internal fun BooksTab(
                                     start = layoutSpec.pageHorizontalPaddingDp.dp,
                                     end = layoutSpec.pageHorizontalPaddingDp.dp,
                                     // The first spine row needs room for a pulled cover above its slot.
-                                    top = if (detail != null && detail.books.isNotEmpty() && spineRowWidthDp > 0) 16.dp else 8.dp,
+                                    top = if (detail != null && detail.books.isNotEmpty() && spineShelf != null) 16.dp else 8.dp,
                                     bottom = if (searchKeyboardVisible) 20.dp else 104.dp,
                                 ),
                                 horizontalArrangement = Arrangement.spacedBy(layoutSpec.bookGridSpacingDp.dp),
@@ -1421,7 +1424,7 @@ internal fun BooksTab(
                                         remoteContextMenuTarget = remoteContextMenuTarget,
                                         onRemoteContextMenuTargetChange = onRemoteContextMenuTargetChange,
                                         itemSpan = bookSpan,
-                                        spineRowWidthDp = spineRowWidthDp,
+                                        spineShelf = spineShelf,
                                         spineGestures = spineGestures,
                                         listLayout = listLayout,
                                         forceExpanded = searching,

@@ -12,6 +12,8 @@ import android.os.Build
 import androidx.core.graphics.withSave
 import java.util.Locale
 
+internal const val SpineTitleColumnPitchEm = 1.24f
+
 /** Mixed-orientation title, laid out in reading order from the right-hand column. */
 internal class SpineTitleLayout(title: String, textSize: Float, maxHeight: Float, twoColumns: Boolean = false) {
     private val horizontal = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
@@ -150,7 +152,7 @@ internal class SpineTitleLayout(title: String, textSize: Float, maxHeight: Float
         horizontal.color = color
         upright.color = color
         for ((index, runs) in columns.withIndex()) {
-            val x = centerX + ((columns.size - 1) / 2f - index) * horizontal.textSize * 1.24f
+            val x = centerX + ((columns.size - 1) / 2f - index) * horizontal.textSize * SpineTitleColumnPitchEm
             drawColumn(canvas, x, top, runs)
         }
     }

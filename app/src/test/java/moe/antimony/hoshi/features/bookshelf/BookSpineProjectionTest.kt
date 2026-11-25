@@ -1,5 +1,6 @@
 package moe.antimony.hoshi.features.bookshelf
 
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -8,42 +9,52 @@ import org.junit.Test
 class BookSpineProjectionTest {
     @Test
     fun spineThicknessInterpolatesByCharacterCountAndCapsLongBooks() {
+        val shelf = SpineShelfDimensions(328, 14.dp)
         val cases = listOf(
-            null to 40, -1 to 40, 0 to 28, 2_000 to 28, 50_000 to 32, 85_000 to 35,
-            100_000 to 38, 120_000 to 42, 150_000 to 48, 175_000 to 52, 200_000 to 56,
-            225_000 to 58, 249_999 to 59, 250_000 to 60, 250_001 to 60, Int.MAX_VALUE to 60,
+            null to 49, -1 to 49, 0 to 37, 2_000 to 37, 50_000 to 41, 85_000 to 44,
+            100_000 to 47, 120_000 to 51, 150_000 to 57, 175_000 to 61, 200_000 to 65,
+            225_000 to 67, 249_999 to 68, 250_000 to 69, 250_001 to 69, Int.MAX_VALUE to 69,
         )
         for ((characters, width) in cases) {
-            assertEquals("Width for $characters characters", width, spineWidth(characters))
+            assertEquals("Width for $characters characters", width, shelf.slotWidthDp(characters))
         }
     }
 
     @Test
     fun thickerBooksKeepTheirRelativeWidthsAsTheShelfGrows() {
-        val books = listOf(150_000, 200_000, 250_000, 300_000)
-        fun widths(rowWidth: Int) = packSpineRows(books, rowWidth, firstRowOnly = false) { it }
-            .single().map { it.widthDp }
-        assertEquals(listOf(48, 56, 60, 60), widths(328))
-        assertEquals(listOf(55, 64, 69, 69), widths(504))
-        assertEquals(listOf(58, 67, 72, 72), widths(568))
+        val books = listOf(0, 85_000, 150_000, 200_000, 250_000, 300_000)
+        fun widths(rowWidth: Int) = books.map(SpineShelfDimensions(rowWidth, 14.dp)::slotWidthDp)
+        assertEquals(listOf(37, 44, 57, 65, 69, 69), widths(328))
+        assertEquals(listOf(42, 50, 65, 75, 79, 79), widths(504))
+        assertEquals(listOf(44, 53, 68, 78, 83, 83), widths(568))
         assertEquals(widths(568), widths(900))
-        assertEquals(9, packSpineRows(List(10) { 150_000 }, 504, firstRowOnly = true) { it }.single().size)
+    }
+
+    @Test
+    fun heightKeepsThePhoneToTabletScaleRange() {
+        fun height(rowWidth: Int) = SpineShelfDimensions(rowWidth, 14.dp).bookHeight.value
+        assertEquals(245f, height(320), 0.1f)
+        assertEquals(250f, height(352), 0.2f)
+        assertEquals(281f, height(504), 0.2f)
+        assertEquals(294f, height(568), 0.1f)
+        assertEquals(height(568), height(900), 0f)
     }
 
     @Test
     fun variableWidthsWrapInOrderAndCollapsedShelvesUseTheSameFirstRow() {
         val books = listOf(0, 120_000, 2_000_000, null, 5_000)
-        val rowWidth = spineWidth(0) + spineWidth(120_000)
-        val rows = packSpineRows(books, rowWidth, firstRowOnly = false) { it }
+        val rowWidth = 37 + 51
+        fun pack(width: Int, collapsed: Boolean) =
+            packSpineRows(books, SpineShelfDimensions(width, 14.dp), firstRowOnly = collapsed) { it }
+        val rows = pack(rowWidth, false)
         assertEquals(listOf(0, 120_000), rows.first().map { it.entry })
-        assertEquals(listOf(0, 28), rows.first().map { it.startDp })
+        assertEquals(listOf(0, 37), rows.first().map { it.startDp })
         assertTrue(rows.all { it.first().startDp == 0 })
         assertEquals(books, rows.flatten().map { it.entry })
         assertTrue(rows.all { row -> row.sumOf { it.widthDp } <= rowWidth })
-        assertEquals(rows.take(1), packSpineRows(books, rowWidth, firstRowOnly = true) { it })
-        assertEquals(listOf(0), packSpineRows(books, rowWidth - 1, firstRowOnly = true) { it }.single().map { it.entry })
-        assertEquals(12, packSpineRows(books, 12, firstRowOnly = true) { it }.single().single().widthDp)
-        assertTrue(spineWidth(120_000) < spineWidth(2_000_000))
+        assertEquals(rows.take(1), pack(rowWidth, true))
+        assertEquals(listOf(0), pack(rowWidth - 1, true).single().map { it.entry })
+        assertEquals(12, pack(12, true).single().single().widthDp)
     }
 
     @Test

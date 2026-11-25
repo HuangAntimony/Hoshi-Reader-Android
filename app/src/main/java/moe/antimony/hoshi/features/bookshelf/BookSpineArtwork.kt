@@ -149,7 +149,7 @@ internal fun SpineSlot(
     coverMode: BookshelfCoverMode, action: Modifier, menu: @Composable () -> Unit,
 ) {
     val colors = rememberSpineColors(id, book.cover, coverMode, ink)
-    val binding = (width - 1.dp).coerceAtLeast(1.dp)
+    val binding = (width - SpineSlotGap).coerceAtLeast(1.dp)
     val transition = updateTransition(revealed, label = "Book pull")
     val pull = transition.animateFloat(
         transitionSpec = {

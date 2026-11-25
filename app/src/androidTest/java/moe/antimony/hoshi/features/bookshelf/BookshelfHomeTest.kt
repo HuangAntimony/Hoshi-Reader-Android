@@ -1074,12 +1074,44 @@ class BookshelfHomeTest {
             Box(Modifier.requiredWidth(width)) { BookshelfFixture(state) }
         } }
         val spine = compose.onNodeWithContentDescription(book.displayTitle)
-        for ((viewport, expectedHeight) in listOf(360.dp to 212.dp, 400.dp to 219.dp)) {
+        for ((viewport, expectedHeight) in listOf(360.dp to 245.dp, 400.dp to 253.dp)) {
             compose.runOnIdle { width = viewport; ink = false }
             val normal = spine.fetchSemanticsNode().boundsInRoot
             assertEquals(with(compose.density) { expectedHeight.toPx() }, normal.height, 1.5f)
             compose.runOnIdle { ink = true }
             assertEquals(normal, spine.fetchSemanticsNode().boundsInRoot)
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun thinnestSpinePaintsTwoTitleColumnsAtNormalAndLargeFontSizes() {
+        val book = testBook("bonus", "書".repeat(40)).let {
+            it.copy(metadata = it.metadata.copy(characterCount = 1_000))
+        }
+        val state = BookshelfUiState(hasLoadedBooks = true, bookEntries = listOf(book),
+            sections = bookshelfSections(listOf(book)), homeLayout = BookshelfHomeLayout.Spines)
+        var fontScale by mutableStateOf(1f)
+        compose.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(fontScale)) {
+                HoshiReaderTheme(eInkMode = true) { BookshelfFixture(state) }
+            }
+        }
+        var previousWidth = 0
+        for (scale in listOf(1f, 1.5f)) {
+            compose.runOnIdle { fontScale = scale }
+            val image = compose.onNodeWithContentDescription(book.displayTitle).captureToImage().asAndroidBitmap()
+            assertTrue(image.width > previousWidth)
+            previousWidth = image.width
+            val paper = image.getPixel(image.width / 2, image.height / 50)
+            // These strips fall outside a centered single column, and inside the two outer glyph halves.
+            for (percent in listOf(20, 75)) {
+                val xs = image.width * percent / 100 until image.width * (percent + 5) / 100
+                val ys = image.height / 4 until image.height / 2
+                assertTrue("Missing column at $percent% with font scale $scale", xs.any { x ->
+                    ys.any { y -> ColorUtils.calculateContrast(image.getPixel(x, y), paper) >= 4.5 }
+                })
+            }
         }
     }
 
@@ -1112,7 +1144,8 @@ class BookshelfHomeTest {
         assertEquals(short.bottom, long.bottom, 1f)
         assertEquals(short.top, long.top, 1f)
         assertTrue(long.width > short.width)
-        assertTrue(point(18).y > first.y)
+        val visibleSpines = compose.onAllNodes(hasContentDescription("Volume ", substring = true)).fetchSemanticsNodes()
+        assertTrue("Books should wrap onto a second row", visibleSpines.any { it.boundsInRoot.top > short.bottom })
 
         compose.mainClock.autoAdvance = false
         grid.performTouchInput { down(first) }
