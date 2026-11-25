@@ -107,10 +107,26 @@ private val MaxSpineTitleHeight = (MaxSpineHeightDp - 32f).dp
 
 internal data class ShelfSpine<T>(val entry: T, val widthDp: Int)
 
+// Character count to width in dp. The steepest segment covers typical novel lengths.
+private val spineWidthStops = arrayOf(
+    0 to 28,
+    85_000 to 35,
+    150_000 to 53,
+    200_000 to 56,
+    600_000 to 60,
+)
+
 internal fun spineWidth(characters: Int?): Int {
     if (characters == null || characters < 0) return 40
-    // A short story stays slim; very long omnibuses approach the upper bound gradually.
-    return (28 + 32 * (characters / (characters + 120_000.0))).roundToInt()
+    for (index in 1..spineWidthStops.lastIndex) {
+        val (endCount, endWidth) = spineWidthStops[index]
+        if (characters <= endCount) {
+            val (startCount, startWidth) = spineWidthStops[index - 1]
+            val fraction = (characters - startCount).toDouble() / (endCount - startCount)
+            return (startWidth + fraction * (endWidth - startWidth)).roundToInt()
+        }
+    }
+    return spineWidthStops.last().second
 }
 
 internal fun spineHeight(titleHeightDp: Float): Float =

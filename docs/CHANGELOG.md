@@ -7,7 +7,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Added
 
-- Choose **Spines** for rows of tall book spines with larger lettering for short titles, thicker spines for longer books, cover colors on standard displays and monochrome outlines in E-ink mode, then tap to open a book, hold to peek, or swipe sideways from a book or empty space and browse across rows until you lift your finger.
+- Choose **Spines** for rows of tall book spines with larger lettering for short titles, widths that vary most between 85,000 and 150,000 characters, cover colors on standard displays and monochrome outlines in E-ink mode, then tap to open a book, hold to peek, or swipe sideways from a book or empty space and browse across rows until you lift your finger.
 - Boost or reduce playback volume for individual audiobooks. ([#181](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/181))
 
 ### Changed
