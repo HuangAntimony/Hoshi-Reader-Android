@@ -1078,6 +1078,53 @@ class BookshelfHomeTest {
     }
 
     @Test
+    fun eInkSpinesHaveVisibleEdgesOnTheShelfAndWhenPulledOut() {
+        val books = listOf(testBook("a", "春"), testBook("b", "夏"), testBook("c", "秋"))
+        val shelf = BookShelf("Seasons", books.map { it.metadata.id })
+        val state = BookshelfUiState(hasLoadedBooks = true, bookEntries = books, shelves = listOf(shelf),
+            sections = bookshelfSections(books, listOf(shelf)), homeLayout = BookshelfHomeLayout.Spines)
+        var dark by mutableStateOf(false)
+        compose.setContent { HoshiReaderTheme(darkTheme = dark, eInkMode = true) { BookshelfFixture(state) } }
+        compose.onNodeWithText(shelf.name).performClick()
+        val grid = compose.onNodeWithTag(BookshelfHomeGridTag)
+        val spine = compose.onNodeWithContentDescription("秋")
+        val density = compose.density.density
+        val radius = kotlin.math.ceil(density).toInt()
+
+        fun assertEdge(image: Bitmap, x: Float, y: Float, paper: Int, label: String) {
+            val xs = (x.toInt() - radius).coerceAtLeast(0)..(x.toInt() + radius).coerceAtMost(image.width - 1)
+            val ys = (y.toInt() - radius).coerceAtLeast(0)..(y.toInt() + radius).coerceAtMost(image.height - 1)
+            assertTrue(label, xs.any { px -> ys.any { py -> ColorUtils.calculateContrast(image.getPixel(px, py), paper) >= 4.5 } })
+        }
+        for (darkTheme in listOf(false, true)) {
+            compose.runOnIdle { dark = darkTheme }
+            val resting = spine.captureToImage().asAndroidBitmap()
+            val paper = resting.getPixel(resting.width / 2, resting.height / 4)
+            assertEdge(resting, resting.width / 2f, 0f, paper, "Resting spine top")
+            assertEdge(resting, resting.width - density, resting.height / 4f, paper, "Resting spine right")
+
+            val origin = grid.fetchSemanticsNode().boundsInRoot.topLeft
+            val slot = spine.fetchSemanticsNode().boundsInRoot.translate(-origin)
+            val neighbour = compose.onNodeWithContentDescription("夏").fetchSemanticsNode().boundsInRoot.center - origin
+            grid.performTouchInput { down(neighbour); moveTo(slot.center) }
+            try {
+                compose.onNodeWithTag("spine-preview:c", useUnmergedTree = true).assertIsDisplayed()
+                val pulled = grid.captureToImage().asAndroidBitmap()
+                val geometry = PulledBookGeometry(slot.width / density - 1f, slot.height / density, 1f)
+                for (cover in listOf(true, false)) {
+                    val corners = geometry.corners(cover)
+                    for ((a, b) in listOf(0 to 2, 2 to 4, 4 to 6, 6 to 0)) {
+                        assertEdge(pulled, slot.left + (corners[a] + corners[b]) / 2 * density,
+                            slot.top + (corners[a + 1] + corners[b + 1]) / 2 * density, paper, "Pulled face cover=$cover edge=$a")
+                    }
+                }
+            } finally {
+                grid.performTouchInput { up() }
+            }
+        }
+    }
+
+    @Test
     fun coverlessBookShowsItsTitleAndAuthorOnSpineColoredPaperInEveryLayout() {
         val book = testBook("tide-4", "潮騒", author = "三島由紀夫")
         val books = listOf(testBook("a", "一"), testBook("b", "二"), testBook("c", "三"), book)

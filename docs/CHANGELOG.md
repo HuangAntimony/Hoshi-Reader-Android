@@ -7,7 +7,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Added
 
-- Choose **Spines** in Library view to browse compact rows with thicker spines for longer books and colors drawn from their covers, then swipe to peek, lift to put the books back, or tap to open one.
+- Choose **Spines** in Library view to browse compact rows with thicker spines for longer books, colors drawn from cover art on standard displays, and monochrome outlines in E-ink mode, then swipe to peek, lift to put the books back, or tap to open one.
 - Boost or reduce playback volume for individual audiobooks. ([#181](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/181))
 
 ### Changed

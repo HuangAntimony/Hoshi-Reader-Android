@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.withSave
+import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -48,7 +50,7 @@ private fun BookSpine(
     val lettering = colors.lettering
     val trim = lettering.copy(alpha = if (ink) 0.65f else 0.26f)
     Column(
-        modifier.background(paper)
+        modifier.hoshiContainerOutline(RectangleShape).background(paper)
             .drawWithCache {
                 val shading = if (ink) null else Brush.horizontalGradient(
                     0f to Color.Black.copy(alpha = 0.12f), 0.11f to Color.White.copy(alpha = 0.17f),
@@ -61,7 +63,6 @@ private fun BookSpine(
                     drawLine(trim, Offset(0f, 9.dp.toPx()), Offset(size.width, 9.dp.toPx()), hairline)
                     val foot = size.height - 21.dp.toPx()
                     drawLine(trim, Offset(0f, foot), Offset(size.width, foot), hairline)
-                    if (ink) drawLine(trim, Offset.Zero, Offset(0f, size.height), hairline)
                 }
             }
             .padding(top = 12.dp, bottom = 2.dp),
@@ -148,7 +149,8 @@ internal fun SpineSlot(
             // Only a touched book needs artwork. Keep both faces together through the return.
             Box(Modifier.size(binding, height).align(AbsoluteAlignment.TopLeft)) {
                 ProjectedBookFace(binding, height, pull, cover = true) {
-                    BookCoverFace(book.title, book.author, book.cover, coverMode, Modifier.fillMaxSize(), colors)
+                    BookCoverFace(book.title, book.author, book.cover, coverMode,
+                        Modifier.fillMaxSize().hoshiContainerOutline(RectangleShape), colors)
                 }
                 ProjectedBookFace(binding, height, pull, cover = false) {
                     BookSpine(book, title, colors, ink, Modifier.fillMaxSize())
