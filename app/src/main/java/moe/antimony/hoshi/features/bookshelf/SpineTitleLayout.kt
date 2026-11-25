@@ -99,6 +99,13 @@ internal class SpineTitleLayout(title: String, textSize: Float, maxHeight: Float
 
     private fun extent(line: List<Run>): Float = line.sumOf { it.advance.toDouble() }.toFloat()
 
+    fun scaleToFit(availableWidth: Float, availableHeight: Float): Float {
+        if (naturalHeight == 0f || naturalHeight > height) return 1f
+        // Leave breathing room around a complete, single-column title.
+        return minOf(1.5f, availableWidth * 0.8f / horizontal.textSize, availableHeight * 0.85f / naturalHeight)
+            .coerceAtLeast(1f)
+    }
+
     private fun firstColumnEnd(title: String, clusters: List<String>, limit: Float): Int {
         var low = 0
         var high = clusters.size

@@ -76,4 +76,18 @@ class SpineTitleLayoutTest {
         assertEquals(height("が"), height("か\u3099"), 1f)
         assertTrue(height("日本ii") < height("日本語"))
     }
+
+    @Test
+    fun shortTitlesGrowWithinTheBindingAndLongTitlesKeepTheirTypesetting() {
+        fun layout(text: String, twoColumns: Boolean = false) = SpineTitleLayout(text, 10f, 156f, twoColumns)
+        val short = layout("こころ")
+        assertEquals(1.5f, short.scaleToFit(28f, 144f), 0.01f)
+        assertTrue(short.scaleToFit(16f, 144f) in 1.01f..1.49f)
+        assertTrue(layout("春夏秋冬".repeat(3)).scaleToFit(28f, 150f) in 1.01f..1.49f)
+        assertTrue(layout("i".repeat(15)).scaleToFit(28f, 150f) > layout("春".repeat(15)).scaleToFit(28f, 150f))
+        for (twoColumns in listOf(true, false)) {
+            assertEquals(1f, layout("春夏秋冬".repeat(5), twoColumns).scaleToFit(60f, 188f), 0f)
+        }
+        assertEquals(1f, layout("").scaleToFit(28f, 144f), 0f)
+    }
 }

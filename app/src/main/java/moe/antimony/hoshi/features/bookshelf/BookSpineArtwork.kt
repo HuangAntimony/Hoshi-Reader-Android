@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
@@ -71,7 +72,11 @@ private fun BookSpine(
         Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
             Spacer(Modifier.fillMaxSize().drawWithCache {
                 val color = lettering.toArgb()
-                onDrawBehind { title.draw(drawContext.canvas.nativeCanvas, size.width / 2f, (size.height - title.height) / 2f, color) }
+                val titleScale = title.scaleToFit(size.width, size.height)
+                val top = (size.height - title.height) / 2f
+                onDrawBehind {
+                    scale(titleScale) { title.draw(drawContext.canvas.nativeCanvas, center.x, top, color) }
+                }
             })
         }
         Box(Modifier.fillMaxWidth().height(18.dp), contentAlignment = Alignment.Center) {
