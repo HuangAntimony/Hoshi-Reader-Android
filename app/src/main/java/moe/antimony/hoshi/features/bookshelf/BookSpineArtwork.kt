@@ -108,7 +108,7 @@ internal class PulledBookGeometry(bindingWidth: Float, height: Float, progress: 
     private val halfWidth = bindingWidth / 2f * (modelHeight / height)
     private val centerX = bindingWidth / 2f
     private val centerY = height - halfHeight
-    private val angle = Math.toRadians(42.0 * pull)
+    private val angle = Math.toRadians(52.0 * pull)
     private val sinYaw = sin(angle).toFloat()
     private val cosYaw = cos(angle).toFloat()
     private val depth = modelHeight * SpineCoverAspectRatio

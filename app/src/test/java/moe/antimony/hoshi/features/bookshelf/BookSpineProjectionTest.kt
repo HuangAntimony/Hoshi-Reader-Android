@@ -62,11 +62,11 @@ class BookSpineProjectionTest {
     }
 
     @Test
-    fun fullPullMatchesTheReferencePerspectiveWithTheFrontCoverOnTheLeft() {
+    fun fullPullTurnsTheCoverTowardTheReaderWithTheSpineOnTheRight() {
         val book = PulledBookGeometry(36f, 204f, 1f)
-        assertArrayEquals(floatArrayOf(-57.080f, -10.062f, 33.802f, -21.188f,
-            33.802f, 199.254f, -57.080f, 190.470f), book.corners(true), 0.002f)
-        assertArrayEquals(floatArrayOf(33.802f, -21.188f, 61.678f, -18.340f,
-            61.678f, 197.006f, 33.802f, 199.254f), book.corners(false), 0.002f)
+        assertArrayEquals(floatArrayOf(-72.289f, -12.047f, 36.320f, -21.448f,
+            36.320f, 199.459f, -72.289f, 192.037f), book.corners(true), 0.002f)
+        assertArrayEquals(floatArrayOf(36.320f, -21.448f, 59.171f, -18.094f,
+            59.171f, 196.811f, 36.320f, 199.459f), book.corners(false), 0.002f)
     }
 }
