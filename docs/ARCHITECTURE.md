@@ -243,7 +243,7 @@ Validation guidance and failure injection methods are in
 - `BookshelfHomeContent` projects the loaded library into the overview and shelf
   details, including empty custom shelves and the pending order after a drop.
   Reading and Completed expand in the home grid using the ViewModel's shelf
-  expansion state. The search entry scrolls with home and custom shelves. Activating it
+  expansion state. Only the overview has a search entry, which scrolls with its content. Activating it
   pins the shared `HoshiSearchField` above the content and searches across the library.
   A blank query keeps the current library view. `bookshelfSearchResults` groups matches by
   membership for the current book layout. `BookshelfSpines.kt` packs rows by available width
@@ -256,7 +256,8 @@ Validation guidance and failure injection methods are in
   renderer and use the same book-ID-based palette as the spine, with the theme palette in E-ink or Hide mode.
   Search owns its grid position from activation,
   including while the query is blank. The results viewport follows the keyboard insets,
-  and the library FABs stay anchored to the page. Closing search reveals the entry in the originating shelf or home.
+  and the library FABs stay anchored to the page. Returning from a search result shelf restores
+  the query and result position. Closing search reveals the entry on the overview.
   Selection belongs to the Books ViewModel across home, shelf details and search.
   Filtering changes the displayed books. Bulk actions use the full set of selected IDs.
   Selecting a whole shelf updates only its members. Reordering uses the full custom

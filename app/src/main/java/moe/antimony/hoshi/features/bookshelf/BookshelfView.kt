@@ -138,7 +138,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1019,27 +1018,23 @@ internal fun BooksTab(
         )
     }
     var openSectionKey by rememberSaveable { mutableStateOf<String?>(null) }
-    var searchResultShelfKey by rememberSaveable { mutableStateOf<String?>(null) }
     val query = rememberTextFieldState()
     var expandedMenu by rememberSaveable { mutableStateOf<BookshelfFabMenu?>(null) }
     var showViewSettings by rememberSaveable { mutableStateOf(false) }
     var searchActive by rememberSaveable { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val searchVisible = searchActive && searchResultShelfKey == null
+    val atHome = openSectionKey == null
+    val searchVisible = atHome && searchActive
+    val showSearchEntry = atHome && !searchActive
     val term = if (searchVisible) query.text.toString().trim() else ""
-    val activeShelfKey = searchResultShelfKey ?: openSectionKey
-    val openedSection = activeShelfKey?.let { key -> home.shelves.firstOrNull { it.section.layoutKey == key }?.section }
+    val openedSection = openSectionKey?.let { key -> home.shelves.firstOrNull { it.section.layoutKey == key }?.section }
     val emptyLibrary = state.bookEntries.isEmpty() && state.remoteBookEntries.isEmpty() && home.shelves.isEmpty()
     val fileTaskBlocked = state.blockingProgressMessage != null || state.isMarkingBooks
     val homeGridState = rememberLazyGridState()
     val searchGridState = rememberLazyGridState()
-    val shelfStates = rememberSaveableStateHolder()
 
     fun openSearch() {
-        if (openSectionKey != activeShelfKey) openSectionKey?.let(shelfStates::removeState)
-        openSectionKey = activeShelfKey
-        searchResultShelfKey = null
         expandedMenu = null
         query.clearText()
         searchGridState.requestScrollToItem(0)
@@ -1054,15 +1049,14 @@ internal fun BooksTab(
         query.clearText()
     }
 
-    fun leaveShelf() {
-        if (activeShelfKey != null && (searchResultShelfKey == null || activeShelfKey != openSectionKey)) {
-            shelfStates.removeState(activeShelfKey)
-        }
-        if (searchResultShelfKey != null) searchResultShelfKey = null else openSectionKey = null
+    fun openShelf(key: String) {
+        focusManager.clearFocus()
+        if (searchActive) keyboard?.hide()
+        openSectionKey = key
     }
-    LaunchedEffect(activeShelfKey, openedSection, state.hasLoadedBooks) {
-        if (state.hasLoadedBooks && activeShelfKey != null && openedSection == null) {
-            leaveShelf()
+    LaunchedEffect(openSectionKey, openedSection, state.hasLoadedBooks) {
+        if (state.hasLoadedBooks && !atHome && openedSection == null) {
+            openSectionKey = null
         }
     }
     BackHandler(enabled = searchVisible || state.isSelecting || openedSection != null || expandedMenu != null) {
@@ -1070,7 +1064,7 @@ internal fun BooksTab(
             state.isMarkingBooks -> Unit
             expandedMenu != null -> expandedMenu = null
             searchVisible -> closeSearch()
-            openedSection != null -> leaveShelf()
+            openedSection != null -> openSectionKey = null
             else -> onClearSelection()
         }
     }
@@ -1095,7 +1089,6 @@ internal fun BooksTab(
         }
         val libraryContent: @Composable (PaddingValues, Boolean, LazyGridState) -> Unit = { innerPadding, searching, gridState ->
             val detail = if (searching) null else openedSection
-            val homeFocusManager = LocalFocusManager.current
             var shelfMenu by remember { mutableStateOf<BookshelfHomeShelfMenu?>(null) }
             LaunchedEffect(home.shelves) {
                 if (home.shelves.none { it.section.layoutKey == shelfMenu?.key }) shelfMenu = null
@@ -1200,11 +1193,7 @@ internal fun BooksTab(
                                 onMoveLater = if (moveIndex in 0 until home.shelves.lastIndex) ({ moveShelf(moveIndex, moveIndex + 1) }) else null,
                                 onOpen = {
                                     shelfMenu = null
-                                    homeFocusManager.clearFocus()
-                                    if (searchVisible) {
-                                        keyboard?.hide()
-                                        searchResultShelfKey = shelfKey
-                                    } else openSectionKey = shelfKey
+                                    openShelf(shelfKey)
                                 },
                                 onShowMenu = if (state.isSelecting) null else ({ shelfMenu = BookshelfHomeShelfMenu(shelfKey) }),
                                 onDismissMenu = { if (shelfMenu?.key == shelfKey) shelfMenu = null },
@@ -1353,13 +1342,14 @@ internal fun BooksTab(
                                 contentPadding = PaddingValues(
                                     start = layoutSpec.pageHorizontalPaddingDp.dp,
                                     end = layoutSpec.pageHorizontalPaddingDp.dp,
-                                    top = 8.dp,
+                                    // The first spine row needs room for a pulled cover above its slot.
+                                    top = if (detail != null && detail.books.isNotEmpty() && spineRowWidthDp > 0) 16.dp else 8.dp,
                                     bottom = if (searchKeyboardVisible) 20.dp else 104.dp,
                                 ),
                                 horizontalArrangement = Arrangement.spacedBy(layoutSpec.bookGridSpacingDp.dp),
                                 verticalArrangement = Arrangement.spacedBy(layoutSpec.bookGridVerticalSpacingDp.dp),
                             ) { reorder ->
-                                if (!searchVisible) {
+                                if (showSearchEntry) {
                                     item(key = "library-search", span = { GridItemSpan(maxLineSpan) }) {
                                         HoshiSearchButton(
                                             placeholder = stringResource(R.string.bookshelf_home_search),
@@ -1447,11 +1437,7 @@ internal fun BooksTab(
                                             section = section, enabled = !fileTaskBlocked,
                                             layoutSpec = layoutSpec,
                                             allowShelfMenu = !state.isSelecting,
-                                            onOpen = {
-                                                homeFocusManager.clearFocus()
-                                                keyboard?.hide()
-                                                searchResultShelfKey = section.layoutKey
-                                            },
+                                            onOpen = { openShelf(section.layoutKey) },
                                             onRename = { state.shelves.find { it.name == section.shelfName }?.let(onRenameShelf) },
                                             onDelete = { state.shelves.find { it.name == section.shelfName }?.let(onDeleteShelf) },
                                         )
@@ -1531,7 +1517,7 @@ internal fun BooksTab(
                     if (!searchVisible) {
                         BookshelfTopBar(
                             shelf = openedSection, selecting = state.isSelecting, selectedIds = state.selectedBookIds,
-                            enabled = !fileTaskBlocked, onBack = ::leaveShelf, onSetSelected = onSetShelfBooksSelected,
+                            enabled = !fileTaskBlocked, onBack = { openSectionKey = null }, onSetSelected = onSetShelfBooksSelected,
                         )
                     }
                     if (searchVisible) {
@@ -1551,7 +1537,7 @@ internal fun BooksTab(
                             focus.requestFocus()
                             keyboard?.show()
                         }
-                    } else if (state.isLoading || !state.hasLoadedBooks || emptyLibrary) {
+                    } else if (showSearchEntry && (state.isLoading || !state.hasLoadedBooks || emptyLibrary)) {
                         HoshiSearchButton(
                             placeholder = stringResource(R.string.bookshelf_home_search),
                             enabled = !fileTaskBlocked,
@@ -1564,9 +1550,9 @@ internal fun BooksTab(
         ) { innerPadding ->
             if (searchVisible) {
                 libraryContent(innerPadding, term.isNotEmpty(), searchGridState)
-            } else if (activeShelfKey == null) {
+            } else if (atHome) {
                 libraryContent(innerPadding, false, homeGridState)
-            } else shelfStates.SaveableStateProvider(activeShelfKey) {
+            } else key(openSectionKey) {
                 libraryContent(innerPadding, false, rememberLazyGridState())
             }
         }

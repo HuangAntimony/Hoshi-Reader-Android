@@ -1008,6 +1008,8 @@ class BookshelfHomeTest {
         progress.assertDoesNotExist()
         compose.onNodeWithText(first.displayTitle).assertIsOff().performClick().assertIsOn()
 
+        compose.onNodeWithText(text(R.string.bookshelf_home_search)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(text(R.string.action_back)).performClick()
         openSearch()
         val input = compose.onNode(hasSetTextAction())
         input.performTextInput("Second")
@@ -1019,13 +1021,13 @@ class BookshelfHomeTest {
         chooseHomeAction(R.string.action_delete)
         compose.runOnIdle { assertEquals(setOf("a", "b"), actionIds) }
         compose.onNodeWithContentDescription(text(R.string.action_clear)).performClick()
-        compose.onNodeWithText(first.displayTitle).assertIsOn()
+        compose.onNodeWithText(second.displayTitle).assertIsOn()
         input.performTextInput("Second")
         compose.onNodeWithText(second.displayTitle).assertIsOn().performClick().assertIsOff().performClick()
         compose.onNodeWithContentDescription(text(R.string.search_close)).performClick()
-        compose.onNodeWithText(first.displayTitle).assertIsOn()
-        compose.onNodeWithContentDescription(text(R.string.action_back)).performClick()
         compose.onNodeWithText(second.displayTitle).assertIsOn()
+        compose.onNodeWithText("Favorites").performClick()
+        compose.onNodeWithText(first.displayTitle).assertIsOn()
     }
 
     @Test
@@ -1397,28 +1399,34 @@ class BookshelfHomeTest {
     }
 
     @Test
-    fun searchingFromAShelfFindsOtherShelvesAndBooksAndReturnsToTheOrigin() {
-        val books = (1..40).map { testBook("book-$it", "Book $it") } + testBook("outside", "Another book")
-        val shelves = listOf(BookShelf("Novels", books.dropLast(1).map { it.metadata.id }), BookShelf("Another shelf", listOf("outside")))
+    fun searchEntryIsOnlyOnHomeAndReturningFromAShelfRestoresTheQuery() {
+        val books = listOf(testBook("book", "Another book"))
+        val shelves = listOf(BookShelf("Novels", emptyList()), BookShelf("Another shelf", listOf("book")))
         val state = BookshelfUiState(hasLoadedBooks = true, bookEntries = books, shelves = shelves,
             sections = bookshelfSections(books, shelves), homeLayout = BookshelfHomeLayout.List)
         compose.setContent { HoshiReaderTheme { BookshelfFixture(state) } }
+        val searchEntry = compose.onNodeWithText(text(R.string.bookshelf_home_search))
+        val back = compose.onNodeWithContentDescription(text(R.string.action_back))
         compose.onNodeWithText("Novels").performClick()
+        searchEntry.assertDoesNotExist()
         chooseHomeAction(R.string.bookshelf_tool_view)
         androidx.test.espresso.Espresso.pressBack()
+        searchEntry.assertDoesNotExist()
+        back.performClick()
         openSearch()
-        compose.onNodeWithTag(BookshelfHomeGridTag).performScrollToNode(hasText("Book 38"))
         compose.onNode(hasSetTextAction()).performTextInput("Another")
         val results = hasAnyAncestor(hasTestTag(BookshelfSearchListTag))
         val shelfRow = hasText("Another shelf") and !hasText("Another book") and results
         compose.onNode(hasText("Another book") and results).assertIsDisplayed()
         compose.onNode(shelfRow).performClick()
         compose.onNodeWithText("Another book").assertIsDisplayed()
-        compose.onNodeWithContentDescription(text(R.string.action_back)).performClick()
+        searchEntry.assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        back.performClick()
+        compose.onNode(hasSetTextAction() and hasText("Another")).assertIsDisplayed()
         compose.onNode(shelfRow).assertIsDisplayed()
         compose.onNodeWithContentDescription(text(R.string.search_close)).performClick()
-        compose.onNodeWithText("Novels").assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.bookshelf_home_search)).assertIsDisplayed()
+        searchEntry.assertIsDisplayed()
     }
 
     @Test
