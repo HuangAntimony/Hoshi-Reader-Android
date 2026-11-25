@@ -247,7 +247,7 @@ class BookshelfHomeTest {
             grid.performTouchInput { moveTo(Offset(bounds.width - 2f, bounds.height - 2f)) }
             compose.waitUntil(12_000) { spine(books.size).isDisplayed() }
             val last = spine(books.size).fetchSemanticsNode().boundsInRoot
-            grid.performTouchInput { moveTo(Offset(last.right - 2f, last.center.y) - bounds.topLeft) }
+            grid.performTouchInput { moveTo(Offset(bounds.right - 2f, last.center.y) - bounds.topLeft) }
             compose.runOnIdle { assertTrue(saved.isEmpty()) }
         } finally {
             grid.performTouchInput { up() }
@@ -256,6 +256,115 @@ class BookshelfHomeTest {
         chooseHomeAction(R.string.bookshelf_order_reset)
         compose.onNodeWithText(text(R.string.action_confirm)).performClick()
         compose.runOnIdle { assertEquals(listOf(ids.drop(1) + ids.first(), null), saved) }
+    }
+
+    @Test
+    fun wideSpineReflowsNeighborsBeforeReleaseAndLandsInThePreviewedRow() {
+        val books = (1..13).map { n ->
+            val book = testBook("id-$n", "Volume %02d".format(n))
+            book.copy(metadata = book.metadata.copy(characterCount = if (n == 13) 250_000 else 1_000))
+        }
+        val ids = books.map { it.metadata.id }
+        var shelf by mutableStateOf(BookShelf("Novels", ids))
+        val saved = mutableListOf<List<String>>()
+        compose.setContent { HoshiReaderTheme {
+            Box(Modifier.width(320.dp)) {
+                BookshelfFixture(BookshelfUiState(
+                    hasLoadedBooks = true, bookEntries = books, shelves = listOf(shelf),
+                    sections = bookshelfSections(books, listOf(shelf)), homeLayout = BookshelfHomeLayout.Spines,
+                ), onSetShelfBookOrder = { _, order ->
+                    saved.add(checkNotNull(order))
+                    shelf = shelf.copy(bookOrder = moe.antimony.hoshi.features.sync.Timestamped(1, order))
+                })
+            }
+        } }
+        compose.onNodeWithText("Novels").performClick()
+        val grid = compose.onNodeWithTag(BookshelfHomeGridTag)
+        val origin = grid.fetchSemanticsNode().boundsInRoot.topLeft
+        fun spine(index: Int) = compose.onNodeWithContentDescription(books[index].displayTitle).fetchSemanticsNode().boundsInRoot
+        val first = spine(0)
+        val lastThin = (1 until books.lastIndex).last { spine(it).top == first.top }
+        val target = spine(lastThin)
+        val wide = spine(books.lastIndex)
+        assertTrue(wide.top > target.bottom && wide.width > target.width)
+        grid.performTouchInput {
+            down(wide.center - origin)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 64)
+            moveTo(target.center - origin)
+        }
+        try {
+            val lifted = compose.onNodeWithTag("lifted-book:id-13")
+            lifted.assertIsDisplayed()
+            assertEquals(wide.width, lifted.fetchSemanticsNode().boundsInRoot.width, 2f)
+            compose.waitUntil(3_000) { spine(lastThin).top > target.bottom }
+            val preview = (0 until books.lastIndex).map(::spine)
+            // The target wrapped. A little finger drift in its former slot should preserve the preview.
+            grid.performTouchInput { moveTo(target.center - origin + Offset(1f, 0f)) }
+            compose.waitForIdle()
+            assertEquals(preview, (0 until books.lastIndex).map(::spine))
+            // Change the proposed order twice, without releasing or writing anything.
+            val endOfSecondRow = Offset(grid.fetchSemanticsNode().boundsInRoot.right - 2f, wide.center.y) - origin
+            grid.performTouchInput { moveTo(endOfSecondRow) }
+            compose.waitUntil(3_000) { spine(lastThin).top == target.top }
+            grid.performTouchInput { moveTo(target.center - origin) }
+            compose.waitUntil(3_000) { spine(lastThin).top > target.bottom }
+            compose.runOnIdle { assertTrue(saved.isEmpty()) }
+        } finally {
+            grid.performTouchInput { up() }
+        }
+        compose.runOnIdle { assertEquals(listOf(ids.toMutableList().apply { add(lastThin, removeAt(lastIndex)) }), saved) }
+        assertTrue(spine(books.lastIndex).top > first.bottom)
+        assertEquals(spine(lastThin).top, spine(books.lastIndex).top, 1f)
+        assertTrue(spine(books.lastIndex).left < spine(lastThin).left)
+    }
+
+    @Test
+    fun heldSpineKeepsItsCoverUntilDraggingBeforeOrAfterTheMenuOpens() {
+        val books = listOf(testBook("a", "First"), testBook("b", "Second"))
+        val shelf = BookShelf("Novels", books.map { it.metadata.id })
+        val moves = mutableListOf<List<String>?>()
+        compose.setContent { HoshiReaderTheme {
+            BookshelfFixture(BookshelfUiState(
+                hasLoadedBooks = true, bookEntries = books, shelves = listOf(shelf),
+                sections = bookshelfSections(books, listOf(shelf)), homeLayout = BookshelfHomeLayout.Spines,
+            ), onSetShelfBookOrder = { _, order -> moves.add(order) })
+        } }
+        compose.onNodeWithText("Novels").performClick()
+        val grid = compose.onNodeWithTag(BookshelfHomeGridTag)
+        val origin = grid.fetchSemanticsNode().boundsInRoot.topLeft
+        val first = compose.onNodeWithContentDescription("First").fetchSemanticsNode().boundsInRoot.center - origin
+        val second = compose.onNodeWithContentDescription("Second").fetchSemanticsNode().boundsInRoot.center - origin
+        val preview = compose.onNodeWithTag("spine-preview:a", useUnmergedTree = true)
+        val menu = compose.onNodeWithText(text(R.string.bookshelf_mark))
+        val holdTimeout = android.view.ViewConfiguration.getLongPressTimeout().toLong()
+        for (waitForMenu in listOf(false, true)) {
+            compose.mainClock.autoAdvance = false
+            grid.performTouchInput { down(first) }
+            try {
+                compose.mainClock.advanceTimeBy(200)
+                val originalPreview = preview.fetchSemanticsNode().id
+                compose.mainClock.advanceTimeBy(holdTimeout - 200 + 64)
+                // A small movement passes pointer ownership from scrub preview to the reorder gesture.
+                grid.performTouchInput { moveTo(first + Offset(1f, 0f)) }
+                compose.mainClock.advanceTimeByFrame()
+                assertEquals(originalPreview, preview.fetchSemanticsNode().id)
+                menu.assertDoesNotExist()
+                if (waitForMenu) {
+                    compose.mainClock.advanceTimeBy(400)
+                    menu.assertIsDisplayed()
+                    assertEquals(originalPreview, preview.fetchSemanticsNode().id)
+                }
+                grid.performTouchInput { moveTo(second) }
+                compose.mainClock.advanceTimeBy(240)
+                menu.assertDoesNotExist()
+                preview.assertDoesNotExist()
+                compose.onNodeWithTag("lifted-book:a").assertIsDisplayed()
+            } finally {
+                grid.performTouchInput { if (waitForMenu) up() else cancel() }
+                compose.mainClock.autoAdvance = true
+            }
+            compose.runOnIdle { assertEquals(if (waitForMenu) listOf(listOf("b", "a")) else emptyList(), moves) }
+        }
     }
 
     @Test
@@ -321,7 +430,16 @@ class BookshelfHomeTest {
             down(first)
             advanceEventTime(viewConfiguration.longPressTimeoutMillis + 32)
             moveTo(end)
-            up()
+        }
+        try {
+            compose.onNodeWithTag("lifted-book:a").assertIsDisplayed()
+            compose.waitUntil(3_000) {
+                val neighbor = compose.onNodeWithText("Second").fetchSemanticsNode().boundsInRoot
+                if (layout == BookshelfHomeLayout.List) neighbor.top < second.top else neighbor.left < second.left
+            }
+            compose.runOnIdle { assertTrue(moves.isEmpty()) }
+        } finally {
+            grid.performTouchInput { up() }
         }
         compose.runOnIdle { assertEquals(listOf(listOf("b", "a", "c")), moves) }
     }
@@ -1208,7 +1326,7 @@ class BookshelfHomeTest {
         }
         val state = BookshelfUiState(hasLoadedBooks = true, bookEntries = listOf(book),
             sections = bookshelfSections(listOf(book)), homeLayout = BookshelfHomeLayout.Spines,
-            bookProgressById = mapOf(book.metadata.id to 1.0))
+            bookProgressById = mapOf(book.metadata.id to 1.0), shelfExpansionState = mapOf("__completed__" to true))
         var fontScale by mutableStateOf(1f)
         compose.setContent {
             DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(fontScale)) {

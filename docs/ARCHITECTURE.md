@@ -20,7 +20,7 @@ Names without an extension are searchable types, not necessarily filenames.
 | Settings writes, concurrent edits | `features/reader/ReaderSettings.kt`, `features/sasayaki/SasayakiSettings.kt`, `features/tts/TtsRepository.kt` | Field transformations, persistence transactions and profile write targets |
 | Profiles, content language | `profiles/ProfileRepository.kt`, `profiles/ProfileActivationService.kt` | Profile metadata, activation and effective language |
 | Theme, E-ink, app surfaces | `features/display/`, `ui/theme/HoshiSurfaceRoles.kt`, `webview/HoshiWebView.kt` | Global display policy, native containers and WebView theme integration |
-| Manual list ordering | `ui/ReorderableLazyList.kt` | Long-press and handle gestures, insertion preview and edge scrolling for dictionary rows, audio source rows and shelf cards |
+| Manual list ordering | `ui/ReorderableLazyList.kt` | Long-press and handle gestures, insertion preview and edge scrolling for dictionary rows, audio source rows, shelf cards and books |
 | Books, import, sidecars | `epub/BookRepository.kt`, `epub/BookStorage.kt`, `importing/` | SAF input, packed EPUB storage and iOS-compatible sidecar I/O |
 | EPUB parsing, search text, counts | `epub/EpubBookParser.kt`, `epub/ReaderTextFilter.kt`, `app/src/main/rust/hoshiepub/` (repo root) | Rust/UniFFI parser boundary and Kotlin reader models |
 | Bookshelf, covers | `features/bookshelf/`, `BookCoverThumbnailStore` | Shelf UI/repository and persistent cover derivatives |
@@ -132,7 +132,7 @@ Names without an extension are searchable types, not necessarily filenames.
   brand assets.
 - `ReorderableLazyColumn` and `ReorderableLazyGrid` share drag input and the lifted
   item independently of lazy item composition. Each group supplies unique stable
-  keys and consecutive, equal-height items while reordering is enabled. Long
+  keys and consecutive items. Grid spans follow their keyed items through the preview order. Long
   press claims only the body region supplied by the caller. Bookshelf supplies the
   lifted shelf surface. Its `ShelfFocusMenu` keeps one stationary preview from
   pickup through the menu, reserving space for the actions before revealing them.
@@ -253,8 +253,9 @@ Validation guidance and failure injection methods are in
   A blank query keeps the current library view. `bookshelfSearchResults` groups matches by
   membership for the current book layout. `BookshelfSpines.kt` packs rows by available width
   in the same lazy grid. `BookshelfSpineGestures` tracks a horizontal scrub across rows against
-  the visible resting spine positions. The grid handles vertical scrolling. In a custom shelf, a stationary hold opens the book menu
-  and movement after pickup transfers the pointer to `ShelfBookDrag`. Local thickness
+  the visible resting spine positions. The grid handles vertical scrolling. In a custom shelf,
+  the same slot keeps its cover pulled through a stationary hold and the book menu.
+  Movement past touch slop transfers the spine to the shared reorderable grid. Local thickness
   uses the total from the existing reading-state load and remote thickness uses TTU book-data metadata.
   Spine colors reuse the cover thumbnail pipeline and its versioned source identity.
   For books without artwork, grid and list covers and pulled spine previews share the title/author
@@ -266,8 +267,8 @@ Validation guidance and failure injection methods are in
   Selection belongs to the Books ViewModel across home, shelf details and search.
   Filtering changes the displayed books. Bulk actions use the full set of selected IDs.
   Selecting a whole shelf updates only its members. The unfiltered overview supports
-  dragging entire shelves outside selection mode. Shelf details use measured book bounds for in-place ordering in all three layouts.
-  The insertion gap follows the resting book bounds during edge scrolling. A drop immediately projects the
+  dragging entire shelves outside selection mode. Shelf details use one keyed grid item per book in every layout.
+  Each spine spans its measured thickness so the preview and saved order use the same row packing. A drop immediately projects the
   pending order for that shelf version until the repository reloads the stored order.
   The view sheet reads the current library settings. Each control updates its field
   through `BookshelfSettingsRepository` in tap order. In-flight library loads

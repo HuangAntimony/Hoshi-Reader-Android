@@ -2,6 +2,8 @@ package moe.antimony.hoshi.features.bookshelf
 
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.selection.toggleable
@@ -17,6 +19,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -51,11 +54,9 @@ internal fun <T> LazyGridScope.spineRows(
     enabled: Boolean,
     onClick: (T) -> Unit,
     onLongClick: ((T) -> Unit)?,
-    bookDrag: ShelfBookDrag? = null,
     menu: @Composable (T) -> Unit,
 ) {
     val bookHeight = shelf.bookHeight
-    val rowWidthDp = shelf.rowWidthDp
     val rows = packSpineRows(books, shelf, firstRowOnly, characterCount)
     items(
         count = rows.size,
@@ -64,11 +65,6 @@ internal fun <T> LazyGridScope.spineRows(
         contentType = { "spines" },
     ) { rowIndex ->
         val row = rows[rowIndex]
-        val density = LocalDensity.current
-        val statusHeight = with(density) { (MaterialTheme.typography.labelMedium.lineHeight.toDp() + 2.dp).coerceAtLeast(18.dp) }
-        val titleHeight = bookHeight - SpineTitleTopInset - statusHeight - SpineBottomInset
-        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-        val ink = LocalHoshiEInkMode.current
         val ledge = MaterialTheme.colorScheme.outlineVariant
         Box(Modifier.fillMaxWidth().height(bookHeight * 1.08f + ShelfFoot).drawBehind {
             drawRect(ledge, topLeft = Offset(0f, size.height - ShelfFoot.toPx()),
@@ -77,35 +73,69 @@ internal fun <T> LazyGridScope.spineRows(
             Row(Modifier.align(Alignment.BottomStart).padding(bottom = ShelfFoot)) {
                 for (slot in row) key(id(slot.entry)) {
                     val entry = slot.entry
-                    val book = describe(entry)
-                    val title = remember(book.title, slot.widthDp, titleHeight, density) {
-                        with(density) {
-                            val font = SpineTitleSize.toPx()
-                            val fitsTwoColumns = slot.widthDp >= shelf.twoColumnWidthDp
-                            SpineTitleLayout(book.title, font, titleHeight.toPx(), fitsTwoColumns)
-                        }
-                    }
                     val bookId = id(entry)
-                    val active = enabled && !book.busy
-                    val target = gestures.rememberSlot(active)
-                    val action = if (book.selected != null) {
-                        Modifier.toggleable(book.selected, enabled = active, role = Role.Checkbox) { onClick(entry) }
-                    } else {
-                        Modifier.combinedClickable(enabled = active, onClick = { onClick(entry) },
-                            onLongClick = onLongClick?.let { { it(entry) } })
-                    }
-                    val slotLeft = if (rtl) rowWidthDp - slot.startDp - slot.widthDp else slot.startDp
-                    val slotModifier = bookDrag?.run { target.modifier.bookDragSlot(bookId) } ?: target.modifier
-                    SpineSlot(book, bookId, title, slot.widthDp.dp, bookHeight, statusHeight, slotLeft, rowWidthDp,
-                        if (menuBookId == null) target.revealed else menuBookId == bookId, ink, coverMode,
-                        slotModifier.then(action).semantics { contentDescription = book.title }) { menu(entry) }
+                    ShelfSpineItem(
+                        describe(entry), bookId, shelf, slot.widthDp, slot.startDp, gestures, menuBookId,
+                        coverMode, enabled, onClick = { onClick(entry) },
+                        onLongClick = onLongClick?.let { { it(entry) } },
+                    ) { menu(entry) }
                 }
             }
         }
     }
 }
 
-private val ShelfFoot = 6.dp
+@Composable
+internal fun ShelfSpineItem(
+    book: SpineBook, bookId: String, shelf: SpineShelfDimensions, widthDp: Int, startDp: Int,
+    gestures: BookshelfSpineGestures, menuBookId: String?, coverMode: BookshelfCoverMode, enabled: Boolean,
+    onClick: () -> Unit, onLongClick: (() -> Unit)?, modifier: Modifier = Modifier,
+    menu: @Composable () -> Unit,
+) {
+    val density = LocalDensity.current
+    val statusHeight = with(density) { (MaterialTheme.typography.labelMedium.lineHeight.toDp() + 2.dp).coerceAtLeast(18.dp) }
+    val titleHeight = shelf.bookHeight - SpineTitleTopInset - statusHeight - SpineBottomInset
+    val title = remember(book.title, widthDp, titleHeight, density) {
+        with(density) { SpineTitleLayout(book.title, SpineTitleSize.toPx(), titleHeight.toPx(), widthDp >= shelf.twoColumnWidthDp) }
+    }
+    val active = enabled && !book.busy
+    val target = gestures.rememberSlot(active, bookId)
+    val action = if (book.selected != null) {
+        Modifier.toggleable(book.selected, enabled = active, role = Role.Checkbox) { onClick() }
+    } else {
+        Modifier.combinedClickable(enabled = active, onClick = onClick, onLongClick = onLongClick)
+    }
+    val left = if (LocalLayoutDirection.current == LayoutDirection.Rtl) shelf.rowWidthDp - startDp - widthDp else startDp
+    SpineSlot(book, bookId, title, widthDp.dp, shelf.bookHeight, statusHeight, left, shelf.rowWidthDp,
+        active && (menuBookId?.let { it == bookId } ?: target.revealed), LocalHoshiEInkMode.current, coverMode,
+        modifier.then(target.modifier).then(action).semantics { contentDescription = book.title }, menu)
+}
+
+/** A span is one shelf dp. Distribute pixel rounding over the row to preserve each spine's width. */
+internal data class SpineGridCells(val rowWidthDp: Int) : GridCells {
+    override fun Density.calculateCrossAxisCellSizes(availableSize: Int, spacing: Int): List<Int> {
+        fun edge(column: Int) = (column.toLong() * availableSize / rowWidthDp).toInt()
+        return List(rowWidthDp) { edge(it + 1) - edge(it) }
+    }
+}
+
+@Composable
+internal fun Modifier.spineLedges(state: LazyGridState, horizontalPadding: Dp): Modifier {
+    val ledge = MaterialTheme.colorScheme.outlineVariant
+    return drawBehind {
+        val info = state.layoutInfo
+        val inset = horizontalPadding.toPx()
+        var previousRow = -1
+        for (item in info.visibleItemsInfo) {
+            if (item.row < 0 || item.row == previousRow) continue
+            previousRow = item.row
+            val bottom = item.offset.y + item.size.height - info.viewportStartOffset
+            drawRect(ledge, Offset(inset, bottom.toFloat()), Size(size.width - 2 * inset, 3.dp.toPx()))
+        }
+    }
+}
+
+internal val ShelfFoot = 6.dp
 internal val SpineTitleTopInset = 12.dp
 internal val SpineBottomInset = 2.dp
 

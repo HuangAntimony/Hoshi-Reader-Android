@@ -2,7 +2,6 @@ package moe.antimony.hoshi.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.ScrollableState
@@ -55,8 +54,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -69,11 +71,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -84,7 +88,7 @@ import kotlin.math.roundToInt
 
 internal val reorderableItemShape = RoundedCornerShape(20.dp)
 
-internal const val HoldMenuDelayAfterLiftMillis = 300L
+private const val HoldMenuDelayAfterLiftMillis = 300L
 
 internal enum class ReorderHoldMenuPhase { Lifted, Held, Released, Dismissed }
 
@@ -100,11 +104,16 @@ internal class ReorderableGroup<T>(
     val itemShape: Shape = reorderableItemShape,
     val liftedSurface: @Composable (@Composable () -> Unit) -> Unit = { content -> ReorderLiftedSurface(itemShape, content) },
     val onDragStarted: () -> Unit = {},
+    val menuOnEarlyRelease: Boolean = false,
+    val showLiftedItemInEInk: Boolean = true,
+    private val itemZIndex: (T) -> Float = { 0f },
     private val onHoldMenu: ((item: T, phase: ReorderHoldMenuPhase) -> Unit)? = null,
     private val row: @Composable (item: T, handle: Modifier, longPress: Modifier, lifted: Boolean, reordering: Boolean) -> Unit,
 ) {
     private val itemsByKey = items.associateBy { "$id:${itemKey(it)}" }
     internal val keys = itemsByKey.keys.toList()
+    internal fun item(key: String): T = itemsByKey.getValue(key)
+    internal fun zIndex(key: String): Float = itemZIndex(item(key))
     internal val hasHoldMenu = onHoldMenu != null
 
     internal fun showHoldMenu(key: String, phase: ReorderHoldMenuPhase) {
@@ -138,11 +147,11 @@ internal class ReorderableLazyGridScope(
     private val displayedKeys: (ReorderableGroup<*>) -> List<String>,
     private val content: @Composable LazyGridItemScope.(ReorderableGroup<*>, String) -> Unit,
 ) {
-    fun LazyGridScope.reorderableItems(
-        group: ReorderableGroup<*>,
-        span: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(1) },
+    fun <T> LazyGridScope.reorderableItems(
+        group: ReorderableGroup<T>,
+        span: LazyGridItemSpanScope.(T) -> GridItemSpan = { GridItemSpan(1) },
     ) {
-        items(displayedKeys(group), key = { it }, span = { span() }) { key ->
+        items(displayedKeys(group), key = { it }, span = { key -> span(group.item(key)) }) { key ->
             content(group, key)
         }
     }
@@ -236,12 +245,12 @@ internal fun ReorderableLazyGrid(
             contentPadding = contentPadding,
             verticalArrangement = verticalArrangement,
             horizontalArrangement = horizontalArrangement,
-            modifier = Modifier.fillMaxWidth().then(gridModifier).then(input),
+            modifier = Modifier.fillMaxWidth().then(input).then(gridModifier),
         ) {
             content(ReorderableLazyGridScope(rows::displayedKeys) { group, key ->
                 rows.Item(
                     group, key,
-                    Modifier.animateItem(fadeInSpec = null, placementSpec = rows.gridPlacementSpec(group, key), fadeOutSpec = null),
+                    Modifier.zIndex(group.zIndex(key)).animateItem(fadeInSpec = null, placementSpec = rows.gridPlacementSpec(group, key), fadeOutSpec = null),
                 )
             })
         }
@@ -308,8 +317,9 @@ private fun ReorderableContainer(
         if (landing != null) {
             try {
                 if (!eInk) {
-                    Animatable(landing.start, Offset.VectorConverter).animateTo(landing.end, tween(180, easing = FastOutSlowInEasing)) {
-                        session.settlingPosition = value
+                    Animatable(0f).animateTo(1f, tween(180, easing = FastOutSlowInEasing)) {
+                        // Repacking variable spans can move the destination to another line on the drop frame.
+                        session.settlingPosition = lerp(landing.start, reorder.landingPosition(session) ?: landing.end, value)
                     }
                 }
             } finally {
@@ -335,7 +345,9 @@ private fun ReorderableContainer(
                 val frameSeconds = previousFrame?.let { (frame - it).coerceAtMost(32L) / 1_000f } ?: 0f
                 previousFrame = frame
                 val delta = reorder.scrollDelta(session, edgeThreshold, maxScrollPerSecond * frameSeconds)
-                if (delta != 0f) layout.state.scrollBy(delta)
+                if (delta != 0f && layout.state.scrollBy(delta) != 0f) {
+                    reorder.updateTarget(session, scrolled = true)
+                }
             }
         }
     }
@@ -388,14 +400,16 @@ private fun ReorderableContainer(
                         }
                         change.consume()
                         if (change.changedToUpIgnoreConsumed()) {
-                            if (active.holdMenuPhase == ReorderHoldMenuPhase.Held) {
+                            if (active.holdMenuPhase == ReorderHoldMenuPhase.Held ||
+                                (active.holdMenuPhase == ReorderHoldMenuPhase.Lifted && group.menuOnEarlyRelease)
+                            ) {
                                 reorder.session = null
                                 group.showHoldMenu(active.key, ReorderHoldMenuPhase.Released)
                             } else {
                                 val latest = currentGroups.firstOrNull { it.id == active.groupId && it.enabled }
                                 if (active.moved && latest != null && active.layoutKeys == currentLayoutKeys &&
                                     reorder.matchesLayout(active)
-                                ) reorder.drop(active, latest.onMove)
+                                ) reorder.drop(active, group.onMove)
                             }
                             break
                         }
@@ -436,7 +450,7 @@ private fun ReorderableContainer(
         val presentedDrag = session
         val activeGroup = presentedDrag?.let { active -> groups.firstOrNull { it.id == active.groupId && active.key in it.keys } }
         // The outlined landing slot is the drag feedback for shelf covers on E-ink.
-        if (presentedDrag != null && activeGroup != null && !(eInk && layout.isGrid && activeGroup.hasHoldMenu)) {
+        if (presentedDrag != null && activeGroup != null && (!eInk || activeGroup.showLiftedItemInEInk)) {
             val measuredHeight = with(density) {
                 (presentedDrag.size.height - 2 * activeGroup.verticalPadding.roundToPx()).coerceAtLeast(0).toDp()
             }
@@ -449,7 +463,8 @@ private fun ReorderableContainer(
                     }
                     .width(with(density) { presentedDrag.size.width.toDp() })
                     .then(activeGroup.rowModifier(measuredHeight))
-                    .graphicsLayer { alpha = if (presentedDrag.holdMenuPhase == null) 1f else 0f },
+                    .graphicsLayer { alpha = if (presentedDrag.holdMenuPhase == null) 1f else 0f }
+                    .then(if (presentedDrag.holdMenuPhase != null) Modifier.clearAndSetSemantics {} else Modifier),
                 propagateMinConstraints = true,
             ) {
                 activeGroup.liftedSurface {
@@ -655,7 +670,17 @@ private class ListReorder(private val layout: ReorderLayout) {
         return 0f
     }
 
-    fun updateTarget(drag: DragSession, viewport: ReorderViewport = layout.viewport()) {
+    fun landingPosition(drag: DragSession): Offset? =
+        layout.viewport().items.firstOrNull { it.key == drag.key && it.index == drag.firstIndex + drag.targetIndex }?.position
+
+    fun updateTarget(drag: DragSession, viewport: ReorderViewport = layout.viewport(), scrolled: Boolean = false) {
+        // Neighbor placement alone is not a second move. In particular, releasing a still
+        // finger must commit the preview even if a wide book has wrapped beneath that finger.
+        if (!scrolled && drag.lastTargetPointer == drag.pointer) return
+        drag.lastTargetPointer = drag.pointer
+        val center = overlayPosition(drag, viewport) + Offset(drag.size.width / 2f, drag.size.height / 2f)
+        if (!scrolled && drag.lastHit?.contains(center) == true) return
+        drag.lastHit = null
         val centers = viewport.items.mapNotNull { item ->
             val index = item.index - drag.firstIndex
             if (index !in drag.original.indices || item.key !in drag.original) return@mapNotNull null
@@ -663,11 +688,16 @@ private class ListReorder(private val layout: ReorderLayout) {
         }
         val target = ReorderableListGeometry.targetIndex(
             startIndex = drag.targetIndex,
-            draggedCenter = overlayPosition(drag, viewport) + Offset(drag.size.width / 2f, drag.size.height / 2f),
+            draggedCenter = center,
             visibleItems = centers,
         )
         if (target == drag.targetIndex) return
         drag.targetIndex = target
+        // A width change can wrap the hit item away from a nearly stationary finger.
+        // Keep this insertion while the drag is still inside the slot it just entered.
+        drag.lastHit = viewport.items.firstOrNull { it.index == drag.firstIndex + target }?.let {
+            Rect(it.position, it.size.toSize())
+        }
         // Keep the current viewport when a new slot order moves its first visible key.
         layout.keepPosition()
     }
@@ -702,6 +732,8 @@ private class DragSession(
 ) {
     val lastIndex = firstIndex + original.lastIndex
     var moved by mutableStateOf(holdOrigin == null)
+    var lastHit: Rect? = null
+    var lastTargetPointer: Offset? = null
     var holdMenuPhase by mutableStateOf<ReorderHoldMenuPhase?>(null)
     var pointer by mutableStateOf(initialPointer)
     var targetIndex by mutableIntStateOf(sourceIndex)

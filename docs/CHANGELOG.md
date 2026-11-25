@@ -7,12 +7,12 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Added
 
-- Long-press a book in a custom shelf and drag it into place, including between rows of spines. The order syncs through Hoshi Drive, and **⋯** lets you restore the library order.
+- Long-press and drag a book in a custom shelf to preview the new order, including how spines of different widths wrap across rows. Release to save the order for Hoshi Drive sync, or use **⋯** to restore the library order.
 - Choose or edit a completion date, including “Date unknown,” for local books and cloud books with a known length.
 - When marking a local book as finished or editing its completion date, you can remove its EPUB across synced devices while keeping the cover and reading history.
 - In **Spines** view, books share a height that scales with the shelf width, grow thicker with book length up to 250,000 characters, and leave room for two columns of title text even on thin books.
 - Spines use cover colors on standard displays and monochrome outlines in E-ink mode, with matching book sizes, enlarged short titles, and a reading percentage at the foot.
-- Even when Reading shows only its first row of spines, you can tap to open or select a book, long-press for its menu, or swipe across rows from a book or empty space to preview each full cover until you lift your finger.
+- Even in the collapsed Reading row, tap a spine to open or select the book, swipe from a book or empty space to preview covers across rows, or hold a spine to keep its cover out while its menu opens.
 - Boost or reduce playback volume for individual audiobooks. ([#181](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/181))
 
 ### Changed

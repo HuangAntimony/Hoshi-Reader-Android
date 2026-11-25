@@ -25,7 +25,7 @@ private const val HoldPreviewMillis = 150L
 
 /** One pointer stream for the whole grid, including the space between its shelves. */
 internal class BookshelfSpineGestures {
-    class Slot {
+    class Slot(val bookId: String) {
         var revealed by mutableStateOf(false)
             internal set
         private var bounds = Rect.Zero
@@ -37,9 +37,13 @@ internal class BookshelfSpineGestures {
     private var grid: LayoutCoordinates? = null
     private var current: Slot? = null
 
+    // A returning cover still draws above its neighbors until another book is touched.
+    var frontBookId by mutableStateOf<String?>(null)
+        private set
+
     @Composable
-    fun rememberSlot(enabled: Boolean): Slot {
-        val slot = remember(this) { Slot() }
+    fun rememberSlot(enabled: Boolean, bookId: String): Slot {
+        val slot = remember(this, bookId) { Slot(bookId) }
         if (enabled) DisposableEffect(slot) {
             slots.add(slot)
             onDispose {
@@ -63,6 +67,7 @@ internal class BookshelfSpineGestures {
         current?.revealed = false
         current = slot
         slot?.revealed = true
+        if (slot != null) frontBookId = slot.bookId
     }
 
     val modifier = Modifier.onGloballyPositioned { grid = it }.pointerInput(this) {
