@@ -13,9 +13,11 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import kotlin.math.roundToInt
@@ -57,6 +59,7 @@ internal fun <T> LazyGridScope.spineRows(
     ) { rowIndex ->
         val row = rows[rowIndex]
         val density = LocalDensity.current
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val ink = LocalHoshiEInkMode.current
         val ledge = MaterialTheme.colorScheme.outlineVariant
         val titles = row.map { slot ->
@@ -89,7 +92,8 @@ internal fun <T> LazyGridScope.spineRows(
                         Modifier.combinedClickable(enabled = active, onClick = { onClick(entry) },
                             onLongClick = onLongClick?.let { { it(entry) } })
                     }
-                    SpineSlot(book, bookId, titles[index], slot.widthDp.dp, heights[index],
+                    val slotLeft = if (rtl) rowWidthDp - slot.startDp - slot.widthDp else slot.startDp
+                    SpineSlot(book, bookId, titles[index], slot.widthDp.dp, heights[index], slotLeft, rowWidthDp,
                         if (menuBookId == null) target.revealed else menuBookId == bookId, ink, coverMode,
                         target.modifier.then(action).semantics { contentDescription = book.title }) { menu(entry) }
                 }
@@ -105,7 +109,7 @@ internal const val SpinePreviewHeightDp = (MinSpineHeightDp + MaxSpineHeightDp) 
 // BookSpine reserves 12 dp above the title and 20 dp for the status and bottom inset.
 private val MaxSpineTitleHeight = (MaxSpineHeightDp - 32f).dp
 
-internal data class ShelfSpine<T>(val entry: T, val widthDp: Int)
+internal data class ShelfSpine<T>(val entry: T, val widthDp: Int, val startDp: Int)
 
 // Character count to width in dp. The steepest segment covers typical novel lengths.
 private val spineWidthStops = arrayOf(
@@ -145,7 +149,7 @@ internal fun <T> packSpineRows(
             row = mutableListOf()
             used = 0
         }
-        row.add(ShelfSpine(entry, width))
+        row.add(ShelfSpine(entry, width, used))
         used += width
     }
     if (row.isNotEmpty()) add(row)

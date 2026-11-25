@@ -99,7 +99,10 @@ private fun BookSpine(
 internal const val SpineCoverAspectRatio = 2f / 3f
 private val spinePullEasing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
 
-internal class PulledBookGeometry(bindingWidth: Float, height: Float, progress: Float) {
+internal class PulledBookGeometry(
+    bindingWidth: Float, private val height: Float, progress: Float,
+    rowLeft: Float = Float.NEGATIVE_INFINITY, rowRight: Float = Float.POSITIVE_INFINITY,
+) {
     private val pull = progress.coerceIn(0f, 1f)
     // Normalize the whole book about its foot as it comes forward; the joined faces
     // retain their proportions and short titles get the same preview format as long ones.
@@ -113,29 +116,41 @@ internal class PulledBookGeometry(bindingWidth: Float, height: Float, progress: 
     private val cosYaw = cos(angle).toFloat()
     private val depth = modelHeight * SpineCoverAspectRatio
 
-    private fun edge(x: Float, z: Float): FloatArray {
+    private data class Edge(val x: Float, val top: Float, val bottom: Float)
+
+    private fun edge(x: Float, z: Float): Edge {
         val rotatedX = x * cosYaw + z * sinYaw
         val rotatedZ = z * cosYaw - x * sinYaw
         val scale = 1100f / (1100f - rotatedZ - 70f * pull)
         val projectedX = centerX + (rotatedX + 28f * pull) * scale
-        return floatArrayOf(projectedX, centerY + (-halfHeight - 12f * pull) * scale,
-            projectedX, centerY + (halfHeight - 12f * pull) * scale)
+        return Edge(projectedX, centerY + (-halfHeight - 12f * pull) * scale,
+            centerY + (halfHeight - 12f * pull) * scale)
     }
 
     private val hinge = edge(-halfWidth, 0f)
     private val outerCover = edge(-halfWidth, -depth)
     private val outerSpine = edge(halfWidth, 0f)
 
+    // Keep the two projected faces rigidly joined as they clear either end of the row.
+    private val leftX = minOf(outerCover.x, hinge.x)
+    private val width = outerSpine.x - leftX
+    private val scale = minOf(1f, (rowRight - rowLeft) / width)
+    private val fittedLeft = leftX.coerceIn(rowLeft, maxOf(rowLeft, rowRight - width * scale))
+
     fun corners(cover: Boolean): FloatArray {
         val left = if (cover) outerCover else hinge
         val right = if (cover) hinge else outerSpine
-        return floatArrayOf(left[0], left[1], right[0], right[1], right[2], right[3], left[2], left[3])
+        val x1 = fittedLeft + (left.x - leftX) * scale
+        val x2 = fittedLeft + (right.x - leftX) * scale
+        fun y(value: Float) = height + (value - height) * scale
+        return floatArrayOf(x1, y(left.top), x2, y(right.top), x2, y(right.bottom), x1, y(left.bottom))
     }
 }
 
 @Composable
 internal fun SpineSlot(
-    book: SpineBook, id: String, title: SpineTitleLayout, width: Dp, height: Dp, revealed: Boolean, ink: Boolean,
+    book: SpineBook, id: String, title: SpineTitleLayout, width: Dp, height: Dp,
+    slotLeftDp: Int, rowWidthDp: Int, revealed: Boolean, ink: Boolean,
     coverMode: BookshelfCoverMode, action: Modifier, menu: @Composable () -> Unit,
 ) {
     val colors = rememberSpineColors(id, book.cover, coverMode, ink)
@@ -152,12 +167,18 @@ internal fun SpineSlot(
         .then(action)) {
         if (revealed || returning) {
             // Only a touched book needs artwork. Keep both faces together through the return.
+            val geometry = remember(binding, height, pull, slotLeftDp, rowWidthDp) {
+                derivedStateOf {
+                    PulledBookGeometry(binding.value, height.value, pull.value,
+                        -slotLeftDp.toFloat(), (rowWidthDp - slotLeftDp).toFloat())
+                }
+            }
             Box(Modifier.size(binding, height).align(AbsoluteAlignment.TopLeft)) {
-                ProjectedBookFace(binding, height, pull, cover = true) {
+                ProjectedBookFace(binding, height, geometry, cover = true) {
                     BookCoverFace(book.title, book.author, book.cover, coverMode,
                         Modifier.fillMaxSize().hoshiContainerOutline(RectangleShape), colors)
                 }
-                ProjectedBookFace(binding, height, pull, cover = false) {
+                ProjectedBookFace(binding, height, geometry, cover = false) {
                     BookSpine(book, title, colors, ink, Modifier.fillMaxSize())
                 }
             }
@@ -171,14 +192,14 @@ internal fun SpineSlot(
 
 @Composable
 private fun BoxScope.ProjectedBookFace(
-    binding: Dp, height: Dp, pull: State<Float>, cover: Boolean, content: @Composable () -> Unit,
+    binding: Dp, height: Dp, geometry: State<PulledBookGeometry>, cover: Boolean, content: @Composable () -> Unit,
 ) {
     val width = if (cover) height * SpineCoverAspectRatio else binding
     Box(Modifier.matchParentSize().clearAndSetSemantics {}.drawWithCache {
         val w = width.roundToPx().toFloat()
         val h = height.roundToPx().toFloat()
         val source = floatArrayOf(0f, 0f, w, 0f, w, h, 0f, h)
-        val quad = PulledBookGeometry(binding.value, height.value, pull.value).corners(cover)
+        val quad = geometry.value.corners(cover)
         for (i in quad.indices) quad[i] *= density
         val transform = Matrix()
         val visible = quad[0] < quad[2] && transform.setPolyToPoly(source, 0, quad, 0, 4)

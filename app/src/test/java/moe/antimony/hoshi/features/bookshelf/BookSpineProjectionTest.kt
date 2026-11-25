@@ -23,6 +23,8 @@ class BookSpineProjectionTest {
         val books = listOf(0, 120_000, 2_000_000, null, 5_000)
         val rows = packSpineRows(books, 73, firstRowOnly = false) { it }
         assertEquals(listOf(0, 120_000), rows.first().map { it.entry })
+        assertEquals(listOf(0, 28), rows.first().map { it.startDp })
+        assertTrue(rows.all { it.first().startDp == 0 })
         assertEquals(books, rows.flatten().map { it.entry })
         assertTrue(rows.all { row -> row.sumOf { it.widthDp } <= 73 })
         assertEquals(rows.take(1), packSpineRows(books, 73, firstRowOnly = true) { it })
@@ -45,6 +47,28 @@ class BookSpineProjectionTest {
             assertEquals(cover[5], spine[7], 0f)
             if (progress > 0f) assertTrue(cover[0] < spine[0] && spine[0] < spine[2])
         }
+    }
+
+    @Test
+    fun pullFitsBothRowEdgesThroughoutTheAnimation() {
+        for (progress in listOf(0f, 0.25f, 0.5f, 0.75f, 1f)) {
+            val natural = PulledBookGeometry(36f, 204f, progress)
+            for (slotLeft in listOf(0f, 37f, 150f, 303f)) {
+                val fitted = PulledBookGeometry(36f, 204f, progress, -slotLeft, 340f - slotLeft)
+                val cover = fitted.corners(true)
+                val spine = fitted.corners(false)
+                assertTrue(minOf(cover[0], spine[0]) + slotLeft >= -0.001f)
+                assertTrue(spine[2] + slotLeft <= 340.001f)
+                assertEquals(cover[2], spine[0], 0f)
+                assertEquals(natural.corners(true)[2] - natural.corners(true)[0], cover[2] - cover[0], 0.001f)
+                if (progress == 0f || slotLeft == 150f) {
+                    assertArrayEquals(natural.corners(false), spine, 0.001f)
+                }
+            }
+        }
+        val narrow = PulledBookGeometry(36f, 204f, 1f, 0f, 80f)
+        assertEquals(0f, narrow.corners(true)[0], 0.001f)
+        assertEquals(80f, narrow.corners(false)[2], 0.001f)
     }
 
     @Test

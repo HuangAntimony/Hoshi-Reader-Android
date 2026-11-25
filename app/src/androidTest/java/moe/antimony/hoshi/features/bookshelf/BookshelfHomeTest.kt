@@ -1200,7 +1200,7 @@ class BookshelfHomeTest {
         compose.setContent { HoshiReaderTheme(darkTheme = dark, eInkMode = true) { BookshelfFixture(state) } }
         compose.onNodeWithText(shelf.name).performClick()
         val grid = compose.onNodeWithTag(BookshelfHomeGridTag)
-        val spine = compose.onNodeWithContentDescription("秋")
+        val spine = compose.onNodeWithContentDescription("春")
         val density = compose.density.density
         val radius = kotlin.math.ceil(density).toInt()
 
@@ -1221,9 +1221,9 @@ class BookshelfHomeTest {
             val neighbour = compose.onNodeWithContentDescription("夏").fetchSemanticsNode().boundsInRoot.center - origin
             grid.performTouchInput { down(neighbour); moveTo(slot.center) }
             try {
-                compose.onNodeWithTag("spine-preview:c", useUnmergedTree = true).assertIsDisplayed()
+                compose.onNodeWithTag("spine-preview:a", useUnmergedTree = true).assertIsDisplayed()
                 val pulled = grid.captureToImage().asAndroidBitmap()
-                val geometry = PulledBookGeometry(slot.width / density - 1f, slot.height / density, 1f)
+                val geometry = PulledBookGeometry(slot.width / density - 1f, slot.height / density, 1f, rowLeft = 0f)
                 for (cover in listOf(true, false)) {
                     val corners = geometry.corners(cover)
                     for ((a, b) in listOf(0 to 2, 2 to 4, 4 to 6, 6 to 0)) {
