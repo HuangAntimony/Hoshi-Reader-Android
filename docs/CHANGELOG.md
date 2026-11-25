@@ -7,7 +7,8 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Added
 
-- Choose **Spines** for rows of tall book spines with larger lettering for short titles, widths that vary most between 85,000 and 150,000 characters, cover colors on standard displays and monochrome outlines in E-ink mode, then tap to open a book, hold to turn its cover toward you, or swipe sideways from a book or empty space and browse across rows until you lift your finger.
+- Choose **Spines** for rows of tall book spines with larger lettering for short titles, widths that vary most between 85,000 and 150,000 characters, cover colors on standard displays and monochrome outlines in E-ink mode.
+- Even when Reading shows only its first row of spines, you can tap to open or select a book, long-press for its menu, or swipe from a book or an empty space to preview covers across visible rows until you lift your finger.
 - Boost or reduce playback volume for individual audiobooks. ([#181](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/181))
 
 ### Changed
@@ -25,7 +26,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Under smaller section headings, shelves stay in a cover grid and compact book rows show a title, a lighter author name, and a reading percentage that becomes a check circle during selection.
 - Book covers show their page edges and binding, and each custom shelf previews its first three books in a compact stack above the shelf name or in the collapsed Shelves row.
 - In grid, list and spine views, books without cover art show their title and author on a cover the same color as their spine.
-- Reading, Shelves, and Google Drive keep their thumbnail previews when collapsed, and tapping a Reading thumbnail or the Reading or Completed heading expands that section in place.
+- Reading, Shelves, and Google Drive keep their previews when collapsed, and you can expand Reading or Completed in place by tapping its heading, or by tapping a Reading thumbnail in grid or list view.
 - Long-press a shelf to drag it into place, or hold still for a menu that offers Rename and Delete, leaves the library at normal brightness, and closes when you drag.
 - Long-press a dictionary to start reordering it, and swipe it sideways to reveal its delete action.
 

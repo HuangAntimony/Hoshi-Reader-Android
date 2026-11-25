@@ -1204,7 +1204,7 @@ internal fun BooksTab(
                                 },
                             )
                         }
-                        fun LazyGridScope.bookItems(section: BookshelfSectionModel, collapsed: Boolean = false) {
+                        fun LazyGridScope.bookItems(section: BookshelfSectionModel, firstSpineRowOnly: Boolean = false) {
                             val menu: @Composable (BookEntry) -> Unit = { entry ->
                                 val id = entry.metadata.id
                                 BookContextMenu(
@@ -1233,7 +1233,7 @@ internal fun BooksTab(
                                 spineRows(
                                     gestures = spineGestures,
                                     sectionKey = section.layoutKey,
-                                    books = section.books, firstRowOnly = collapsed,
+                                    books = section.books, firstRowOnly = firstSpineRowOnly,
                                     characterCount = { state.bookReadingStateById[it.metadata.id]?.totalCharacters ?: it.metadata.characterCount },
                                     rowWidthDp = spineRowWidthDp, menuBookId = contextMenuTarget?.takeIf { it.sectionKey == section.layoutKey }?.bookId,
                                     id = { it.metadata.id },
@@ -1243,17 +1243,13 @@ internal fun BooksTab(
                                             title = entry.displayTitle, author = entry.metadata.author, cover = state.coverSourcesById[id],
                                             progress = state.bookProgressById[id] ?: 0.0, cloudOnly = entry.metadata.epub == null,
                                             downloadProgress = state.remoteImportProgressById[id],
-                                            selected = if (state.isSelecting && !collapsed) id in state.selectedBookIds else null,
+                                            selected = if (state.isSelecting) id in state.selectedBookIds else null,
                                         )
                                     },
                                     coverMode = state.coverMode, enabled = !fileTaskBlocked,
-                                    onClick = when {
-                                        collapsed -> ({ onShelfExpandedChange(section.layoutKey, true) })
-                                        state.isSelecting -> onToggleSelectedBook
-                                        else -> onOpenBook
-                                    },
-                                    onLongClick = if (collapsed) null else ({ onContextMenuTargetChange(bookContextMenuTarget(section, it)) }),
-                                    menu = { if (!collapsed) menu(it) },
+                                    onClick = if (state.isSelecting) onToggleSelectedBook else onOpenBook,
+                                    onLongClick = { onContextMenuTargetChange(bookContextMenuTarget(section, it)) },
+                                    menu = menu,
                                 )
                                 return
                             }
@@ -1297,7 +1293,7 @@ internal fun BooksTab(
                             if (expanded) {
                                 bookItems(section)
                             } else if (section.isReading && spineRowWidthDp > 0) {
-                                bookItems(section, collapsed = true)
+                                bookItems(section, firstSpineRowOnly = true)
                             } else if (section.isReading) {
                                 item(key = "preview:reading", span = { GridItemSpan(maxLineSpan) }) {
                                     val previewWidth = layoutSpec.collapsedShelfPreviewCoverWidthDp(contentWidthDp).dp
