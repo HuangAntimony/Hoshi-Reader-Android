@@ -147,6 +147,7 @@ internal fun ShelfCoverStack(
                     }) { this@drawWithContent.drawContent() }
                 }
                 BookCoverCard(
+                    bookId = book.metadata.id,
                     title = book.displayTitle,
                     author = book.metadata.author,
                     coverSource = coverSources[book.metadata.id],

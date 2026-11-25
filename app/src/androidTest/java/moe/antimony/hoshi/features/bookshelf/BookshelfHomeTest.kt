@@ -1078,6 +1078,64 @@ class BookshelfHomeTest {
     }
 
     @Test
+    fun coverlessBookShowsItsTitleAndAuthorOnSpineColoredPaperInEveryLayout() {
+        val book = testBook("tide-4", "潮騒", author = "三島由紀夫")
+        val books = listOf(testBook("a", "一"), testBook("b", "二"), testBook("c", "三"), book)
+        val shelf = BookShelf("Novels", books.map { it.metadata.id })
+        var state by mutableStateOf(BookshelfUiState(hasLoadedBooks = true, bookEntries = books, shelves = listOf(shelf),
+            sections = bookshelfSections(books, listOf(shelf)), homeLayout = BookshelfHomeLayout.Spines))
+        compose.setContent { HoshiReaderTheme { BookshelfFixture(state) } }
+        compose.onNodeWithText(shelf.name).performClick()
+        val grid = compose.onNodeWithTag(BookshelfHomeGridTag)
+        val spine = compose.onNodeWithContentDescription(book.displayTitle)
+        val resting = spine.captureToImage().asAndroidBitmap()
+        val paper = resting.getPixel(resting.width / 2, resting.height / 40)
+
+        // Scrub from a neighbour so the long-press menu cannot cover the artwork.
+        val origin = grid.fetchSemanticsNode().boundsInRoot.topLeft
+        val slot = spine.fetchSemanticsNode().boundsInRoot.translate(-origin)
+        val neighbour = compose.onNodeWithContentDescription("三").fetchSemanticsNode().boundsInRoot.center - origin
+        compose.mainClock.autoAdvance = false
+        grid.performTouchInput { down(neighbour); moveTo(slot.center) }
+        try {
+            compose.mainClock.advanceTimeBy(600)
+            compose.onNodeWithTag("spine-preview:${book.metadata.id}", useUnmergedTree = true).assertIsDisplayed()
+            val bitmap = grid.captureToImage().asAndroidBitmap()
+            val density = compose.density.density
+            val face = PulledBookGeometry(slot.width / density - 1f, slot.height / density, 1f).corners(cover = true)
+            val left = (slot.left + face[0] * density).toInt()
+            val right = (slot.left + face[2] * density).toInt()
+            val top = (slot.top + maxOf(face[1], face[3]) * density).toInt()
+            val bottom = (slot.top + minOf(face[5], face[7]) * density).toInt()
+            val cover = Bitmap.createBitmap(bitmap, left + 2, top, right - left - 4, bottom - top)
+            assertEquals(paper, cover.getPixel(cover.width / 2, cover.height / 2))
+            fun hasLettering(rows: IntRange) = rows.any { y ->
+                (cover.width / 5 until cover.width * 4 / 5).any { x ->
+                    ColorUtils.calculateContrast(cover.getPixel(x, y), paper) > 2.0
+                }
+            }
+            assertTrue("Pulled cover title", hasLettering(0 until cover.height / 3))
+            assertTrue("Pulled cover author", hasLettering(cover.height * 2 / 3 until cover.height))
+        } finally {
+            grid.performTouchInput { up() }
+            compose.mainClock.autoAdvance = true
+        }
+
+        for (layout in listOf(BookshelfHomeLayout.Grid, BookshelfHomeLayout.List)) {
+            compose.runOnIdle { state = state.copy(homeLayout = layout) }
+            grid.performScrollToNode(hasText(book.displayTitle))
+            // The cover precedes the separate row/card caption in reading order.
+            fun coverText(text: String) = compose.onAllNodesWithText(text, useUnmergedTree = true)
+                .fetchSemanticsNodes().first().boundsInRoot
+            val title = coverText(book.displayTitle)
+            val author = coverText(requireNotNull(book.metadata.author))
+            assertTrue(title.bottom < author.top)
+            val sample = Offset(title.center.x, (title.bottom + author.top) / 2) - grid.fetchSemanticsNode().boundsInRoot.topLeft
+            assertEquals(layout.name, paper, grid.captureToImage().asAndroidBitmap().getPixel(sample.x.toInt(), sample.y.toInt()))
+        }
+    }
+
+    @Test
     fun collapsedSpinesExpandTheirSectionBeforeBookOrDriveActions() {
         val book = testBook("local", "Local book")
         val shelf = BookShelf("Storage", listOf("local"))

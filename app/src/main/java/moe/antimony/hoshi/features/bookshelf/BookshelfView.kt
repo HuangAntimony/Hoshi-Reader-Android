@@ -886,7 +886,7 @@ private fun LazyGridScope.googleDriveSection(
             id = { it.id },
             describe = { entry ->
                 SpineBook(
-                    title = entry.title, cover = remoteCoverSourcesById[entry.id],
+                    title = entry.title, author = null, cover = remoteCoverSourcesById[entry.id],
                     progress = remoteProgressById[entry.id] ?: 0.0, cloudOnly = true,
                     downloadProgress = remoteImportProgressById[entry.id], busy = presentation.isExpanded && entry.id in remoteBusyBookIds,
                 )
@@ -948,6 +948,7 @@ private fun LazyGridScope.googleDriveSection(
                     .take(layoutSpec.collapsedShelfPreviewColumns(contentWidthDp))
                     .forEach { entry ->
                         BookCoverCard(
+                            bookId = entry.id,
                             title = entry.title,
                             author = null,
                             coverSource = remoteCoverSourcesById[entry.id],
@@ -1246,7 +1247,7 @@ internal fun BooksTab(
                                     describe = { entry ->
                                         val id = entry.metadata.id
                                         SpineBook(
-                                            title = entry.displayTitle, cover = state.coverSourcesById[id],
+                                            title = entry.displayTitle, author = entry.metadata.author, cover = state.coverSourcesById[id],
                                             progress = state.bookProgressById[id] ?: 0.0, cloudOnly = entry.metadata.epub == null,
                                             downloadProgress = state.remoteImportProgressById[id],
                                             selected = if (state.isSelecting && !collapsed) id in state.selectedBookIds else null,
@@ -1313,6 +1314,7 @@ internal fun BooksTab(
                                     ) {
                                         items(section.books, key = { it.metadata.id }) { entry ->
                                             BookCoverCard(
+                                                bookId = entry.metadata.id,
                                                 title = entry.displayTitle,
                                                 author = entry.metadata.author,
                                                 coverSource = state.coverSourcesById[entry.metadata.id],
@@ -1746,6 +1748,7 @@ private fun BookGridCell(
         },
         cover = {
             BookCoverCard(
+                bookId = entry.metadata.id,
                 title = entry.displayTitle,
                 author = entry.metadata.author,
                 coverSource = coverSource,
@@ -1813,6 +1816,7 @@ private fun RemoteBookGridCell(
         ),
         cover = {
             BookCoverCard(
+                bookId = entry.id,
                 title = entry.title,
                 author = null,
                 coverSource = coverSource,

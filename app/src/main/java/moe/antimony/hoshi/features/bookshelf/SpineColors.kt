@@ -35,11 +35,19 @@ private val uncoveredSpines = listOf(
 private val sampledSpines = LruCache<BookCoverSource, SpineColors>(512)
 
 @Composable
+internal fun fallbackSpineColors(id: String, coverMode: BookshelfCoverMode, ink: Boolean): SpineColors {
+    if (ink || coverMode == BookshelfCoverMode.Hide) {
+        val theme = MaterialTheme.colorScheme
+        return SpineColors(theme.surfaceContainer, theme.onSurface)
+    }
+    val index = (id.hashCode().toUInt() % uncoveredSpines.size.toUInt()).toInt()
+    return SpineColors(uncoveredSpines[index], lightLettering)
+}
+
+@Composable
 internal fun rememberSpineColors(id: String, source: BookCoverSource?, coverMode: BookshelfCoverMode, ink: Boolean): SpineColors {
-    val theme = MaterialTheme.colorScheme
-    val neutral = SpineColors(theme.surfaceContainer, theme.onSurface)
-    if (ink || coverMode == BookshelfCoverMode.Hide) return neutral
-    if (source == null) return SpineColors(uncoveredSpines[(id.hashCode().toUInt() % uncoveredSpines.size.toUInt()).toInt()], lightLettering)
+    val fallback = fallbackSpineColors(id, coverMode, ink)
+    if (source == null || ink || coverMode == BookshelfCoverMode.Hide) return fallback
     val context = LocalContext.current
     val colors by key(source) {
         produceState(sampledSpines.get(source)) {
@@ -57,7 +65,7 @@ internal fun rememberSpineColors(id: String, source: BookCoverSource?, coverMode
                 ?.also { sampledSpines.put(source, it) }
         }
     }
-    return colors ?: neutral
+    return colors ?: fallback
 }
 
 /** The rightmost strip of a Japanese front cover meets the binding. */

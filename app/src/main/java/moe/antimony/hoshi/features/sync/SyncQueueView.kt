@@ -195,6 +195,7 @@ private fun SyncQueueRow(item: SyncQueueItem, active: SyncFileTransfer?, syncing
     val colors = MaterialTheme.colorScheme
     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         BookCoverCard(
+            bookId = item.key,
             title = item.title,
             author = null,
             coverSource = item.coverSource,

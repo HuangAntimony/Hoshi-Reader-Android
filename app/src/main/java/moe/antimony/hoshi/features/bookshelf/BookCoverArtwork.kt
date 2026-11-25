@@ -64,6 +64,7 @@ internal fun coverFallbackHash(title: String): ULong =
 
 @Composable
 internal fun BookCoverCard(
+    bookId: String,
     title: String,
     author: String?,
     coverSource: BookCoverSource?,
@@ -84,18 +85,22 @@ internal fun BookCoverCard(
             .padding(3.dp)
             .clip(RoundedCornerShape(6.dp))
     }
-    BookCoverFace(title, coverSource, coverMode, modifier.fillMaxWidth().aspectRatio(BookCoverAspectRatio).then(finish)) {
-        BookCoverFallback(title, author, Modifier.fillMaxSize(), neutral = neutralFallback || eInk)
-    }
+    BookCoverFace(
+        title, author, coverSource, coverMode, modifier.fillMaxWidth().aspectRatio(BookCoverAspectRatio).then(finish),
+        fallbackColors = fallbackSpineColors(bookId, coverMode, eInk),
+        useGradientForHiddenCover = !neutralFallback && !eInk,
+    )
 }
 
 @Composable
 internal fun BookCoverFace(
     title: String,
+    author: String?,
     coverSource: BookCoverSource?,
     coverMode: BookshelfCoverMode,
     modifier: Modifier,
-    fallback: @Composable () -> Unit = {},
+    fallbackColors: SpineColors,
+    useGradientForHiddenCover: Boolean = false,
 ) {
     val artwork = resolveBookCoverArtwork(coverMode, Build.VERSION.SDK_INT, coverSource)
     Box(
@@ -104,7 +109,10 @@ internal fun BookCoverFace(
     ) {
         val source = artwork.coverSource
         var showFallback by remember(source) { mutableStateOf(source == null) }
-        if (showFallback) fallback()
+        if (showFallback) {
+            val hidden = coverSource != null && source == null
+            BookCoverFallback(title, author, if (hidden && useGradientForHiddenCover) null else fallbackColors)
+        }
         if (source != null) {
             val image: @Composable (Modifier) -> Unit = { imageModifier ->
                 AsyncImage(
@@ -132,12 +140,11 @@ internal fun BookCoverFace(
 private fun BookCoverFallback(
     title: String,
     author: String?,
-    modifier: Modifier = Modifier,
-    neutral: Boolean = false,
+    colors: SpineColors?,
 ) {
-    val coverTextColor = if (neutral) MaterialTheme.colorScheme.onSurface else Color.White
-    val background = if (neutral) {
-        Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
+    val coverTextColor = colors?.lettering ?: Color.White
+    val background = if (colors != null) {
+        Modifier.background(colors.paper)
     } else {
         val hue = (coverFallbackHash(title) % 3_600uL).toFloat() / 10f
         Modifier.background(
@@ -149,7 +156,7 @@ private fun BookCoverFallback(
             ),
         )
     }
-    BoxWithConstraints(modifier.then(background)) {
+    BoxWithConstraints(Modifier.fillMaxSize().then(background)) {
         val scale = maxWidth.value / 150f
         Column(
             modifier = Modifier

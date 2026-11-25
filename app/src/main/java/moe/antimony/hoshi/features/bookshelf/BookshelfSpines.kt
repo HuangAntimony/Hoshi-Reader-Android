@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 
 internal data class SpineBook(
     val title: String,
+    val author: String?,
     val cover: BookCoverSource?,
     val progress: Double,
     val cloudOnly: Boolean,

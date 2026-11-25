@@ -148,7 +148,7 @@ internal fun SpineSlot(
             // Only a touched book needs artwork. Keep both faces together through the return.
             Box(Modifier.size(binding, height).align(AbsoluteAlignment.TopLeft)) {
                 ProjectedBookFace(binding, height, pull, cover = true) {
-                    BookCoverFace(book.title, book.cover, coverMode, Modifier.fillMaxSize())
+                    BookCoverFace(book.title, book.author, book.cover, coverMode, Modifier.fillMaxSize(), colors)
                 }
                 ProjectedBookFace(binding, height, pull, cover = false) {
                     BookSpine(book, title, colors, ink, Modifier.fillMaxSize())

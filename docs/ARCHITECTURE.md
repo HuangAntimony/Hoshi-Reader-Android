@@ -250,6 +250,8 @@ Validation guidance and failure injection methods are in
   grid, packs by available width and tracks touch against resting spine positions. Local thickness
   uses the total from the existing reading-state load and remote thickness uses TTU book-data metadata.
   Spine colors reuse the cover thumbnail pipeline and its versioned source identity.
+  For books without artwork, grid and list covers and pulled spine previews share the title/author
+  renderer and use the same book-ID-based palette as the spine, with the theme palette in E-ink or Hide mode.
   Search owns its grid position from activation,
   including while the query is blank. The results viewport follows the keyboard insets,
   and the library FABs stay anchored to the page. Closing search reveals the entry in the originating shelf or home.
