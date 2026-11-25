@@ -62,27 +62,21 @@ internal fun <T> LazyGridScope.spineRows(
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val ink = LocalHoshiEInkMode.current
         val ledge = MaterialTheme.colorScheme.outlineVariant
-        val titles = row.map { slot ->
-            val title = describe(slot.entry).title
-            remember(title, slot.widthDp, density) {
-                with(density) {
-                    val font = 10.sp.toPx()
-                    val fitsTwoColumns = slot.widthDp.dp.toPx() >= font * 2.24f + 4.dp.toPx()
-                    SpineTitleLayout(title, font, MaxSpineTitleHeight.toPx(), fitsTwoColumns)
-                }
-            }
-        }
-        val heights = with(density) { titles.map { spineHeight(it.naturalHeight.toDp().value).dp } }
-        val rowHeight = heights.max() + 23.dp
-        Box(Modifier.fillMaxWidth().height(rowHeight).drawBehind {
+        Box(Modifier.fillMaxWidth().height(SpineHeight + 23.dp).drawBehind {
             drawRect(ledge, topLeft = Offset(0f, size.height - ShelfFoot.toPx()),
                 size = Size(size.width, 3.dp.toPx()))
         }) {
-            Row(Modifier.align(Alignment.BottomStart).padding(bottom = ShelfFoot)
-                .height(rowHeight - ShelfFoot), verticalAlignment = Alignment.Bottom) {
-                for ((index, slot) in row.withIndex()) key(id(slot.entry)) {
+            Row(Modifier.align(Alignment.BottomStart).padding(bottom = ShelfFoot)) {
+                for (slot in row) key(id(slot.entry)) {
                     val entry = slot.entry
                     val book = describe(entry)
+                    val title = remember(book.title, slot.widthDp, density) {
+                        with(density) {
+                            val font = 10.sp.toPx()
+                            val fitsTwoColumns = slot.widthDp.dp.toPx() >= font * 2.24f + 4.dp.toPx()
+                            SpineTitleLayout(book.title, font, MaxSpineTitleHeight.toPx(), fitsTwoColumns)
+                        }
+                    }
                     val bookId = id(entry)
                     val active = enabled && !book.busy
                     val target = gestures.rememberSlot(active)
@@ -93,7 +87,7 @@ internal fun <T> LazyGridScope.spineRows(
                             onLongClick = onLongClick?.let { { it(entry) } })
                     }
                     val slotLeft = if (rtl) rowWidthDp - slot.startDp - slot.widthDp else slot.startDp
-                    SpineSlot(book, bookId, titles[index], slot.widthDp.dp, heights[index], slotLeft, rowWidthDp,
+                    SpineSlot(book, bookId, title, slot.widthDp.dp, SpineHeight, slotLeft, rowWidthDp,
                         if (menuBookId == null) target.revealed else menuBookId == bookId, ink, coverMode,
                         target.modifier.then(action).semantics { contentDescription = book.title }) { menu(entry) }
                 }
@@ -103,11 +97,9 @@ internal fun <T> LazyGridScope.spineRows(
 }
 
 private val ShelfFoot = 6.dp
-private const val MinSpineHeightDp = 196f
-private const val MaxSpineHeightDp = 212f
-internal const val SpinePreviewHeightDp = (MinSpineHeightDp + MaxSpineHeightDp) / 2f
+private val SpineHeight = 212.dp
 // BookSpine reserves 12 dp above the title and 20 dp for the status and bottom inset.
-private val MaxSpineTitleHeight = (MaxSpineHeightDp - 32f).dp
+private val MaxSpineTitleHeight = SpineHeight - 32.dp
 
 internal data class ShelfSpine<T>(val entry: T, val widthDp: Int, val startDp: Int)
 
@@ -134,9 +126,6 @@ internal fun spineWidth(characters: Int?): Int {
     }
     return spineWidthStops.last().second
 }
-
-internal fun spineHeight(titleHeightDp: Float): Float =
-    MinSpineHeightDp + (MaxSpineHeightDp - MinSpineHeightDp) * (titleHeightDp / MaxSpineTitleHeight.value).coerceIn(0f, 1f)
 
 internal fun <T> packSpineRows(
     books: List<T>, rowWidthDp: Int, firstRowOnly: Boolean, characterCount: (T) -> Int?,

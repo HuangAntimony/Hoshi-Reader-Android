@@ -68,7 +68,7 @@ internal class SpineTitleLayout(title: String, textSize: Float, maxHeight: Float
 
     private val alternatePaint = Paint(horizontal).apply { fontFeatureSettings = "'vert' 1, 'vrt2' 1" }
     private val columns: List<List<Run>>
-    val naturalHeight: Float
+    private val naturalHeight: Float
     val height: Float
 
     init {

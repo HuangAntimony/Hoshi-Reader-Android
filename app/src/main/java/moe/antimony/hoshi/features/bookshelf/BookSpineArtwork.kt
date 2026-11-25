@@ -104,17 +104,12 @@ internal class PulledBookGeometry(
     rowLeft: Float = Float.NEGATIVE_INFINITY, rowRight: Float = Float.POSITIVE_INFINITY,
 ) {
     private val pull = progress.coerceIn(0f, 1f)
-    // Normalize the whole book about its foot as it comes forward; the joined faces
-    // retain their proportions and short titles get the same preview format as long ones.
-    private val modelHeight = height + (SpinePreviewHeightDp - height) * pull
-    private val halfHeight = modelHeight / 2f
-    private val halfWidth = bindingWidth / 2f * (modelHeight / height)
-    private val centerX = bindingWidth / 2f
-    private val centerY = height - halfHeight
+    private val halfHeight = height / 2f
+    private val halfWidth = bindingWidth / 2f
     private val angle = Math.toRadians(52.0 * pull)
     private val sinYaw = sin(angle).toFloat()
     private val cosYaw = cos(angle).toFloat()
-    private val depth = modelHeight * SpineCoverAspectRatio
+    private val depth = height * SpineCoverAspectRatio
 
     private data class Edge(val x: Float, val top: Float, val bottom: Float)
 
@@ -122,9 +117,9 @@ internal class PulledBookGeometry(
         val rotatedX = x * cosYaw + z * sinYaw
         val rotatedZ = z * cosYaw - x * sinYaw
         val scale = 1100f / (1100f - rotatedZ - 70f * pull)
-        val projectedX = centerX + (rotatedX + 28f * pull) * scale
-        return Edge(projectedX, centerY + (-halfHeight - 12f * pull) * scale,
-            centerY + (halfHeight - 12f * pull) * scale)
+        val projectedX = halfWidth + (rotatedX + 28f * pull) * scale
+        return Edge(projectedX, halfHeight + (-halfHeight - 12f * pull) * scale,
+            halfHeight + (halfHeight - 12f * pull) * scale)
     }
 
     private val hinge = edge(-halfWidth, 0f)

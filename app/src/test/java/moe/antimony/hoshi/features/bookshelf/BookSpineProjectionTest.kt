@@ -73,25 +73,11 @@ class BookSpineProjectionTest {
     }
 
     @Test
-    fun titleLengthChangesRestingHeightButFullCoverPreviewsShareOneFormat() {
-        val short = spineHeight(0f)
-        val long = spineHeight(1_000f)
-        assertEquals(16f, long - short, 0.001f)
-        assertEquals(SpinePreviewHeightDp, (short + long) / 2f, 0.001f)
-        assertTrue(spineHeight(80f) in (short + 1f)..(long - 1f))
-        fun projectedHeight(height: Float): Float {
-            val cover = PulledBookGeometry(32f, height, 1f).corners(true)
-            return cover[5] - cover[3]
-        }
-        assertEquals(projectedHeight(short), projectedHeight(long), 0.25f)
-    }
-
-    @Test
     fun fullPullTurnsTheCoverTowardTheReaderWithTheSpineOnTheRight() {
-        val book = PulledBookGeometry(36f, 204f, 1f)
-        assertArrayEquals(floatArrayOf(-72.289f, -12.047f, 36.320f, -21.448f,
-            36.320f, 199.459f, -72.289f, 192.037f), book.corners(true), 0.002f)
-        assertArrayEquals(floatArrayOf(36.320f, -21.448f, 59.171f, -18.094f,
-            59.171f, 196.811f, 36.320f, 199.459f), book.corners(false), 0.002f)
+        val book = PulledBookGeometry(36f, 212f, 1f)
+        assertArrayEquals(floatArrayOf(-76.212f, -11.697f, 36.320f, -21.779f,
+            36.320f, 207.790f, -76.212f, 199.759f), book.corners(true), 0.002f)
+        assertArrayEquals(floatArrayOf(36.320f, -21.779f, 59.171f, -18.308f,
+            59.171f, 205.025f, 36.320f, 207.790f), book.corners(false), 0.002f)
     }
 }

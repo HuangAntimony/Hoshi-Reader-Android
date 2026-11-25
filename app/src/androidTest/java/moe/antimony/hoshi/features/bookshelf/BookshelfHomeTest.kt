@@ -1088,7 +1088,9 @@ class BookshelfHomeTest {
         val short = spine(1).fetchSemanticsNode().boundsInRoot
         val long = spine(2).fetchSemanticsNode().boundsInRoot
         assertEquals(short.bottom, long.bottom, 1f)
-        assertTrue(long.height > short.height && long.width > short.width)
+        assertEquals(short.top, long.top, 1f)
+        assertEquals(with(compose.density) { 212.dp.toPx() }, short.height, 1f)
+        assertTrue(long.width > short.width)
         assertTrue(point(18).y > first.y)
 
         compose.mainClock.autoAdvance = false
