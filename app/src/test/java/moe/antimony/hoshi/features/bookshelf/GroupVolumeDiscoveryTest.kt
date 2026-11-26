@@ -26,7 +26,7 @@ class GroupVolumeDiscoveryTest {
         assertEquals(listOf("1", "3"), volumes("ある物語3.5", "ある物語3.5", "ある物語3.5　その３"))
         assertEquals(listOf(null, null, null), volumes("夢の物語は",
             "夢の物語はバニーの夢", "夢の物語は少女の夢", "夢の物語は先輩の夢"))
-        assertEquals(listOf(null, "2", "7"), volumes("異世界へ！",
+        assertEquals(listOf("1", "2", "7"), volumes("異世界へ！",
             "異世界へ！ あぁ、女神さま", "異世界へ！2 中二病", "異世界へ！　7　億千万の花嫁"))
     }
 
@@ -54,10 +54,29 @@ class GroupVolumeDiscoveryTest {
             "作品 ver.1.2.3"))
     }
 
-    @Test fun authorsCannotDecideWhetherAnUnnumberedSubtitleIsTheFirstVolume() {
+    @Test fun recurringAuthorsDistinguishTwoOtherwisePlausibleFirstVolumes() {
         val titles = listOf("石橋観察所 川の旅", "石橋観察所 雪の旅", "石橋観察所2 湖", "石橋観察所3 運河")
-        val books = titles.mapIndexed { i, title -> DiscoveryBook("$i", title, if (i == 1) "別名" else "共通") }
-        assertEquals(mapOf("2" to "2", "3" to "3"), discoverVolumes(books, books.associate { it.id to DiscoverySeries("石橋観察所") }))
+        fun firstVolumes(vararg authors: String?, numberedTitles: List<String> = titles): List<String?> {
+            val books = numberedTitles.mapIndexed { i, title -> DiscoveryBook("$i", title, authors[i]) }
+            val labels = discoverVolumes(books, books.associate { it.id to DiscoverySeries("石橋観察所") })
+            return books.take(2).map { labels[it.id] }
+        }
+        assertEquals(listOf("1", null), firstVolumes("共 通", "別名／イラスト：画家", "著者：共通、画家（イラスト）", "共　通"))
+        assertEquals(listOf(null, null), firstVolumes("共通", null, "共通", "共通"))
+        assertEquals(listOf(null, null), firstVolumes("共通", "共通", "共通", "共通"))
+        assertEquals(listOf(null, null), firstVolumes("共通", "別名", "共通", "別名"))
+        assertEquals(listOf(null, null), firstVolumes("共通", "別名", "共通", "共通",
+            numberedTitles = titles.take(3) + "石橋観察所2 湖【特装版】"))
+    }
+
+    @Test fun subtitledFirstVolumeUsesTheNumberedSeriesHeading() {
+        val name = "夜の観測所"
+        assertEquals(listOf("1", "2", null, null), volumes(name,
+            "$name 雨の街【電子特別版】", "$name 第2巻 星空", "『$name 雨の街』購入特典", "$name 画集"))
+        assertEquals(listOf(null, "1", "2"), volumes(name,
+            "$name 雨の街", "$name 第1巻 風", "$name 第2巻 星空"))
+        assertEquals(listOf(null, "2", "3"), volumes(name,
+            "$name 第4巻 第5巻", "$name 第2巻 星空", "$name 第3巻 月"))
     }
 
     @Test fun standardNumeralsAndConflictingVolumeMarkersAreIndependentOfBookVocabulary() {
@@ -70,6 +89,13 @@ class GroupVolumeDiscoveryTest {
     @Test fun uniqueUnnumberedSubtitleRequiresAnObservedVolumePosition() {
         assertEquals(listOf(null, "2", "3"), volumes("星の物語",
             "星の物語 雨", "星の物語 青空篇2", "星の物語 青空篇3"))
+    }
+
+    @Test fun inferredFirstVolumeDoesNotDependOnHowTheSequelsWriteTheirNumbers() {
+        for ((four, six) in listOf("四" to "六", "4" to "6", "Ⅳ" to "Ⅵ")) {
+            assertEquals(listOf("1", "4", "6"), volumes("街の",
+                "街の風景", "街の${four}季", "街の${six}景"))
+        }
     }
 
     @Test fun ordinaryWordsAndPublicationDatesAreNotExplicitOrdinals() {

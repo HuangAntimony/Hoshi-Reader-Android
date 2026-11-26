@@ -80,7 +80,7 @@ private data class Member(
     }
 }
 
-private val sideBookSubtitle = Regex("""^[-~〜:・「(]*(?:外伝|番外編|短編集|画集|イラスト集|another-|extra-)""")
+internal val sideBookSubtitle = Regex("""^[-~〜:・「(]*(?:外伝|番外編|短編集|画集|イラスト集|another-|extra-)""")
 private val splitSequences = listOf(listOf("上", "中", "下"), listOf("上", "下"), listOf("前", "後"))
 
 private val memberOrder = compareBy<Member> { it.start == null }

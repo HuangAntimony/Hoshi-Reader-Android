@@ -20,6 +20,10 @@ private val subdivision = Regex("""^(?:部|章|節|話|次)""")
 private val dimensional = Regex("""^(?:歳|才|年|月|日|円|人|万|億|千|兆|倍|版|次|%|kg|km|cm)""", RegexOption.IGNORE_CASE)
 private val embeddedPrefix = Regex("""(?:レベル|level|lv\.?|西暦|年齢|\bver(?:sion)?\.?)\s*$""", RegexOption.IGNORE_CASE)
 private val address = Regex("""(?:[a-z]+://|www\.)[^\s　]+""", RegexOption.IGNORE_CASE)
+private val creditSeparator = Regex("""[、,;/&]""")
+private val illustration = Regex("""^(?:イラスト|挿絵|illustrator)\s*:|[(\[](?:イラスト|挿絵|illustrator)[)\]]$""", RegexOption.IGNORE_CASE)
+private val authorRole = Regex("""^(?:著者?|作者|author)\s*:\s*|\s*[(\[](?:著者?|作者|author)[)\]]$""", RegexOption.IGNORE_CASE)
+private val unknownCredits = setOf("", "著者不明", "不詳", "不明", "unknown")
 // Standard subtractive Roman notation. A magnitude is not a catalog-specific volume limit.
 private val romanNumeral = Regex("""M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})""")
 private val romanDigit = mapOf('I' to 1, 'V' to 5, 'X' to 10, 'L' to 50, 'C' to 100, 'D' to 500, 'M' to 1000)
@@ -76,6 +80,7 @@ private fun volumeNumber(text: String): String? {
 private data class Choice(
     val label: String,
     val position: String,
+    val numberedHeading: String,
     val withoutNumber: String,
     val explicit: Boolean,
     val ordinary: Boolean,
@@ -143,17 +148,55 @@ private fun readVolume(book: DiscoveryBook, group: String?): VolumeReading {
             (!isKanji || before.lastOrNull()?.isWhitespace() == true) &&
             !(after.isNotBlank() && dimensional.containsMatchIn(after.trimStart()))
         val base = if (labeledAfter.containsMatchIn(after)) before.trimEnd().removeSuffix("第") else before
-        val remainder = labeledBefore.replace(base, "") + labeledAfter.replaceFirst(after, "")
-        Choice(label, position, compact(remainder), explicit, ordinary, isSubdivision)
+        val heading = labeledBefore.replace(base, "")
+        val remainder = heading + labeledAfter.replaceFirst(after, "")
+        Choice(label, position, compact(heading), compact(remainder), explicit, ordinary, isSubdivision)
     }.toList()
     return VolumeReading(book, body, choices, null, splitPart, false)
+}
+
+private fun authorCredits(reading: VolumeReading): Set<String> =
+    creditSeparator.split(foldSeriesText(reading.book.author.orEmpty())).map(String::trim)
+        .filterNot(illustration::containsMatchIn).map { compact(authorRole.replace(it, "")) }
+        .filterNot(unknownCredits::contains).toSet()
+
+private fun inferFirstVolume(
+    group: String,
+    unnumbered: List<VolumeReading>,
+    sequels: Map<VolumeReading, Choice>,
+): VolumeReading? {
+    val name = compact(foldSeriesText(group))
+    if (name.isEmpty()) return null
+    val exact = unnumbered.filter { compact(it.body) == name }
+    if (exact.isNotEmpty()) return exact.singleOrNull()
+    val sequelTitles = sequels.values.mapTo(mutableSetOf()) { it.withoutNumber }
+    val sameTitle = unnumbered.filter { compact(it.body) in sequelTitles }
+    if (sameTitle.isNotEmpty()) return sameTitle.singleOrNull()
+
+    // A number after a shared heading leaves room for each volume's own subtitle.
+    val matchingSequels = sequels.filterValues { name in it.numberedHeading }
+    val headings = matchingSequels.values.mapTo(mutableSetOf()) { it.numberedHeading }
+    val groupKey = seriesKey(foldSeriesText(group))
+    val candidates = unnumbered.filter { reading ->
+        val title = compact(reading.body)
+        headings.any(title::startsWith) && !sideBookSubtitle.containsMatchIn(seriesKey(reading.body).substringAfter(groupKey, ""))
+    }
+    if (candidates.size < 2) return candidates.singleOrNull()
+
+    val credits = candidates.associateWith(::authorCredits)
+    if (credits.values.any { it.isEmpty() }) return null
+    // Different editions of one sequel supply only one volume of author evidence.
+    val recurring = matchingSequels.flatMap { (reading, choice) -> authorCredits(reading).map { it to choice.label } }
+        .distinct().groupingBy { it.first }.eachCount().filterValues { it >= 2 }.keys
+    return candidates.singleOrNull { credits.getValue(it).any(recurring::contains) }
 }
 
 private fun volumeLabels(group: String?, readings: List<VolumeReading>): Map<String, String> {
     val variants = if (group == null) emptyMap() else readings.flatMap { it.choices }
         .groupBy { it.position }.mapValues { (_, choices) -> choices.map { it.label }.toSet().size }
     val labels = mutableMapOf<String, String>()
-    val sequelTitles = mutableSetOf<String>()
+    val sequels = mutableMapOf<VolumeReading, Choice>()
+    val unnumbered = mutableListOf<VolumeReading>()
     for (reading in readings) {
         fun rank(choice: Choice): Int = when {
             choice.explicit -> 4
@@ -167,21 +210,16 @@ private fun volumeLabels(group: String?, readings: List<VolumeReading>): Map<Str
         val choice = best?.takeIf { it.key > 0 && it.value.distinctBy(Choice::label).size == 1 }?.value?.first()
         val label = reading.fixed ?: listOfNotNull(choice?.label, reading.part).joinToString(" ").ifEmpty { null }
         if (label != null) labels[reading.book.id] = label
-        if (choice != null && choice.label.toBigDecimal() > BigDecimal.ONE) sequelTitles.add(choice.withoutNumber)
+        if (choice != null && choice.label.toBigDecimal() > BigDecimal.ONE) sequels[reading] = choice
+        if (label == null && !reading.supplemental && (best == null || best.key == 0)) unnumbered.add(reading)
     }
-    if (group == null || sequelTitles.isEmpty()) return labels
+    if (group == null || sequels.isEmpty() || unnumbered.isEmpty()) return labels
     val firstAlreadyPresent = labels.values.any {
         it.substringBefore(' ').substringBefore('–').toBigDecimalOrNull()?.compareTo(BigDecimal.ONE) == 0
     }
     if (firstAlreadyPresent) return labels
 
-    // An unnumbered title must match the series name, or an actual sequel with its
-    // ordinal removed. Contributor identity and collection order cannot establish volume one.
-    val name = compact(foldSeriesText(group))
-    readings.singleOrNull {
-        val title = compact(it.body)
-        it.book.id !in labels && !it.supplemental && title.isNotEmpty() && (title == name || title in sequelTitles)
-    }?.let { labels[it.book.id] = "1" }
+    inferFirstVolume(group, unnumbered, sequels)?.let { labels[it.book.id] = "1" }
     return labels
 }
 
