@@ -102,6 +102,20 @@ class BookSeriesTest {
     }
 
     @Test
+    fun singleRomanVolumesBeforeJapaneseSubtitlesSortWithTheOtherVolumes() {
+        val name = "Unnamed Memory"
+        val books = listOf("I　青き月の魔女と呪われし王", "Ⅱ　玉座に無き女王", "Ⅲ　永遠を誓いし果て",
+            "IV　白紙よりもう一度", "V　祈りへと至る沈黙", "VI　名も無き物語に終焉を",
+            "Extra 奇跡のような嘘をあなたと").map { book("$name $it", "古宮 九時") }
+        val catalog = resolveBookSeries(books.reversed())
+        assertEquals(listOf("1", "2", "3", "4", "5", "6", null),
+            books.map { catalog.byBookId.getValue(it.metadata.id).volumeLabel })
+        assertEquals(books, catalog.groups.single().books)
+        assertEquals("10", parseSeriesTitle("$name Ⅹ　「さいごの章」").volume)
+        assertNull(parseSeriesTitle("The Life I Remember　日本語版").volume)
+    }
+
+    @Test
     fun partBookmarksShowOnlyTheVolumeInformationOnTheBook() {
         val front = book("作品（前編）")
         val back = book("作品（後編）")

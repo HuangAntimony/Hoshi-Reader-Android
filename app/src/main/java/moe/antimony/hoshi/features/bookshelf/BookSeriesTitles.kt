@@ -57,6 +57,7 @@ private val romanNumerals = (1..39).associateBy { number ->
     "X".repeat(number / 10) + listOf("", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX")[number % 10]
 }
 private val roman = Regex("""(?<![a-zA-Z0-9])([IVX]+)(?=$|\s)""")
+private val japaneseSubtitleStart = Regex("""^[\s\p{P}]*[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]""")
 
 private fun numberLabel(value: String): String? {
     value.toBigDecimalOrNull()?.let { return it.stripTrailingZeros().toPlainString() }
@@ -136,7 +137,7 @@ private fun parseRegularTitle(folded: String): SeriesTitle {
         val prefix = text.take(match.range.first)
         val tail = text.substring(match.range.last + 1)
         val latinWord = match.value.length == 1 && tail.isNotEmpty() &&
-            prefix.none { it.isLetter() && it.code > 127 }
+            prefix.none { it.isLetter() && it.code > 127 } && !japaneseSubtitleStart.containsMatchIn(tail)
         match.value in romanNumerals && prefix.any(Char::isLetter) && !latinWord && tail.none(Char::isDigit)
     }
     if (romanVolume != null && romanVolume.range.last == text.lastIndex) {
