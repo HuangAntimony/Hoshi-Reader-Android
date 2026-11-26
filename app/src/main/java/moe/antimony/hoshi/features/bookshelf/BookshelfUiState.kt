@@ -42,6 +42,7 @@ internal data class BookshelfUiState(
     val coverMode: BookshelfCoverMode = BookshelfCoverMode.Show,
     val homeLayout: BookshelfHomeLayout = BookshelfHomeLayout.Grid,
     val showCompleted: Boolean = true,
+    val showSeries: Boolean = true,
     val isSelecting: Boolean = false,
     val isMarkingBooks: Boolean = false,
     val selectedBookIds: Set<String> = emptySet(),
@@ -102,6 +103,7 @@ internal val BookshelfUiState.viewSettings get() = BookshelfSettings(
     coverMode = coverMode,
     showReading = showReading,
     showCompleted = showCompleted,
+    showSeries = showSeries,
 )
 
 data class RemoteBookEntry(

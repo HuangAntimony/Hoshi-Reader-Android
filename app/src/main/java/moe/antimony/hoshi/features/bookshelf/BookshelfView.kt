@@ -1035,7 +1035,8 @@ internal fun BooksTab(
     snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
 ) {
-    val home = remember(state.shelves, state.sections, state.bookEntries, state.bookProgressById, state.pendingShelfOrder, state.pendingBookOrders, state.showCompleted, state.sortOption) {
+    val visibleSeries = if (state.showSeries) state.seriesCatalog.groups else emptyList()
+    val home = remember(state.shelves, state.sections, state.bookEntries, state.bookProgressById, state.pendingShelfOrder, state.pendingBookOrders, state.showCompleted, state.sortOption, visibleSeries) {
         bookshelfHomeContent(
             shelves = state.shelves,
             sections = state.sections,
@@ -1043,6 +1044,7 @@ internal fun BooksTab(
             progressById = state.bookProgressById,
             pendingOrder = state.pendingShelfOrder,
             pendingBookOrders = state.pendingBookOrders,
+            visibleSeries = visibleSeries,
             showCompleted = state.showCompleted,
             sortByCompletionDate = state.sortOption == BookSortOption.Recent,
         )
@@ -1059,11 +1061,9 @@ internal fun BooksTab(
     val showSearchEntry = atHome && !searchActive
     val term = if (searchVisible) query.text.toString().trim() else ""
     val openedShelf = openSectionKey?.let { key -> home.shelves.firstOrNull { it.section.layoutKey == key } }
-    val openedSection = remember(openSectionKey, openedShelf, state.seriesCatalog.groups) {
+    val openedSection = remember(openSectionKey, openedShelf, home.series) {
         openedShelf?.section ?: openSectionKey?.let { key ->
-            state.seriesCatalog.groups.find { "series:${it.key}" == key }?.let { group ->
-                BookshelfSectionModel(title = group.name, books = group.books, seriesKey = group.key)
-            }
+            home.series.find { "series:${it.key}" == key }?.section()
         }
     }
     var resetOrderShelf by remember(openSectionKey) { mutableStateOf<BookShelf?>(null) }
@@ -1159,8 +1159,8 @@ internal fun BooksTab(
                             .padding(horizontal = layoutSpec.pageHorizontalPaddingDp.dp),
                     )
                     else -> {
-                        val searchResults = remember(home.shelves, state.bookEntries, shelfNamesByBook, term) {
-                            if (searching) bookshelfSearchResults(home.shelves, state.bookEntries, shelfNamesByBook, term) else null
+                        val searchResults = remember(searching, home.shelves, home.series, state.bookEntries, shelfNamesByBook, term) {
+                            if (searching) home.searchResults(state.bookEntries, shelfNamesByBook, term) else null
                         }
                         val visibleRemoteBooks = remember(state.remoteBookEntries, term) {
                             if (searching) state.remoteBookEntries.filter { it.title.contains(term, ignoreCase = true) } else state.remoteBookEntries
@@ -1498,7 +1498,7 @@ internal fun BooksTab(
                                 }
                                 if (detail == null && !searching) {
                                     seriesShelfSection(
-                                        groups = state.seriesCatalog.groups,
+                                        groups = home.series,
                                         expanded = seriesExpanded,
                                         enabled = !fileTaskBlocked,
                                         layoutSpec = layoutSpec,

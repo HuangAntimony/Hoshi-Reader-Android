@@ -78,6 +78,35 @@ class BookshelfHomeContentTest {
     }
 
     @Test
+    fun onlyBooksInVisibleSeriesShelvesLeaveUnshelved() {
+        val first = book("first", "川の旅 第1巻")
+        val second = book("second", "川の旅 第2巻")
+        val singleton = book("single", "海の旅 第3巻")
+        val manual = book("manual", "短編集").let { it.copy(metadata = it.metadata.copy(seriesNameOverride = "手動")) }
+        val books = listOf(second, singleton, manual, first)
+        val shelf = BookShelf("川の旅", listOf("second"))
+        val shelves = listOf(shelf)
+        val sections = bookshelfSections(books, shelves)
+        val catalog = resolveBookSeries(books)
+        fun home(groups: List<BookSeriesGroup>) =
+            bookshelfHomeContent(shelves, sections, books, emptyMap(), null, true, visibleSeries = groups)
+
+        val shown = home(catalog.groups)
+        val hidden = home(emptyList())
+        assertEquals(setOf("川の旅", "手動"), shown.series.map { it.name }.toSet())
+        assertEquals(listOf(singleton), shown.unshelved?.books)
+        assertEquals(listOf(singleton, manual, first), hidden.unshelved?.books)
+        assertEquals(listOf(second), shown.shelves.single().section.books)
+
+        val customShelves = mapOf("second" to shelf.name)
+        val results = shown.searchResults(books, customShelves, "旅").groups
+        assertEquals(listOf(listOf(second), listOf(first), listOf(singleton)), results.map { it.books })
+        assertEquals(3, results.distinctBy { it.layoutKey }.size)
+        assertEquals(listOf(listOf(second), listOf(singleton, first)),
+            hidden.searchResults(books, customShelves, "旅").groups.map { it.books })
+    }
+
+    @Test
     fun searchMatchesTitlesAndAuthorsWithoutCaseOrOuterSpaces() {
         val titleMatch = book("title", "A Moon")
         val authorMatch = book("author", "The lake", "Moon Smith")
@@ -93,7 +122,7 @@ class BookshelfHomeContentTest {
             book("d", "Loose", "Moon"), book("e", "Different"))
         val shelves = listOf(BookShelf("Done", listOf("b")), BookShelf("Moon", listOf("a", "c", "e")), BookShelf("Moon archive", emptyList()))
         val home = bookshelfHomeContent(shelves, bookshelfSections(stored, shelves), stored, emptyMap(), null, true)
-        val results = bookshelfSearchResults(home.shelves, stored,
+        val results = home.searchResults(stored,
             mapOf("a" to "Moon", "b" to "Done", "c" to "Moon", "e" to "Moon"), "moon")
         assertEquals(listOf("Done", "Moon", null), results.groups.map { it.shelfName })
         assertEquals(listOf(listOf("b"), listOf("a", "c"), listOf("d")), results.groups.map { group -> group.books.map { it.metadata.id } })

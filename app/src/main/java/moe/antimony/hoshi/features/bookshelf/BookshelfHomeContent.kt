@@ -15,6 +15,7 @@ internal data class BookshelfHomeShelf(
 internal data class BookshelfHomeContent(
     val reading: BookshelfSectionModel?,
     val shelves: List<BookshelfHomeShelf>,
+    val series: List<BookSeriesGroup>,
     val completed: BookshelfSectionModel?,
     val unshelved: BookshelfSectionModel?,
 )
@@ -28,6 +29,7 @@ internal fun bookshelfHomeContent(
     showCompleted: Boolean,
     sortByCompletionDate: Boolean = true,
     pendingBookOrders: Map<BookShelf, List<String>?> = emptyMap(),
+    visibleSeries: List<BookSeriesGroup> = emptyList(),
 ): BookshelfHomeContent {
     val shelvesByKey = shelves.associateBy { it.name.syncKey() }
     val orderedShelves = if (pendingOrder != null &&
@@ -47,7 +49,8 @@ internal fun bookshelfHomeContent(
         emptyList()
     }
 
-    val completedIds = completed.mapTo(mutableSetOf()) { it.metadata.id }
+    val excludedFromUnshelved = completed.mapTo(mutableSetOf()) { it.metadata.id }
+    visibleSeries.forEach { group -> group.books.mapTo(excludedFromUnshelved) { it.metadata.id } }
     return BookshelfHomeContent(
         reading = sections.firstOrNull { it.isReading },
         shelves = orderedShelves.map { shelf ->
@@ -57,11 +60,12 @@ internal fun bookshelfHomeContent(
             val pending = pendingBookOrders[shelf]
             BookshelfHomeShelf(shelf, if (pending == null) section else section.copy(books = section.books.inShelfBookOrder(pending)))
         },
+        series = visibleSeries,
         completed = completed.takeIf { it.isNotEmpty() }?.let {
             BookshelfSectionModel("Completed", it, titleRes = R.string.bookshelf_section_completed, isCollapsible = true)
         },
         unshelved = sections.firstOrNull { it.titleRes == R.string.bookshelf_section_unshelved }?.let { section ->
-            val remaining = section.books.filterNot { it.metadata.id in completedIds }
+            val remaining = section.books.filterNot { it.metadata.id in excludedFromUnshelved }
             section.copy(books = remaining).takeIf { remaining.isNotEmpty() }
         },
     )
@@ -81,8 +85,7 @@ internal data class BookshelfSearchResults(
     val groups: List<BookshelfSectionModel>,
 )
 
-internal fun bookshelfSearchResults(
-    shelves: List<BookshelfHomeShelf>,
+internal fun BookshelfHomeContent.searchResults(
     books: List<BookEntry>,
     shelfNamesByBook: Map<String, String>,
     term: String,
@@ -92,8 +95,19 @@ internal fun bookshelfSearchResults(
         shelves.forEach { card ->
             matches[card.shelf.name]?.let { add(card.section.copy(books = it)) }
         }
-        matches[null]?.let { add(BookshelfSectionModel("Unshelved", it, titleRes = R.string.bookshelf_section_unshelved)) }
+        val unshelved = matches[null].orEmpty().associateByTo(linkedMapOf()) { it.metadata.id }
+        for (group in series) {
+            if (unshelved.isEmpty()) break
+            val hits = group.books.mapNotNull { unshelved.remove(it.metadata.id) }
+            if (hits.isNotEmpty()) add(group.section(hits))
+        }
+        if (unshelved.isNotEmpty()) {
+            add(BookshelfSectionModel("Unshelved", unshelved.values.toList(), titleRes = R.string.bookshelf_section_unshelved))
+        }
     }
     val shelfMatches = shelves.filter { it.shelf.name !in matches && it.shelf.name.contains(term, ignoreCase = true) }
     return BookshelfSearchResults(shelfMatches, groups)
 }
+
+internal fun BookSeriesGroup.section(entries: List<BookEntry> = books) =
+    BookshelfSectionModel(title = name, books = entries, seriesKey = key)

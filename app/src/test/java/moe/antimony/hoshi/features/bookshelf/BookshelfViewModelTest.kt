@@ -325,6 +325,7 @@ class BookshelfViewModelTest {
                 coverMode = BookshelfCoverMode.Blur,
                 homeLayout = BookshelfHomeLayout.List,
                 showCompleted = false,
+                showSeries = false,
             ),
         )
         val viewModel = BookshelfViewModel(repository, testScope())
@@ -340,6 +341,7 @@ class BookshelfViewModelTest {
         assertEquals(BookshelfCoverMode.Blur, viewModel.uiState.value.coverMode)
         assertEquals(BookshelfHomeLayout.List, viewModel.uiState.value.homeLayout)
         assertFalse(viewModel.uiState.value.showCompleted)
+        assertFalse(viewModel.uiState.value.showSeries)
         assertTrue(viewModel.uiState.value.hasLoadedBooks)
         assertFalse(viewModel.uiState.value.isLoading)
         assertNull(viewModel.uiState.value.errorMessage.testString())
@@ -389,11 +391,12 @@ class BookshelfViewModelTest {
 
         viewModel.reloadBookEntries()
         viewModel.updateViewSettings { it.copy(homeLayout = BookshelfHomeLayout.List) }
-        viewModel.updateViewSettings { it.copy(showCompleted = false) }
+        viewModel.updateViewSettings { it.copy(showCompleted = false, showSeries = false) }
         finishStaleLoad.complete(Unit)
 
         assertEquals(BookshelfHomeLayout.List, viewModel.uiState.value.homeLayout)
         assertFalse(viewModel.uiState.value.showCompleted)
+        assertFalse(viewModel.uiState.value.showSeries)
         assertEquals(BookshelfHomeLayout.List, repository.settings.homeLayout)
         assertFalse(repository.settings.showCompleted)
     }

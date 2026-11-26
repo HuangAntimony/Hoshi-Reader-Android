@@ -34,6 +34,7 @@ class BookshelfSettingsRepositoryTest {
             assertEquals(BookshelfCoverMode.Show, settings.coverMode)
             assertEquals(BookshelfHomeLayout.Grid, settings.homeLayout)
             assertTrue(settings.showCompleted)
+            assertTrue(settings.showSeries)
         }
     }
 
@@ -80,7 +81,7 @@ class BookshelfSettingsRepositoryTest {
         try {
             firstStore.edit { it[booleanPreferencesKey("bookshelfHideCollapsedShelfThumbnails")] = true }
             BookshelfSettingsRepository(firstStore).update {
-                it.copy(homeLayout = BookshelfHomeLayout.List, showCompleted = false)
+                it.copy(homeLayout = BookshelfHomeLayout.List, showCompleted = false, showSeries = false)
             }
         } finally {
             firstJob.cancel()
@@ -94,7 +95,7 @@ class BookshelfSettingsRepositoryTest {
         try {
             val restored = BookshelfSettingsRepository(secondStore)
             val initial = restored.settings.first()
-            assertEquals(BookshelfSettings(homeLayout = BookshelfHomeLayout.List, showCompleted = false), initial)
+            assertEquals(BookshelfSettings(homeLayout = BookshelfHomeLayout.List, showCompleted = false, showSeries = false), initial)
             restored.update { it.copy(sortOption = BookSortOption.Title, showReading = true, coverMode = BookshelfCoverMode.Hide) }
             val settings = restored.settings.first()
             assertEquals(BookSortOption.Title, settings.sortOption)
@@ -102,6 +103,7 @@ class BookshelfSettingsRepositoryTest {
             assertEquals(BookshelfCoverMode.Hide, settings.coverMode)
             assertEquals(BookshelfHomeLayout.List, settings.homeLayout)
             assertFalse(settings.showCompleted)
+            assertFalse(settings.showSeries)
         } finally {
             secondJob.cancel()
             secondJob.join()

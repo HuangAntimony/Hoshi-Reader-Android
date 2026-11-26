@@ -349,6 +349,9 @@ internal fun BookshelfViewSheet(
                 ViewToggle(R.string.bookshelf_reading_shelf, settings.showReading) {
                     onSettingsChange { it.copy(showReading = !it.showReading) }
                 }
+                ViewToggle(R.string.bookshelf_series_shelf, settings.showSeries) {
+                    onSettingsChange { it.copy(showSeries = !it.showSeries) }
+                }
                 ViewToggle(R.string.bookshelf_completed_shelf, settings.showCompleted) {
                     onSettingsChange { it.copy(showCompleted = !it.showCompleted) }
                 }

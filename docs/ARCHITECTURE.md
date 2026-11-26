@@ -238,10 +238,11 @@ Validation guidance and failure injection methods are in
   library only for legacy Unicode-equivalent names that need fallback resolution.
 - `BookSeriesTitles` parses the display title. `resolveBookSeries` uses the full library snapshot,
   author and per-book corrections to group and order books. The home series cards and spine
-  bookmarks read the same catalog. Series membership is derived independently of custom shelf
-  membership and order. Each Android metadata override uses null for automatic recognition and
-  an empty string for an intentionally blank field. Local sidecar and archive writes preserve
-  these overrides without adding fields to the shared Drive protocol.
+  bookmarks read the same catalog. Enabling Series Shelf in Library view exposes series groups
+  in the overview and search and excludes their members from Unshelved. Series membership is
+  derived independently of custom shelf membership and order. Each Android metadata override uses
+  null for automatic recognition and an empty string for an intentionally blank field. Local
+  sidecar and archive writes preserve these overrides without adding fields to the shared Drive protocol.
 - Shelf identity uses NFC (`syncKey`): trim new name input, then use the canonical
   name for duplicate checks, creation, rename, move targets and published UI state.
   Existing identity lookups normalize without trimming stored names.
@@ -259,7 +260,7 @@ Validation guidance and failure injection methods are in
   Reading and Completed expand in the home grid using the ViewModel's shelf
   expansion state. Only the overview has a search entry, which scrolls with its content. Activating it
   pins the shared `HoshiSearchField` above the content and searches across the library.
-  A blank query keeps the current library view. `bookshelfSearchResults` groups matches by
+  A blank query keeps the current library view. `BookshelfHomeContent.searchResults` groups matches by
   membership for the current book layout. `BookshelfSpines.kt` packs rows by available width
   in the same lazy grid. `BookshelfSpineGestures` tracks a horizontal scrub across rows against
   the visible resting spine positions. The grid handles vertical scrolling. In a custom shelf,

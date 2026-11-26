@@ -40,7 +40,7 @@ internal fun BookshelfSearchHeading(
     onDelete: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
-    val interactive = section.shelfName != null
+    val interactive = section.shelfName != null || section.seriesKey != null
     Box {
         BookshelfSectionHeader(
             title = section.titleRes?.let { stringResource(it) } ?: section.title,
@@ -51,7 +51,7 @@ internal fun BookshelfSearchHeading(
                 Modifier.combinedClickable(
                     enabled = enabled,
                     onClick = onOpen,
-                    onLongClick = if (allowShelfMenu) ({ menu = true }) else null,
+                    onLongClick = if (allowShelfMenu && section.shelfName != null) ({ menu = true }) else null,
                 )
             } else Modifier,
         )

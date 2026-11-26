@@ -29,6 +29,7 @@ data class BookshelfSettings(
     val coverMode: BookshelfCoverMode = BookshelfCoverMode.Show,
     val homeLayout: BookshelfHomeLayout = BookshelfHomeLayout.Grid,
     val showCompleted: Boolean = true,
+    val showSeries: Boolean = true,
 )
 
 class BookshelfSettingsRepository(
@@ -44,6 +45,7 @@ class BookshelfSettingsRepository(
             preferences[KEY_COVER_MODE] = next.coverMode.name
             preferences[KEY_HOME_LAYOUT] = next.homeLayout.name
             preferences[KEY_SHOW_COMPLETED] = next.showCompleted
+            preferences[KEY_SHOW_SERIES] = next.showSeries
         }.toBookshelfSettings()
 
     private fun Preferences.toBookshelfSettings() = BookshelfSettings(
@@ -54,6 +56,7 @@ class BookshelfSettingsRepository(
             BookshelfHomeLayout.entries.firstOrNull { it.name == value } ?: BookshelfHomeLayout.Grid
         },
         showCompleted = this[KEY_SHOW_COMPLETED] ?: true,
+        showSeries = this[KEY_SHOW_SERIES] ?: true,
     )
 
     private companion object {
@@ -62,6 +65,7 @@ class BookshelfSettingsRepository(
         val KEY_COVER_MODE = stringPreferencesKey("bookshelfCoverMode")
         val KEY_HOME_LAYOUT = stringPreferencesKey("bookshelfHomeLayout")
         val KEY_SHOW_COMPLETED = booleanPreferencesKey("bookshelfShowCompleted")
+        val KEY_SHOW_SERIES = booleanPreferencesKey("bookshelfShowSeries")
     }
 }
 
