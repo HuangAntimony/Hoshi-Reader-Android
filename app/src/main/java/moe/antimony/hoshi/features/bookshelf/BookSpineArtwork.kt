@@ -71,10 +71,8 @@ private fun BookSpine(
                 val hairline = 0.65.dp.toPx()
                 onDrawBehind {
                     if (shading != null) drawRect(shading)
-                    if (book.volumeLabel == null) {
-                        drawLine(trim, Offset(0f, 7.dp.toPx()), Offset(size.width, 7.dp.toPx()), hairline)
-                        drawLine(trim, Offset(0f, 9.dp.toPx()), Offset(size.width, 9.dp.toPx()), hairline)
-                    }
+                    drawLine(trim, Offset(0f, 7.dp.toPx()), Offset(size.width, 7.dp.toPx()), hairline)
+                    drawLine(trim, Offset(0f, 9.dp.toPx()), Offset(size.width, 9.dp.toPx()), hairline)
                 }
             }
             .padding(bottom = SpineBottomInset),

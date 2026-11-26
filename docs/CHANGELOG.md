@@ -13,7 +13,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Choose or edit a completion date, including “Date unknown,” for local books and cloud books with a known length.
 - When marking a local book as finished or editing its completion date, you can remove its EPUB across synced devices while keeping the cover and reading history.
 - In **Spines** view, books share a height that scales with the shelf width, grow thicker with book length up to 250,000 characters, and leave room for two columns of title text even on thin books.
-- Spines use cover colors and matching volume ribbons on standard displays, with monochrome artwork in E-ink mode. Both use the same book sizes, enlarge short titles, and show a short progress bar above the reading percentage.
+- Spines use cover colors and matching volume ribbons on standard displays, with monochrome artwork in E-ink mode. Two fine lines run across the top of each spine beneath any volume ribbon. Both modes use the same book sizes, enlarge short titles, and show a short progress bar above the reading percentage.
 - Even in the collapsed Reading row, tap a spine to open or select the book, swipe from a book or empty space to preview covers across rows, or hold a spine to keep its cover out while its menu opens.
 - Boost or reduce playback volume for individual audiobooks. ([#181](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/181))
 
