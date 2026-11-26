@@ -1340,6 +1340,38 @@ class BookshelfHomeTest {
     }
 
     @Test
+    fun renameSeriesFromCardAndRestoreItsNameInsideTheSameShelf() {
+        val books = (1..2).map { testBook("river-$it", "川の旅 第${it}巻", "星野") }
+        val group = resolveBookSeries(books).groups.single()
+        var state by mutableStateOf(BookshelfUiState(hasLoadedBooks = true, bookEntries = books,
+            sections = bookshelfSections(books), seriesCatalog = resolveBookSeries(books),
+            shelfExpansionState = mapOf(SeriesCollapseKey to true), homeLayout = BookshelfHomeLayout.List))
+        compose.setContent { HoshiReaderTheme {
+            BookshelfFixture(state, onRenameSeries = { key, name ->
+                assertEquals(group.key, key)
+                state = state.copy(seriesNames = if (name == group.name) emptyMap() else mapOf(key to name))
+            })
+        } }
+        val card = compose.onNodeWithText(group.name)
+        card.performTouchInput { longClick() }
+        compose.onNodeWithText(text(R.string.bookshelf_rename_series)).performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("River")
+        compose.onNodeWithText(text(R.string.action_save)).performClick()
+
+        compose.onNodeWithText("River").assertIsDisplayed()
+        openSearch()
+        compose.onNode(hasSetTextAction()).performTextInput("River")
+        compose.onNode(hasText("River") and hasAnyAncestor(hasTestTag(BookshelfSearchListTag))).performClick()
+        compose.onNodeWithText(books.first().displayTitle).assertIsDisplayed()
+        compose.onNodeWithContentDescription(text(R.string.action_more)).performClick()
+        compose.onNodeWithText(text(R.string.bookshelf_rename_series)).performClick()
+        compose.onNodeWithText(text(R.string.bookshelf_restore_series_name)).performClick()
+        compose.onNodeWithText(text(R.string.action_save)).performClick()
+        compose.onNodeWithText(group.name).assertIsDisplayed()
+        compose.onNodeWithText(books.first().displayTitle).assertIsDisplayed()
+    }
+
+    @Test
     fun seriesCardOpensVolumesInNumericOrderAndBackRestoresTheOverview() {
         val books = listOf(10, 2, 3).map { volume ->
             testBook("river-$volume", "川の旅 第${volume}巻", "星野")

@@ -370,6 +370,7 @@ fun BookshelfView(
         onDeleteSelectedBooks = { showBulkDeleteConfirmation = true },
         onCreateShelf = { showCreateShelf = true },
         onRenameShelf = { renameShelfCandidate = it },
+        onRenameSeries = booksViewModel::renameSeries,
         onDeleteShelf = { deleteShelfCandidate = it },
         onReorderShelves = booksViewModel::reorderShelves,
         onSetShelfBookOrder = booksViewModel::setShelfBookOrder,
@@ -1005,6 +1006,7 @@ internal fun BooksTab(
     onDeleteSelectedBooks: () -> Unit,
     onCreateShelf: () -> Unit,
     onRenameShelf: (BookShelf) -> Unit,
+    onRenameSeries: (String, String) -> Unit,
     onDeleteShelf: (BookShelf) -> Unit,
     onReorderShelves: (List<String>, List<String>) -> Unit,
     onSetShelfBookOrder: (BookShelf, List<String>?) -> Unit,
@@ -1035,7 +1037,9 @@ internal fun BooksTab(
     snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
 ) {
-    val visibleSeries = if (state.showSeries) state.seriesCatalog.groups else emptyList()
+    val visibleSeries = remember(state.showSeries, state.seriesCatalog.groups, state.seriesNames) {
+        if (state.showSeries) state.seriesCatalog.groups.withDisplayNames(state.seriesNames) else emptyList()
+    }
     val home = remember(state.shelves, state.sections, state.bookEntries, state.bookProgressById, state.pendingShelfOrder, state.pendingBookOrders, state.showCompleted, state.sortOption, visibleSeries) {
         bookshelfHomeContent(
             shelves = state.shelves,
@@ -1066,6 +1070,7 @@ internal fun BooksTab(
             home.series.find { "series:${it.key}" == key }?.section()
         }
     }
+    var renameSeriesKey by rememberSaveable { mutableStateOf<String?>(null) }
     var resetOrderShelf by remember(openSectionKey) { mutableStateOf<BookShelf?>(null) }
     val emptyLibrary = state.bookEntries.isEmpty() && state.remoteBookEntries.isEmpty() && home.shelves.isEmpty()
     val fileTaskBlocked = state.blockingProgressMessage != null || state.isMarkingBooks
@@ -1496,22 +1501,21 @@ internal fun BooksTab(
                                         }
                                     }
                                 }
-                                if (detail == null && !searching) {
+                                if (detail == null) {
                                     seriesShelfSection(
-                                        groups = home.series,
-                                        expanded = seriesExpanded,
+                                        groups = searchResults?.seriesMatches ?: home.series,
+                                        expanded = searching || seriesExpanded,
                                         enabled = !fileTaskBlocked,
                                         layoutSpec = layoutSpec,
                                         span = bookColumns,
                                         cardHeight = cardHeight,
                                         coverSources = state.coverSourcesById,
                                         coverMode = state.coverMode,
-                                        onToggle = { onShelfExpandedChange(SeriesCollapseKey, !seriesExpanded) },
+                                        onToggle = if (searching) null else ({ onShelfExpandedChange(SeriesCollapseKey, !seriesExpanded) }),
                                         onOpen = { group -> openShelf("series:${group.key}") },
+                                        onRename = if (state.isSelecting) null else ({ group -> renameSeriesKey = group.key }),
                                     )
-                                    home.completed?.let { expandableBookSection(it) }
-                                }
-                                if (detail == null) {
+                                    if (!searching) home.completed?.let { expandableBookSection(it) }
                                     googleDriveSection(
                                         remoteBookEntries = visibleRemoteBooks,
                                         remoteProgressById = state.remoteProgressById,
@@ -1564,7 +1568,7 @@ internal fun BooksTab(
                                     }
                                 }
                                 if (searching && visibleShelfCards.isEmpty() &&
-                                    searchResults?.groups.isNullOrEmpty() && visibleRemoteBooks.isEmpty()
+                                    searchResults?.groups.isNullOrEmpty() && searchResults?.seriesMatches.isNullOrEmpty() && visibleRemoteBooks.isEmpty()
                                 ) {
                                     item(key = "search-empty", span = { GridItemSpan(maxLineSpan) }) {
                                         BookshelfSearchEmpty()
@@ -1588,6 +1592,7 @@ internal fun BooksTab(
                         hasLoadedBooks = state.hasLoadedBooks,
                         onView = { showViewSettings = true },
                         onSelect = onStartSelecting,
+                        onRenameSeries = openedSection?.seriesKey?.let { key -> { renameSeriesKey = key } },
                         onResetOrder = openedShelf?.shelf?.takeIf { it.bookOrder?.value != null && it !in state.pendingBookOrders }?.let { shelf ->
                             { resetOrderShelf = shelf }
                         },
@@ -1666,6 +1671,21 @@ internal fun BooksTab(
             } else key(openSectionKey) {
                 libraryContent(innerPadding, false, rememberLazyGridState())
             }
+        }
+        renameSeriesKey?.let { key ->
+            val group = home.series.find { it.key == key }
+            if (group != null) BookshelfNameDialog(
+                initialName = group.displayName,
+                titleRes = R.string.bookshelf_rename_series,
+                labelRes = R.string.bookshelf_series_name,
+                isDuplicate = { name -> home.series.seriesNameTaken(group, name) },
+                resetName = group.name.takeIf { it != group.displayName },
+                onSave = { name ->
+                    onRenameSeries(key, name)
+                    renameSeriesKey = null
+                },
+                onDismiss = { renameSeriesKey = null },
+            )
         }
         resetOrderShelf?.let { shelf ->
             AlertDialog(

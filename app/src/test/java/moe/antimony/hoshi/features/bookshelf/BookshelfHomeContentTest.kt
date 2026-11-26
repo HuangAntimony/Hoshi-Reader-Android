@@ -107,6 +107,28 @@ class BookshelfHomeContentTest {
     }
 
     @Test
+    fun shelfRenameSurvivesNewVolumesAndDistinguishesAuthors() {
+        val first = book("a1", "川の旅 第1巻", "晴")
+        val second = book("a2", "川の旅 第2巻", "晴")
+        val third = book("a3", "川の旅 第3巻", "晴")
+        val others = listOf(book("b1", first.displayTitle, "雪"), book("b2", second.displayTitle, "雪"))
+        val key = resolveBookSeries(listOf(first, second)).groups.single().key
+        val entries = others + listOf(third, second, first)
+        val catalog = resolveBookSeries(entries)
+        val series = catalog.groups.withDisplayNames(mapOf(key to "River"))
+        val home = bookshelfHomeContent(emptyList(), bookshelfSections(entries), entries, emptyMap(), null, false,
+            visibleSeries = series)
+
+        val renamed = home.series.first()
+        assertEquals("River", renamed.section().title)
+        assertEquals("series:$key", renamed.section().layoutKey)
+        assertEquals(listOf(first, second, third), renamed.books)
+        assertEquals("川の旅", home.series.last().section().title)
+        assertEquals(listOf(renamed), home.searchResults(entries, emptyMap(), "river").seriesMatches)
+        assertEquals(listOf("River", "川の旅"), home.searchResults(entries, emptyMap(), "第2巻").groups.map { it.title })
+    }
+
+    @Test
     fun searchMatchesTitlesAndAuthorsWithoutCaseOrOuterSpaces() {
         val titleMatch = book("title", "A Moon")
         val authorMatch = book("author", "The lake", "Moon Smith")

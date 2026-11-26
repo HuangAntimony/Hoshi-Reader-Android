@@ -81,9 +81,10 @@ internal fun ShelfFocusMenu(
     phase: ReorderHoldMenuPhase,
     onDismiss: () -> Unit,
     onRename: () -> Unit,
-    onDelete: () -> Unit,
+    onDelete: (() -> Unit)?,
     onMoveEarlier: (() -> Unit)?,
     onMoveLater: (() -> Unit)?,
+    @androidx.annotation.StringRes renameLabel: Int = R.string.bookshelf_rename_shelf,
     preview: @Composable () -> Unit,
 ) {
     var source by remember { mutableStateOf<Rect?>(null) }
@@ -127,7 +128,7 @@ internal fun ShelfFocusMenu(
                     ) {
                         Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.bookshelf_rename_shelf)) },
+                                text = { Text(stringResource(renameLabel)) },
                                 leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
                                 onClick = { onDismiss(); onRename() },
                             )
@@ -140,7 +141,7 @@ internal fun ShelfFocusMenu(
                                 onClick = { onDismiss(); onMoveLater() },
                             )
                             val deleteColor = if (eInk) colors.onSurface else colors.error
-                            DropdownMenuItem(
+                            if (onDelete != null) DropdownMenuItem(
                                 text = { Text(stringResource(R.string.bookshelf_delete_shelf)) },
                                 leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
                                 colors = MenuDefaults.itemColors(textColor = deleteColor, leadingIconColor = deleteColor),

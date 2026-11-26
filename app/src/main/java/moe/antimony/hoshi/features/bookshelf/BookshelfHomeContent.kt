@@ -82,6 +82,7 @@ internal fun searchBookshelfBooks(books: List<BookEntry>, query: String): List<B
 
 internal data class BookshelfSearchResults(
     val shelfMatches: List<BookshelfHomeShelf>,
+    val seriesMatches: List<BookSeriesGroup>,
     val groups: List<BookshelfSectionModel>,
 )
 
@@ -106,8 +107,10 @@ internal fun BookshelfHomeContent.searchResults(
         }
     }
     val shelfMatches = shelves.filter { it.shelf.name !in matches && it.shelf.name.contains(term, ignoreCase = true) }
-    return BookshelfSearchResults(shelfMatches, groups)
+    val matchedSeriesKeys = groups.mapNotNullTo(mutableSetOf()) { it.seriesKey }
+    val seriesMatches = series.filter { it.key !in matchedSeriesKeys && it.displayName.contains(term, ignoreCase = true) }
+    return BookshelfSearchResults(shelfMatches, seriesMatches, groups)
 }
 
 internal fun BookSeriesGroup.section(entries: List<BookEntry> = books) =
-    BookshelfSectionModel(title = name, books = entries, seriesKey = key)
+    BookshelfSectionModel(title = displayName, books = entries, seriesKey = key)

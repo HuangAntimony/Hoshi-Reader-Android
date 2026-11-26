@@ -81,6 +81,7 @@ internal interface BookshelfRepository {
     suspend fun createShelf(name: String)
     suspend fun createShelfAndMoveBooks(name: String, bookIds: Set<String>): List<BookShelf>?
     suspend fun deleteShelf(name: String)
+    suspend fun setSeriesName(key: String, name: String?)
     suspend fun renameShelf(oldName: String, newName: String)
     suspend fun reorderShelves(expectedOrder: List<String>, newOrder: List<String>): Boolean
     suspend fun setShelfBookOrder(shelf: BookShelf, folders: List<String>?): Boolean
@@ -132,6 +133,7 @@ internal class AndroidBookshelfRepository @Inject constructor(
             coverSourcesById = loadBookCoverSourcesById(entries, bookRepository),
             shelves = shelves,
             settings = settingsRepository.settings.first(),
+            seriesNames = bookRepository.loadSeriesNames(),
             canDeleteLocalBookIds = hoshiSync.store.transaction {
                 entries.filter { it.metadata.epub != null && hoshiSync.store.state.books[it.root.name.syncKey()]?.files?.get(moe.antimony.hoshi.features.sync.SyncFileType.epub)?.value != null }.mapTo(mutableSetOf()) { it.metadata.id }
             },
@@ -314,6 +316,8 @@ internal class AndroidBookshelfRepository @Inject constructor(
     override suspend fun updateCompletionDate(entry: BookEntry, date: Long) = bookRepository.updateCompletionDate(entry, date)
 
     override suspend fun markUnread(entry: BookEntry) = bookRepository.markUnread(entry.root, entry.metadata.id)
+
+    override suspend fun setSeriesName(key: String, name: String?) = bookRepository.setSeriesName(key, name)
 
     override suspend fun setSeriesOverrides(entry: BookEntry, name: String?, volume: String?) =
         bookRepository.setSeriesOverrides(entry, name, volume)

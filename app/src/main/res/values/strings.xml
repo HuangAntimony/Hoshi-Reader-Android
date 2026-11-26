@@ -221,6 +221,8 @@
     <string name="bookshelf_mark_unread_confirmation">This will reset the reading position and clear all reading statistics for this book.</string>
     <string name="bookshelf_reading_shelf">Reading Shelf</string>
     <string name="bookshelf_shelves">Shelves</string>
+    <string name="bookshelf_rename_series">Rename series</string>
+    <string name="bookshelf_restore_series_name">Restore original name</string>
     <string name="bookshelf_series_shelf">Series Shelf</string>
     <string name="bookshelf_section_series">Series</string>
     <string name="bookshelf_series_author_count" comment="Author and book count for series with the same name">%1$s · %2$s</string>

@@ -348,6 +348,22 @@ class BookshelfViewModelTest {
     }
 
     @Test
+    fun seriesRenameReloadsTheLibraryAndRestoringTheOriginalClearsTheOverride() {
+        val books = (1..2).map { volume -> bookEntry("r$volume").let {
+            it.copy(metadata = it.metadata.copy(title = "川の旅 第${volume}巻"))
+        } }
+        val repository = FakeBookshelfRepository(entries = books)
+        val vm = BookshelfViewModel(repository, testScope())
+        vm.reloadBookEntries()
+        val group = vm.uiState.value.seriesCatalog.groups.single()
+        vm.renameSeries(group.key, " River ")
+        assertEquals(mapOf(group.key to "River"), vm.uiState.value.seriesNames)
+        vm.renameSeries(group.key, group.name)
+        assertTrue(vm.uiState.value.seriesNames.isEmpty())
+        assertEquals(books, repository.entries)
+    }
+
+    @Test
     fun changeCoverModePersistsAndPublishesState() {
         val persistenceGate = CompletableDeferred<Unit>()
         val repository = FakeBookshelfRepository(coverModeGate = persistenceGate)
@@ -2292,6 +2308,7 @@ class BookshelfViewModelTest {
                 coverSourcesById = coverSourcesById,
                 shelves = shelves,
                 settings = plan?.settings ?: settings,
+                seriesNames = seriesNames,
             )
         }
 
@@ -2423,6 +2440,12 @@ class BookshelfViewModelTest {
             markedUnreadEntries += entry
             progressById = progressById + (entry.metadata.id to 0.0)
             readingStateById = readingStateById + (entry.metadata.id to BookReadingState(canMarkRead = true))
+        }
+
+        private var seriesNames = emptyMap<String, String>()
+
+        override suspend fun setSeriesName(key: String, name: String?) {
+            seriesNames = if (name == null) seriesNames - key else seriesNames + (key to name)
         }
 
         override suspend fun setSeriesOverrides(entry: BookEntry, name: String?, volume: String?) {

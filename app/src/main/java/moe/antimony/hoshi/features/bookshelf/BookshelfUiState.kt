@@ -25,6 +25,7 @@ data class ShelfCreationMoveDialogState(
 internal data class BookshelfUiState(
     val bookEntries: List<BookEntry> = emptyList(),
     val seriesCatalog: BookSeriesCatalog = BookSeriesCatalog(),
+    val seriesNames: Map<String, String> = emptyMap(),
     val remoteBookEntries: List<RemoteBookEntry> = emptyList(),
     val bookProgressById: Map<String, Double> = emptyMap(),
     val bookReadingStateById: Map<String, BookReadingState> = emptyMap(),
@@ -130,6 +131,7 @@ internal data class BookshelfLoadResult(
     val settings: BookshelfSettings,
     val canDeleteLocalBookIds: Set<String> = emptySet(),
     val readingStateById: Map<String, BookReadingState> = emptyMap(),
+    val seriesNames: Map<String, String> = emptyMap(),
 ) {
     val seriesCatalog = resolveBookSeries(entries)
 }

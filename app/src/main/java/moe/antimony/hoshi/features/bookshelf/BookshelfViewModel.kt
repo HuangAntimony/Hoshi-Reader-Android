@@ -697,6 +697,20 @@ internal class BookshelfViewModel : ViewModel {
         }
     }
 
+    fun renameSeries(key: String, name: String) {
+        val state = _uiState.value
+        val groups = state.seriesCatalog.groups.withDisplayNames(state.seriesNames)
+        val group = groups.find { it.key == key } ?: return
+        val trimmed = name.trim().syncKey()
+        if (trimmed.isEmpty() || groups.seriesNameTaken(group, trimmed)) return
+        val customName = trimmed.takeUnless { it == group.name.syncKey() }
+        if (customName == state.seriesNames[key]) return
+        launchBookshelfOperation {
+            repository.setSeriesName(key, customName)
+            reloadBookEntriesSync()
+        }
+    }
+
     fun setSeriesOverrides(entry: BookEntry, name: String?, volume: String?) {
         launchBookshelfOperation {
             repository.setSeriesOverrides(entry, name, volume)
@@ -936,6 +950,7 @@ internal class BookshelfViewModel : ViewModel {
             it.copy(
                 bookEntries = entries,
                 seriesCatalog = result.seriesCatalog,
+                seriesNames = result.seriesNames,
                 canDeleteLocalBookIds = result.canDeleteLocalBookIds,
                 bookProgressById = result.progressById,
                 bookReadingStateById = result.readingStateById,

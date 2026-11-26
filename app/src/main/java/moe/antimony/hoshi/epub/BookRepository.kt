@@ -298,6 +298,12 @@ class BookRepository private constructor(
     suspend fun saveShelfList(shelves: Map<String, Timestamped<Int?>>) =
         sidecarDataSource.saveShelfList(fileDataSource.booksDirectory, shelves)
 
+    internal suspend fun loadSeriesNames(): Map<String, String> =
+        sidecarDataSource.loadSeriesNames(fileDataSource.booksDirectory)
+
+    internal suspend fun setSeriesName(key: String, name: String?) =
+        sidecarDataSource.setSeriesName(fileDataSource.booksDirectory, key, name)
+
     internal suspend fun loadShelfOrders(): Map<String, Timestamped<List<String>?>> =
         sidecarDataSource.loadShelfOrders(fileDataSource.booksDirectory)
 
@@ -1229,6 +1235,19 @@ class BookSidecarDataSource(
         writeBookJson(booksRoot.resolve(SHELVES_FILE_NAME), SyncFormat.json.encodeToString(shelfSerializer, shelves))
     }
 
+    internal suspend fun loadSeriesNames(booksRoot: File): Map<String, String> = locked {
+        val file = booksRoot.resolve(SERIES_NAMES_FILE_NAME)
+        if (file.isFile) json.decodeFromString<Map<String, String>>(file.readText()) else emptyMap()
+    }
+
+    internal suspend fun setSeriesName(booksRoot: File, key: String, name: String?) = locked {
+        val names = loadSeriesNames(booksRoot)
+        if (names[key] != name) {
+            val updated = if (name == null) names - key else names + (key to name)
+            writeBookJson(booksRoot.resolve(SERIES_NAMES_FILE_NAME), json.encodeToString(updated))
+        }
+    }
+
     suspend fun loadShelfOrders(booksRoot: File): Map<String, Timestamped<List<String>?>> = locked {
         val file = booksRoot.resolve(SHELF_ORDERS_FILE_NAME)
         if (!file.isFile) return@locked emptyMap()
@@ -1271,6 +1290,7 @@ private const val STATISTICS_FILE_NAME = "statistics.json"
 private const val HIGHLIGHTS_FILE_NAME = "highlights.json"
 private const val BOOKINFO_FILE_NAME = "bookinfo.json"
 private const val SHELVES_FILE_NAME = "shelves.json"
+private const val SERIES_NAMES_FILE_NAME = "series_names.json"
 private const val SHELF_ORDERS_FILE_NAME = "shelf_orders.json"
 private const val SASAYAKI_MATCH_FILE_NAME = "sasayaki_match.json"
 private const val SASAYAKI_PLAYBACK_FILE_NAME = "sasayaki_playback.json"

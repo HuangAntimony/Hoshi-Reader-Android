@@ -243,6 +243,9 @@ Validation guidance and failure injection methods are in
   derived independently of custom shelf membership and order. Each Android metadata override uses
   null for automatic recognition and an empty string for an intentionally blank field. Local
   sidecar and archive writes preserve these overrides without adding fields to the shared Drive protocol.
+  Series shelf display names live in `Books/series_names.json`, keyed by the inferred series
+  identity. The UI uses these names for cards, shelf titles and search. Recognition and
+  per-book metadata edits use the underlying series name.
 - Shelf identity uses NFC (`syncKey`): trim new name input, then use the canonical
   name for duplicate checks, creation, rename, move targets and published UI state.
   Existing identity lookups normalize without trimming stored names.

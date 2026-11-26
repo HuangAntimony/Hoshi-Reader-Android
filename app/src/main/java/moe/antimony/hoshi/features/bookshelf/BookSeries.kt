@@ -2,6 +2,7 @@ package moe.antimony.hoshi.features.bookshelf
 
 import java.math.BigDecimal
 import moe.antimony.hoshi.epub.BookEntry
+import moe.antimony.hoshi.features.sync.syncKey
 
 internal data class BookSeriesCatalog(
     val groups: List<BookSeriesGroup> = emptyList(),
@@ -13,7 +14,17 @@ internal data class BookSeriesGroup(
     val name: String,
     val books: List<BookEntry>,
     val author: String? = null,
+    val displayName: String = name,
 )
+
+internal fun List<BookSeriesGroup>.withDisplayNames(names: Map<String, String>): List<BookSeriesGroup> {
+    if (names.isEmpty()) return this
+    return map { group -> names[group.key]?.let { group.copy(displayName = it) } ?: group }
+        .sortedWith(compareBy({ it.displayName }, { it.key }))
+}
+
+internal fun List<BookSeriesGroup>.seriesNameTaken(group: BookSeriesGroup, name: String): Boolean =
+    any { it.key != group.key && it.author == group.author && (it.name.syncKey() == name || it.displayName.syncKey() == name) }
 
 internal data class BookSeriesInfo(
     val seriesName: String?,

@@ -22,6 +22,24 @@ import java.util.zip.ZipFile
 
 class BookMetadataStorageTest {
     @Test
+    fun librarySeriesNamesPersistIndependentlyAndCanBeRestored() = runBlocking {
+        val root = Files.createTempDirectory("hoshi-series-names").toFile()
+        try {
+            val books = BookRepository(root)
+            assertTrue(books.loadSeriesNames().isEmpty())
+            listOf("a" to "First", "b" to "Second").map { (key, name) ->
+                async(Dispatchers.Default) { books.setSeriesName(key, name) }
+            }.awaitAll()
+            val reopened = BookRepository(root)
+            assertEquals(mapOf("a" to "First", "b" to "Second"), reopened.loadSeriesNames())
+            reopened.setSeriesName("a", null)
+            assertEquals(mapOf("b" to "Second"), books.loadSeriesNames())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun saveMetadataWritesIosCompatibleMetadataJson() = runBlocking {
         val storage = BookStorage(Files.createTempDirectory("hoshi-metadata").toFile())
         val bookRoot = storage.createBookDirectory("book-a")

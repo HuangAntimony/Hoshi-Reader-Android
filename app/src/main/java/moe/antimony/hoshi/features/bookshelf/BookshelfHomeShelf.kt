@@ -1,5 +1,6 @@
 package moe.antimony.hoshi.features.bookshelf
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -19,6 +20,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material3.Icon
@@ -28,8 +30,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -72,8 +77,9 @@ internal fun LazyGridScope.seriesShelfSection(
     cardHeight: Dp,
     coverSources: Map<String, BookCoverSource>,
     coverMode: BookshelfCoverMode,
-    onToggle: () -> Unit,
+    onToggle: (() -> Unit)?,
     onOpen: (BookSeriesGroup) -> Unit,
+    onRename: ((BookSeriesGroup) -> Unit)?,
 ) {
     if (groups.isEmpty()) return
     item(key = "header:series", contentType = "sectionHeader", span = { GridItemSpan(maxLineSpan) }) {
@@ -81,22 +87,39 @@ internal fun LazyGridScope.seriesShelfSection(
             title = stringResource(R.string.bookshelf_section_series),
             count = groups.size,
             layoutSpec = layoutSpec,
-            showChevron = true,
+            showChevron = onToggle != null,
             isExpanded = expanded,
-            modifier = Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onToggle),
+            modifier = if (onToggle == null) Modifier else Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onToggle),
         )
     }
     if (expanded) {
-        val nameCounts = groups.groupingBy { it.name }.eachCount()
+        val nameCounts = groups.groupingBy { it.displayName }.eachCount()
         items(groups, key = { "series-card:${it.key}" }, contentType = { "seriesCard" }, span = { GridItemSpan(span) }) { group ->
-            ShelfCardContent(
-                name = group.name,
-                bookCount = group.books.size,
-                modifier = Modifier.fillMaxWidth().height(cardHeight)
-                    .clickable(enabled = enabled, role = Role.Button) { onOpen(group) },
-                author = group.author.takeIf { nameCounts[group.name] != 1 },
-            ) { cover ->
-                ShelfCoverStack(group.books, coverSources, coverMode, compact = false, modifier = cover)
+            var menuOpen by remember { mutableStateOf(false) }
+            val card: @Composable (Modifier) -> Unit = { modifier ->
+                ShelfCardContent(
+                    name = group.displayName, bookCount = group.books.size, modifier = modifier,
+                    author = group.author.takeIf { nameCounts[group.displayName] != 1 },
+                ) { cover ->
+                    ShelfCoverStack(group.books, coverSources, coverMode, compact = false, modifier = cover)
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(cardHeight)) {
+                if (menuOpen && enabled && onRename != null) {
+                    ShelfFocusMenu(
+                        phase = ReorderHoldMenuPhase.Released,
+                        onDismiss = { menuOpen = false },
+                        onRename = { onRename(group) },
+                        onDelete = null, onMoveEarlier = null, onMoveLater = null,
+                        renameLabel = R.string.bookshelf_rename_series,
+                    ) { card(Modifier.fillMaxSize()) }
+                } else {
+                    card(Modifier.fillMaxSize().combinedClickable(
+                        enabled = enabled, role = Role.Button,
+                        onClick = { onOpen(group) },
+                        onLongClick = if (onRename != null) ({ menuOpen = true }) else null,
+                    ))
+                }
             }
         }
     }
@@ -228,26 +251,43 @@ internal fun BookshelfShelfNameDialog(
     onSave: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    key(shelf?.name) {
-        val originalName = shelf?.name.orEmpty()
-        val nameState = rememberTextFieldState(originalName, TextRange(0, originalName.length))
-        val otherShelves = remember(shelves, shelf?.name) { shelves.filterNot { it.name == shelf?.name } }
-        val name = nameState.text.toString()
-        val validation = validateNewShelfName(name, otherShelves)
-        val duplicateName = validation == NewShelfNameValidation.Duplicate
-        val canSave = validation == NewShelfNameValidation.Valid
-        val save = { if (canSave) onSave(name.trim().syncKey()) }
+    val otherShelves = remember(shelves, shelf?.name) { shelves.filterNot { it.name == shelf?.name } }
+    BookshelfNameDialog(
+        initialName = shelf?.name.orEmpty(),
+        titleRes = if (shelf == null) R.string.bookshelf_add_shelf else R.string.bookshelf_rename_shelf,
+        labelRes = R.string.bookshelf_shelf_name,
+        isDuplicate = { validateNewShelfName(it, otherShelves) == NewShelfNameValidation.Duplicate },
+        onSave = onSave, onDismiss = onDismiss,
+    )
+}
+
+@Composable
+internal fun BookshelfNameDialog(
+    initialName: String,
+    @StringRes titleRes: Int,
+    @StringRes labelRes: Int,
+    isDuplicate: (String) -> Boolean,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit,
+    resetName: String? = null,
+) {
+    key(initialName) {
+        val nameState = rememberTextFieldState(initialName, TextRange(0, initialName.length))
+        val name = nameState.text.toString().trim().syncKey()
+        val duplicateName = isDuplicate(name)
+        val canSave = name.isNotEmpty() && !duplicateName
+        val save = { if (canSave) onSave(name) }
         val focusRequester = remember { FocusRequester() }
 
         HoshiAlertDialog(
             onDismissRequest = onDismiss,
             title = {
-                Text(stringResource(if (shelf == null) R.string.bookshelf_add_shelf else R.string.bookshelf_rename_shelf))
+                Text(stringResource(titleRes))
             },
             text = {
                 OutlinedTextField(
                     state = nameState,
-                    label = { Text(stringResource(R.string.bookshelf_shelf_name)) },
+                    label = { Text(stringResource(labelRes)) },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     onKeyboardAction = { save() },
                     lineLimits = hoshiSingleLineTextFieldLineLimits(),
@@ -255,6 +295,10 @@ internal fun BookshelfShelfNameDialog(
                     isError = duplicateName,
                     supportingText = if (duplicateName) {
                         { Text(stringResource(R.string.bookshelf_shelf_name_exists)) }
+                    } else if (resetName != null) {
+                        { TextButton(onClick = { nameState.setTextAndPlaceCursorAtEnd(resetName) }) {
+                            Text(stringResource(R.string.bookshelf_restore_series_name))
+                        } }
                     } else null,
                     modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
                 )
