@@ -9,6 +9,7 @@ import moe.antimony.hoshi.features.sync.syncKey
 internal data class BookSeriesCatalog(
     val groups: List<BookSeriesGroup> = emptyList(),
     val byBookId: Map<String, BookSeriesInfo> = emptyMap(),
+    val parsedTitles: Map<String, SeriesTitle> = emptyMap(),
 )
 
 internal data class BookSeriesGroup(
@@ -87,12 +88,19 @@ private val memberOrder = compareBy<Member> { it.start == null }
     .thenBy { it.label == null }.thenBy { if (it.start == null) it.label else null }
     .thenBy { it.book.entry.displayTitle }.thenBy { it.book.entry.metadata.id }
 
-internal fun resolveBookSeries(books: List<BookEntry>, library: SeriesLibrary = SeriesLibrary()): BookSeriesCatalog {
+internal fun resolveBookSeries(
+    books: List<BookEntry>,
+    library: SeriesLibrary = SeriesLibrary(),
+    previousTitles: Map<String, SeriesTitle> = emptyMap(),
+): BookSeriesCatalog {
+    val titles = mutableMapOf<String, SeriesTitle>()
     val parsed = books.map { book ->
-        SeriesBook(book, parseSeriesTitle(book.displayTitle), foldSeriesText(book.metadata.author.orEmpty()),
+        val name = book.displayTitle
+        val title = titles.getOrPut(name) { previousTitles[name] ?: parseSeriesTitle(name) }
+        SeriesBook(book, title, foldSeriesText(book.metadata.author.orEmpty()),
             library.assignments[book.metadata.seriesMembershipKey])
     }
-    return groupSeries(parsed, library)
+    return groupSeries(parsed, library).copy(parsedTitles = titles)
 }
 
 internal fun automaticSeriesForEditor(
@@ -104,7 +112,7 @@ internal fun automaticSeriesForEditor(
     val metadata = entry.metadata
     if (metadata.seriesVolumeOverride == null) return catalog.byBookId[metadata.id]
     val draft = entry.copy(metadata = metadata.copy(seriesVolumeOverride = null))
-    return resolveBookSeries(books.map { if (it.metadata.id == metadata.id) draft else it }, library).byBookId[metadata.id]
+    return resolveBookSeries(books.map { if (it.metadata.id == metadata.id) draft else it }, library, catalog.parsedTitles).byBookId[metadata.id]
 }
 
 private fun correctEmbeddedNumbers(books: List<SeriesBook>): List<SeriesBook> {

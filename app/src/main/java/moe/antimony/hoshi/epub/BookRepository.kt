@@ -182,12 +182,13 @@ class BookRepository private constructor(
         if (changed || old?.completed != completed || old?.shelves != metadata.shelves || old?.characterCount != metadata.characterCount) onBookChange?.invoke(bookRoot.name.syncKey(), null)
     }
 
-    suspend fun setSeriesVolume(entry: BookEntry, volume: String?) = withContext(ioDispatcher) {
+    suspend fun setSeriesVolume(entry: BookEntry, volume: String?): BookMetadata? = withContext(ioDispatcher) {
         storageLock.withLock {
-            val current = loadMetadata(entry.root) ?: return@withLock
-            if (current.id != entry.metadata.id) return@withLock
+            val current = loadMetadata(entry.root) ?: return@withLock null
+            if (current.id != entry.metadata.id) return@withLock null
             val updated = current.copy(seriesVolumeOverride = volume?.trim())
             if (updated != current) sidecarDataSource.saveMetadata(entry.root, updated)
+            updated
         }
     }
 
@@ -1246,6 +1247,7 @@ class BookSidecarDataSource(
         val updated = transform(current)
         val file = filesDir.resolve(SERIES_LIBRARY_PATH)
         if (updated != current || !file.exists()) writeBookJson(file, json.encodeToString(updated))
+        updated
     }
 
     suspend fun loadShelfOrders(booksRoot: File): Map<String, Timestamped<List<String>?>> = locked {

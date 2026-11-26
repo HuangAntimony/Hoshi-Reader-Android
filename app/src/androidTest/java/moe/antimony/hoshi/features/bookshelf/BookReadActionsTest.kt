@@ -95,6 +95,7 @@ class BookReadActionsTest {
             .assignBooks(setOf(entry.metadata.seriesMembershipKey), SeriesChoice.Existing(key), original))
         val seriesWrites = mutableListOf<SeriesChoice>()
         val volumeWrites = mutableListOf<String?>()
+        lateinit var finishVolumeWrite: (Boolean) -> Unit
         compose.setContent {
             val books = listOf(entry, second)
             val catalog = resolveBookSeries(books, library)
@@ -102,9 +103,14 @@ class BookReadActionsTest {
                 BookSeriesEditDialog(entry, books, catalog, library, onSetSeries = { choice ->
                     seriesWrites += choice
                     library = library.assignBooks(setOf(entry.metadata.seriesMembershipKey), choice, catalog)
-                }, onSaveVolume = { volume ->
-                    volumeWrites += volume
-                    entry = entry.copy(metadata = entry.metadata.copy(seriesVolumeOverride = volume))
+                }, onSaveVolume = { volume, done ->
+                    finishVolumeWrite = { success ->
+                        if (success) {
+                            volumeWrites += volume
+                            entry = entry.copy(metadata = entry.metadata.copy(seriesVolumeOverride = volume))
+                        }
+                        done(success)
+                    }
                 }, onDismiss = {})
             }
         }
@@ -116,13 +122,25 @@ class BookReadActionsTest {
         compose.onNodeWithText(context.getString(R.string.action_cancel)).performClick()
         compose.onNodeWithText("9").assertIsDisplayed()
         volume.performClick()
+        volume.performTextReplacement("12")
+        save.performClick()
+        save.assertIsNotEnabled()
+        compose.runOnIdle { finishVolumeWrite(false) }
+        save.assertIsEnabled()
+        compose.onNodeWithText("12").assertIsDisplayed()
+        save.performClick()
+        compose.runOnIdle { finishVolumeWrite(true) }
+        compose.onNodeWithText("12").assertIsDisplayed()
+        volume.performClick()
         volume.performTextClearance()
         save.performClick()
+        compose.runOnIdle { finishVolumeWrite(true) }
+        compose.onNodeWithText(context.getString(R.string.none)).assertIsDisplayed()
         compose.onNodeWithText("B").performClick()
         compose.onNodeWithText("B").assertIsSelected()
         compose.onNodeWithText(context.getString(R.string.bookshelf_series_auto_recognize)).performClick()
         compose.runOnIdle {
-            assertEquals(listOf(""), volumeWrites)
+            assertEquals(listOf("12", ""), volumeWrites)
             assertEquals(listOf(SeriesChoice.Automatic), seriesWrites)
         }
         compose.onNodeWithText(context.getString(R.string.bookshelf_series_inferred, "B")).assertIsDisplayed()
@@ -130,7 +148,9 @@ class BookReadActionsTest {
         compose.onNodeWithText(context.getString(R.string.bookshelf_series_automatic)).performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithText("1").fetchSemanticsNodes().isNotEmpty() }
         save.performClick()
-        compose.runOnIdle { assertEquals(listOf("", null), volumeWrites) }
+        compose.runOnIdle { finishVolumeWrite(true) }
+        compose.onNodeWithText(context.getString(R.string.bookshelf_series_inferred, "1")).assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf("12", "", null), volumeWrites) }
     }
 
     @Test fun mixedSelectionCanPickEitherNamesakeOrExplicitlyCreateANewSeries() {

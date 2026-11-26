@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,7 +49,7 @@ internal fun BookSeriesEditDialog(
     catalog: BookSeriesCatalog,
     library: SeriesLibrary,
     onSetSeries: (SeriesChoice) -> Unit,
-    onSaveVolume: (String?) -> Unit,
+    onSaveVolume: (String?, (Boolean) -> Unit) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val metadata = entry.metadata
@@ -89,9 +90,13 @@ internal fun BookSeriesEditDialog(
             val inferred by produceState(info?.volumeLabel.takeIf { metadata.seriesVolumeOverride == null }, entry, books, catalog, library) {
                 value = withContext(Dispatchers.Default) { automaticSeriesForEditor(entry, books, catalog, library)?.volumeLabel }
             }
-            VolumeDialog(metadata.seriesVolumeOverride, inferred, onSave = { volume ->
-                onSaveVolume(volume)
-                page = SeriesEditorPage.Summary
+            var saving by remember { mutableStateOf(false) }
+            VolumeDialog(metadata.seriesVolumeOverride, inferred, saving, onSave = { volume ->
+                saving = true
+                onSaveVolume(volume) { success ->
+                    saving = false
+                    if (success) page = SeriesEditorPage.Summary
+                }
             }, onDismiss = { page = SeriesEditorPage.Summary })
         }
     }
@@ -112,18 +117,18 @@ private fun SeriesEditorRow(@StringRes label: Int, value: String, onClick: () ->
 }
 
 @Composable
-private fun VolumeDialog(override: String?, inferred: String?, onSave: (String?) -> Unit, onDismiss: () -> Unit) {
+private fun VolumeDialog(override: String?, inferred: String?, saving: Boolean, onSave: (String?) -> Unit, onDismiss: () -> Unit) {
     var volume by rememberSaveable { mutableStateOf(override) }
     val automatic = volume == null
     HoshiAlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!saving) onDismiss() },
         title = { Text(stringResource(R.string.bookshelf_series_edit_volume)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
                     value = volume ?: inferred.orEmpty(),
                     onValueChange = { volume = it },
-                    enabled = !automatic,
+                    enabled = !automatic && !saving,
                     singleLine = true,
                     label = { Text(stringResource(R.string.bookshelf_series_volume)) },
                     supportingText = {
@@ -133,7 +138,7 @@ private fun VolumeDialog(override: String?, inferred: String?, onSave: (String?)
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(automatic, role = Role.Checkbox) { useAutomatic ->
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(automatic, enabled = !saving, role = Role.Checkbox) { useAutomatic ->
                         volume = if (useAutomatic) null else inferred.orEmpty()
                     },
                     verticalAlignment = Alignment.CenterVertically,
@@ -144,7 +149,7 @@ private fun VolumeDialog(override: String?, inferred: String?, onSave: (String?)
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(volume) }) { Text(stringResource(R.string.action_save)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        confirmButton = { TextButton(enabled = !saving, onClick = { onSave(volume) }) { Text(stringResource(R.string.action_save)) } },
+        dismissButton = { TextButton(enabled = !saving, onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }

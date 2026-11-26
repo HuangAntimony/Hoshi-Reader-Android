@@ -10,6 +10,19 @@ Each slice preserves current behavior except for changes required by the task.
 
 ## High priority
 
+### Limit bookshelf refreshes to the books and shelves that changed
+
+Book renames, profile and reading-status edits, shelf membership changes, and manual reordering
+in `BookshelfViewModel` still call `reloadBookEntriesSync`. Re-entering an already loaded Books
+tab can also take this path. Each refresh reads library-wide reading state and cover sources
+and schedules a remote listing. A single-book sync import separately refreshes all reading states.
+Moving one book reads all memberships, checks all books again when saving, then reloads the
+bookshelf. Saving a custom book order also enumerates all books to validate membership before
+refreshing. Use the affected entries or shelves returned by storage
+for local edits, preserve concurrent membership checks, and distinguish a current snapshot from
+one invalidated by external changes when the tab reopens. Verify storage reads and remote load
+counts with a large fixture.
+
 ### Reduce Compose business orchestration
 
 `features/backup/BackupSettingsView.kt` coordinates backup/restore and sync from

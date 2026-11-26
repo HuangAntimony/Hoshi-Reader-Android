@@ -251,7 +251,9 @@ Validation guidance and failure injection methods are in
   The per-book volume override remains in
   local metadata (null for automatic, empty for no label). Archive and restore preserve the book’s
   membership key and volume override. Android book backups include the series library alongside the books.
-  These fields are local to Android.
+  These fields are local to Android. Series edits publish the committed volume or series library to
+  the loaded bookshelf. Inference runs off the UI thread and reuses parsed titles. Overlapping
+  shelf loads and reader returns preserve edits committed since their snapshots began.
 - Shelf identity uses NFC (`syncKey`): trim new name input, then use the canonical
   name for duplicate checks, creation, rename, move targets and published UI state.
   Existing identity lookups normalize without trimming stored names.

@@ -8,7 +8,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 ### Added
 
 - Expand **Series** on the Books home to browse books in volume order, even when Japanese author names are spaced differently across volumes. Series recognition handles subtitled first volumes and Roman numerals, including I and V before Japanese subtitles. Spine bookmarks show volume numbers or part labels such as 上 and 下.
-- Long-press a book or select several books to add them to an existing or new series. Long-press the series card to rename it for current and future volumes or to remove it while keeping its books. Empty series disappear from the picker. You can edit each book’s volume separately.
+- Long-press a book or select several books to add them to an existing or new series. Long-press the series card to rename it for current and future volumes or to remove it while keeping its books. Empty series disappear from the picker. Saving a book’s volume updates both the number in the editor and its position in the series.
 - Long-press and drag a book in a custom shelf to preview the new order. In Spines view the cover folds back as you drag, and neighboring spines wrap across rows according to their widths. Release to save the order for Hoshi Drive sync, or use **⋯** to restore the library order.
 - Choose or edit a completion date, including “Date unknown,” for local books and cloud books with a known length.
 - When marking a local book as finished or editing its completion date, you can remove its EPUB across synced devices while keeping the cover and reading history.

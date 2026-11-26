@@ -74,7 +74,7 @@ class BookshelfImportProgressTest {
         var observeImport = false
         val interruptedStates = mutableListOf<BookshelfUiState>()
         try {
-            instrumentation.runOnMainSync { viewModel = BookshelfViewModel(repository, storage) }
+            instrumentation.runOnMainSync { viewModel = BookshelfViewModel(repository, storage, Dispatchers.Default) }
             initialized = true
             compose.setContent {
                 val state by viewModel.uiState.collectAsState()

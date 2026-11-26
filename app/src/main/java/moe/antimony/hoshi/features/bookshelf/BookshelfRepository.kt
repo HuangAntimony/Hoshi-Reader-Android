@@ -82,14 +82,14 @@ internal interface BookshelfRepository {
     suspend fun createShelf(name: String)
     suspend fun createShelfAndMoveBooks(name: String, bookIds: Set<String>): List<BookShelf>?
     suspend fun deleteShelf(name: String)
-    suspend fun updateSeriesLibrary(transform: (SeriesLibrary) -> SeriesLibrary)
+    suspend fun updateSeriesLibrary(transform: (SeriesLibrary) -> SeriesLibrary): SeriesLibrary
     suspend fun renameShelf(oldName: String, newName: String)
     suspend fun reorderShelves(expectedOrder: List<String>, newOrder: List<String>): Boolean
     suspend fun setShelfBookOrder(shelf: BookShelf, folders: List<String>?): Boolean
     suspend fun markRead(entry: BookEntry, completedDate: Long)
     suspend fun updateCompletionDate(entry: BookEntry, date: Long)
     suspend fun markUnread(entry: BookEntry)
-    suspend fun setSeriesVolume(entry: BookEntry, volume: String?)
+    suspend fun setSeriesVolume(entry: BookEntry, volume: String?): BookMetadata?
     suspend fun renameBook(entry: BookEntry, title: String?)
     suspend fun setBookProfile(entry: BookEntry, profileId: String?)
     suspend fun updateViewSettings(transform: (BookshelfSettings) -> BookshelfSettings): BookshelfSettings

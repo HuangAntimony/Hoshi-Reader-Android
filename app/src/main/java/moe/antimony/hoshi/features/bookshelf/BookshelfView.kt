@@ -542,7 +542,7 @@ fun BookshelfView(
             BookSeriesEditDialog(
                 entry, uiState.bookEntries, uiState.seriesCatalog, uiState.seriesLibrary,
                 onSetSeries = { choice -> booksViewModel.assignSeries(setOf(id), choice) },
-                onSaveVolume = { volume -> booksViewModel.setSeriesVolume(entry, volume) },
+                onSaveVolume = { volume, done -> booksViewModel.setSeriesVolume(entry, volume, done) },
                 onDismiss = { seriesCandidateId = null },
             )
         }

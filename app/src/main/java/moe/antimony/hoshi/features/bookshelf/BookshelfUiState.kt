@@ -73,7 +73,7 @@ internal fun BookshelfUiState.updatedSeriesCatalog(
         replacement.metadata.author != previous.metadata.author ||
         replacement.metadata.seriesMembershipKey != previous.metadata.seriesMembershipKey ||
         replacement.metadata.seriesVolumeOverride != previous.metadata.seriesVolumeOverride
-    ) return resolveBookSeries(entries, seriesLibrary)
+    ) return resolveBookSeries(entries, seriesLibrary, seriesCatalog.parsedTitles)
 
     // Opening a book normally changes only its access time. Reuse the library's inference.
     val key = seriesCatalog.byBookId[bookId]?.groupKey ?: return seriesCatalog

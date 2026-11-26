@@ -55,7 +55,7 @@ class BookshelfViewModelTest {
         val storage = SyncStorage(root, books, dispatcher)
         storage.syncEnabled = { false }
         val repository = FakeBookshelfRepository()
-        val viewModel = BookshelfViewModel(repository, storage)
+        val viewModel = BookshelfViewModel(repository, storage, dispatcher)
         val gates = List(3) { CompletableDeferred<Unit>() }
         var imported = 0
         try {
@@ -1198,6 +1198,53 @@ class BookshelfViewModelTest {
         assertEquals(listOf("second"), viewModel.uiState.value.sections.first { it.isReading }.books.map { it.metadata.id })
     }
 
+    @Test fun editingVolumeUpdatesTheCatalogWithoutReloadingAndSurvivesAnOlderSnapshot() {
+        val first = bookEntry("book-a").let { it.copy(metadata = it.metadata.copy(title = "River 1")) }
+        val second = bookEntry("book-b").let { it.copy(metadata = it.metadata.copy(title = "River 2")) }
+        val books = listOf(first, second)
+        val gate = CompletableDeferred<Unit>()
+        val plans = ArrayDeque(listOf(FakeBookshelfRepository.LoadPlan(null, books), FakeBookshelfRepository.LoadPlan(gate, books)))
+        val repository = FakeBookshelfRepository(entries = books, loadPlans = plans)
+        val model = BookshelfViewModel(repository, testScope())
+        model.reloadBookEntries()
+        model.reloadBookEntries()
+        val key = model.uiState.value.seriesCatalog.groups.single().key
+        model.renameSeries(key, "Renamed")
+        model.setSeriesVolume(first, "5")
+        assertEquals(2, repository.loadRequests.size)
+        fun orderedVolumes() = model.uiState.value.seriesCatalog.run {
+            groups.single().books.map { byBookId.getValue(it.metadata.id).volumeLabel }
+        }
+        assertEquals(listOf("2", "5"), orderedVolumes())
+        gate.complete(Unit)
+        assertEquals("Renamed", model.uiState.value.seriesCatalog.groups.single().displayName)
+        assertEquals(listOf("2", "5"), orderedVolumes())
+        model.setSeriesVolume(first, "")
+        assertEquals("", model.uiState.value.bookEntries.single { it.metadata.id == first.metadata.id }.metadata.seriesVolumeOverride)
+        model.setSeriesVolume(first, null)
+        assertEquals(listOf("1", "2"), orderedVolumes())
+    }
+
+    @Test fun seriesEditsInAThousandBookLibraryDoNotRequestAnotherLibraryOrDriveLoad() {
+        val books = (1..1000).map { bookEntry("book-$it") }
+        val repository = FakeBookshelfRepository(entries = books)
+        val model = BookshelfViewModel(repository, testScope())
+        model.reloadBookEntries()
+        val titles = model.uiState.value.seriesCatalog.parsedTitles
+        model.assignSeries(setOf("book-1", "book-2"), SeriesChoice.New("Cycle"))
+        val key = model.uiState.value.seriesCatalog.groups.single { it.displayName == "Cycle" }.key
+        model.renameSeries(key, "Renamed")
+        model.setSeriesVolume(books.first(), "4")
+        assertEquals("4", model.uiState.value.seriesCatalog.byBookId.getValue("book-1").volumeLabel)
+        assertEquals("Renamed", model.uiState.value.seriesCatalog.groups.single { it.key == key }.displayName)
+        model.removeSeries(key)
+        assertFalse(model.uiState.value.seriesCatalog.groups.any { it.key == key })
+        assertEquals(books.size, titles.size)
+        assertTrue(model.uiState.value.seriesCatalog.parsedTitles.all { (name, parsed) -> titles[name] === parsed })
+        assertEquals(1, repository.loadRequests.size)
+        assertEquals(1, repository.remoteLoadRequests.size)
+    }
+
     @Test fun seriesCatalogTracksManualEditsOpenedEntriesAndReaderDeletion() {
         val entry = bookEntry("book-a").let { it.copy(metadata = it.metadata.copy(epub = "book.epub")) }
         val repository = FakeBookshelfRepository(entries = listOf(entry))
@@ -1408,7 +1455,7 @@ class BookshelfViewModelTest {
                 FakeBookshelfRepository.LoadPlan(reloadGate, listOf(entry, added)),
             )),
         )
-        val viewModel = BookshelfViewModel(repository, storage)
+        val viewModel = BookshelfViewModel(repository, storage, dispatcher)
         try {
             runCurrent()
             viewModel.onBookshelfVisible()
@@ -2374,6 +2421,7 @@ class BookshelfViewModelTest {
             loadRequests += sortOption
             migrationProgressEvents.forEach(onLegacyBookMigrationProgress)
             val plan = loadPlans.removeFirstOrNull()
+            val savedSeries = seriesLibrary
             plan?.gate?.await()
             return BookshelfLoadResult(
                 entries = plan?.entries ?: entries,
@@ -2382,7 +2430,7 @@ class BookshelfViewModelTest {
                 coverSourcesById = coverSourcesById,
                 shelves = shelves,
                 settings = plan?.settings ?: settings,
-                seriesLibrary = seriesLibrary,
+                seriesLibrary = savedSeries,
             )
         }
 
@@ -2518,16 +2566,18 @@ class BookshelfViewModelTest {
 
         private var seriesLibrary = SeriesLibrary()
 
-        override suspend fun updateSeriesLibrary(transform: (SeriesLibrary) -> SeriesLibrary) {
+        override suspend fun updateSeriesLibrary(transform: (SeriesLibrary) -> SeriesLibrary): SeriesLibrary {
             localUpdateError?.let { throw it }
             seriesLibrary = transform(seriesLibrary)
+            return seriesLibrary
         }
 
-        override suspend fun setSeriesVolume(entry: BookEntry, volume: String?) {
-            entries = entries.map {
-                if (it.metadata.id != entry.metadata.id) it
-                else it.copy(metadata = it.metadata.copy(seriesVolumeOverride = volume))
-            }
+        override suspend fun setSeriesVolume(entry: BookEntry, volume: String?): BookMetadata? {
+            localUpdateError?.let { throw it }
+            val current = entries.find { it.metadata.id == entry.metadata.id } ?: return null
+            val saved = current.metadata.copy(seriesVolumeOverride = volume?.trim())
+            entries = entries.map { if (it == current) it.copy(metadata = saved) else it }
+            return saved
         }
 
         override suspend fun renameBook(entry: BookEntry, title: String?) {
