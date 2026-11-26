@@ -143,6 +143,54 @@ class TitleSeriesGroupingTest {
     }
 
     @Test
+    fun aConstantSubtitleInsideTheSharedHeadingDoesNotMergeNumberedBranches() {
+        val name = "街の郵便屋 ~門扉を開くまで~"
+        val books = arrayOf("$name 第一部 森の道I", "$name 第一部 森の道II",
+            "$name 第二部 星の丘I", "$name 第二部 星の丘II")
+        val groups = classify(*books)
+        assertEquals("$name 第一部 森の道", groups[books.first()])
+        assertEquals("$name 第二部 星の丘", groups[books.last()])
+    }
+
+    @Test
+    fun upperAndLowerPartsCorroborateTheirFullSharedBookTitle() {
+        val name = "紙通信"
+        val books = arrayOf("海通信", "星通信", "窓通信", "$name 上", "$name 下")
+        val groups = classify(*books)
+        assertEquals(name, groups["$name 上"])
+        assertEquals(name, groups["$name 下"])
+    }
+
+    @Test
+    fun aShortSharedHeadingThatAccountsForMostOfBothTitlesDoesNotNeedPunctuation() {
+        val name = "風日記"
+        for ((left, right) in listOf("霞" to "露", "（霞）" to "（露）")) {
+            val books = arrayOf(name + left, name + right)
+            assertEquals(books.associateWith { name }, classify(*books))
+        }
+    }
+
+    @Test
+    fun preserveCommonTitlePunctuationWhenTheLexicalNameIsIdentical() {
+        val name = "氷原通信!"
+        val books = arrayOf("${name}1 霜の道", "${name}2 氷原通信と風", "${name}3 雲の道")
+        assertEquals(books.associateWith { name }, classify(*books))
+    }
+
+    @Test
+    fun decoratingASharedSubtitleCannotOutrankTheSharedTitleAtTheStart() {
+        val name = "星図を描く人々"
+        for ((open, close) in listOf("~" to "~", "【" to "】", "〈" to "〉", "" to "")) {
+            val suffix = "${open}遠い北の観測日誌${close}"
+            val unnumbered = arrayOf("$name 夏至 $suffix", "$name 冬空 $suffix", "$name 初雪 $suffix")
+            assertEquals(unnumbered.associateWith { name }, classify(*unnumbered))
+            val numbered = arrayOf("$name: 2 $suffix", "$name／3 $suffix", "$name 4 $suffix",
+                "$name $suffix", "$name $suffix 別装: 2", "$name $suffix 別装: 4")
+            assertEquals(numbered.associateWith { name }, classify(*numbered))
+        }
+    }
+
+    @Test
     fun recognizesAnExactMiddleSeriesNameWithIndependentTitlesAndConflictingCredits() {
         val books = listOf(
             DiscoveryBook("1", "冬の実験 【風待ち観測所】 春風", null),

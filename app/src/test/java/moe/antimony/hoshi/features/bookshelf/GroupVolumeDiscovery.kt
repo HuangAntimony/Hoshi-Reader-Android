@@ -6,7 +6,8 @@ private const val kanjiDigits = "〇零一二三四五六七八九十百千壱�
 private const val digits = """[0-9]+(?:\.[0-9]+)?"""
 private val token = Regex("""$digits|[$kanjiDigits]+|(?<![A-Za-z])[IVXLCDM]+(?![A-Za-z])""")
 internal val ordinalOnly = Regex("""(?:第|(?i:vol(?:ume)?)\.?|#)?\s*(?:$digits|[$kanjiDigits]+|[IVXLCDM]+)\s*(?:巻|冊|部)?""")
-internal val leadingOrdinal = Regex("""^(?:第|(?i:vol(?:ume)?)\.?|#)\s*(?:$digits|[$kanjiDigits]+|[IVXLCDM]+(?![A-Za-z]))""")
+private val leadingOrdinal = Regex("""^(?:第|(?i:vol(?:ume)?)\.?|#)\s*($digits|[$kanjiDigits]+|[IVXLCDM]+(?![A-Za-z]))""")
+private val leadingBareNumber = Regex("""^(?:$digits|[IVXLCDM]+(?![A-Za-z]))""")
 private val range = Regex("""($digits)\s*巻?\s*[-―–—~〜]\s*(?:第\s*)?($digits)(?:\s*巻)?(?=$|[\s)】〉\]]|合本|セット)""")
 private val collection = Regex("""合本|セット版|全\s*[0-9]+\s*巻""")
 private val part = Regex("""(?:^|[\s(【〈\[]|(?<=[0-9巻]))([上中下前後])(?:巻|編)?(?=$|[\s)】〉\]])""")
@@ -20,12 +21,20 @@ private val dimensional = Regex("""^(?:歳|才|年|月|日|円|人|万|億|千|�
 private val embeddedPrefix = Regex("""(?:レベル|level|lv\.?|西暦|年齢|\bver(?:sion)?\.?)\s*$""", RegexOption.IGNORE_CASE)
 private val address = Regex("""(?:[a-z]+://|www\.)[^\s　]+""", RegexOption.IGNORE_CASE)
 // Standard subtractive Roman notation. A magnitude is not a catalog-specific volume limit.
-internal val romanNumeral = Regex("""M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})""")
+private val romanNumeral = Regex("""M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})""")
 private val romanDigit = mapOf('I' to 1, 'V' to 5, 'X' to 10, 'L' to 50, 'C' to 100, 'D' to 500, 'M' to 1000)
 private val japaneseDigit = "零一二三四五六七八九"
 private val normalizedKanji = "〇壱弐参肆伍陸漆捌玖拾".zip("零一二三四五六七八九十").toMap()
 
 private fun compact(text: String) = text.filter(Char::isLetterOrDigit).lowercase()
+
+internal fun leadingVolumeNumber(text: String): String? {
+    val marked = leadingOrdinal.find(text)
+    if (marked != null) return volumeNumber(marked.groupValues[1])
+    val bare = leadingBareNumber.find(text) ?: return null
+    if (dimensional.containsMatchIn(text.substring(bare.range.last + 1))) return null
+    return volumeNumber(bare.value)
+}
 
 private fun volumeNumber(text: String): String? {
     text.toBigDecimalOrNull()?.let { return it.stripTrailingZeros().toPlainString() }

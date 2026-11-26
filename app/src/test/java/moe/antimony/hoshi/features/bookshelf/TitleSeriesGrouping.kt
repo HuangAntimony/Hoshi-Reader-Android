@@ -3,7 +3,6 @@ package moe.antimony.hoshi.features.bookshelf
 private val standalonePart = Regex("""(?:\s+|[〈(【\[])[上中下前後](?:巻|編)?[〉)】\]]?$""")
 private val tailOfDecimal = Regex("""[0-9]+(?:\.[0-9]+)?$""")
 private val tailOfRoman = Regex("""(?<![a-zA-Z])[IVXLCDM]+$""")
-private val romanAtStart = Regex("""^[IVXLCDM]+(?![A-Za-z])""")
 private val volumeMarker = Regex("""(?:第|その|(?<![a-z])vol(?:ume)?\.?)\s*$""", RegexOption.IGNORE_CASE)
 private val word = Regex("""\S+""")
 private val creditsSeparator = Regex("""[、,;/&]""")
@@ -18,8 +17,8 @@ private data class Work(val book: DiscoveryBook, val title: DiscoveryTitle) {
     val credits = creditsSeparator.split(foldSeriesText(book.author.orEmpty())).map(::key).filter(String::isNotEmpty).toSet()
 }
 
-/** Keep the spelling for display and the original boundaries for assessing a match. */
-private class Edge(val work: Work, val text: String, val reverse: Boolean = false, val isolatedWord: Boolean = false) {
+/** Retain the original spelling when a shared string is used as the display name. */
+private class Edge(val work: Work, val text: String, val reverse: Boolean = false) {
     private val oriented = if (reverse) text.reversed() else text
     private val positions = positions(oriented)
     val index = key(oriented)
@@ -34,18 +33,14 @@ private class Edge(val work: Work, val text: String, val reverse: Boolean = fals
         return oriented[pos].isLatinLetter() && oriented.getOrNull(pos + 1)?.isLatinLetter() == true
     }
 
-    fun evidence(length: Int): Evidence {
+    fun followingNumber(length: Int): String? {
+        if (reverse) return null
         val last = positions[length - 1]
-        val rest = oriented.substring(last + 1)
-        val remaining = rest.trimStart()
-        val next = remaining.firstOrNull() ?: return if (isolatedWord) Evidence.Boundary else Evidence.Delimited
-        val roman = romanAtStart.find(remaining)?.value
-        if (!reverse && (next.isDigit() || leadingOrdinal.containsMatchIn(remaining) || roman != null && romanNumeral.matches(roman))) {
-            return Evidence.Numbered
-        }
-        val separated = !rest.first().isLetter() &&
-            !(rest.first().isWhitespace() && next.isLatinLetter() && oriented[last].isLatinLetter())
-        return if (separated) Evidence.Boundary else Evidence.Substring
+        // A decimal continuation belongs to the number already in the candidate.
+        val rest = text.substring(last + 1)
+        if (text[last].isDigit() && (rest.firstOrNull()?.isDigit() == true ||
+                rest.startsWith('.') && rest.getOrNull(1)?.isDigit() == true)) return null
+        return leadingVolumeNumber(rest.dropWhile { !it.isLetterOrDigit() && it != '#' })
     }
 }
 
@@ -65,11 +60,9 @@ private fun edges(work: Work): List<Edge> = buildList {
         if (fragment.none { it.isLetter() && !it.isLatinLetter() }) continue
         val unwrapped = pairedTitleText.matchEntire(fragment)?.value?.let { it.drop(1).dropLast(1) } ?: fragment
         val core = unwrapped.trim { it in " -~〜—–" }
-        if (core.isNotEmpty() && core != text) add(Edge(work, core, isolatedWord = core == fragment))
+        if (core.isNotEmpty() && core != text) add(Edge(work, core))
     }
 }
-
-private enum class Evidence { Substring, Boundary, Delimited, Numbered }
 
 private fun withoutOrdinalSeparator(value: String): String {
     val trimmed = value.trimEnd { it in " ([〈【#:" }
@@ -82,9 +75,12 @@ private fun withoutOrdinalSeparator(value: String): String {
 
 private class Pattern(val name: String) {
     // A title can expose the same phrase in multiple ways. Each book gets only one vote.
-    val hits = mutableMapOf<Work, Evidence>()
-    fun add(work: Work, evidence: Evidence) {
-        hits[work] = maxOf(evidence, hits[work] ?: Evidence.Substring)
+    val hits = mutableMapOf<Work, MutableSet<String>>()
+    // Read after indexing so duplicate copies of a normalized title count once.
+    val titles by lazy { hits.keys.filterNot { it.title.bonus }.mapTo(mutableSetOf()) { it.identity } }
+    fun add(work: Work, number: String?) {
+        val observed = hits.getOrPut(work) { mutableSetOf() }
+        if (number != null) observed.add(number)
     }
 }
 
@@ -114,70 +110,109 @@ private fun collectPatterns(edges: List<Edge>, reverse: Boolean, patterns: Mutab
             if (length > edge.index.length) break
             val name = names[edge.index.take(length)] ?: continue
             if (edge.cutsWord(length)) continue
-            patterns.getOrPut(key(name)) { Pattern(name) }.add(edge.work, edge.evidence(length))
+            patterns.getOrPut(key(name)) { Pattern(name) }.add(edge.work, edge.followingNumber(length))
         }
     }
 }
 
 private data class Match(
     val series: DiscoverySeries,
-    val spelling: String,
-    val evidence: Evidence,
+    val text: String,
+    val completeTitle: Boolean,
+    val numbered: Boolean,
+    val starts: Int,
+    val differentHeads: Boolean,
     val support: Int,
     val matchesVolume: Boolean,
 ) {
-    val nameLength = spelling.count(Char::isLetter)
+    val nameLength = text.count(Char::isLetter)
 }
 
 private fun mostSpecific(options: List<Match>, retired: Set<DiscoverySeries>): DiscoverySeries? {
-    val active = options.filter { it.series !in retired }
+    val available = options.filter { it.series !in retired }
+    // A recurring name inside two identically formatted editions can also be
+    // witnessed by other, differently titled works.
+    val active = available.filterNot { outer ->
+        !outer.completeTitle && available.any { inner ->
+            inner.differentHeads && inner.support > outer.support && inner.nameLength < outer.nameLength &&
+                outer.text.indexOf(inner.text) > 0 && !outer.text.endsWith(inner.text)
+        }
+    }
     val numbered = active.filter { it.matchesVolume }
     val contenders = numbered.ifEmpty { active }
     return contenders.firstOrNull { candidate ->
         contenders.none { longer ->
-            longer.evidence >= Evidence.Boundary && longer.nameLength > candidate.nameLength &&
-                longer.spelling.startsWith(candidate.spelling)
+            val extension = longer.nameLength - candidate.nameLength
+            // Reusing an unnumbered branch should account for at least as much
+            // shared text as the extra series name costs to introduce.
+            extension > 0 && longer.text.startsWith(candidate.text) &&
+                (longer.completeTitle || longer.numbered || extension.toLong() * longer.support >= longer.nameLength)
         }
     }?.series
 }
 
 internal fun discoverSeries(books: List<DiscoveryBook>): Map<String, DiscoverySeries> {
     val works = books.map { Work(it, DiscoveryTitle(it.title)) }
-    val completeTitles = works.filterNot { it.title.bonus }.mapTo(mutableSetOf()) { it.identity }
+    val completeTitles = works.filterNot { it.title.bonus }.mapTo(mutableSetOf()) { it.workWithoutPart }
     val edges = works.flatMap(::edges)
     val patterns = mutableMapOf<String, Pattern>()
     collectPatterns(edges, false, patterns)
     collectPatterns(edges, true, patterns)
+    val byText = patterns.values.groupBy { it.name.filter(Char::isLetterOrDigit).lowercase() }
+    val spellingVariants = patterns.keys.groupBy { name -> name.trimEnd { !it.isLetterOrDigit() } }
     val choices = mutableMapOf<Work, MutableList<Match>>()
     for ((spelling, pattern) in patterns) {
-        val seeds = pattern.hits.filterKeys { !it.title.bonus }
-        val support = seeds.keys.distinctBy { it.identity }.size
+        val seeds = pattern.hits.keys.filterNot { it.title.bonus }
+        val distinct = seeds.distinctBy { it.identity }
+        val support = distinct.size
         if (support < 2) continue
-        val evidence = seeds.entries.groupBy({ it.key.identity }, { it.value }).values
-            .map { it.max() }.sortedDescending()[1]
-        val length = pattern.name.count(Char::isLetter)
-        val weak = length < 4 && evidence == Evidence.Substring
-        // A recurring short fragment needs three different works sharing a credit.
-        // Keep independent author cohorts apart even if their display names coincide.
-        val cohorts = if (weak) seeds.keys.flatMap { w -> w.credits.map { it to w.workWithoutPart } }
+        // A title and subtitle present in exactly the same works still identify
+        // that family when an edition prints them together before its number.
+        val text = spelling.filter(Char::isLetterOrDigit)
+        val repeatsSameNames = (1 until text.length).any { i ->
+            val headings = byText[text.take(i)] ?: return@any false
+            val subtitles = byText[text.drop(i)] ?: return@any false
+            headings.any { head -> head.titles.size > support && subtitles.any { it.titles == head.titles } &&
+                head.titles.containsAll(pattern.titles) }
+        }
+        if (repeatsSameNames) continue
+        val completeTitle = spelling in completeTitles
+        val numberedWorks = distinct.filter { pattern.hits.getValue(it).isNotEmpty() }
+        val numbered = numberedWorks.size >= 2 && numberedWorks.flatMap { pattern.hits.getValue(it) }.distinct().size >= 2
+        val starts = distinct.count { it.identity.startsWith(spelling) }
+        val differentHeads = distinct.asSequence().map { it.identity.substringBefore(spelling).filter(Char::isLetterOrDigit) }
+            .distinct().take(2).count() == 2
+        val length = spelling.count(Char::isLetter)
+        val weak = length < 4 && !completeTitle && !numbered
+        // A short common ending needs three works by the same contributor.
+        // Two titles can establish a common heading when it accounts for most of each.
+        val cohorts = if (weak) seeds.flatMap { w -> w.credits.map { it to w.workWithoutPart } }
             .groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
-            .filterValues { it.size >= 3 } else emptyMap()
-        for ((work, local) in pattern.hits) {
+            .filterValues { titles -> titles.size >= 3 || titles.size == 2 && titles.all {
+                it.startsWith(spelling) && length * 2 > it.count(Char::isLetterOrDigit)
+            } } else emptyMap()
+        // Keep a shared heading's printed spelling (such as a final exclamation mark)
+        // across equivalent text matches. This only sets the display name.
+        val variants = spellingVariants.getValue(spelling.trimEnd { !it.isLetterOrDigit() })
+        val sharedSpelling = variants.filter { variant ->
+            variant.startsWith(spelling) && variant.length > spelling.length && distinct.all { it.identity.startsWith(variant) }
+        }.maxByOrNull(String::length)
+        val displayName = sharedSpelling?.let { patterns.getValue(it).name } ?: pattern.name
+        for ((work, numbers) in pattern.hits) {
             val credit = if (weak) {
                 val possible = work.credits.filter(cohorts::containsKey)
                 if (possible.map { cohorts.getValue(it) }.distinct().size != 1) continue
                 possible.min()
             } else null
-            val corroborated = if (spelling in completeTitles) maxOf(evidence, Evidence.Delimited) else evidence
-            val match = Match(DiscoverySeries(pattern.name, credit), spelling, corroborated,
-                cohorts[credit]?.size ?: support, matchesVolume = local == Evidence.Numbered && evidence == Evidence.Numbered)
+            val match = Match(DiscoverySeries(displayName, credit), text, completeTitle, numbered,
+                starts, differentHeads, cohorts[credit]?.size ?: support, matchesVolume = numbered && numbers.isNotEmpty())
             choices.getOrPut(work) { mutableListOf() }.add(match)
         }
     }
     // Nested names are resolved by containment. For competing, unrelated phrases,
     // use whole-title or volume evidence from the catalog, then independent support.
-    val rank = compareByDescending<Match> { it.evidence >= Evidence.Delimited }
-        .thenByDescending { it.support }.thenByDescending { it.nameLength }.thenBy { it.series.key }
+    val rank = compareByDescending<Match> { it.completeTitle || it.numbered }
+        .thenByDescending { it.support }.thenByDescending { it.starts }.thenByDescending { it.nameLength }.thenBy { it.series.key }
     val ranked = choices.mapValues { (_, matches) -> matches.sortedWith(rank) }
     val retired = mutableSetOf<DiscoverySeries>()
     while (true) {
