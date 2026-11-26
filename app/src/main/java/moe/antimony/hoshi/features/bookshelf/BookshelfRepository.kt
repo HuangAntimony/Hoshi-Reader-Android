@@ -35,6 +35,7 @@ import moe.antimony.hoshi.features.sync.DriveSyncDataSource
 import moe.antimony.hoshi.features.sync.GoogleDriveApiException
 import moe.antimony.hoshi.features.sync.SyncDirection
 import moe.antimony.hoshi.features.sync.TtuSyncManager
+import moe.antimony.hoshi.features.sync.SyncShelves
 import moe.antimony.hoshi.features.sync.SyncResult
 import moe.antimony.hoshi.features.sync.SyncProvider
 import moe.antimony.hoshi.features.sync.SyncSettingsRepository
@@ -78,7 +79,8 @@ internal interface BookshelfRepository {
     suspend fun removeBookEpub(entry: BookEntry)
     suspend fun bookEpubSize(entry: BookEntry): Long? = null
     suspend fun deleteBooks(entries: Collection<BookEntry>)
-    suspend fun moveBooks(bookIds: Set<String>, shelfName: String?)
+    suspend fun moveBooks(entries: List<BookEntry>, shelfName: String?): Boolean
+    suspend fun loadShelfOrdering(): SyncShelves
     suspend fun createShelf(name: String)
     suspend fun createShelfAndMoveBooks(name: String, bookIds: Set<String>): List<BookShelf>?
     suspend fun deleteShelf(name: String)
@@ -265,19 +267,10 @@ internal class AndroidBookshelfRepository @Inject constructor(
         entries.forEach { deleteBook(it) }
     }
 
-    override suspend fun moveBooks(bookIds: Set<String>, shelfName: String?) = withContext<Unit>(ioDispatcher) {
-        val targetName = shelfName?.syncKey()
-        bookRepository.updateShelves { shelves ->
-            shelves.map { shelf -> shelf.copy(bookIds = shelf.bookIds.filterNot { it in bookIds }) }
-                .map { shelf ->
-                    if (shelf.name.syncKey() == targetName) {
-                        shelf.copy(bookIds = (shelf.bookIds + bookIds).distinct())
-                    } else {
-                        shelf
-                    }
-                }
-        }
-    }
+    override suspend fun moveBooks(entries: List<BookEntry>, shelfName: String?) =
+        bookRepository.moveBooksToShelf(entries, shelfName)
+
+    override suspend fun loadShelfOrdering(): SyncShelves = hoshiSync.store.loadShelves()
 
     override suspend fun createShelf(name: String) = withContext<Unit>(ioDispatcher) {
         val trimmed = name.trim().syncKey()
@@ -325,14 +318,14 @@ internal class AndroidBookshelfRepository @Inject constructor(
 
     override suspend fun renameBook(entry: BookEntry, title: String?) = withContext(ioDispatcher) {
         bookRepository.storageLock.withLock {
-            val metadata = bookRepository.loadMetadata(entry.root) ?: return@withLock
+            val metadata = bookRepository.loadMetadata(entry.root)?.takeIf { it.id == entry.metadata.id } ?: return@withLock
             bookRepository.saveMetadata(entry.root, metadata.copy(renamedTitle = title, modified = System.currentTimeMillis()))
         }
     }
 
     override suspend fun setBookProfile(entry: BookEntry, profileId: String?) = withContext(ioDispatcher) {
         bookRepository.storageLock.withLock {
-            val metadata = bookRepository.loadMetadata(entry.root) ?: return@withLock
+            val metadata = bookRepository.loadMetadata(entry.root)?.takeIf { it.id == entry.metadata.id } ?: return@withLock
             bookRepository.saveMetadata(entry.root, metadata.copy(profileId = profileId))
         }
     }

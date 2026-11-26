@@ -62,7 +62,8 @@ class BookshelfImportProgressTest {
             when (method.name) {
                 "loadBooks" -> {
                     loads.incrementAndGet()
-                    BookshelfLoadResult(entries.toList(), emptyMap(), emptyMap(), emptyList(), BookshelfSettings())
+                    // Keep the numbered imports visible in Unshelved after the batch completes.
+                    BookshelfLoadResult(entries.toList(), emptyMap(), emptyMap(), emptyList(), BookshelfSettings(showSeries = false))
                 }
                 "loadRemoteBooks" -> RemoteBookshelfLoadResult()
                 else -> error("Unexpected repository operation: ${method.name}")

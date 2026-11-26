@@ -260,7 +260,9 @@ Validation guidance and failure injection methods are in
   `BookRepository.saveShelves` rejects canonical-name collisions before sidecar
   writes, preserving shelf order and book memberships when validation fails.
   `BookRepository.reorderShelves` checks the displayed order under the storage
-  lock and updates shelf indexes without rewriting book memberships.
+  lock and updates shelf indexes without rewriting book memberships. Moves between existing shelves
+  validate the destination and all selected book identities before updating their memberships.
+  Structural shelf edits reuse one locked membership snapshot for validation and persistence.
   Book order within each custom shelf lives in `Books/shelf_orders.json` and syncs
   via `SyncShelves.orders`. Each shelf owns a timestamped list of normalized book
   folder keys. Reset publishes a timestamped null. A drop checks the membership
@@ -291,7 +293,10 @@ Validation guidance and failure injection methods are in
   Selecting a whole shelf updates only its members. The unfiltered overview supports
   dragging entire shelves outside selection mode. Custom shelf details use one keyed grid item per book in every layout.
   Each spine spans its measured thickness so the preview and saved order use the same row packing. A drop immediately projects the
-  pending order for that shelf version until the repository reloads the stored order.
+  pending order for that shelf version until the stored order is published. Successful local
+  reorders schedule sync and notify Books to reread the two order tables. A stale drop or a
+  different set of stored shelves requires a full refresh. Applying external shelf changes
+  retains the library-wide invalidation.
   The view sheet reads the current library settings. Each control updates its field
   through `BookshelfSettingsRepository` in tap order. In-flight library loads
   preserve view settings committed since the load began.
@@ -316,7 +321,10 @@ Validation guidance and failure injection methods are in
   Mark Unread resets the bookmark and tombstones live/coalesced archived sessions
   through `BookStatisticsStore` under the shared storage lock; once writes begin,
   both sidecars finish across caller cancellation. Shelf reloads and progress
-  refreshes publish updated action availability together with progress.
+  refreshes publish updated action availability together with progress. After local metadata,
+  reading-status or membership edits, Books reads snapshots for the affected books and updates
+  its loaded entries, series and sections together. Missing or replaced books and overlapping
+  discovery fall back to a full refresh. A single TTU progress import reads that book’s state.
   Opening updates cached recency immediately. Returning refreshes only that
   book's metadata, reading state and cover after joining registered Reader saves;
   return results are versioned per book, so opening another book does not discard

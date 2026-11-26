@@ -40,6 +40,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.test.resetMain
 import moe.antimony.hoshi.epub.BookRepository
+import moe.antimony.hoshi.features.sync.SyncShelves
+import moe.antimony.hoshi.features.sync.Timestamped
 import moe.antimony.hoshi.features.sync.SyncStorage
 
 class BookshelfViewModelTest {
@@ -82,6 +84,9 @@ class BookshelfViewModelTest {
             gates[0].complete(Unit)
             runCurrent()
             assertEquals("Importing 2 / 3...", viewModel.uiState.value.blockingProgressMessage.testString())
+            // An order notification while membership is being discovered joins the final refresh.
+            books.saveShelfList(mapOf("A" to Timestamped(1, 0), "B" to Timestamped(1, 1)))
+            assertTrue(books.reorderShelves(listOf("A", "B"), listOf("B", "A")))
             advanceTimeBy(1_999)
             runCurrent()
             assertTrue(viewModel.uiState.value.isLoading)
@@ -1225,6 +1230,46 @@ class BookshelfViewModelTest {
         assertEquals(listOf("1", "2"), orderedVolumes())
     }
 
+    @Test fun localEditOverlappingAnExternalReloadDiscoversOtherBooks() {
+        val book = bookEntry("edited")
+        val imported = bookEntry("imported")
+        val gate = CompletableDeferred<Unit>()
+        val plans = ArrayDeque(listOf(FakeBookshelfRepository.LoadPlan(null, listOf(book)), FakeBookshelfRepository.LoadPlan(gate, listOf(book))))
+        val repository = FakeBookshelfRepository(entries = listOf(book), loadPlans = plans)
+        val vm = BookshelfViewModel(repository, testScope())
+        vm.reloadBookEntries()
+        vm.reloadBookEntries()
+        repository.entries = listOf(book, imported)
+        vm.renameBook(book, "Renamed")
+        gate.complete(Unit)
+        assertEquals(setOf("Renamed", "imported"), vm.uiState.value.bookEntries.map { it.displayTitle }.toSet())
+        assertEquals(3, repository.loadRequests.size)
+    }
+
+    @Test fun editingLoadedBooksAndShelfOrderDoesNotReloadAThousandUnrelatedBooks() {
+        val books = (1..1000).map { bookEntry("book-$it") }
+        val shelves = listOf(BookShelf("A", emptyList()), BookShelf("B", emptyList()))
+        val repository = FakeBookshelfRepository(entries = books, shelves = shelves, bookReorderGate = CompletableDeferred(true))
+        val vm = BookshelfViewModel(repository, testScope())
+        vm.reloadBookEntries()
+        vm.moveBook(books.first(), "B")
+        vm.renameBook(books.first(), "Edited")
+        vm.setBookProfile(books.first(), "ja")
+        vm.markUnread(books.first())
+        vm.reorderShelves(listOf("A", "B"), listOf("B", "A"))
+        vm.setShelfBookOrder(vm.uiState.value.shelves.first(), listOf("book-1"))
+        assertEquals(1, repository.loadRequests.size)
+        assertEquals(1, repository.remoteLoadRequests.size)
+        val shelf = vm.uiState.value.shelves.first()
+        assertEquals("B", shelf.name)
+        assertEquals(listOf("book-1"), shelf.bookIds)
+        assertEquals(listOf("book-1"), shelf.bookOrder?.value)
+        val book = vm.uiState.value.bookEntries.single { it.metadata.id == "book-1" }
+        assertEquals("Edited", book.displayTitle)
+        assertEquals("ja", book.metadata.profileId)
+        assertTrue(repository.singleBookRequests.all { it == "book-1" })
+    }
+
     @Test fun seriesEditsInAThousandBookLibraryDoNotRequestAnotherLibraryOrDriveLoad() {
         val books = (1..1000).map { bookEntry("book-$it") }
         val repository = FakeBookshelfRepository(entries = books)
@@ -2218,7 +2263,7 @@ class BookshelfViewModelTest {
     fun importedSyncRefreshesProgressWithoutReloadingBooksLikeIos() {
         val entry = bookEntry("book-a")
         val repository = FakeBookshelfRepository(
-            entries = listOf(entry),
+            entries = listOf(entry, bookEntry("untouched")),
             progressById = mapOf("book-a" to 0.0),
             settings = BookshelfSettings(showReading = true),
             syncResult = SyncResult.Imported("book-a", characterCount = 100),
@@ -2237,7 +2282,7 @@ class BookshelfViewModelTest {
             syncAudioBook = false,
         )
 
-        assertEquals(mapOf("book-a" to 0.75), viewModel.uiState.value.bookProgressById)
+        assertEquals(0.75, viewModel.uiState.value.bookProgressById.getValue("book-a"), 0.0)
         assertTrue(viewModel.uiState.value.bookReadingStateById.getValue("book-a").canMarkUnread)
         assertTrue(repository.loadRequests.isEmpty())
         assertEquals(listOf(listOf("book-a")), repository.progressLoadRequests)
@@ -2513,9 +2558,22 @@ class BookshelfViewModelTest {
             deletedEntries += entries
         }
 
-        override suspend fun moveBooks(bookIds: Set<String>, shelfName: String?) {
-            movedBooks += bookIds to shelfName
+        override suspend fun moveBooks(entries: List<BookEntry>, shelfName: String?): Boolean {
+            val ids = entries.mapTo(mutableSetOf()) { it.metadata.id }
+            movedBooks += ids to shelfName
+            this.entries = this.entries.map { book ->
+                if (book.metadata.id !in ids) book else book.copy(metadata = book.metadata.copy(
+                    shelves = shelfName?.let { mapOf(it to Timestamped(1, true)) },
+                ))
+            }
+            shelves = shelves.map { it.copy(bookIds = it.bookIds - ids + if (it.name == shelfName) ids else emptySet()) }
+            return true
         }
+
+        override suspend fun loadShelfOrdering() = SyncShelves(
+            shelves.mapIndexed { index, shelf -> shelf.name to Timestamped<Int?>(1, index) }.toMap(),
+            shelves.mapNotNull { shelf -> shelf.bookOrder?.let { shelf.name to it } }.toMap(),
+        )
 
         override suspend fun createShelf(name: String) {
             createdShelves += name
@@ -2545,8 +2603,11 @@ class BookshelfViewModelTest {
             return true
         }
 
-        override suspend fun setShelfBookOrder(shelf: BookShelf, folders: List<String>?): Boolean =
-            checkNotNull(bookReorderGate).await()
+        override suspend fun setShelfBookOrder(shelf: BookShelf, folders: List<String>?): Boolean {
+            if (!checkNotNull(bookReorderGate).await()) return false
+            shelves = shelves.map { if (it == shelf) it.copy(bookOrder = Timestamped(1, folders)) else it }
+            return true
+        }
 
         override suspend fun removeBookEpub(entry: BookEntry) { removedEpubs += entry }
 
@@ -2583,10 +2644,12 @@ class BookshelfViewModelTest {
         override suspend fun renameBook(entry: BookEntry, title: String?) {
             localUpdateError?.let { throw it }
             renamedBooks += entry to title
+            entries = entries.map { if (it.metadata.id == entry.metadata.id) it.copy(metadata = it.metadata.copy(renamedTitle = title)) else it }
         }
 
         override suspend fun setBookProfile(entry: BookEntry, profileId: String?) {
             profiledBooks += entry to profileId
+            entries = entries.map { if (it.metadata.id == entry.metadata.id) it.copy(metadata = it.metadata.copy(profileId = profileId)) else it }
         }
 
         override suspend fun updateViewSettings(transform: (BookshelfSettings) -> BookshelfSettings): BookshelfSettings {

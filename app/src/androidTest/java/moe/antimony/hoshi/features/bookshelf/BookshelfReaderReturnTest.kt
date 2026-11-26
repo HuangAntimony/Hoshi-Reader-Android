@@ -66,7 +66,8 @@ class BookshelfReaderReturnTest {
         val repository = object : BookshelfRepository by unsupported {
             override suspend fun loadBooks(sortOption: BookSortOption, onLegacyBookMigrationProgress: (LegacyBookMigrationProgress) -> Unit): BookshelfLoadResult {
                 check(++loads == 1) { "Reader return must not reload all 600 books" }
-                return BookshelfLoadResult(entries, mapOf(opened.metadata.id to 0.1), emptyMap(), emptyList(), BookshelfSettings())
+                // Keep the numbered fixtures in Unshelved so we can observe their recent order.
+                return BookshelfLoadResult(entries, mapOf(opened.metadata.id to 0.1), emptyMap(), emptyList(), BookshelfSettings(showSeries = false))
             }
             override suspend fun loadRemoteBooks(localEntries: List<BookEntry>) = RemoteBookshelfLoadResult()
             override suspend fun openBook(entry: BookEntry): BookEntry = withContext(Dispatchers.IO) {

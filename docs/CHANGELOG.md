@@ -29,7 +29,8 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Search your whole library from the Books home, where the field scrolls with your books and stays at the top while you browse matches grouped by shelf in your chosen layout.
 - In Dictionary’s compact search field, tap the inner **×** to type another word while keeping the current definition, or the outer **×** to close the keyboard and return to lookup history.
 - When selecting across shelves and search results, the title shows your total, **Select all** adds the books in the open custom shelf or series, and **⋯** lets you move, mark, or delete the whole selection.
-- Open **Move** to choose or create a shelf for one or more books, or long-press one book to change its profile or reading status directly from its menu.
+- Open **Move** to choose or create a shelf for one or more books. If the destination disappears before the move is saved, the books keep their current shelves.
+- Long-press a book to change its profile or reading status directly from its menu.
 - Under smaller section headings, shelves stay in a cover grid and compact book rows show a title, a lighter author name, and a reading percentage that becomes a check circle during selection.
 - Grid view fits three books per row on more mid-sized screens with side navigation.
 - Books use flat covers in E-ink mode and show page edges and binding on standard displays, including in the three-book stacks above shelf names and in the collapsed Shelves row.

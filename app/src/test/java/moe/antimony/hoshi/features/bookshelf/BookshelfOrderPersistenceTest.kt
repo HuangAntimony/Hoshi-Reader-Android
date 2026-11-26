@@ -2,6 +2,8 @@ package moe.antimony.hoshi.features.bookshelf
 
 import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.Dispatchers
+import moe.antimony.hoshi.features.sync.SyncStorage
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookRepository
@@ -15,6 +17,60 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BookshelfOrderPersistenceTest {
+    @Test
+    fun movingValidatesTheWholeSelectionAndPreservesOtherBooksAndSyncTimestamps() = runBlocking {
+        val files = Files.createTempDirectory("targeted-shelf-move").toFile()
+        try {
+            val repo = BookRepository(files)
+            val books = listOf("a", "b", "c").map { id ->
+                val entry = BookEntry(repo.createBookDirectory(id), BookMetadata(id, lastAccess = 0.0))
+                repo.saveMetadata(entry.root, entry.metadata)
+                entry
+            }
+            val (first, second, untouched) = books
+            repo.saveShelves(listOf(BookShelf("Old", books.map { it.metadata.id }), BookShelf("で", emptyList())))
+            val updated = repo.loadMetadata(first.root)!!.copy(author = "New author", shelves = mapOf("Old" to Timestamped(Long.MAX_VALUE - 5, true)))
+            repo.saveMetadata(first.root, updated)
+            val other = untouched.root.resolve("metadata.json").readBytes()
+            assertFalse(repo.moveBooksToShelf(books, "Deleted shelf"))
+            val replaced = second.copy(metadata = second.metadata.copy(id = "stale"))
+            assertFalse(repo.moveBooksToShelf(listOf(first, replaced), "で"))
+            assertEquals(updated, repo.loadMetadata(first.root))
+            assertTrue(repo.moveBooksToShelf(listOf(first, second), "で"))
+            val moved = repo.loadMetadata(first.root)!!
+            assertEquals("New author", moved.author)
+            assertEquals(Timestamped(Long.MAX_VALUE - 4, false), moved.shelves?.get("Old"))
+            assertEquals(true, moved.shelves?.get("で")?.value)
+            assertArrayEquals(other, untouched.root.resolve("metadata.json").readBytes())
+            assertTrue(repo.moveBooksToShelf(listOf(first), null))
+            assertEquals(setOf("b"), repo.loadShelves().single { it.name == "で" }.bookIds.toSet())
+        } finally {
+            files.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun sortingLocallyStillSchedulesSyncAndApplyingRemoteOrderInvalidatesTheLibrary() = runBlocking {
+        val files = Files.createTempDirectory("shelf-order-notification").toFile()
+        try {
+            val repo = BookRepository(files)
+            val store = SyncStorage(files, repo, Dispatchers.Unconfined)
+            repo.saveShelves(listOf(BookShelf("A", emptyList()), BookShelf("B", emptyList())))
+            val before = store.booksChanged.value
+            var scheduled = 0
+            store.onChange = { scheduled++ }
+            assertTrue(repo.reorderShelves(listOf("A", "B"), listOf("B", "A")))
+            assertEquals(before, store.booksChanged.value)
+            assertTrue(store.state.shelvesPending)
+            assertEquals(1, scheduled)
+            val persisted = store.loadShelves()
+            store.applyShelves(persisted.copy(shelves = persisted.shelves + ("New" to Timestamped(12L, 2))))
+            assertTrue(store.booksChanged.value > before)
+        } finally {
+            files.deleteRecursively()
+        }
+    }
+
     @Test
     fun anOlderBookOrderDraftCannotUndoASyncOrDropANewMember() = runBlocking {
         val files = Files.createTempDirectory("bookshelf-book-order-stale").toFile()

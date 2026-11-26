@@ -12,16 +12,12 @@ Each slice preserves current behavior except for changes required by the task.
 
 ### Limit bookshelf refreshes to the books and shelves that changed
 
-Book renames, profile and reading-status edits, shelf membership changes, and manual reordering
-in `BookshelfViewModel` still call `reloadBookEntriesSync`. Re-entering an already loaded Books
-tab can also take this path. Each refresh reads library-wide reading state and cover sources
-and schedules a remote listing. A single-book sync import separately refreshes all reading states.
-Moving one book reads all memberships, checks all books again when saving, then reloads the
-bookshelf. Saving a custom book order also enumerates all books to validate membership before
-refreshing. Use the affected entries or shelves returned by storage
-for local edits, preserve concurrent membership checks, and distinguish a current snapshot from
-one invalidated by external changes when the tab reopens. Verify storage reads and remote load
-counts with a large fixture.
+Re-entering an already loaded Books tab can trigger a full local load and remote listing.
+Before skipping it, distinguish ordinary tab changes from backup/restore, library changes made
+outside Books, and a change of sync account or provider. Structural shelf operations such as
+rename and removal still rediscover the library after updating all affected memberships.
+Consider returning the confirmed membership changes from storage. Preserve recovery for partial
+writes, unknown changes and stale shelf orders when narrowing these paths.
 
 ### Reduce Compose business orchestration
 

@@ -6,6 +6,9 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
@@ -42,6 +45,8 @@ class SyncStorage @Inject constructor(
     private val booksDirectory get() = filesDir.resolve("Books")
     private val revision = MutableStateFlow(0)
     val booksChanged = revision.asStateFlow()
+    private val localOrderChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    internal val shelfOrderChanged = localOrderChanges.asSharedFlow()
     var onChange: (() -> Unit)? = null
     var syncEnabled: (suspend () -> Boolean)? = null
     var applyReaderState: (suspend (key: String, book: SyncBook, bookmarkChanged: Boolean, audiobookChanged: Boolean, highlightsChanged: Boolean) -> Unit)? = null
@@ -506,9 +511,11 @@ class SyncStorage @Inject constructor(
         }
     }
 
-    suspend fun handleShelvesChange() = transaction {
+    private suspend fun handleShelvesChange(orderOnly: Boolean) = transaction {
         setShelvesPending(true)
-        saveChanges()
+        saveChanges(booksChanged = !orderOnly)
+        if (orderOnly) localOrderChanges.tryEmit(Unit)
+        Unit
     }
 
     suspend fun loadShelves(): SyncShelves = transaction { SyncShelves(books.loadShelfList(), books.loadShelfOrders()) }

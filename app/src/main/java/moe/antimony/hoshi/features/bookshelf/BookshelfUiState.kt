@@ -6,6 +6,7 @@ import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.SeriesLibrary
 import moe.antimony.hoshi.epub.BookSortOption
 import moe.antimony.hoshi.ui.UiText
+import moe.antimony.hoshi.features.sync.SyncShelves
 
 sealed interface ShelfCreationMoveStatus {
     data object Idle : ShelfCreationMoveStatus
@@ -68,12 +69,7 @@ internal fun BookshelfUiState.updatedSeriesCatalog(
 ): BookSeriesCatalog {
     val previous = bookEntries.firstOrNull { it.metadata.id == bookId } ?: return seriesCatalog
     if (replacement == previous) return seriesCatalog
-    if (replacement == null || replacement.metadata.id != bookId ||
-        replacement.displayTitle != previous.displayTitle ||
-        replacement.metadata.author != previous.metadata.author ||
-        replacement.metadata.seriesMembershipKey != previous.metadata.seriesMembershipKey ||
-        replacement.metadata.seriesVolumeOverride != previous.metadata.seriesVolumeOverride
-    ) return resolveBookSeries(entries, seriesLibrary, seriesCatalog.parsedTitles)
+    if (replacement == null || !previous.hasSameSeriesInputs(replacement)) return resolveBookSeries(entries, seriesLibrary, seriesCatalog.parsedTitles)
 
     // Opening a book normally changes only its access time. Reuse the library's inference.
     val key = seriesCatalog.byBookId[bookId]?.groupKey ?: return seriesCatalog
@@ -82,6 +78,58 @@ internal fun BookshelfUiState.updatedSeriesCatalog(
         else group.copy(books = group.books.map { if (it.metadata.id == bookId) replacement else it })
     })
 }
+
+/** Order-only messages never add or delete shelves. A different shelf set needs discovery. */
+internal fun SyncShelves.orderCurrentShelves(current: List<BookShelf>): List<BookShelf>? {
+    val names = shelves.entries.filter { it.value.value != null }.sortedWith(compareBy({ it.value.value }, { it.key }))
+    val byName = current.associateBy { it.name }
+    if (byName.size != names.size) return null
+    return names.map { (name) ->
+        val shelf = byName[name] ?: return null
+        shelf.copy(bookOrder = orders[name])
+    }
+}
+
+internal fun BookshelfUiState.withEditedBooks(
+    snapshots: Map<String, BookshelfBookSnapshot>,
+    membershipChanged: Boolean,
+): BookshelfUiState {
+    val entries = bookEntries.map { snapshots[it.metadata.id]?.entry ?: it }.sortedBooks(sortOption)
+    val reading = bookReadingStateById + snapshots.mapValues { it.value.readingState }
+    val progress = bookProgressById + snapshots.mapValues { it.value.readingState.progress }
+    val updatedShelves = if (!membershipChanged) shelves else shelves.map { shelf ->
+        val added = snapshots.values.filter { it.entry.metadata.shelves?.get(shelf.name)?.value == true }
+        val ids = shelf.bookIds.filterNot { it in snapshots } + added.map { it.entry.metadata.id }
+        if (ids == shelf.bookIds) shelf else shelf.copy(bookIds = ids)
+    }
+    val updatedCatalog = if (snapshots.size == 1) {
+        val (id, snapshot) = snapshots.entries.single()
+        updatedSeriesCatalog(id, snapshot.entry, entries)
+    } else {
+        val needsRecognition = bookEntries.any { old ->
+            val edited = snapshots[old.metadata.id]?.entry
+            edited != null && !old.hasSameSeriesInputs(edited)
+        }
+        if (needsRecognition) resolveBookSeries(entries, seriesLibrary, seriesCatalog.parsedTitles)
+        else seriesCatalog.copy(groups = seriesCatalog.groups.map { group ->
+            if (group.books.none { it.metadata.id in snapshots }) group
+            else group.copy(books = group.books.map { snapshots[it.metadata.id]?.entry ?: it })
+        })
+    }
+    return copy(
+        bookEntries = entries, seriesCatalog = updatedCatalog,
+        bookReadingStateById = reading, bookProgressById = progress,
+        coverSourcesById = coverSourcesById - snapshots.keys + snapshots.values.mapNotNull { snapshot ->
+            snapshot.coverSource?.let { snapshot.entry.metadata.id to it }
+        },
+        canDeleteLocalBookIds = canDeleteLocalBookIds - snapshots.filterValues { it.entry.metadata.epub == null }.keys,
+        shelves = updatedShelves, sections = bookshelfSections(entries, updatedShelves, progress, showReading, sortOption),
+    )
+}
+
+private fun BookEntry.hasSameSeriesInputs(other: BookEntry): Boolean =
+    metadata.id == other.metadata.id && displayTitle == other.displayTitle && metadata.author == other.metadata.author &&
+        metadata.seriesMembershipKey == other.metadata.seriesMembershipKey && metadata.seriesVolumeOverride == other.metadata.seriesVolumeOverride
 
 internal enum class BookshelfMarkAction {
     Read, Unread;
