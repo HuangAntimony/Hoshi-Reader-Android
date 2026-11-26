@@ -71,6 +71,7 @@ import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookReadingState
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookShelf
+import moe.antimony.hoshi.epub.StoredSeries
 import moe.antimony.hoshi.epub.SeriesLibrary
 import moe.antimony.hoshi.epub.BookSortOption
 import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
@@ -1376,6 +1377,49 @@ class BookshelfHomeTest {
         compose.onNodeWithText(text(R.string.bookshelf_restore_series_name)).performClick()
         compose.onNodeWithText(text(R.string.action_save)).performClick()
         compose.onNodeWithText(group.name).assertIsDisplayed()
+    }
+
+    @Test
+    fun removingSeriesFromHomeKeepsBooksAndRetiresThePickerOption() {
+        val book = testBook("kizu", "傷物語", "西尾維新")
+        val books = listOf(book)
+        val key = "${ManualSeriesKeyPrefix}fixture"
+        val legacyEmptyKey = "${ManualSeriesKeyPrefix}empty"
+        val library = SeriesLibrary(
+            series = mapOf(key to StoredSeries("物語"), legacyEmptyKey to StoredSeries("Empty series")),
+            assignments = mapOf(book.metadata.seriesMembershipKey to key),
+        )
+        var state by mutableStateOf(BookshelfUiState(hasLoadedBooks = true, bookEntries = books,
+            sections = bookshelfSections(books), seriesLibrary = library, seriesCatalog = resolveBookSeries(books, library),
+            shelfExpansionState = mapOf(SeriesCollapseKey to true), homeLayout = BookshelfHomeLayout.List))
+        compose.setContent { HoshiReaderTheme {
+            BookshelfFixture(state,
+                onRemoveSeries = { removed ->
+                    val group = state.seriesCatalog.groups.single { it.key == removed }
+                    val updated = state.seriesLibrary.removeSeries(group)
+                    state = state.copy(seriesLibrary = updated, seriesCatalog = resolveBookSeries(books, updated))
+                },
+                onStartSelecting = { state = state.copy(isSelecting = true) },
+                onToggleSelectedBook = { state = state.copy(selectedBookIds = setOf(it.metadata.id)) },
+            )
+        } }
+        val remove = text(R.string.bookshelf_remove_series)
+        val card = compose.onNodeWithText("物語")
+        card.performTouchInput { longClick() }
+        compose.onNodeWithText(remove).performClick()
+        compose.onNodeWithText(text(R.string.action_cancel)).performClick()
+        card.performTouchInput { longClick() }
+        compose.onNodeWithText(remove).performClick()
+        compose.onNode(hasText(remove) and hasAnyAncestor(isDialog())).performClick()
+        card.assertDoesNotExist()
+        chooseHomeAction(R.string.bookshelf_tool_select)
+        compose.onNodeWithText(book.displayTitle).performClick()
+        chooseHomeAction(R.string.bookshelf_set_series)
+        for (name in listOf("物語", "Empty series")) {
+            compose.onNode(hasSetTextAction()).performTextReplacement(name)
+            val create = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.bookshelf_series_create_format, name)
+            compose.onNodeWithText(create).assertIsDisplayed()
+        }
     }
 
     @Test

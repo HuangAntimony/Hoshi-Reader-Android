@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.epub.SeriesLibrary
 import moe.antimony.hoshi.epub.StoredSeries
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookShelf
@@ -698,18 +699,34 @@ internal class BookshelfViewModel : ViewModel {
         }
     }
 
+    // A second action may reach storage before the first one's catalog reload is published.
+    private fun BookshelfUiState.catalogForWrite(library: SeriesLibrary): BookSeriesCatalog =
+        if (seriesLibrary == library) seriesCatalog else resolveBookSeries(bookEntries, library)
+
     fun renameSeries(key: String, name: String) {
         val state = _uiState.value
-        val groups = state.seriesCatalog.groups
-        val group = groups.find { it.key == key } ?: return
         val trimmed = name.trim().syncKey()
-        if (trimmed.isEmpty() || groups.seriesNameTaken(group, trimmed)) return
-        val customName = trimmed.takeUnless { it == group.name.syncKey() }
-        if (customName == state.seriesLibrary.names[key]) return
+        if (trimmed.isEmpty()) return
         launchBookshelfOperation {
             repository.updateSeriesLibrary { library ->
+                val groups = state.catalogForWrite(library).groups
+                val group = groups.find { it.key == key } ?: return@updateSeriesLibrary library
+                if (groups.seriesNameTaken(group, trimmed)) return@updateSeriesLibrary library
+                val customName = trimmed.takeUnless { it == group.name.syncKey() }
+                if (customName == library.names[key]) return@updateSeriesLibrary library
                 val names = if (customName == null) library.names - key else library.names + (key to customName)
                 library.copy(series = library.series + (key to StoredSeries(group.name, group.author)), names = names)
+            }
+            reloadBookEntriesSync()
+        }
+    }
+
+    fun removeSeries(key: String) {
+        val state = _uiState.value
+        launchBookshelfOperation {
+            repository.updateSeriesLibrary { library ->
+                val group = state.catalogForWrite(library).groups.find { it.key == key } ?: return@updateSeriesLibrary library
+                library.removeSeries(group)
             }
             reloadBookEntriesSync()
         }
@@ -720,7 +737,7 @@ internal class BookshelfViewModel : ViewModel {
         val keys = state.bookEntries.filter { it.metadata.id in bookIds }.mapTo(mutableSetOf()) { it.metadata.seriesMembershipKey }
         if (keys.isEmpty()) return
         launchBookshelfOperation {
-            repository.updateSeriesLibrary { library -> library.assignBooks(keys, choice, state.seriesCatalog) }
+            repository.updateSeriesLibrary { library -> library.assignBooks(keys, choice, state.catalogForWrite(library)) }
             if (finishSelection && _uiState.value.selectedBookIds == bookIds) clearSelection()
             reloadBookEntriesSync()
         }

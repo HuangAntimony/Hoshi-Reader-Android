@@ -78,7 +78,6 @@ internal fun BookSeriesEditDialog(
         )
         SeriesEditorPage.Series -> SeriesPickerDialog(
             catalog = catalog,
-            library = library,
             current = current,
             onChoose = { choice ->
                 onSetSeries(choice)

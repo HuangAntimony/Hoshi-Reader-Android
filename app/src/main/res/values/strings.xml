@@ -221,6 +221,9 @@
     <string name="bookshelf_mark_unread_confirmation">This will reset the reading position and clear all reading statistics for this book.</string>
     <string name="bookshelf_reading_shelf">Reading Shelf</string>
     <string name="bookshelf_shelves">Shelves</string>
+    <string name="bookshelf_remove_series">Remove series</string>
+    <string name="bookshelf_remove_series_title">Remove “%1$s”?</string>
+    <string name="bookshelf_remove_series_message">Its books will be set to “No series”. Your books stay on their shelves and keep any volume numbers you set.</string>
     <string name="bookshelf_rename_series">Rename series</string>
     <string name="bookshelf_restore_series_name">Restore original name</string>
     <string name="bookshelf_series_shelf">Series Shelf</string>

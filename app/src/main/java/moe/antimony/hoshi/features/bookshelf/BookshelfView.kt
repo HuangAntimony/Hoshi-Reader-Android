@@ -372,6 +372,7 @@ fun BookshelfView(
         onCreateShelf = { showCreateShelf = true },
         onRenameShelf = { renameShelfCandidate = it },
         onRenameSeries = booksViewModel::renameSeries,
+        onRemoveSeries = booksViewModel::removeSeries,
         onDeleteShelf = { deleteShelfCandidate = it },
         onReorderShelves = booksViewModel::reorderShelves,
         onSetShelfBookOrder = booksViewModel::setShelfBookOrder,
@@ -637,8 +638,10 @@ fun BookshelfView(
         )
     }
     deleteShelfCandidate?.let { shelf ->
-        BookshelfDeleteShelfDialog(
-            shelf = shelf,
+        BookshelfGroupRemovalDialog(
+            title = stringResource(R.string.bookshelf_delete_book_title_format, shelf.name),
+            message = stringResource(R.string.bookshelf_delete_shelf_preserves_books),
+            confirmLabel = R.string.action_delete,
             onConfirm = {
                 booksViewModel.deleteShelf(shelf.name)
                 deleteShelfCandidate = null
@@ -1007,6 +1010,7 @@ internal fun BooksTab(
     onCreateShelf: () -> Unit,
     onRenameShelf: (BookShelf) -> Unit,
     onRenameSeries: (String, String) -> Unit,
+    onRemoveSeries: (String) -> Unit,
     onDeleteShelf: (BookShelf) -> Unit,
     onReorderShelves: (List<String>, List<String>) -> Unit,
     onSetShelfBookOrder: (BookShelf, List<String>?) -> Unit,
@@ -1069,6 +1073,7 @@ internal fun BooksTab(
             home.series.find { "series:${it.key}" == key }?.section()
         }
     }
+    var removeSeriesKey by rememberSaveable { mutableStateOf<String?>(null) }
     var renameSeriesKey by rememberSaveable { mutableStateOf<String?>(null) }
     var resetOrderShelf by remember(openSectionKey) { mutableStateOf<BookShelf?>(null) }
     val emptyLibrary = state.bookEntries.isEmpty() && state.remoteBookEntries.isEmpty() && home.shelves.isEmpty()
@@ -1513,6 +1518,7 @@ internal fun BooksTab(
                                         onToggle = if (searching) null else ({ onShelfExpandedChange(SeriesCollapseKey, !seriesExpanded) }),
                                         onOpen = { group -> openShelf("series:${group.key}") },
                                         onRename = if (state.isSelecting) null else ({ group -> renameSeriesKey = group.key }),
+                                        onRemove = { group -> removeSeriesKey = group.key },
                                     )
                                     if (!searching) home.completed?.let { expandableBookSection(it) }
                                     googleDriveSection(
@@ -1678,12 +1684,25 @@ internal fun BooksTab(
                     .map(state.seriesLibrary::seriesChoiceFor).distinct().singleOrNull()
             }
             SeriesPickerDialog(
-                catalog = state.seriesCatalog, library = state.seriesLibrary, current = choice,
+                catalog = state.seriesCatalog, current = choice,
                 onChoose = { selected ->
                     assigningSeriesBookIds = null
                     onSetSelectedSeries(targets, selected)
                 },
                 onDismiss = { assigningSeriesBookIds = null },
+            )
+        }
+        removeSeriesKey?.let { key ->
+            val group = home.series.find { it.key == key }
+            if (group != null) BookshelfGroupRemovalDialog(
+                title = stringResource(R.string.bookshelf_remove_series_title, group.displayName),
+                message = stringResource(R.string.bookshelf_remove_series_message),
+                confirmLabel = R.string.bookshelf_remove_series,
+                onConfirm = {
+                    removeSeriesKey = null
+                    onRemoveSeries(key)
+                },
+                onDismiss = { removeSeriesKey = null },
             )
         }
         renameSeriesKey?.let { key ->

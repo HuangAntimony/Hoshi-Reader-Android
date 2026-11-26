@@ -80,6 +80,7 @@ internal fun LazyGridScope.seriesShelfSection(
     onToggle: (() -> Unit)?,
     onOpen: (BookSeriesGroup) -> Unit,
     onRename: ((BookSeriesGroup) -> Unit)?,
+    onRemove: (BookSeriesGroup) -> Unit,
 ) {
     if (groups.isEmpty()) return
     item(key = "header:series", contentType = "sectionHeader", span = { GridItemSpan(maxLineSpan) }) {
@@ -110,8 +111,9 @@ internal fun LazyGridScope.seriesShelfSection(
                         phase = ReorderHoldMenuPhase.Released,
                         onDismiss = { menuOpen = false },
                         onRename = { onRename(group) },
-                        onDelete = null, onMoveEarlier = null, onMoveLater = null,
+                        onDelete = { onRemove(group) }, onMoveEarlier = null, onMoveLater = null,
                         renameLabel = R.string.bookshelf_rename_series,
+                        deleteLabel = R.string.bookshelf_remove_series,
                     ) { card(Modifier.fillMaxSize()) }
                 } else {
                     card(Modifier.fillMaxSize().combinedClickable(
@@ -315,14 +317,20 @@ internal fun BookshelfNameDialog(
 }
 
 @Composable
-internal fun BookshelfDeleteShelfDialog(shelf: BookShelf, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+internal fun BookshelfGroupRemovalDialog(
+    title: String,
+    message: String,
+    @StringRes confirmLabel: Int,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     HoshiAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.bookshelf_delete_book_title_format, shelf.name)) },
-        text = { Text(stringResource(R.string.bookshelf_delete_shelf_preserves_books)) },
+        title = { Text(title) },
+        text = { Text(message) },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
+                Text(stringResource(confirmLabel), color = MaterialTheme.colorScheme.error)
             }
         },
         dismissButton = {

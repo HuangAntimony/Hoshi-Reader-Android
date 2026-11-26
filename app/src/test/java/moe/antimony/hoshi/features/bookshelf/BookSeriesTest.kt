@@ -371,6 +371,48 @@ class BookSeriesTest {
     }
 
     @Test
+    fun movingTheLastMemberRetiresTheManualSeriesAndItsName() {
+        val book = book("化物語")
+        val key = book.metadata.seriesMembershipKey
+        val library = manualLibrary("Old", book).copy(names = mapOf(manualId to "物語"))
+        val catalog = resolveBookSeries(listOf(book), library)
+        for (choice in listOf(SeriesChoice.None, SeriesChoice.Automatic, SeriesChoice.New("Other"))) {
+            val updated = library.assignBooks(setOf(key), choice, catalog)
+            assertTrue(manualId !in updated.series)
+            assertTrue(manualId !in updated.names)
+            assertEquals(updated, updated.assignBooks(setOf(key), SeriesChoice.Existing(manualId), catalog))
+            val recreated = updated.assignBooks(setOf(key), SeriesChoice.New("物語"), catalog)
+            assertTrue(recreated.assignments[key] != manualId)
+        }
+        val withArchive = library.copy(assignments = library.assignments + ("archived" to manualId))
+        val retained = withArchive.assignBooks(setOf(key), SeriesChoice.None, catalog)
+        assertEquals(library.series, retained.series)
+        assertEquals(library.names, retained.names)
+        val emptyCatalog = resolveBookSeries(listOf(book), retained)
+        val recreated = retained.assignBooks(setOf(key), SeriesChoice.New("物語"), emptyCatalog)
+        assertTrue(recreated.assignments[key] != manualId)
+        assertEquals(manualId, recreated.assignments["archived"])
+    }
+
+    @Test
+    fun removingOneNamesakeAlsoClearsItsArchivedMembers() {
+        val key = "${ManualSeriesKeyPrefix}other"
+        val book = book("化物語")
+        val other = book("傷物語")
+        val library = SeriesLibrary(
+            series = mapOf(manualId to StoredSeries("物語"), key to StoredSeries("物語")),
+            assignments = mapOf(book.metadata.seriesMembershipKey to manualId, "archived" to manualId,
+                other.metadata.seriesMembershipKey to key),
+        )
+        val group = resolveBookSeries(listOf(book, other), library).groups.single { it.key == manualId }
+        val updated = library.removeSeries(group)
+        assertEquals(setOf(key), updated.series.keys)
+        assertEquals(mapOf(book.metadata.seriesMembershipKey to "", "archived" to "",
+            other.metadata.seriesMembershipKey to key), updated.assignments)
+        assertEquals(updated, updated.removeSeries(group))
+    }
+
+    @Test
     fun completeSeriesNamesRetainPunctuation() {
         val books = listOf(book("作品！"), book("作品？ 第2巻"), book("作品。 第3巻"))
         assertTrue(resolveBookSeries(books).groups.isEmpty())

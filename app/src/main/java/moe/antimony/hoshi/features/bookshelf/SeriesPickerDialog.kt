@@ -31,7 +31,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
-import moe.antimony.hoshi.epub.SeriesLibrary
 import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
@@ -41,12 +40,7 @@ private data class PickerSeries(val key: String, val name: String, val detail: S
     val searchDetail = foldSeriesText(detail.orEmpty()).lowercase()
 }
 
-private fun pickerSeries(catalog: BookSeriesCatalog, library: SeriesLibrary): List<PickerSeries> {
-    val occupied = catalog.groups.mapTo(HashSet()) { it.key }
-    val groups = catalog.groups + library.series.mapNotNull { (key, series) ->
-        if (key in occupied || !key.startsWith(ManualSeriesKeyPrefix)) return@mapNotNull null
-        BookSeriesGroup(key, series.name, emptyList(), series.author, library.names[key] ?: series.name)
-    }
+private fun pickerSeries(groups: List<BookSeriesGroup>): List<PickerSeries> {
     val details = groups.seriesDetails()
     return groups.map { group ->
         PickerSeries(group.key, group.displayName, details[group.key])
@@ -56,14 +50,13 @@ private fun pickerSeries(catalog: BookSeriesCatalog, library: SeriesLibrary): Li
 @Composable
 internal fun SeriesPickerDialog(
     catalog: BookSeriesCatalog,
-    library: SeriesLibrary,
     current: SeriesChoice?,
     onChoose: (SeriesChoice) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val search = foldSeriesText(query).lowercase()
-    val options = remember(catalog.groups, library.series, library.names) { pickerSeries(catalog, library) }
+    val options = remember(catalog.groups) { pickerSeries(catalog.groups) }
     val matches = remember(search, options) { options.filter { search in it.searchName || search in it.searchDetail } }
     HoshiAlertDialog(
         onDismissRequest = onDismiss,

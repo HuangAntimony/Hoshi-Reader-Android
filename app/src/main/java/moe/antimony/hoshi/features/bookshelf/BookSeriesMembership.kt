@@ -30,11 +30,12 @@ internal fun SeriesLibrary.assignBooks(
     if (bookKeys.isEmpty()) return this
     var definitions = series
     val key = when (choice) {
-        SeriesChoice.Automatic -> return copy(assignments = assignments - bookKeys)
+        SeriesChoice.Automatic -> null
         SeriesChoice.None -> ""
         is SeriesChoice.Existing -> choice.key.also { key ->
+            val group = catalog.groups.find { it.key == key } ?: return this
             if (key !in series) {
-                val group = catalog.groups.find { it.key == key } ?: return this
+                if (key.startsWith(ManualSeriesKeyPrefix)) return this
                 definitions = series + (key to StoredSeries(group.name, group.author))
             }
         }
@@ -42,14 +43,26 @@ internal fun SeriesLibrary.assignBooks(
             val name = choice.name.trim().syncKey()
             if (name.isEmpty()) return this
             // A second submission may arrive before the picker sees the first one's new series.
-            val existing = series.keys.firstOrNull { key ->
-                key.startsWith(ManualSeriesKeyPrefix) &&
-                    foldSeriesText(names[key] ?: series.getValue(key).name).equals(foldSeriesText(name), ignoreCase = true)
-            }
+            val folded = foldSeriesText(name)
+            val existing = catalog.groups.firstOrNull { group ->
+                group.key.startsWith(ManualSeriesKeyPrefix) && group.key in series &&
+                    foldSeriesText(group.displayName).equals(folded, ignoreCase = true)
+            }?.key
             existing ?: "$ManualSeriesKeyPrefix${UUID.randomUUID()}".also { key ->
                 definitions = series + (key to StoredSeries(name))
             }
         }
     }
-    return copy(series = definitions, assignments = assignments + bookKeys.associateWith { key })
+    val updated = if (key == null) assignments - bookKeys else assignments + bookKeys.associateWith { key }
+    val used = updated.values.toSet()
+    val retired = definitions.keys.filter { it.startsWith(ManualSeriesKeyPrefix) && it !in used }
+    return copy(series = definitions - retired, names = names - retired, assignments = updated)
+}
+
+internal fun SeriesLibrary.removeSeries(group: BookSeriesGroup): SeriesLibrary {
+    val key = group.key
+    // Archived books with explicit assignments may be absent from the catalog.
+    val members = group.books.mapTo(mutableSetOf()) { it.metadata.seriesMembershipKey }
+    assignments.filterValues { it == key }.keys.forEach(members::add)
+    return copy(series = series - key, names = names - key, assignments = assignments + members.associateWith { "" })
 }

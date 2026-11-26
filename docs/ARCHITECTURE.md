@@ -244,7 +244,10 @@ Validation guidance and failure injection methods are in
   owns series definitions, display names and explicit book assignments. Recognized series use their original name/author key,
   and manually created series have their own ID. Batch assignment updates the library atomically.
   An absent assignment enables recognition and an empty ID explicitly excludes the book from series.
-  The picker, cards and search read the same display names. The per-book volume override remains in
+  The picker, cards and search use the same nonempty catalog groups. Removing a series clears
+  its definition and name and sets its current members and archived explicit assignments to no series.
+  Reassigning the last member of a manual series retires its ID when no archived assignment still uses it.
+  The per-book volume override remains in
   local metadata (null for automatic, empty for no label). Archive and restore preserve the book’s
   membership key and volume override. Android book backups include the series library alongside the books.
   These fields are local to Android.

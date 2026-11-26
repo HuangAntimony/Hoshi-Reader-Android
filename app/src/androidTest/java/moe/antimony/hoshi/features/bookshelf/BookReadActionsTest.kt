@@ -33,7 +33,6 @@ import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookReadingState
 import moe.antimony.hoshi.epub.SeriesLibrary
-import moe.antimony.hoshi.epub.StoredSeries
 import moe.antimony.hoshi.features.sync.SyncProvider
 import moe.antimony.hoshi.features.sync.Timestamped
 import moe.antimony.hoshi.features.sync.SyncSettings
@@ -136,14 +135,12 @@ class BookReadActionsTest {
 
     @Test fun mixedSelectionCanPickEitherNamesakeOrExplicitlyCreateANewSeries() {
         val occupied = BookSeriesGroup("source", "Original", listOf(entry), "Author One", displayName = "B")
-        val emptyKey = "${ManualSeriesKeyPrefix}empty"
-        val catalog = BookSeriesCatalog(groups = listOf(occupied))
-        val library = SeriesLibrary(series = mapOf(emptyKey to StoredSeries("Original Two", "Author Two")),
-            names = mapOf(occupied.key to "B", emptyKey to "B"))
+        val namesake = BookSeriesGroup("${ManualSeriesKeyPrefix}other", "Original Two", listOf(entry), "Author Two", displayName = "B")
+        val catalog = BookSeriesCatalog(groups = listOf(occupied, namesake))
         val choices = mutableListOf<SeriesChoice>()
         compose.setContent {
             MaterialTheme {
-                SeriesPickerDialog(catalog, library, current = null, onChoose = { choices += it }, onDismiss = {})
+                SeriesPickerDialog(catalog, current = null, onChoose = { choices += it }, onDismiss = {})
             }
         }
         val auto = compose.onNodeWithText(context.getString(R.string.bookshelf_series_auto_recognize))
@@ -161,7 +158,7 @@ class BookReadActionsTest {
         compose.onNodeWithText(context.getString(R.string.bookshelf_series_create_format, "New Series")).performClick()
         compose.runOnIdle {
             assertEquals(listOf(SeriesChoice.Automatic, SeriesChoice.None, SeriesChoice.Existing(occupied.key),
-                SeriesChoice.Existing(emptyKey), SeriesChoice.New("New Series")), choices)
+                SeriesChoice.Existing(namesake.key), SeriesChoice.New("New Series")), choices)
         }
     }
 

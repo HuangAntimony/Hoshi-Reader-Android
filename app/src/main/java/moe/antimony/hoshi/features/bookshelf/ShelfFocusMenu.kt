@@ -85,6 +85,7 @@ internal fun ShelfFocusMenu(
     onMoveEarlier: (() -> Unit)?,
     onMoveLater: (() -> Unit)?,
     @androidx.annotation.StringRes renameLabel: Int = R.string.bookshelf_rename_shelf,
+    @androidx.annotation.StringRes deleteLabel: Int = R.string.bookshelf_delete_shelf,
     preview: @Composable () -> Unit,
 ) {
     var source by remember { mutableStateOf<Rect?>(null) }
@@ -142,7 +143,7 @@ internal fun ShelfFocusMenu(
                             )
                             val deleteColor = if (eInk) colors.onSurface else colors.error
                             if (onDelete != null) DropdownMenuItem(
-                                text = { Text(stringResource(R.string.bookshelf_delete_shelf)) },
+                                text = { Text(stringResource(deleteLabel)) },
                                 leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
                                 colors = MenuDefaults.itemColors(textColor = deleteColor, leadingIconColor = deleteColor),
                                 onClick = { onDismiss(); onDelete() },

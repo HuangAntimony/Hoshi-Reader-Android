@@ -397,6 +397,30 @@ class BookshelfViewModelTest {
     }
 
     @Test
+    fun removingARenamedSeriesClearsInferredAndPinnedMembersAcrossReloads() {
+        val originals = (1..2).map { volume -> bookEntry("v$volume").let {
+            it.copy(metadata = it.metadata.copy(title = "原作 第${volume}巻", author = "著者"))
+        } }
+        val extra = bookEntry("extra").let { it.copy(metadata = it.metadata.copy(seriesVolumeOverride = "外伝")) }
+        val repository = FakeBookshelfRepository(entries = originals + extra)
+        val vm = BookshelfViewModel(repository, testScope())
+        vm.reloadBookEntries()
+        val key = vm.uiState.value.seriesCatalog.groups.single().key
+        vm.assignSeries(setOf(extra.metadata.id), SeriesChoice.Existing(key))
+        vm.renameSeries(key, "改題")
+        vm.removeSeries(key)
+        val restored = BookshelfViewModel(repository, testScope())
+        restored.reloadBookEntries()
+        val state = restored.uiState.value
+        assertTrue(state.seriesCatalog.groups.isEmpty())
+        assertTrue(state.seriesLibrary.series.isEmpty())
+        assertTrue(state.seriesLibrary.names.isEmpty())
+        assertEquals((originals + extra).toSet(), state.bookEntries.toSet())
+        assertTrue(state.bookEntries.all { state.seriesLibrary.seriesChoiceFor(it) == SeriesChoice.None })
+        assertEquals("外伝", state.seriesCatalog.byBookId.getValue(extra.metadata.id).volumeLabel)
+    }
+
+    @Test
     fun failedBatchSeriesAssignmentKeepsTheBooksSelected() {
         val book = bookEntry("book-a")
         val vm = BookshelfViewModel(FakeBookshelfRepository(entries = listOf(book), localUpdateError = IOException("Disk full")), testScope())
