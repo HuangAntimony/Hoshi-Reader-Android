@@ -6,7 +6,7 @@ import org.junit.Test
 
 class TitleSeriesGroupingTest {
     private fun classify(vararg titles: String): Map<String, String> =
-        discoverSeries(titles.map { DiscoveryBook(it, it, "同一著者") })
+        discoverSeries(titles.map { DiscoveryBook(it, it, "同一著者") }).mapValues { it.value.name }
 
     @Test
     fun keepsUnnumberedTitlePatternsAndTheirFinalParticles() {
@@ -31,9 +31,12 @@ class TitleSeriesGroupingTest {
     }
 
     @Test
-    fun takesRepeatedNumberedTailAndPropagatesItsShortTitlePattern() {
-        val titles = arrayOf("研究部の一日 碧色大学観察記1", "研究部の二夜 碧色大学観察記2", "研究部の三月")
-        assertEquals(titles.associateWith { "碧色大学観察記" }, classify(*titles))
+    fun anUnprintedSeriesNameCannotBePropagatedFromOtherBooks() {
+        for (title in listOf("海辺の石", "海辺の　石")) {
+            val matches = classify("海辺の雨 夜明け通信1", "海辺の霧 夜明け通信2", title, "海辺の風")
+            assertEquals("夜明け通信", matches["海辺の雨 夜明け通信1"])
+            assertEquals("海辺の", matches[title])
+        }
     }
 
     @Test
@@ -41,7 +44,7 @@ class TitleSeriesGroupingTest {
         val books = listOf(DiscoveryBook("1", "冬の実験。 -大学研究部の記録１-", null),
             DiscoveryBook("2", "待ち遠しい春。 -大学研究部の記録２-", "甲、乙"),
             DiscoveryBook("3", "夏至と秋分。 -大学研究部の記録３-", "甲"))
-        assertEquals(books.associate { it.id to "大学研究部の記録" }, discoverSeries(books))
+        assertEquals(books.associate { it.id to "大学研究部の記録" }, discoverSeries(books).mapValues { it.value.name })
         assertEquals(discoverSeries(books), discoverSeries(books.reversed()))
     }
 
@@ -58,7 +61,7 @@ class TitleSeriesGroupingTest {
         val titles = listOf("南天観測の春", "南天観測の夏", "南天観測の冬")
         val credits = listOf(null, "甲乙", "別の人")
         val books = titles.zip(credits) { title, author -> DiscoveryBook(title, title, author) }
-        assertEquals(titles.associateWith { "南天観測の" }, discoverSeries(books))
+        assertEquals(titles.associateWith { "南天観測の" }, discoverSeries(books).mapValues { it.value.name })
     }
 
     @Test
@@ -68,18 +71,38 @@ class TitleSeriesGroupingTest {
     }
 
     @Test
-    fun editionsMovingTheSubtitleInFrontOfTheVolumeStayTogether() {
-        val titles = arrayOf("青色の世界: 2 ~庭園の記録~", "青色の世界: 3 ~庭園の記録~",
-            "青色の世界 ~庭園の記録~", "青色の世界 ~庭園の記録~ 小冊子付特装版: 4",
-            "青色の世界 ~庭園の記録~ 小冊子付特装版: 5")
-        assertEquals(titles.associateWith { "青色の世界" }, classify(*titles))
+    fun differentEditionsOfOneTitleAreNotTwoWorks() {
+        assertEquals(emptyMap<String, String>(), classify("海を歩く【通常版】", "海を歩く【特装版】"))
+        assertEquals(emptyMap<String, String>(), classify("浅瀬の旅【復刻記念版】", "鳥の方角【復刻記念版】"))
+    }
+
+    @Test
+    fun aCompleteNumberedTitleOutweighsOneOfItsRepeatedFragments() {
+        val name = "銀河港 ~折り紙の国~"
+        val titles = arrayOf("$name 1", "$name 2", "$name 10")
+        assertEquals(titles.associateWith { name }, classify(*titles))
+        val names = classify("夜の公園1", "夜の公園2", "夜の公園 ABC", "夜の公園 ABC2", "夜の公園 ABC3")
+        assertEquals("夜の公園 ABC", names["夜の公園 ABC2"])
+    }
+
+    @Test
+    fun aNumberOnSomeOtherWorkCannotOverrideACloserMatchOnThisOne() {
+        val groups = classify("琥珀街1", "琥珀街2", "琥珀街 研究室 朝霧", "琥珀街 研究室 春風")
+        assertEquals("琥珀街 研究室", groups["琥珀街 研究室 春風"])
+    }
+
+    @Test
+    fun internalBracketPairsRemainPartOfTheTitleWithOrWithoutANumber() {
+        val name = "今日の便り(春の号)"
+        val titles = arrayOf(name, "$name 2", "$name 3", "$name 附録", "$name 雑録")
+        assertEquals(titles.associateWith { name }, classify(*titles))
     }
 
     @Test
     fun sharedStandaloneTailWorksWithOrWithoutOrdinalEvidence() {
-        val books = listOf(DiscoveryBook("1", "夏の話 -デルタ大学ノート-", null),
-            DiscoveryBook("2", "冬の日 -デルタ大学ノート-", "甲"))
-        assertEquals(mapOf("1" to "デルタ大学ノート", "2" to "デルタ大学ノート"), discoverSeries(books))
+        val books = listOf(DiscoveryBook("1", "夏の話 -雨上がり通信-", null),
+            DiscoveryBook("2", "冬の日 -雨上がり通信-", "甲"))
+        assertEquals(mapOf("1" to "雨上がり通信", "2" to "雨上がり通信"), discoverSeries(books).mapValues { it.value.name })
     }
 
     @Test
@@ -91,6 +114,57 @@ class TitleSeriesGroupingTest {
             DiscoveryBook("4", "星色の唄 【改訂増補版】 午後", "別の人"),
             DiscoveryBook("5", "届かなかった手紙 【改訂増補版】 朝", "別の人"),
         )
-        assertEquals(books.take(3).associate { it.id to "風待ち観測所" }, discoverSeries(books))
+        assertEquals(books.take(3).associate { it.id to "風待ち観測所" }, discoverSeries(books).mapValues { it.value.name })
+    }
+
+    @Test
+    fun aCompleteTitleCanMatchTheSamePhraseInADifferentPosition() {
+        for (name in listOf("渡り鳥通信", "The Copper Orrery", "星际航行日志")) {
+            val books = listOf(DiscoveryBook("1", name, null),
+                DiscoveryBook("2", "Other Words 〈$name〉 Appendix", "Else"),
+                DiscoveryBook("3", "Otherworldly", null))
+            assertEquals(mapOf("1" to name, "2" to name), discoverSeries(books).mapValues { it.value.name })
+        }
+    }
+
+    @Test
+    fun aWeakEndingCanIdentifySeparateSeriesWithTheSameDisplayName() {
+        val books = listOf("砂通信", "霧通信", "風通信", "雪通信", "花通信", "山通信").mapIndexed { i, name ->
+            DiscoveryBook("$i", name, if (i < 3) "甲" else "乙")
+        }
+        val groups = discoverSeries(books)
+        assertEquals(6, groups.size)
+        assertEquals(2, groups.values.distinct().size)
+        assertEquals(setOf("通信"), groups.values.map { it.name }.toSet())
+    }
+
+    @Test
+    fun unrelatedLatinTitlesSharingAnArticleOrPartialWordRemainIndependent() {
+        assertEquals(emptyMap<String, String>(), classify("The Ashes", "The Embers", "Astronomer", "Astronaut"))
+    }
+
+    @Test
+    fun neitherAnOrdinalNorDuplicatePartsEstablishAWeakSeries() {
+        assertEquals(emptyMap<String, String>(), classify("百年の夢 【第2巻】 照葉", "緑の部屋 【第2巻】 枝"))
+        val groups = classify("砂通信 上", "砂通信 下", "雨通信")
+        assertNull(groups["雨通信"])
+    }
+
+    @Test
+    fun theSameEvidenceWorksWithDifferentNamesAndBookOrders() {
+        val books = mutableListOf<DiscoveryBook>()
+        val expected = mutableMapOf<String, String>()
+        val left = listOf("Flint", "Copper", "Indigo", "Amber")
+        val right = listOf("River", "Observatory", "Tower", "Garden")
+        for (color in left) for (place in right) {
+            val name = "$color $place"
+            for ((i, title) in listOf(name, "Atlas of Clouds 〈$name〉", "$name Vol. 7").withIndex()) {
+                val id = "$name-$i"
+                books.add(DiscoveryBook(id, title, if (i == 0) null else "Contributor $i"))
+                expected[id] = name
+            }
+        }
+        val shuffled = books.shuffled(kotlin.random.Random(19))
+        assertEquals(expected, discoverSeries(shuffled).mapValues { it.value.name })
     }
 }

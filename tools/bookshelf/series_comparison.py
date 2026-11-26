@@ -48,6 +48,22 @@ def read_books(path):
     return books
 
 
+def compare_candidates(previous, current):
+    if previous.keys() != current.keys():
+        raise ValueError("Candidate replays contain different book IDs")
+    rows = {}
+    for book_id, row in current.items():
+        prior = previous[book_id]
+        for field in ("title", "author", "volumeOverride", "oldGroup", "oldName", "oldVolume", "oldAutoVolume"):
+            if prior[field] != row[field]:
+                raise ValueError(f"Different input or Android baseline for {book_id} ({field})")
+        compared = dict(row)
+        for field in ("Group", "Name", "Volume", "AutoVolume"):
+            compared["old" + field] = prior["new" + field]
+        rows[book_id] = compared
+    return rows
+
+
 def volume_change(old, new):
     if old == new:
         return "相同"
@@ -147,7 +163,7 @@ def table(headings, body):
             + '</tr></thead><tbody>' + body + '</tbody></table></div>')
 
 
-def render(books, old, new, components):
+def render(books, old, new, components, heading="系列与卷号对照"):
     counts = Counter()
     entries = []
     for key, row in sorted(books.items(), key=lambda pair: (pair[1]["title"].casefold(), pair[0])):
@@ -237,7 +253,7 @@ def render(books, old, new, components):
                       ''.join(part[2] for part in sorted(parts)))
     details = table(["书名 / 作者", "旧系列", "新系列", "旧卷号", "新卷号", "差异"],
                     ''.join(entries))
-    document = PAGE.replace("<!--metrics-->", metrics).replace("<!--summary-->", summary).replace("<!--groups-->", group_summary)
+    document = PAGE.replace("<!--heading-->", escape(heading)).replace("<!--metrics-->", metrics).replace("<!--summary-->", summary).replace("<!--groups-->", group_summary)
     # Insert reader data last, in one pass, so a book containing a marker remains literal.
     prefix, tail = document.split("<!--structure-->")
     middle, suffix = tail.split("<!--books-->")
@@ -245,7 +261,7 @@ def render(books, old, new, components):
 
 
 PAGE = """<!doctype html><html lang="zh-CN"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>系列与卷号对照</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title><!--heading--></title>
 <style>
 :root{color-scheme:light dark;font-family:Inter,Roboto,system-ui,sans-serif;line-height:1.6}
 body{margin:0 auto;max-width:88rem;padding:1.4rem clamp(1rem,4vw,3rem) 4rem}
@@ -258,7 +274,7 @@ th{white-space:nowrap}td:first-child{min-width:11rem}#books td:first-child{width
 .controls{display:flex;gap:.8rem;flex-wrap:wrap;align-items:center;margin:1rem 0}
 input,select{font:inherit;padding:.25rem .4rem}summary{cursor:pointer}details{margin-top:1.5rem}
 </style>
-<h1>系列与卷号对照</h1><div class="metrics"><!--metrics--></div><p><!--summary--></p>
+<h1><!--heading--></h1><div class="metrics"><!--metrics--></div><p><!--summary--></p>
 <details><summary>系列拆分、合并与成员流向</summary>
 <p><!--groups--></p><p>按共同书籍连接新旧系列。新建组的成员在旧目录中均未归组。解散组的成员在新目录中均未归组。一个系列同时拆分到多个新组，且其中有新组接收其他旧组的成员时，记作“拆分并合并”。旧组成员全部相同、只有显示名称变化时，记作“仅改名”。</p>
 <!--structure--></details>
@@ -293,9 +309,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--previous", type=Path, help="Compare with another candidate replay of the same snapshot")
     args = parser.parse_args()
     books = read_books(args.input)
-    document, metrics, counts = render(books, *analyze(books))
+    heading = "现行 Android 与本次候选"
+    if args.previous is not None:
+        books = compare_candidates(read_books(args.previous), books)
+        heading = "上一版候选与本次候选"
+    document, metrics, counts = render(books, *analyze(books), heading=heading)
     args.output.write_text(document, encoding="utf-8")
     print('\n'.join(f"{label}: {value}" for label, value in metrics))
     print(json.dumps(dict(sorted(counts.items())), ensure_ascii=False, indent=2))

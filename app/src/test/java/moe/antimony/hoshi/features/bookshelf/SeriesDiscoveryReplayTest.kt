@@ -64,7 +64,7 @@ class SeriesDiscoveryReplayTest {
             val automatic = volumes[row.id]
             Comparison(
                 row.id, row.title, row.author, old.groupKey, old.seriesName.takeIf { old.groupKey != null },
-                old.volumeLabel, group, group, (row.volumeOverride?.trim() ?: automatic)?.takeIf(String::isNotEmpty),
+                old.volumeLabel, group?.key, group?.name, (row.volumeOverride?.trim() ?: automatic)?.takeIf(String::isNotEmpty),
                 row.volumeOverride, oldAutomatic, automatic,
             )
         }

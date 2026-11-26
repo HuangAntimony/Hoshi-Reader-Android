@@ -1,32 +1,27 @@
 package moe.antimony.hoshi.features.bookshelf
 
-import java.text.Normalizer
+import java.math.BigDecimal
 
-private val editionTag = Regex("""【[^【】]*(?:電子|限定|特典|通常版|付き|収録版|特装版|文庫)[^【】]*】|[（(][^()]*(?:文庫|ノベルス|ブックス|BOOKS)[^()]*[）)]""", RegexOption.IGNORE_CASE)
-private val standaloneBonus = Regex("""^(?:【(?:劇場|購入|店舗)特典】|購入特典)|』.*(?:購入特典|書き下ろし|ショートストーリー|特典SS)|BOOK☆WALKER限定.*(?:ショートストーリー|特典SS)""", RegexOption.IGNORE_CASE)
-private val extraTitle = Regex("""(?:スペシャルブック|ファンブック|外伝|番外編|短編集|画集|特別編|(?<![a-z])extra(?![a-z]))""", RegexOption.IGNORE_CASE)
-private const val kanjiDigits = "〇零一二三四五六七八九十百壱弐参肆伍陸漆捌玖拾"
+private const val kanjiDigits = "〇零一二三四五六七八九十百千壱弐参肆伍陸漆捌玖拾"
 private const val digits = """[0-9]+(?:\.[0-9]+)?"""
-private val token = Regex("""$digits|[$kanjiDigits]+|(?<![A-Za-z])[IVXL]+(?![A-Za-z])""")
+private val token = Regex("""$digits|[$kanjiDigits]+|(?<![A-Za-z])[IVXLCDM]+(?![A-Za-z])""")
+internal val ordinalOnly = Regex("""(?:第|(?i:vol(?:ume)?)\.?|#)?\s*(?:$digits|[$kanjiDigits]+|[IVXLCDM]+)\s*(?:巻|冊|部)?""")
+internal val leadingOrdinal = Regex("""^(?:第|(?i:vol(?:ume)?)\.?|#)\s*(?:$digits|[$kanjiDigits]+|[IVXLCDM]+(?![A-Za-z]))""")
 private val range = Regex("""($digits)\s*巻?\s*[-―–—~〜]\s*(?:第\s*)?($digits)(?:\s*巻)?(?=$|[\s)】〉\]]|合本|セット)""")
 private val collection = Regex("""合本|セット版|全\s*[0-9]+\s*巻""")
 private val part = Regex("""(?:^|[\s(【〈\[]|(?<=[0-9巻]))([上中下前後])(?:巻|編)?(?=$|[\s)】〉\]])""")
-private val labeledBefore = Regex("""(?:第|其ノ|その|巻[ノ之]|#|(?<![a-z])(?:vol(?:ume)?|ep(?:isode)?)\.?)\s*$""", RegexOption.IGNORE_CASE)
-private val labeledAfter = Regex("""^(?:回目|の?巻(?!の)|分冊)""")
+private val labeledBefore = Regex("""(?:其ノ|その|巻[ノ之]|#|(?<![a-z])(?:vol(?:ume)?|ep(?:isode)?)\.?)\s*$""", RegexOption.IGNORE_CASE)
+private val labeledAfter = Regex("""^(?:の?巻(?!の)|分冊)""")
 private val bracketNumber = Regex("""[(〈【\[]\s*$""")
 private val bracketEnd = Regex("""^\s*[)〉】\]]""")
-private val dimensional = Regex("""^(?:歳|才|年|月|日|円|人|万|億|千|兆|倍|%|kg|km|cm)""", RegexOption.IGNORE_CASE)
+private val calendarYear = Regex("""[12][0-9]{3}""")
+private val subdivision = Regex("""^(?:部|章|節|話|次)""")
+private val dimensional = Regex("""^(?:歳|才|年|月|日|円|人|万|億|千|兆|倍|版|次|%|kg|km|cm)""", RegexOption.IGNORE_CASE)
 private val embeddedPrefix = Regex("""(?:レベル|level|lv\.?|西暦|年齢|\bver(?:sion)?\.?)\s*$""", RegexOption.IGNORE_CASE)
 private val address = Regex("""(?:[a-z]+://|www\.)[^\s　]+""", RegexOption.IGNORE_CASE)
-private val creditSeparator = Regex("""[、,;/&]""")
-private val illustratorCredit = Regex("""^(?:イラスト|挿絵|illustrator)\s*[:：]|[(\[](?:イラスト|挿絵|illustrator)[)\]]$""", RegexOption.IGNORE_CASE)
-private val authorRole = Regex("""^(?:著者?|作者|author)\s*[:：]\s*|\s*[(\[](?:著者?|作者|author)[)\]]$""", RegexOption.IGNORE_CASE)
-private val unknownCredits = setOf("", "著者不明", "不詳", "不明", "unknown")
-private val novelLabel = Regex("""【小説\s*第?\s*([$kanjiDigits]+|$digits)\s*巻】""")
-private val roman = (1..69).associateBy { n ->
-    "L".repeat(n / 50) + (if (n % 50 >= 40) "XL" else "X".repeat(n % 50 / 10)) +
-        listOf("", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX")[n % 10]
-}
+// Standard subtractive Roman notation. A magnitude is not a catalog-specific volume limit.
+internal val romanNumeral = Regex("""M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})""")
+private val romanDigit = mapOf('I' to 1, 'V' to 5, 'X' to 10, 'L' to 50, 'C' to 100, 'D' to 500, 'M' to 1000)
 private val japaneseDigit = "零一二三四五六七八九"
 private val normalizedKanji = "〇壱弐参肆伍陸漆捌玖拾".zip("零一二三四五六七八九十").toMap()
 
@@ -34,22 +29,31 @@ private fun compact(text: String) = text.filter(Char::isLetterOrDigit).lowercase
 
 private fun volumeNumber(text: String): String? {
     text.toBigDecimalOrNull()?.let { return it.stripTrailingZeros().toPlainString() }
-    roman[text]?.let { return it.toString() }
+    if (text.isNotEmpty() && romanNumeral.matches(text)) {
+        return text.indices.sumOf { i ->
+            val digit = romanDigit.getValue(text[i])
+            if (digit < (romanDigit[text.getOrNull(i + 1)] ?: 0)) -digit else digit
+        }.toString()
+    }
     if (text.any { it !in kanjiDigits }) return null
     val normalized = text.map { normalizedKanji[it] ?: it }
-    if (normalized.none { it == '十' || it == '百' }) {
+    if (normalized.none { it in "十百千" }) {
         return normalized.joinToString("") { japaneseDigit.indexOf(it).toString() }.trimStart('0').ifEmpty { "0" }
     }
     var sum = 0
     var digit: Int? = null
-    var lastUnit = 1000
+    var lastUnit = 10000
     for (ch in normalized) {
         val value = japaneseDigit.indexOf(ch)
         if (value >= 0) {
             if (digit != null) return null
             digit = value
         } else {
-            val unit = if (ch == '十') 10 else 100
+            val unit = when (ch) {
+                '十' -> 10
+                '百' -> 100
+                else -> 1000
+            }
             if (unit >= lastUnit) return null
             sum += (digit ?: 1) * unit
             lastUnit = unit
@@ -60,47 +64,47 @@ private fun volumeNumber(text: String): String? {
 }
 
 /** The text before a number can be a shared series name, even after each volume's own subtitle. */
-private data class Position(val before: String, val atStart: Boolean)
-private data class Choice(val label: String, val position: Position, val stem: String, val explicit: Boolean, val ordinary: Boolean) {
-    fun rank(variants: Map<Position, Int>): Int {
-        val count = variants[position] ?: 0
-        return when {
-            explicit -> 1000
-            count >= 2 && position.before.isNotEmpty() -> 100 + minOf(80, count)
-            ordinary -> 1
-            else -> 0
-        }
-    }
-}
+private data class Choice(
+    val label: String,
+    val position: String,
+    val withoutNumber: String,
+    val explicit: Boolean,
+    val ordinary: Boolean,
+    val subdivision: Boolean,
+)
+
 private data class VolumeReading(
     val book: DiscoveryBook,
     val body: String,
     val choices: List<Choice>,
-    val fixed: String?,
-    val part: String?,
-    val supplemental: Boolean,
+    val fixed: String? = null,
+    val part: String? = null,
+    val supplemental: Boolean = false,
 )
 
 private fun readVolume(book: DiscoveryBook, group: String?): VolumeReading {
-    val raw = Normalizer.normalize(book.title, Normalizer.Form.NFKC)
-    if (standaloneBonus.containsMatchIn(raw)) return VolumeReading(book, raw, emptyList(), null, null, true)
-    val body = editionTag.replace(raw, "").trim()
-    fun finished(label: String?, supplemental: Boolean) =
-        VolumeReading(book, body, emptyList(), label, null, supplemental)
-    novelLabel.find(body)?.let { return finished(volumeNumber(it.groupValues[1]), false) }
-    range.find(body)?.let {
+    val title = DiscoveryTitle(book.title)
+    val body = title.text
+    fun finished(label: String?) = VolumeReading(book, body, emptyList(), fixed = label, supplemental = true)
+    if (title.bonus) return finished(null)
+    val addresses = address.findAll(body).map { it.range }.toList()
+    range.find(body)?.takeIf { match ->
+        val before = body.take(match.range.first)
+        addresses.none { match.range.first in it } &&
+            before.lastOrNull() !in listOf('/', '.', '-', '–') && !embeddedPrefix.containsMatchIn(before)
+    }?.let {
         val start = it.groupValues[1].toBigDecimal()
         val end = it.groupValues[2].toBigDecimal()
-        if (start <= end && end < 1900.toBigDecimal()) return finished(volumeNumber(it.groupValues[1]) + "–" + volumeNumber(it.groupValues[2]), true)
-        return finished(null, true)
+        val explicit = collection.containsMatchIn(body) || '巻' in it.value
+        val years = it.groupValues[1].matches(calendarYear) || it.groupValues[2].matches(calendarYear)
+        return finished(if (start <= end && (explicit || !years)) "${volumeNumber(it.groupValues[1])}–${volumeNumber(it.groupValues[2])}" else null)
     }
-    if (collection.containsMatchIn(body)) return finished(null, true)
+    if (collection.containsMatchIn(body)) return finished(null)
 
-    val groupText = compact(Normalizer.normalize(group.orEmpty(), Normalizer.Form.NFKC))
+    val groupText = compact(foldSeriesText(group.orEmpty()))
     val compactTitle = compact(body)
     val groupStart = compactTitle.indexOf(groupText)
     val splitPart = part.find(body)?.groupValues?.get(1)
-    val addresses = address.findAll(body).map { it.range }.toList()
     val choices = token.findAll(body).mapNotNull { match ->
         if (addresses.any { match.range.first in it }) return@mapNotNull null
         val label = volumeNumber(match.value) ?: return@mapNotNull null
@@ -111,78 +115,70 @@ private fun readVolume(book: DiscoveryBook, group: String?): VolumeReading {
             left.length >= groupStart && left.length + compact(match.value).length <= groupStart + groupText.length
         ) return@mapNotNull null
         // A part heading may precede an independent ordinal in its subtitle.
-        if (before.endsWith('第') && after.startsWith('部')) return@mapNotNull null
+        val isSubdivision = before.trimEnd().endsWith('第') && subdivision.containsMatchIn(after.trimStart())
         val explicit = labeledBefore.containsMatchIn(before) || labeledAfter.containsMatchIn(after) ||
             (bracketNumber.containsMatchIn(before) && bracketEnd.containsMatchIn(after))
         val embedded = before.endsWith('/') || after.startsWith('/') ||
             before.lastOrNull() in listOf('.', ':') && before.getOrNull(before.lastIndex - 1)?.isDigit() == true ||
             after.firstOrNull() in listOf('.', ':') && after.getOrNull(1)?.isDigit() == true
-        if (!explicit && (label.toBigDecimal() >= 1900.toBigDecimal() || dimensional.containsMatchIn(after) ||
+        if (!explicit && (match.value.matches(calendarYear) || dimensional.containsMatchIn(after) ||
                 embeddedPrefix.containsMatchIn(before) || embedded)) return@mapNotNull null
 
         val separatedRight = after.isEmpty() || after.first().isWhitespace() ||
             after.first() in "-―–—~〜)〉】]("
-        val position = if (left.isNotEmpty()) Position(left.takeLast(16), false)
-            else Position(compact(after).take(12), true)
-        val isRomanWord = match.value in roman && before.none { it.code > 127 } &&
-            after.trimStart().firstOrNull()?.let { it in 'a'..'z' || it in 'A'..'Z' } == true
+        val position = if (left.isEmpty()) "#${compact(after)}" else left
+        val isRomanWord = romanNumeral.matches(match.value) &&
+            (after.isNotBlank() || match.value.length == 1 && before.all { it.code < 128 })
         val isKanji = match.value.first() in kanjiDigits
         val ordinary = left.isNotEmpty() && separatedRight && !isRomanWord &&
             (!isKanji || before.lastOrNull()?.isWhitespace() == true) &&
-            !(before.length == 1 && before.first() in 'A'..'Z') &&
             !(after.isNotBlank() && dimensional.containsMatchIn(after.trimStart()))
-        Choice(label, position, compact(labeledBefore.replace(before, "")), explicit, ordinary)
+        val base = if (labeledAfter.containsMatchIn(after)) before.trimEnd().removeSuffix("第") else before
+        val remainder = labeledBefore.replace(base, "") + labeledAfter.replaceFirst(after, "")
+        Choice(label, position, compact(remainder), explicit, ordinary, isSubdivision)
     }.toList()
     return VolumeReading(book, body, choices, null, splitPart, false)
-}
-
-private fun credits(reading: VolumeReading): Set<String> {
-    val author = Normalizer.normalize(reading.book.author.orEmpty(), Normalizer.Form.NFKC)
-    return creditSeparator.split(author).map(String::trim).filterNot(illustratorCredit::containsMatchIn)
-        .map { compact(authorRole.replace(it, "")) }.filterNot(unknownCredits::contains).toSet()
-}
-
-private fun firstByAuthor(candidates: List<VolumeReading>, sequels: List<Pair<VolumeReading, Choice>>): VolumeReading? {
-    if (candidates.size < 2) return null
-    val known = candidates.associateWith(::credits)
-    if (known.values.any { it.isEmpty() }) return null
-    // Two editions of the same volume supply only one witness.
-    val repeated = sequels.flatMap { (book, choice) -> credits(book).map { it to choice.label } }
-        .distinct().groupingBy { it.first }.eachCount().filterValues { it >= 2 }.keys
-    return candidates.singleOrNull { known.getValue(it).any(repeated::contains) }
 }
 
 private fun volumeLabels(group: String?, readings: List<VolumeReading>): Map<String, String> {
     val variants = if (group == null) emptyMap() else readings.flatMap { it.choices }
         .groupBy { it.position }.mapValues { (_, choices) -> choices.map { it.label }.toSet().size }
     val labels = mutableMapOf<String, String>()
-    val sequels = mutableListOf<Pair<VolumeReading, Choice>>()
+    val sequelTitles = mutableSetOf<String>()
     for (reading in readings) {
-        val choice = reading.choices.maxByOrNull { it.rank(variants) }?.takeIf { it.rank(variants) > 0 }
+        fun rank(choice: Choice): Int = when {
+            choice.explicit -> 4
+            choice.subdivision -> if ((variants[choice.position] ?: 0) >= 2) 1 else 0
+            (variants[choice.position] ?: 0) >= 2 -> 3
+            choice.ordinary -> 2
+            else -> 0
+        }
+        val best = reading.choices.groupBy(::rank).maxByOrNull { it.key }
+        // If equally strong positions disagree, the title does not identify a single volume.
+        val choice = best?.takeIf { it.key > 0 && it.value.distinctBy(Choice::label).size == 1 }?.value?.first()
         val label = reading.fixed ?: listOfNotNull(choice?.label, reading.part).joinToString(" ").ifEmpty { null }
         if (label != null) labels[reading.book.id] = label
-        if (choice != null && !reading.supplemental && choice.label.toBigDecimal() > 1.toBigDecimal()) sequels.add(reading to choice)
+        if (choice != null && choice.label.toBigDecimal() > BigDecimal.ONE) sequelTitles.add(choice.withoutNumber)
     }
-    if (group == null) return labels
-    val numbers = labels.values.mapNotNull { it.substringBefore(' ').substringBefore('–').toBigDecimalOrNull() }
-    if (numbers.none { it > 1.toBigDecimal() } || numbers.any { it == 1.toBigDecimal() }) return labels
+    if (group == null || sequelTitles.isEmpty()) return labels
+    val firstAlreadyPresent = labels.values.any {
+        it.substringBefore(' ').substringBefore('–').toBigDecimalOrNull()?.compareTo(BigDecimal.ONE) == 0
+    }
+    if (firstAlreadyPresent) return labels
 
-    val key = compact(Normalizer.normalize(group, Normalizer.Form.NFKC))
-    val stems = sequels.map { it.second.stem }.filter { key in it }.toSet()
-    val candidates = readings.filter {
+    // An unnumbered title must match the series name, or an actual sequel with its
+    // ordinal removed. Contributor identity and collection order cannot establish volume one.
+    val name = compact(foldSeriesText(group))
+    readings.singleOrNull {
         val title = compact(it.body)
-        it.book.id !in labels && !it.supplemental && key.isNotEmpty() && key in title &&
-            (title == key || stems.any(title::startsWith)) &&
-            !extraTitle.containsMatchIn(title.replaceFirst(key, ""))
-    }
-    val first = candidates.singleOrNull { compact(it.body) == key } ?: candidates.singleOrNull() ?: firstByAuthor(candidates, sequels)
-    first?.let { labels[it.book.id] = "1" }
+        it.book.id !in labels && !it.supplemental && title.isNotEmpty() && (title == name || title in sequelTitles)
+    }?.let { labels[it.book.id] = "1" }
     return labels
 }
 
-internal fun discoverVolumes(books: List<DiscoveryBook>, groups: Map<String, String>): Map<String, String> = buildMap {
-    for ((group, members) in books.groupBy { groups[it.id] }) {
-        val readings = members.map { readVolume(it, group) }
-        putAll(volumeLabels(group, readings))
+internal fun discoverVolumes(books: List<DiscoveryBook>, groups: Map<String, DiscoverySeries>): Map<String, String> = buildMap {
+    for ((series, members) in books.groupBy { groups[it.id] }) {
+        val readings = members.map { readVolume(it, series?.name) }
+        putAll(volumeLabels(series?.name, readings))
     }
 }
