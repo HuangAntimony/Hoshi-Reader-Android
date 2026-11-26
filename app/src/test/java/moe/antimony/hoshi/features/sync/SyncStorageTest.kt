@@ -61,6 +61,24 @@ class SyncStorageTest {
         assertEquals(completed, repository.loadMetadata(storage.bookDirectory(key, true))?.completed)
     }
 
+    @Test fun syncKeepsCheckedLocalAuthorAcrossRemoteRenameAndAcceptsExplicitRemoteAuthor() = runBlocking {
+        val root = local()
+        writeMinimalEpubArchive(root.resolve("book-a.epub"), author = "Local author")
+        storage.prepareLibrary()
+        repository.loadBookEntries()
+        val rename = remote().copy(metadata = Timestamped(2000, SyncMetadata("Renamed", null)))
+        storage.applyBook(root.name, rename)
+        val after = repository.loadMetadata(root)!!
+        assertEquals("Renamed", after.displayTitle)
+        assertEquals("Local author", after.author)
+        assertTrue(after.epubAuthorChecked)
+        storage.applyBook(root.name, rename.copy(metadata = Timestamped(3000, SyncMetadata("Renamed", "Remote author"))))
+        assertEquals("Remote author", repository.loadMetadata(root)?.author)
+        storage.applyBook(root.name, rename.copy(generation = 2))
+        assertEquals(null, repository.loadMetadata(root)?.author)
+        assertFalse(repository.loadMetadata(root)!!.epubAuthorChecked)
+    }
+
     @Test fun exactDirectoryLookupDoesNotEnumerateLargeLibrary() {
         val parent = temporary.newFolder("directory-lookup")
         val book = parent.resolve("Book").apply { mkdirs() }

@@ -39,6 +39,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Fixed
 
+- Books imported before Android recorded authors now show the author from the local EPUB when available.
 - Syncing from Android preserves completion dates recorded on another device.
 - Downloading a Hoshi Drive book restores its reading position to the corresponding chapter, whether you download it in advance or open it directly.
 - Dragging a dictionary to the edge of the list scrolls to offscreen entries, and releasing it places the card in the highlighted slot.

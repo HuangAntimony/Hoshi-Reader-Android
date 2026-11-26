@@ -372,6 +372,7 @@ internal class AndroidBookshelfRepository @Inject constructor(
             profileId = previous?.profileId,
             bookLanguage = previous?.bookLanguage ?: parsedBook.language,
             author = parsedBook.author?.trim(),
+            epubAuthorChecked = true,
         )
 
     private suspend fun prewarmBookCover(root: File) {

@@ -55,6 +55,9 @@ data class BookMetadata(
     val epubRemoved: Boolean = false,
     val seriesNameOverride: String? = null,
     val seriesVolumeOverride: String? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val epubAuthorChecked: Boolean = false,
 ) {
     val displayTitle: String
         get() = renamedTitle?.takeIf { it.isNotBlank() } ?: title.orEmpty()

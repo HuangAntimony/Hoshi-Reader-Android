@@ -223,6 +223,9 @@ Validation guidance and failure injection methods are in
   Book discovery rechecks each directory and completes its legacy metadata/EPUB
   migration under the same storage lock; an earlier directory snapshot must not
   recreate or return a book that has since been deleted.
+  Discovery backfills missing authors from local EPUBs. Metadata records a completed
+  check even when the EPUB has no creator; cloud-only entries wait for a local file.
+  This local check survives same-generation sync and does not advance the shared title timestamp.
   Directory ordering snapshots modification times before sorting; comparators
   must not reread timestamps that concurrent sidecar writes can change.
 - Bookshelf loading reuses the migrated `BookEntry` snapshot for shelf membership

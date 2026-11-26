@@ -12,6 +12,12 @@ import javax.xml.parsers.DocumentBuilderFactory
 import kotlinx.serialization.json.Json
 import moe.antimony.hoshi.di.CacheDir
 
+// rbook can read package metadata directly from the ZIP without extracting the reader's resources.
+internal fun readPackedEpubAuthor(epub: File): String? =
+    parseExtractedEpub(epub.absolutePath).use { it.trimmedAuthor() }
+
+private fun NativeEpubBook.trimmedAuthor(): String? = author()?.trim()?.takeIf { it.isNotEmpty() }
+
 data class EpubBook(
     val title: String,
     val language: String? = null,
@@ -215,7 +221,7 @@ class EpubBookParser internal constructor(
             resources = resources,
             rootDirectory = root,
             bookInfo = reusableBookInfo ?: buildBookInfo(chapters, tocItems, root),
-            author = author()?.trim()?.takeIf { it.isNotEmpty() },
+            author = trimmedAuthor(),
         )
     }
 

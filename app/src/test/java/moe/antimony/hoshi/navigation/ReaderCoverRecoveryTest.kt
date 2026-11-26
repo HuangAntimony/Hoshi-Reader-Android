@@ -31,7 +31,7 @@ class ReaderCoverRecoveryTest {
         val root = repository.createBookDirectory("book")
         val metadata = BookMetadata(UUID.randomUUID().toString(), "Custom title", cover = cover?.let { "Books/book/$it" },
             folder = "book", lastAccess = 1.0, epub = "book.epub")
-        root.resolve("book.epub").writeText("original EPUB bytes")
+        writeMinimalEpubArchive(root.resolve("book.epub"))
         repository.saveMetadata(root, metadata)
         repository.saveBookInfo(root, book.bookInfo)
         repository.saveBookmark(root, bookmark)
@@ -47,6 +47,7 @@ class ReaderCoverRecoveryTest {
 
     @Test fun openingLegacySvgRestoresCoverAndMarksOnlyCoverForSyncOnce() = runBlocking {
         val entry = fixture("cover.svg")
+        val originalEpub = entry.root.resolve("book.epub").readBytes()
         entry.root.resolve("cover.svg").writeText("<svg><image href='Images/cover.png'/></svg>")
         entry.root.resolve("sasayaki_match.json").writeText("{}")
         val storage = SyncStorage(temporary.root, repository, Dispatchers.IO)
@@ -59,7 +60,7 @@ class ReaderCoverRecoveryTest {
         assertArrayEquals(bitmap, ready.bookCoverFile!!.readBytes())
         assertEquals("Custom title", ready.entry.metadata.title)
         assertEquals(bookmark, ready.bookmark)
-        assertEquals("original EPUB bytes", entry.root.resolve("book.epub").readText())
+        assertArrayEquals(originalEpub, entry.root.resolve("book.epub").readBytes())
         assertEquals("{}", entry.root.resolve("sasayaki_match.json").readText())
         val after = storage.state.books.getValue("book")
         assertTrue(after.pending)

@@ -79,6 +79,57 @@ class BookMetadataStorageTest {
     }
 
     @Test
+    fun discoveryRecoversMissingAuthorAndPreservesItAcrossStaleWrites() = runBlocking {
+        val repository = BookRepository(Files.createTempDirectory("hoshi-author-migration").toFile())
+        val root = repository.createBookDirectory("old-book")
+        val before = BookMetadata(UUID.randomUUID().toString(), "Original", folder = root.name, lastAccess = 42.0,
+            epub = "book.epub", renamedTitle = "My title", modified = 17)
+        repository.saveMetadata(root, before)
+        writeMinimalEpubArchive(root.resolve("book.epub"), author = "葵　せきな")
+
+        val recovered = repository.loadBookEntries().single().metadata
+        assertEquals("葵　せきな", recovered.author)
+        assertEquals(before, recovered.copy(author = null, epubAuthorChecked = false))
+        repository.saveMetadata(root, before.copy(profileId = "reader"))
+        assertEquals(recovered.copy(profileId = "reader"), repository.loadMetadata(root))
+    }
+
+    @Test
+    fun authorCheckWaitsForLocalFileAndRemembersAnEmptyResultAcrossRestarts() = runBlocking {
+        val files = Files.createTempDirectory("hoshi-author-once").toFile()
+        val repository = BookRepository(files)
+        val root = repository.createBookDirectory("cloud-book")
+        val book = BookMetadata(UUID.randomUUID().toString(), "Book", folder = root.name, lastAccess = 1.0)
+        repository.saveMetadata(root, book)
+        assertEquals(book, repository.loadBookEntries().single().metadata)
+
+        val epub = root.resolve("${root.name}.epub")
+        writeMinimalEpubArchive(epub)
+        val checked = repository.loadBookEntries().single().metadata
+        assertTrue(checked.epubAuthorChecked)
+        assertEquals(null, checked.author)
+        // If discovery opened the file again it would now find a creator.
+        writeMinimalEpubArchive(epub, author = "Unexpected second read")
+        assertEquals(checked, BookRepository(files).loadBookEntry(book.id)?.metadata)
+    }
+
+    @Test
+    fun discoverySkipsKnownAuthorsAndIsolatesAnUnreadableEpub() = runBlocking {
+        val repository = BookRepository(Files.createTempDirectory("hoshi-author-skip").toFile())
+        val known = repository.createBookDirectory("known")
+        val broken = repository.createBookDirectory("broken")
+        val book = BookMetadata(UUID.randomUUID().toString(), "Known", folder = known.name, author = "Existing", lastAccess = 1.0)
+        repository.saveMetadata(known, book)
+        writeMinimalEpubArchive(known.resolve("known.epub"), author = "Other")
+        repository.saveMetadata(broken, book.copy(id = UUID.randomUUID().toString(), folder = broken.name, author = null))
+        broken.resolve("broken.epub").writeText("broken")
+        val entries = repository.loadBookEntries().associateBy { it.root.name }
+        assertEquals(book, entries.getValue(known.name).metadata)
+        assertTrue(entries.getValue(broken.name).metadata.epubAuthorChecked)
+        assertEquals(null, entries.getValue(broken.name).metadata.author)
+    }
+
+    @Test
     fun seriesCorrectionsKeepBlankAndAutomaticDistinctAcrossOtherMetadataWrites() = runBlocking {
         val repository = BookRepository(Files.createTempDirectory("hoshi-series-correction").toFile())
         val root = repository.createBookDirectory("book")

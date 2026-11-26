@@ -267,10 +267,15 @@ class SyncStorage @Inject constructor(
             removeEpubPayload(root, oldMetadata)
         }
         val title = oldMetadata?.title ?: book.metadata.value.title
+        val sameBook = oldMetadata?.takeIf {
+            oldRecord == null || oldRecord.generation == book.generation ||
+                (!oldRecord.attached && !oldRecord.deleted && !book.deleted)
+        }
         val metadata = BookMetadata(
             id = oldMetadata?.id ?: UUID.randomUUID().toString().uppercase(),
             title = title,
-            author = book.metadata.value.author,
+            author = book.metadata.value.author?.takeUnless(String::isBlank) ?: sameBook?.author,
+            epubAuthorChecked = sameBook?.epubAuthorChecked == true,
             epub = oldMetadata?.epub.takeUnless { epubRemoved },
             epubRemoved = epubRemoved,
             cover = oldMetadata?.cover,

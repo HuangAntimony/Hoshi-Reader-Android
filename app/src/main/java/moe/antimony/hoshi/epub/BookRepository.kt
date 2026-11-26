@@ -48,6 +48,7 @@ import moe.antimony.hoshi.features.sync.SyncFileType
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.ErrorDiagnosticEvents
 import moe.antimony.hoshi.ui.UiText
+import uniffi.hoshiepub.EpubException
 
 @Singleton
 class BookRepository private constructor(
@@ -169,9 +170,15 @@ class BookRepository private constructor(
 
     suspend fun saveMetadata(bookRoot: File, metadata: BookMetadata) = storageLock.withLock {
         val old = loadMetadata(bookRoot)
-        val changed = old != null && (old.displayTitle != metadata.displayTitle || old.author != metadata.author)
         val completed = Timestamped.newest(old?.completed, metadata.completed)
-        sidecarDataSource.saveMetadata(bookRoot, metadata.preservingSeriesOverrides(old).copy(completed = completed))
+        val checkedWhileEditing = old?.takeIf { it.id == metadata.id && it.epubAuthorChecked && !metadata.epubAuthorChecked }
+        val updated = metadata.preservingSeriesOverrides(old).copy(
+            completed = completed,
+            author = if (metadata.author.isNullOrBlank() && checkedWhileEditing != null) checkedWhileEditing.author else metadata.author,
+            epubAuthorChecked = metadata.epubAuthorChecked || checkedWhileEditing != null,
+        )
+        val changed = old != null && (old.displayTitle != updated.displayTitle || old.author != updated.author)
+        sidecarDataSource.saveMetadata(bookRoot, updated)
         if (changed || old?.completed != completed || old?.shelves != metadata.shelves || old?.characterCount != metadata.characterCount) onBookChange?.invoke(bookRoot.name.syncKey(), null)
     }
 
@@ -222,6 +229,7 @@ class BookRepository private constructor(
         val current = checkNotNull(loadMetadata(entry.root))
         val opened = current.copy(
             title = current.title ?: parsedBook.title,
+            author = current.author?.takeUnless(String::isBlank) ?: parsedBook.author,
             folder = entry.root.name,
             lastAccess = currentAppleReferenceDateSeconds(),
             bookLanguage = current.bookLanguage ?: parsedBook.language,
@@ -666,8 +674,22 @@ class BookRepository private constructor(
                 saveMetadata(root, iosMetadata)
             }
             val packedMetadata = migrateLegacyExtractedBookToPackedEpub(root, iosMetadata)
-            LegacyBookMigration(oldId = oldId, metadata = packedMetadata)
+            LegacyBookMigration(oldId = oldId, metadata = recoverLegacyAuthor(root, packedMetadata))
         }
+    }
+
+    private suspend fun recoverLegacyAuthor(root: File, metadata: BookMetadata): BookMetadata {
+        if (metadata.epubAuthorChecked || !metadata.author.isNullOrBlank()) return metadata
+        val epub = epubFile(root, metadata) ?: return metadata
+        val author = try {
+            readPackedEpubAuthor(epub)
+        } catch (error: EpubException) {
+            ErrorDiagnosticEvents.buffer.record(UiText.Resource(R.string.bookshelf_open_failed), error)
+            null
+        }
+        val updated = metadata.copy(author = author, epubAuthorChecked = true)
+        sidecarDataSource.saveMetadata(root, updated)
+        return updated
     }
 
     private fun shouldMigrateLegacyExtractedBookToPackedEpub(root: File, metadata: BookMetadata?): Boolean =
@@ -725,6 +747,8 @@ class BookRepository private constructor(
 
             val updated = metadata.copy(
                 title = metadata.title ?: parsed.title,
+                author = metadata.author?.takeUnless(String::isBlank) ?: parsed.author,
+                epubAuthorChecked = true,
                 cover = metadata.cover,
                 epub = epubName,
             )

@@ -60,10 +60,10 @@ internal fun writeMinimalExtractedEpub(
     )
 }
 
-internal fun writeMinimalEpubArchive(archive: File, title: String = "Sample Book") {
+internal fun writeMinimalEpubArchive(archive: File, title: String = "Sample Book", author: String? = null) {
     val tempRoot = requireNotNull(archive.parentFile).resolve("${archive.nameWithoutExtension}-extracted")
     tempRoot.deleteRecursively()
-    writeMinimalExtractedEpub(tempRoot, title = title)
+    writeMinimalExtractedEpub(tempRoot, title = title, author = author)
     ZipOutputStream(archive.outputStream()).use { zip ->
         zip.putNextEntry(ZipEntry("mimetype"))
         zip.write("application/epub+zip".toByteArray())
