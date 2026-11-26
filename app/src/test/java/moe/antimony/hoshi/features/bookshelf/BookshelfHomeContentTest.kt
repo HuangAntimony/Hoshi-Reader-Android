@@ -135,8 +135,8 @@ class BookshelfHomeContentTest {
     @Test
     fun homeAndSearchDistinguishMatchingNamesWithAuthorsAndRepresentativeBooks() {
         val groups = listOf(
-            BookSeriesGroup("a", "朝", listOf(book("1", "春の朝")), "晴", "旅"),
-            BookSeriesGroup("b", "夕", listOf(book("2", "冬の夕")), "晴", "旅"),
+            BookSeriesGroup("a", "朝", listOf(book("1", "春の朝")), "山田 晴", "旅"),
+            BookSeriesGroup("b", "夕", listOf(book("2", "冬の夕")), "山田晴", "旅"),
             BookSeriesGroup("c", "旅", listOf(book("3", "街道")), "雪"),
             BookSeriesGroup("d", "読書", listOf(book("4", "山越え")), displayName = "旅"),
             BookSeriesGroup("e", "湖", listOf(book("5", "湖物語")), "雨"),

@@ -25,6 +25,46 @@ class BookSeriesTest {
     )
 
     @Test
+    fun japaneseAuthorSpacingDoesNotSplitVolumesOrFirstVolumeEvidence() {
+        val first = book("Ｒｅ：ゼロから始める異世界生活", "長月達平")
+        val second = book("Re：ゼロから始める異世界生活 2", "長月　達平")
+        val third = book("Re:ゼロから始める異世界生活 3", "長月 達平")
+        val catalog = resolveBookSeries(listOf(second, first, third))
+        assertEquals(listOf(first, second, third), catalog.groups.single().books)
+        assertEquals("1", catalog.byBookId.getValue(first.metadata.id).volumeLabel)
+        assertEquals("長月 達平", catalog.groups.single().author)
+        val namesakes = listOf("Ann A", "Anna").flatMap { author ->
+            (1..2).map { book("Story $it", author, id = "$author-$it") }
+        }
+        assertEquals(2, resolveBookSeries(namesakes).groups.size)
+    }
+
+    @Test
+    fun existingSeriesKeepsItsKeyWhenAuthorSpacingChanges() {
+        val name = "作品"
+        val oldKey = "2:作品長月 達平"
+        val compactKey = "2:作品長月達平"
+        val first = book("$name 1", "長月達平")
+        val second = book("$name 2", "長月達平")
+        val extra = book("短編", "別人")
+        val library = SeriesLibrary(
+            names = mapOf(oldKey to "本編"),
+            assignments = mapOf(extra.metadata.seriesMembershipKey to oldKey),
+        )
+        val books = listOf(first, second, extra)
+        val group = resolveBookSeries(books, library).groups.single()
+        assertEquals(oldKey, group.key)
+        assertEquals("本編", group.displayName)
+        assertEquals(books, group.books)
+
+        val withSpace = book("$name 3", "長月　達平")
+        val twoSaved = library.copy(names = library.names + (compactKey to "別版"))
+        val groups = resolveBookSeries(books + withSpace, twoSaved).groups.associateBy { it.displayName }
+        assertEquals(listOf(withSpace, extra), groups.getValue("本編").books)
+        assertEquals(listOf(first, second), groups.getValue("別版").books)
+    }
+
+    @Test
     fun konosubaJoinsTheSubtitledFirstVolumeToTheNumberedSequel() {
         val first = book("この素晴らしい世界に祝福を！　あぁ、駄女神さま", "暁 なつめ")
         val second = book("この素晴らしい世界に祝福を！２　中二病でも魔女がしたい！", "暁 なつめ")

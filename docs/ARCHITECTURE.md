@@ -241,8 +241,9 @@ Validation guidance and failure injection methods are in
   bookmarks read the same catalog. Enabling Series Shelf in Library view exposes series groups
   in the overview and search and excludes their members from Unshelved. Series membership is
   independent of custom shelf membership and order. `SeriesLibrary` in `Bookshelf/series.json`
-  owns series definitions, display names and explicit book assignments. Recognized series use their original name/author key,
-  and manually created series have their own ID. Batch assignment updates the library atomically.
+  owns series definitions, display names and explicit book assignments. Recognition ignores spacing
+  between Japanese name characters in the author field and retains existing saved series keys.
+  Manually created series have their own ID. Batch assignment updates the library atomically.
   An absent assignment enables recognition and an empty ID explicitly excludes the book from series.
   The picker, cards and search use the same nonempty catalog groups. Removing a series clears
   its definition and name and sets its current members and archived explicit assignments to no series.
