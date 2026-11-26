@@ -25,6 +25,7 @@ internal class DiscoveryTitle(raw: String) {
     private val source = quoted.find(plain)?.takeIf {
         supplement.containsMatchIn(plain.substring(it.range.last + 1))
     }
-    val bonus = standaloneTag != null || source != null || plain.startsWith("購入特典")
-    val text = whitespace.replace(source?.groupValues?.get(1) ?: plain, " ").trim()
+    val quotedSource = source?.groupValues?.get(1)
+    val bonus = standaloneTag != null || quotedSource != null || plain.startsWith("購入特典")
+    val text = whitespace.replace(quotedSource ?: plain, " ").trim()
 }

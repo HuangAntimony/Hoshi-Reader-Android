@@ -119,7 +119,27 @@ private fun collectPatterns(edges: List<Edge>, reverse: Boolean, patterns: Mutab
     }
 }
 
-private data class Match(val series: DiscoverySeries, val evidence: Evidence, val support: Int, val length: Int)
+private data class Match(
+    val series: DiscoverySeries,
+    val spelling: String,
+    val evidence: Evidence,
+    val support: Int,
+    val matchesVolume: Boolean,
+) {
+    val nameLength = spelling.count(Char::isLetter)
+}
+
+private fun mostSpecific(options: List<Match>, retired: Set<DiscoverySeries>): DiscoverySeries? {
+    val active = options.filter { it.series !in retired }
+    val numbered = active.filter { it.matchesVolume }
+    val contenders = numbered.ifEmpty { active }
+    return contenders.firstOrNull { candidate ->
+        contenders.none { longer ->
+            longer.evidence >= Evidence.Boundary && longer.nameLength > candidate.nameLength &&
+                longer.spelling.startsWith(candidate.spelling)
+        }
+    }?.series
+}
 
 internal fun discoverSeries(books: List<DiscoveryBook>): Map<String, DiscoverySeries> {
     val works = books.map { Work(it, DiscoveryTitle(it.title)) }
@@ -142,34 +162,40 @@ internal fun discoverSeries(books: List<DiscoveryBook>): Map<String, DiscoverySe
         val cohorts = if (weak) seeds.keys.flatMap { w -> w.credits.map { it to w.workWithoutPart } }
             .groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
             .filterValues { it.size >= 3 } else emptyMap()
-        for ((work, localEvidence) in pattern.hits) {
+        for ((work, local) in pattern.hits) {
             val credit = if (weak) {
                 val possible = work.credits.filter(cohorts::containsKey)
                 if (possible.map { cohorts.getValue(it) }.distinct().size != 1) continue
                 possible.min()
             } else null
-            // If another work carries the entire phrase as its title, an ordinary
-            // boundary before this book's subtitle is enough to corroborate it.
-            val boundary = if (localEvidence == Evidence.Boundary && spelling in completeTitles) Evidence.Delimited else localEvidence
-            val match = Match(DiscoverySeries(pattern.name, credit), minOf(evidence, boundary), cohorts[credit]?.size ?: support, length)
+            val corroborated = if (spelling in completeTitles) maxOf(evidence, Evidence.Delimited) else evidence
+            val match = Match(DiscoverySeries(pattern.name, credit), spelling, corroborated,
+                cohorts[credit]?.size ?: support, matchesVolume = local == Evidence.Numbered && evidence == Evidence.Numbered)
             choices.getOrPut(work) { mutableListOf() }.add(match)
         }
     }
-    // Explicit boundaries support a specific branch. For a plain shared substring,
-    // favor recurrence across more titles before preferring a longer spelling.
-    val rank = compareByDescending<Match> { it.evidence }
-        .thenByDescending { if (it.evidence == Evidence.Substring) it.support else it.length }
-        .thenByDescending { it.length }.thenByDescending { it.support }.thenBy { it.series.key }
+    // Nested names are resolved by containment. For competing, unrelated phrases,
+    // use whole-title or volume evidence from the catalog, then independent support.
+    val rank = compareByDescending<Match> { it.evidence >= Evidence.Delimited }
+        .thenByDescending { it.support }.thenByDescending { it.nameLength }.thenBy { it.series.key }
     val ranked = choices.mapValues { (_, matches) -> matches.sortedWith(rank) }
     val retired = mutableSetOf<DiscoverySeries>()
     while (true) {
         val winners = ranked.mapNotNull { (work, options) ->
-            options.firstOrNull { it.series !in retired }?.let { work to it.series }
+            mostSpecific(options, retired)?.let { work to it }
         }.toMap()
         val singletons = winners.entries.groupBy { it.value }.filterValues { group ->
             group.filterNot { it.key.title.bonus }.distinctBy { it.key.identity }.size < 2
         }.keys
-        if (singletons.isEmpty()) return winners.mapKeys { it.key.book.id }
+        if (singletons.isEmpty()) {
+            val sources = works.filterNot { it.title.bonus }.groupBy { it.identity }
+            val resolved = winners.toMutableMap()
+            for (work in works.filter { it.title.quotedSource != null }) {
+                val sourceSeries = sources[work.identity]?.map { winners[it] }?.distinct()?.singleOrNull()
+                if (sourceSeries != null) resolved[work] = sourceSeries
+            }
+            return resolved.mapKeys { it.key.book.id }
+        }
         retired.addAll(singletons)
     }
 }

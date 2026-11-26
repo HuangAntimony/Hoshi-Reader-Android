@@ -92,6 +92,43 @@ class TitleSeriesGroupingTest {
     }
 
     @Test
+    fun anEstablishedBranchWinsEvenWhenANewSubtitleTouchesItsClosingPunctuation() {
+        for (separator in listOf("-", "~", "—")) {
+            val parent = "Paper Atlas"
+            val branch = "$parent ${separator}Far North$separator"
+            val books = arrayOf("$parent I", "$parent II", "${branch}I", "${branch}II",
+                "${branch}Companion East", "${branch}Companion 西風")
+            val groups = classify(*books)
+            assertEquals(books.take(2).associateWith { parent } + books.drop(2).associateWith { branch }, groups)
+        }
+    }
+
+    @Test
+    fun aQuotedSupplementFollowsItsIdentifiableSourceDespiteFormattingDifferences() {
+        val series = "天球儀通信"
+        val source = "薄明の港。 -${series}4-"
+        val bonus = "『薄明の港。-${series}４-』限定書き下ろしショートストーリー"
+        val titles = arrayOf(source, "雪の道。 -${series}5-", bonus)
+        assertEquals(titles.associateWith { series }, classify(*titles))
+        assertEquals(emptyMap<String, String>(), classify(source, bonus))
+    }
+
+    @Test
+    fun numberedTitlesAndTheirDecimalVolumesDoNotMakeNestedSeries() {
+        val name = "硝子の広場"
+        val titles = arrayOf("$name 2", "$name 2.5", "$name 3", "$name 3.5", "$name 4")
+        assertEquals(titles.associateWith { name }, classify(*titles))
+    }
+
+    @Test
+    fun aLongerPhraseThatMerelyContainsASharedSubtitleIsNotItsBranch() {
+        val name = "渡り鳥通信"
+        val titles = arrayOf("薄暮の町 -$name-", "遅い春 -$name-", "遠き森 -$name-",
+            "小さな庭 -$name- 別装: 2", "小さな庭 -$name- 別装: 4")
+        assertEquals(titles.associateWith { name }, classify(*titles))
+    }
+
+    @Test
     fun internalBracketPairsRemainPartOfTheTitleWithOrWithoutANumber() {
         val name = "今日の便り(春の号)"
         val titles = arrayOf(name, "$name 2", "$name 3", "$name 附録", "$name 雑録")
