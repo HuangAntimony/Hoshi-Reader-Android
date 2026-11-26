@@ -158,6 +158,7 @@ internal class BookshelfViewModel : ViewModel {
                 val covers = state.coverSourcesById - id + (snapshot?.coverSource?.let { mapOf(id to it) } ?: emptyMap())
                 state.copy(
                     bookEntries = entries,
+                    seriesCatalog = state.updatedSeriesCatalog(id, snapshot?.entry, entries),
                     bookProgressById = progress,
                     bookReadingStateById = readingStates,
                     coverSourcesById = covers,
@@ -217,6 +218,7 @@ internal class BookshelfViewModel : ViewModel {
                         .sortedBooks(state.sortOption)
                     state.copy(
                         bookEntries = entries,
+                        seriesCatalog = state.updatedSeriesCatalog(entry.metadata.id, opened, entries),
                         sections = bookshelfSections(entries, state.shelves, state.bookProgressById, state.showReading, state.sortOption),
                         openReaderBookId = opened.metadata.id,
                         openReaderSkipSync = cloud,
@@ -695,6 +697,13 @@ internal class BookshelfViewModel : ViewModel {
         }
     }
 
+    fun setSeriesOverrides(entry: BookEntry, name: String?, volume: String?) {
+        launchBookshelfOperation {
+            repository.setSeriesOverrides(entry, name, volume)
+            reloadBookEntriesSync()
+        }
+    }
+
     fun renameBook(entry: BookEntry, title: String) {
         launchBookshelfOperation {
             repository.renameBook(entry, title.trim().takeIf { it.isNotEmpty() })
@@ -925,6 +934,7 @@ internal class BookshelfViewModel : ViewModel {
             val validSelectedIds = it.selectedBookIds.intersect(result.entries.mapTo(mutableSetOf()) { entry -> entry.metadata.id })
             it.copy(
                 bookEntries = entries,
+                seriesCatalog = result.seriesCatalog,
                 canDeleteLocalBookIds = result.canDeleteLocalBookIds,
                 bookProgressById = result.progressById,
                 bookReadingStateById = result.readingStateById,

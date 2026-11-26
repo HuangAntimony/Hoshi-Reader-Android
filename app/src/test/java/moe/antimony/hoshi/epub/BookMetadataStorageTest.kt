@@ -72,8 +72,32 @@ class BookMetadataStorageTest {
         assertEquals("Original Title", metadata.title)
         assertEquals(null, metadata.epub)
         assertEquals(null, metadata.author)
+        assertEquals(null, metadata.seriesNameOverride)
+        assertEquals(null, metadata.seriesVolumeOverride)
         assertEquals(null, metadata.renamedTitle)
         assertEquals("Original Title", metadata.displayTitle)
+    }
+
+    @Test
+    fun seriesCorrectionsKeepBlankAndAutomaticDistinctAcrossOtherMetadataWrites() = runBlocking {
+        val repository = BookRepository(Files.createTempDirectory("hoshi-series-correction").toFile())
+        val root = repository.createBookDirectory("book")
+        val initial = BookMetadata(id = "original", title = "Book", lastAccess = 0.0)
+        val entry = BookEntry(root, initial)
+        repository.saveMetadata(root, initial)
+        repository.saveMetadata(root, initial.copy(profileId = "new"))
+        repository.setSeriesOverrides(entry, " Series ", " ")
+        val edited = requireNotNull(repository.loadMetadata(root))
+        assertEquals(initial.copy(profileId = "new", seriesNameOverride = "Series", seriesVolumeOverride = ""), edited)
+
+        repository.setSeriesOverrides(entry, null, "II")
+        repository.saveMetadata(root, edited.copy(lastAccess = 10.0))
+        assertEquals(edited.copy(lastAccess = 10.0, seriesNameOverride = null, seriesVolumeOverride = "II"), repository.loadMetadata(root))
+
+        val replacement = initial.copy(id = "replacement")
+        repository.saveMetadata(root, replacement)
+        repository.setSeriesOverrides(entry, "Stale", "")
+        assertEquals(replacement, repository.loadMetadata(root))
     }
 
     @Test

@@ -85,6 +85,7 @@ import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
@@ -234,6 +235,7 @@ fun BookshelfView(
     var completionIds by rememberSaveable { mutableStateOf<List<String>?>(null) }
     var completingSelection by rememberSaveable { mutableStateOf(false) }
     var markUnreadCandidate by remember { mutableStateOf<BookEntry?>(null) }
+    var seriesCandidateId by rememberSaveable { mutableStateOf<String?>(null) }
     var renameCandidate by remember { mutableStateOf<BookEntry?>(null) }
     val folderScanner = remember(context) { SafImportDirectoryScanner(context.contentResolver) }
     val renameTextState = rememberTextFieldState()
@@ -397,6 +399,7 @@ fun BookshelfView(
             completionIds = arrayListOf(it.metadata.id)
         },
         onMarkUnreadCandidate = { markUnreadCandidate = it },
+        onEditSeries = { seriesCandidateId = it.metadata.id },
         onRenameCandidate = {
             renameCandidate = it
             renameTextState.replaceTextAndSelectStart(it.displayTitle)
@@ -529,6 +532,19 @@ fun BookshelfView(
             },
             onDismiss = { markUnreadCandidate = null },
         )
+    }
+
+    seriesCandidateId?.let { id ->
+        uiState.bookEntries.firstOrNull { it.metadata.id == id }?.let { entry ->
+            BookSeriesEditDialog(
+                entry, uiState.bookEntries, uiState.seriesCatalog,
+                onSave = { name, volume ->
+                    booksViewModel.setSeriesOverrides(entry, name, volume)
+                    seriesCandidateId = null
+                },
+                onDismiss = { seriesCandidateId = null },
+            )
+        }
     }
 
     renameCandidate?.let { candidate ->
@@ -1007,6 +1023,7 @@ internal fun BooksTab(
     onMarkReadCandidate: (BookEntry) -> Unit,
     onMarkUnreadCandidate: (BookEntry) -> Unit,
     onRenameCandidate: (BookEntry) -> Unit,
+    onEditSeries: (BookEntry) -> Unit,
     onMoveBook: (BookEntry, String?) -> Unit,
     onCreateShelfForBook: (BookEntry) -> Unit,
     profileState: ProfileState,
@@ -1042,7 +1059,13 @@ internal fun BooksTab(
     val showSearchEntry = atHome && !searchActive
     val term = if (searchVisible) query.text.toString().trim() else ""
     val openedShelf = openSectionKey?.let { key -> home.shelves.firstOrNull { it.section.layoutKey == key } }
-    val openedSection = openedShelf?.section
+    val openedSection = remember(openSectionKey, openedShelf, state.seriesCatalog.groups) {
+        openedShelf?.section ?: openSectionKey?.let { key ->
+            state.seriesCatalog.groups.find { "series:${it.key}" == key }?.let { group ->
+                BookshelfSectionModel(title = group.name, books = group.books, seriesKey = group.key)
+            }
+        }
+    }
     var resetOrderShelf by remember(openSectionKey) { mutableStateOf<BookShelf?>(null) }
     val emptyLibrary = state.bookEntries.isEmpty() && state.remoteBookEntries.isEmpty() && home.shelves.isEmpty()
     val fileTaskBlocked = state.blockingProgressMessage != null || state.isMarkingBooks
@@ -1164,6 +1187,8 @@ internal fun BooksTab(
                         val shelfWidth = (contentWidthDp - layoutSpec.pageHorizontalPaddingDp * 2 -
                             (shelfColumns - 1) * layoutSpec.bookGridSpacingDp) / shelfColumns
                         val shelvesExpanded = searching || (state.shelfExpansionState[CustomShelvesCollapseKey] ?: true)
+                        val seriesExpanded = state.shelfExpansionState[SeriesCollapseKey] == true
+                        val cardHeight = shelfCardHeight(shelfWidth.dp)
                         val shelfKeysAreUnique = home.shelves.distinctBy { it.shelf.name.syncKey() }.size == home.shelves.size
                         val canReorderShelves = detail == null && !searchVisible && !state.isSelecting && shelvesExpanded &&
                             state.pendingShelfOrder == null && !fileTaskBlocked && shelfKeysAreUnique
@@ -1176,7 +1201,7 @@ internal fun BooksTab(
                             items = if (detail == null && shelvesExpanded) visibleShelfCards else emptyList(),
                             itemKey = { it.section.layoutKey },
                             enabled = canReorderShelves,
-                            rowHeight = shelfCardHeight(shelfWidth.dp),
+                            rowHeight = cardHeight,
                             verticalPadding = 0.dp,
                             itemShape = MaterialTheme.shapes.large,
                             liftedSurface = { content -> LiftedShelfPreview(content) },
@@ -1240,6 +1265,7 @@ internal fun BooksTab(
                                 onMarkReadCandidate = onMarkReadCandidate,
                                 onMarkUnreadCandidate = onMarkUnreadCandidate,
                                 onRenameCandidate = onRenameCandidate,
+                                onEditSeries = onEditSeries,
                                 onDeleteCandidate = onDeleteCandidate,
                                 onExportCandidate = onExportCandidate,
                                 profileState = profileState,
@@ -1257,6 +1283,7 @@ internal fun BooksTab(
                                 progress = state.bookProgressById[id] ?: 0.0, cloudOnly = entry.metadata.epub == null,
                                 archived = entry.metadata.epubRemoved, downloadProgress = state.remoteImportProgressById[id],
                                 selected = if (state.isSelecting) id in state.selectedBookIds else null,
+                                volumeLabel = state.seriesCatalog.byBookId[id]?.volumeLabel,
                             )
                         }
 
@@ -1286,7 +1313,7 @@ internal fun BooksTab(
 
                         // A custom shelf has only books. Give each spine its own keyed grid item
                         // so Compose can place and animate it across rows when the preview changes.
-                        val spineGrid = spineShelf?.takeIf { detail?.books?.isNotEmpty() == true }
+                        val spineGrid = spineShelf?.takeIf { openedShelf != null && detail?.books?.isNotEmpty() == true }
                         val spinePulls = if (spineGrid != null) key(spineGestures) {
                             rememberShelfSpinePulls(LocalHoshiEInkMode.current) {
                                 heldBookId ?: contextMenuTarget?.bookId ?: spineGestures.revealedBookId
@@ -1470,6 +1497,18 @@ internal fun BooksTab(
                                     }
                                 }
                                 if (detail == null && !searching) {
+                                    seriesShelfSection(
+                                        groups = state.seriesCatalog.groups,
+                                        expanded = seriesExpanded,
+                                        enabled = !fileTaskBlocked,
+                                        layoutSpec = layoutSpec,
+                                        span = bookColumns,
+                                        cardHeight = cardHeight,
+                                        coverSources = state.coverSourcesById,
+                                        coverMode = state.coverMode,
+                                        onToggle = { onShelfExpandedChange(SeriesCollapseKey, !seriesExpanded) },
+                                        onOpen = { group -> openShelf("series:${group.key}") },
+                                    )
                                     home.completed?.let { expandableBookSection(it) }
                                 }
                                 if (detail == null) {
@@ -2071,6 +2110,7 @@ internal fun BookContextMenu(
     onMarkReadCandidate: (BookEntry) -> Unit,
     onMarkUnreadCandidate: (BookEntry) -> Unit,
     onRenameCandidate: (BookEntry) -> Unit,
+    onEditSeries: (BookEntry) -> Unit,
     onDeleteCandidate: (BookEntry) -> Unit,
     onExportCandidate: (BookEntry) -> Unit,
     profileState: ProfileState,
@@ -2132,6 +2172,7 @@ internal fun BookContextMenu(
                     dismiss()
                 }
             }
+            BookActionItem(R.string.bookshelf_series_edit, Icons.Rounded.CollectionsBookmark) { onEditSeries(entry); onDismiss() }
             BookActionItem(R.string.action_rename, Icons.Rounded.Edit) { onRenameCandidate(entry); onDismiss() }
             BookActionItem(R.string.action_export, Icons.Rounded.Share, enabled = entry.metadata.epub != null) {
                 onExportCandidate(entry)

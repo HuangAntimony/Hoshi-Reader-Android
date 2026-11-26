@@ -187,11 +187,13 @@ data class BookshelfSectionModel(
     val shelfName: String? = null,
     val isReading: Boolean = false,
     val isCollapsible: Boolean = false,
+    val seriesKey: String? = null,
 ) {
     val layoutKey: String
         get() = when {
             isReading -> "__reading__"
             shelfName != null -> "shelf:$shelfName"
+            seriesKey != null -> "series:$seriesKey"
             titleRes == R.string.bookshelf_section_completed -> "__completed__"
             else -> "unshelved"
         }

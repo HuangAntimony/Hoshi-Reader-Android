@@ -11,6 +11,8 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
@@ -77,6 +79,45 @@ class BookReadActionsTest {
         compose.onNodeWithText(context.getString(R.string.bookshelf_read)).performClick()
         compose.runOnIdle { assertEquals(1, markedRead); expanded = true }
         assertMainMenu()
+    }
+
+    @Test fun seriesDialogRestoresAutomaticNameAndKeepsExplicitlyBlankVolume() {
+        entry = entry.copy(metadata = entry.metadata.copy(seriesNameOverride = "Manual"))
+        val books = listOf(entry)
+        val catalog = resolveBookSeries(books)
+        var saved: Pair<String?, String?>? = null
+        compose.setContent {
+            MaterialTheme {
+                BookSeriesEditDialog(entry, books, catalog, onSave = { name, volume -> saved = name to volume }, onDismiss = {})
+            }
+        }
+        val automatic = compose.onAllNodesWithText(context.getString(R.string.bookshelf_series_automatic))
+        automatic[0].performScrollTo().performClick()
+        automatic[1].performScrollTo().performClick()
+        compose.onNodeWithText(context.getString(R.string.bookshelf_series_volume)).performTextClearance()
+        compose.onNodeWithText(context.getString(R.string.action_save)).performClick()
+        compose.runOnIdle { assertEquals(null to "", saved) }
+    }
+
+    @Test fun restoringBothAutomaticFieldsPreviewsTheDraftBeforeSaving() {
+        val first = entry.copy(metadata = entry.metadata.copy(
+            title = "作品", author = "著者", seriesNameOverride = "手動", seriesVolumeOverride = "序章",
+        ))
+        val later = BookEntry(File("later"), BookMetadata("later", "作品2", lastAccess = 0.0, author = "著者"))
+        val books = listOf(first, later)
+        val catalog = resolveBookSeries(books)
+        compose.setContent {
+            MaterialTheme {
+                BookSeriesEditDialog(first, books, catalog, onSave = { _, _ -> }, onDismiss = {})
+            }
+        }
+        val automatic = compose.onAllNodesWithText(context.getString(R.string.bookshelf_series_automatic))
+        automatic[0].performScrollTo().performClick()
+        automatic[1].performScrollTo().performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText("作品").fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithText("1").fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     @Test fun completionDialogCanRecordUnknownDateAndOnlyRemovesEpubWhenChosen() {
@@ -187,7 +228,7 @@ class BookReadActionsTest {
                     entry = entry, readingState = readingState, shelves = (1..25).map { BookShelf("Shelf $it", emptyList()) }, currentShelfName = "Shelf 1",
                     hideMove = false, expanded = expanded, onDismiss = { expanded = false },
                     onMoveBook = { _, name -> moved += name }, onCreateShelfForBook = {}, onMarkReadCandidate = { markedRead++ },
-                    onMarkUnreadCandidate = { unreadCandidate = it }, onRenameCandidate = {},
+                    onMarkUnreadCandidate = { unreadCandidate = it }, onRenameCandidate = {}, onEditSeries = {},
                     onDeleteCandidate = {}, onExportCandidate = { exported++ },
                     profileState = ProfileState(listOf(HoshiProfile("ja", "Japanese profile", "ja"), HoshiProfile("en", "Study English", "en")),
                         "ja", "ja", null, emptyMap()),

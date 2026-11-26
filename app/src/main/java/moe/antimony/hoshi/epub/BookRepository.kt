@@ -171,8 +171,17 @@ class BookRepository private constructor(
         val old = loadMetadata(bookRoot)
         val changed = old != null && (old.displayTitle != metadata.displayTitle || old.author != metadata.author)
         val completed = Timestamped.newest(old?.completed, metadata.completed)
-        sidecarDataSource.saveMetadata(bookRoot, metadata.copy(completed = completed))
+        sidecarDataSource.saveMetadata(bookRoot, metadata.preservingSeriesOverrides(old).copy(completed = completed))
         if (changed || old?.completed != completed || old?.shelves != metadata.shelves || old?.characterCount != metadata.characterCount) onBookChange?.invoke(bookRoot.name.syncKey(), null)
+    }
+
+    suspend fun setSeriesOverrides(entry: BookEntry, name: String?, volume: String?) = withContext(ioDispatcher) {
+        storageLock.withLock {
+            val current = loadMetadata(entry.root) ?: return@withLock
+            if (current.id != entry.metadata.id) return@withLock
+            val updated = current.copy(seriesNameOverride = name?.trim(), seriesVolumeOverride = volume?.trim())
+            if (updated != current) sidecarDataSource.saveMetadata(entry.root, updated)
+        }
     }
 
     suspend fun updateCompletionDate(entry: BookEntry, date: Long) = withContext(ioDispatcher) {

@@ -32,6 +32,7 @@ class BookStatisticsStoreTest {
         val store = repository.statisticsStore
         val active = repository.createBookDirectory("book")
         repository.saveMetadata(active, BookMetadata("active", "Book", folder = "book", lastAccess = 0.0))
+        repository.setSeriesOverrides(BookEntry(active, repository.loadMetadata(active)!!), "Series", "")
         val archive = files.resolve("Books/statistics_archive/book").apply { mkdirs() }
         repository.saveMetadata(archive, BookMetadata("archived", "Book", folder = "book", lastAccess = 0.0))
         store.applySessions(active, mapOf("same" to Timestamped(10, ReadingSession(0, 1, 20))))
@@ -42,6 +43,8 @@ class BookStatisticsStoreTest {
         store.applySessions(restored, mapOf("same" to Timestamped(10, ReadingSession(0, 1, 30))))
         store.restore("book")
         assertEquals(30, store.loadSessions(restored).getValue("same").value!!.charactersRead)
+        assertEquals("Series", repository.loadMetadata(restored)?.seriesNameOverride)
+        assertEquals("", repository.loadMetadata(restored)?.seriesVolumeOverride)
         assertFalse(archive.exists())
     }
 

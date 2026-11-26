@@ -221,6 +221,13 @@
     <string name="bookshelf_mark_unread_confirmation">This will reset the reading position and clear all reading statistics for this book.</string>
     <string name="bookshelf_reading_shelf">Reading Shelf</string>
     <string name="bookshelf_shelves">Shelves</string>
+    <string name="bookshelf_section_series">Series</string>
+    <string name="bookshelf_series_author_count" comment="Author and book count for series with the same name">%1$s · %2$s</string>
+    <string name="bookshelf_series_edit">Edit series information</string>
+    <string name="bookshelf_series_name">Series name</string>
+    <string name="bookshelf_series_volume">Volume</string>
+    <string name="bookshelf_series_automatic">Use automatic value</string>
+    <string name="bookshelf_series_inferred">Automatic value: %1$s</string>
     <string name="bookshelf_rename_shelf">Rename shelf</string>
     <string name="bookshelf_delete_shelf">Delete shelf</string>
     <string name="bookshelf_shelf_name_exists">A shelf with this name already exists.</string>

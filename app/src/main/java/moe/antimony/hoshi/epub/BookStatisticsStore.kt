@@ -162,6 +162,7 @@ class BookStatisticsStore private constructor(
         val cover = if (merged.values.any { it.value != null }) runCatching { writeArchivedCover(bookRoot, metadata, destination) }.getOrNull() else null
         val archivedMetadata = BookMetadata(
             id = UUID.randomUUID().toString().uppercase(), title = metadata.displayTitle,
+            seriesNameOverride = metadata.seriesNameOverride, seriesVolumeOverride = metadata.seriesVolumeOverride,
             author = metadata.author, folder = destination.name, cover = cover,
             lastAccess = metadata.lastAccess, modified = metadata.modified,
             completed = Timestamped.newest(metadata.completed, readMetadata(destination).completed),
@@ -176,15 +177,20 @@ class BookStatisticsStore private constructor(
         val archived = archiveRoot(folder)
         if (!active.isDirectory || !archived.isDirectory) return@locked
         writeSessions(active, SyncBook.mergeRecords(readSessions(active), readSessions(archived)))
-        restoreCompletion(active, archived)
+        restoreArchivedMetadata(active, archived)
         removeArchive(archived)
     }
 
-    private fun restoreCompletion(active: File, archived: File) {
+    private fun restoreArchivedMetadata(active: File, archived: File) {
         val metadata = readMetadata(active)
-        val completed = Timestamped.newest(metadata.completed, readMetadata(archived).completed)
-        if (metadata.completed != completed) {
-            writeBookJson(active.resolve("metadata.json"), json.encodeToString(BookMetadata.serializer(), metadata.copy(completed = completed)))
+        val previous = readMetadata(archived)
+        val restored = metadata.copy(
+            completed = Timestamped.newest(metadata.completed, previous.completed),
+            seriesNameOverride = metadata.seriesNameOverride ?: previous.seriesNameOverride,
+            seriesVolumeOverride = metadata.seriesVolumeOverride ?: previous.seriesVolumeOverride,
+        )
+        if (metadata != restored) {
+            writeBookJson(active.resolve("metadata.json"), json.encodeToString(BookMetadata.serializer(), restored))
         }
     }
 
@@ -278,7 +284,7 @@ class BookStatisticsStore private constructor(
             transform(coalesced).also { records ->
                 if (records != stored) writeSessions(root, records)
                 if (root == active && archived.exists()) {
-                    restoreCompletion(active, archived)
+                    restoreArchivedMetadata(active, archived)
                     removeArchive(archived)
                 }
             }

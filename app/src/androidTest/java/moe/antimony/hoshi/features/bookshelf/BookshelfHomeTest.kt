@@ -1339,6 +1339,83 @@ class BookshelfHomeTest {
         }
     }
 
+    @Test
+    fun seriesCardOpensVolumesInNumericOrderAndBackRestoresTheOverview() {
+        val books = listOf(10, 2, 3).map { volume ->
+            testBook("river-$volume", "川の旅 第${volume}巻", "星野")
+        }
+        var state by mutableStateOf(BookshelfUiState(hasLoadedBooks = true, bookEntries = books,
+            sections = bookshelfSections(books), seriesCatalog = resolveBookSeries(books), homeLayout = BookshelfHomeLayout.List))
+        compose.setContent { HoshiReaderTheme {
+            BookshelfFixture(state, onShelfExpandedChange = { key, expanded ->
+                state = state.copy(shelfExpansionState = state.shelfExpansionState + (key to expanded))
+            })
+        } }
+        val grid = compose.onNodeWithTag(BookshelfHomeGridTag)
+        val header = hasText(text(R.string.bookshelf_section_series))
+        val series = hasText("川の旅")
+        grid.performScrollToNode(header)
+        compose.onNode(series).assertDoesNotExist()
+        compose.onNode(header).performClick()
+        grid.performScrollToNode(series)
+        compose.onNode(series).performClick()
+        val sorted = listOf(books[1], books[2], books[0])
+        val rows = sorted.map { compose.onNodeWithText(it.displayTitle).fetchSemanticsNode().boundsInRoot }
+        assertTrue(rows.zipWithNext().all { (first, next) -> first.bottom <= next.top })
+        compose.onNodeWithContentDescription(text(R.string.action_back)).performClick()
+        compose.onNode(series).assertIsDisplayed()
+    }
+
+    @Test
+    fun localBookMenuRoutesSeriesEditsToThePressedBook() {
+        val books = listOf(testBook("first", "First book"), testBook("second", "Second book")).map {
+            it.copy(metadata = it.metadata.copy(epub = "story.epub"))
+        }
+        val state = BookshelfUiState(hasLoadedBooks = true, bookEntries = books, sections = bookshelfSections(books))
+        var editing: BookEntry? = null
+        compose.setContent { HoshiReaderTheme { BookshelfFixture(state, onEditSeries = { editing = it }) } }
+        compose.onNodeWithText("Second book").performTouchInput { longClick() }
+        compose.onNodeWithText(text(R.string.bookshelf_series_edit)).performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(books[1], editing) }
+    }
+
+    @Test
+    fun volumeBookmarksFitOnThinSpinesAndLeaveProgressAndBookActionsAvailable() {
+        val books = listOf("3", "8.5", "1–3", "3 上").mapIndexed { index, volume ->
+            testBook("volume-$index", "Story $index").let { book ->
+                book.copy(metadata = book.metadata.copy(characterCount = 1_000, epub = "story.epub", seriesVolumeOverride = volume))
+            }
+        }
+        val shelf = BookShelf("Volumes", books.map { it.metadata.id })
+        val state = BookshelfUiState(hasLoadedBooks = true, bookEntries = books, shelves = listOf(shelf),
+            sections = bookshelfSections(books, listOf(shelf)), homeLayout = BookshelfHomeLayout.Spines,
+            seriesCatalog = resolveBookSeries(books),
+            bookProgressById = books.associate { it.metadata.id to 0.38 })
+        var opened: String? = null
+        var ink by mutableStateOf(false)
+        compose.setContent { HoshiReaderTheme(eInkMode = ink) {
+            BookshelfFixture(state, onOpenBook = { opened = it.metadata.id })
+        } }
+        compose.onNodeWithText("Volumes").performClick()
+        for (eInk in listOf(false, true)) {
+            compose.runOnIdle { ink = eInk }
+            for (book in books) {
+                val volume = book.metadata.seriesVolumeOverride!!
+                val label = compose.onNodeWithText(volume, useUnmergedTree = true)
+                val layout = mutableListOf<TextLayoutResult>()
+                label.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layout) }
+                assertTrue("Clipped volume $volume", !layout.single().hasVisualOverflow)
+                val spine = compose.onNodeWithContentDescription(book.displayTitle)
+                val progress = compose.onNode(hasText("38%") and hasAnyAncestor(hasContentDescription(book.displayTitle)),
+                    useUnmergedTree = true)
+                assertTrue(label.fetchSemanticsNode().boundsInRoot.bottom < progress.fetchSemanticsNode().boundsInRoot.top)
+                label.performTouchInput { click() }
+                compose.runOnIdle { assertEquals(book.metadata.id, opened); opened = null }
+                spine.assertIsDisplayed()
+            }
+        }
+    }
+
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun thinnestSpineFitsTwoTitleColumnsAndFullProgressAtNormalAndLargeFontSizes() {

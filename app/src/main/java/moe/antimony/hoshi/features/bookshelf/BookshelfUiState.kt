@@ -22,8 +22,9 @@ data class ShelfCreationMoveDialogState(
     val name: String = "",
 )
 
-data class BookshelfUiState(
+internal data class BookshelfUiState(
     val bookEntries: List<BookEntry> = emptyList(),
+    val seriesCatalog: BookSeriesCatalog = BookSeriesCatalog(),
     val remoteBookEntries: List<RemoteBookEntry> = emptyList(),
     val bookProgressById: Map<String, Double> = emptyMap(),
     val bookReadingStateById: Map<String, BookReadingState> = emptyMap(),
@@ -56,6 +57,28 @@ data class BookshelfUiState(
     val shelfCreationMoveStatus: ShelfCreationMoveStatus = ShelfCreationMoveStatus.Idle,
     val shelfCreationMoveDialog: ShelfCreationMoveDialogState? = null,
 )
+
+internal fun BookshelfUiState.updatedSeriesCatalog(
+    bookId: String,
+    replacement: BookEntry?,
+    entries: List<BookEntry>,
+): BookSeriesCatalog {
+    val previous = bookEntries.firstOrNull { it.metadata.id == bookId } ?: return seriesCatalog
+    if (replacement == previous) return seriesCatalog
+    if (replacement == null || replacement.metadata.id != bookId ||
+        replacement.displayTitle != previous.displayTitle ||
+        replacement.metadata.author != previous.metadata.author ||
+        replacement.metadata.seriesNameOverride != previous.metadata.seriesNameOverride ||
+        replacement.metadata.seriesVolumeOverride != previous.metadata.seriesVolumeOverride
+    ) return resolveBookSeries(entries)
+
+    // Opening a book normally changes only its access time. Reuse the library's inference.
+    val name = seriesCatalog.byBookId[bookId]?.seriesName ?: return seriesCatalog
+    return seriesCatalog.copy(groups = seriesCatalog.groups.map { group ->
+        if (group.name != name || group.books.none { it.metadata.id == bookId }) group
+        else group.copy(books = group.books.map { if (it.metadata.id == bookId) replacement else it })
+    })
+}
 
 internal enum class BookshelfMarkAction {
     Read, Unread;
@@ -97,7 +120,7 @@ data class BookCoverSource(
     val cacheKey: String,
 )
 
-data class BookshelfLoadResult(
+internal data class BookshelfLoadResult(
     val entries: List<BookEntry>,
     val progressById: Map<String, Double>,
     val coverSourcesById: Map<String, BookCoverSource>,
@@ -105,7 +128,9 @@ data class BookshelfLoadResult(
     val settings: BookshelfSettings,
     val canDeleteLocalBookIds: Set<String> = emptySet(),
     val readingStateById: Map<String, BookReadingState> = emptyMap(),
-)
+) {
+    val seriesCatalog = resolveBookSeries(entries)
+}
 
 data class RemoteBookshelfLoadResult(
     val remoteEntries: List<RemoteBookEntry> = emptyList(),

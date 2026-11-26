@@ -38,7 +38,10 @@ internal data class SpineBook(
     val selected: Boolean? = null,
     val busy: Boolean = false,
     val archived: Boolean = false,
-)
+    val volumeLabel: String? = null,
+) {
+    val titleTopInset: Dp get() = if (volumeLabel == null) 12.dp else SpineBookmarkHeight + 3.dp
+}
 
 internal fun <T> LazyGridScope.spineRows(
     gestures: BookshelfSpineGestures,
@@ -94,7 +97,7 @@ internal fun ShelfSpineItem(
 ) {
     val density = LocalDensity.current
     val statusHeight = with(density) { (MaterialTheme.typography.labelMedium.lineHeight.toDp() + 2.dp).coerceAtLeast(18.dp) }
-    val titleHeight = shelf.bookHeight - SpineTitleTopInset - statusHeight - SpineBottomInset
+    val titleHeight = shelf.bookHeight - book.titleTopInset - statusHeight - SpineBottomInset
     val title = remember(book.title, widthDp, titleHeight, density) {
         with(density) { SpineTitleLayout(book.title, SpineTitleSize.toPx(), titleHeight.toPx(), widthDp >= shelf.twoColumnWidthDp) }
     }
@@ -136,7 +139,7 @@ internal fun Modifier.spineLedges(state: LazyGridState, horizontalPadding: Dp): 
 }
 
 internal val ShelfFoot = 6.dp
-internal val SpineTitleTopInset = 12.dp
+internal val SpineBookmarkHeight = 30.dp
 internal val SpineBottomInset = 2.dp
 
 internal val SpineTitleSize = 14.sp

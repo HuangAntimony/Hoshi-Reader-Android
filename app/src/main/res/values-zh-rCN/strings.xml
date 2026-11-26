@@ -219,6 +219,13 @@
     <string name="bookshelf_mark_unread_confirmation">这会重置阅读位置，并清空这本书的所有阅读统计。</string>
     <string name="bookshelf_reading_shelf">正在阅读书架</string>
     <string name="bookshelf_shelves">书架</string>
+    <string name="bookshelf_section_series">系列</string>
+    <string name="bookshelf_series_author_count" comment="Author and book count for series with the same name">%1$s · %2$s</string>
+    <string name="bookshelf_series_edit">编辑系列信息</string>
+    <string name="bookshelf_series_name">系列名称</string>
+    <string name="bookshelf_series_volume">卷号</string>
+    <string name="bookshelf_series_automatic">使用自动值</string>
+    <string name="bookshelf_series_inferred">自动值：%1$s</string>
     <string name="bookshelf_rename_shelf">重命名书架</string>
     <string name="bookshelf_delete_shelf">删除书架</string>
     <string name="bookshelf_shelf_name_exists">已存在同名书架。</string>

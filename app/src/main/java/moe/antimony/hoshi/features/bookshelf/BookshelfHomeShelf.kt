@@ -9,9 +9,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -57,6 +61,47 @@ internal data class BookshelfHomeShelfMenu(val key: String, val phase: ReorderHo
 
 private val ShelfStackSideInset = 10.dp
 
+internal const val SeriesCollapseKey = "__series_groups__"
+
+internal fun LazyGridScope.seriesShelfSection(
+    groups: List<BookSeriesGroup>,
+    expanded: Boolean,
+    enabled: Boolean,
+    layoutSpec: MainShellLayoutSpec,
+    span: Int,
+    cardHeight: Dp,
+    coverSources: Map<String, BookCoverSource>,
+    coverMode: BookshelfCoverMode,
+    onToggle: () -> Unit,
+    onOpen: (BookSeriesGroup) -> Unit,
+) {
+    if (groups.isEmpty()) return
+    item(key = "header:series", contentType = "sectionHeader", span = { GridItemSpan(maxLineSpan) }) {
+        BookshelfSectionHeader(
+            title = stringResource(R.string.bookshelf_section_series),
+            count = groups.size,
+            layoutSpec = layoutSpec,
+            showChevron = true,
+            isExpanded = expanded,
+            modifier = Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onToggle),
+        )
+    }
+    if (expanded) {
+        val nameCounts = groups.groupingBy { it.name }.eachCount()
+        items(groups, key = { "series-card:${it.key}" }, contentType = { "seriesCard" }, span = { GridItemSpan(span) }) { group ->
+            ShelfCardContent(
+                name = group.name,
+                bookCount = group.books.size,
+                modifier = Modifier.fillMaxWidth().height(cardHeight)
+                    .clickable(enabled = enabled, role = Role.Button) { onOpen(group) },
+                author = group.author.takeIf { nameCounts[group.name] != 1 },
+            ) { cover ->
+                ShelfCoverStack(group.books, coverSources, coverMode, compact = false, modifier = cover)
+            }
+        }
+    }
+}
+
 @Composable
 internal fun shelfCardHeight(width: Dp): Dp {
     val coverHeight = ((width - ShelfStackSideInset * 2) / BookCoverAspectRatio).coerceIn(0.dp, 300.dp)
@@ -94,10 +139,10 @@ internal fun BookshelfHomeShelfCard(
     )
     if (menu != null) {
         ShelfFocusMenu(menu.phase, onDismissMenu, onRename, onDelete, onMoveEarlier, onMoveLater) {
-            ShelfCardContent(shelf.name, bookCount, Modifier.fillMaxSize(), cover)
+            ShelfCardContent(shelf.name, bookCount, Modifier.fillMaxSize(), cover = cover)
         }
     } else {
-        ShelfCardContent(shelf.name, bookCount, body, cover)
+        ShelfCardContent(shelf.name, bookCount, body, cover = cover)
     }
 }
 
@@ -106,11 +151,12 @@ private fun ShelfCardContent(
     name: String,
     bookCount: Int,
     modifier: Modifier,
+    author: String? = null,
     cover: @Composable (Modifier) -> Unit,
 ) {
     Column(modifier) {
         cover(Modifier.fillMaxWidth().weight(1f))
-        ShelfCardText(name, bookCount)
+        ShelfCardText(name, bookCount, author)
     }
 }
 
@@ -161,11 +207,12 @@ internal fun ShelfCoverStack(
 }
 
 @Composable
-private fun ShelfCardText(name: String, bookCount: Int, modifier: Modifier = Modifier) {
-    Column(modifier) {
+private fun ShelfCardText(name: String, bookCount: Int, author: String?) {
+    Column {
         Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val count = pluralStringResource(R.plurals.bookshelf_card_book_count, bookCount, bookCount)
         Text(
-            pluralStringResource(R.plurals.bookshelf_card_book_count, bookCount, bookCount),
+            if (author == null) count else stringResource(R.string.bookshelf_series_author_count, author, count),
             style = MaterialTheme.typography.bodySmall,
             color = hoshiSurfaces.muted,
             maxLines = 1,

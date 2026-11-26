@@ -1106,6 +1106,26 @@ class BookshelfViewModelTest {
         assertEquals(listOf("second"), viewModel.uiState.value.sections.first { it.isReading }.books.map { it.metadata.id })
     }
 
+    @Test fun seriesCatalogTracksManualEditsOpenedEntriesAndReaderDeletion() {
+        val entry = bookEntry("book-a").let { it.copy(metadata = it.metadata.copy(epub = "book.epub")) }
+        val repository = FakeBookshelfRepository(entries = listOf(entry))
+        val viewModel = BookshelfViewModel(repository, testScope())
+        viewModel.reloadBookEntries()
+        viewModel.setSeriesOverrides(entry, "Manual series", "5")
+        val edited = viewModel.uiState.value.bookEntries.single()
+        assertEquals(listOf(edited), viewModel.uiState.value.seriesCatalog.groups.single().books)
+        assertEquals("5", viewModel.uiState.value.seriesCatalog.byBookId.getValue("book-a").volumeLabel)
+
+        val opened = edited.copy(metadata = edited.metadata.copy(lastAccess = 5.0))
+        repository.entries = listOf(opened)
+        viewModel.openBook(edited)
+        assertEquals(listOf(opened), viewModel.uiState.value.seriesCatalog.groups.single().books)
+
+        repository.entries = emptyList()
+        viewModel.onBookshelfVisible()
+        assertEquals(BookSeriesCatalog(), viewModel.uiState.value.seriesCatalog)
+    }
+
     @Test fun returningFromDeletedReaderBookRemovesCachedEntry() {
         val entry = bookEntry("book-a").let { it.copy(metadata = it.metadata.copy(epub = "book.epub")) }
         val repository = FakeBookshelfRepository(entries = listOf(entry))
@@ -2400,6 +2420,13 @@ class BookshelfViewModelTest {
             markedUnreadEntries += entry
             progressById = progressById + (entry.metadata.id to 0.0)
             readingStateById = readingStateById + (entry.metadata.id to BookReadingState(canMarkRead = true))
+        }
+
+        override suspend fun setSeriesOverrides(entry: BookEntry, name: String?, volume: String?) {
+            entries = entries.map {
+                if (it.metadata.id != entry.metadata.id) it
+                else it.copy(metadata = it.metadata.copy(seriesNameOverride = name, seriesVolumeOverride = volume))
+            }
         }
 
         override suspend fun renameBook(entry: BookEntry, title: String?) {

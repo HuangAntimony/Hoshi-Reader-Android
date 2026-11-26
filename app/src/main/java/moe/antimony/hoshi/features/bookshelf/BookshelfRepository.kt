@@ -87,6 +87,7 @@ internal interface BookshelfRepository {
     suspend fun markRead(entry: BookEntry, completedDate: Long)
     suspend fun updateCompletionDate(entry: BookEntry, date: Long)
     suspend fun markUnread(entry: BookEntry)
+    suspend fun setSeriesOverrides(entry: BookEntry, name: String?, volume: String?)
     suspend fun renameBook(entry: BookEntry, title: String?)
     suspend fun setBookProfile(entry: BookEntry, profileId: String?)
     suspend fun updateViewSettings(transform: (BookshelfSettings) -> BookshelfSettings): BookshelfSettings
@@ -314,6 +315,9 @@ internal class AndroidBookshelfRepository @Inject constructor(
 
     override suspend fun markUnread(entry: BookEntry) = bookRepository.markUnread(entry.root, entry.metadata.id)
 
+    override suspend fun setSeriesOverrides(entry: BookEntry, name: String?, volume: String?) =
+        bookRepository.setSeriesOverrides(entry, name, volume)
+
     override suspend fun renameBook(entry: BookEntry, title: String?) = withContext(ioDispatcher) {
         bookRepository.storageLock.withLock {
             val metadata = bookRepository.loadMetadata(entry.root) ?: return@withLock
@@ -361,6 +365,8 @@ internal class AndroidBookshelfRepository @Inject constructor(
             folder = root.name,
             lastAccess = bookRepository.currentAppleReferenceDateSeconds(),
             renamedTitle = previous?.renamedTitle,
+            seriesNameOverride = previous?.seriesNameOverride,
+            seriesVolumeOverride = previous?.seriesVolumeOverride,
             completed = previous?.completed,
             epub = epub,
             profileId = previous?.profileId,

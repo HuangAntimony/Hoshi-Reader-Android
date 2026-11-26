@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -33,6 +34,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.nativeCanvas
@@ -40,6 +42,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -67,15 +70,23 @@ private fun BookSpine(
                 val hairline = 0.65.dp.toPx()
                 onDrawBehind {
                     if (shading != null) drawRect(shading)
-                    drawLine(trim, Offset(0f, 7.dp.toPx()), Offset(size.width, 7.dp.toPx()), hairline)
-                    drawLine(trim, Offset(0f, 9.dp.toPx()), Offset(size.width, 9.dp.toPx()), hairline)
+                    if (book.volumeLabel == null) {
+                        drawLine(trim, Offset(0f, 7.dp.toPx()), Offset(size.width, 7.dp.toPx()), hairline)
+                        drawLine(trim, Offset(0f, 9.dp.toPx()), Offset(size.width, 9.dp.toPx()), hairline)
+                    }
                     val foot = size.height - (statusHeight + SpineBottomInset + 1.dp).toPx()
                     drawLine(trim, Offset(0f, foot), Offset(size.width, foot), hairline)
                 }
             }
-            .padding(top = SpineTitleTopInset, bottom = SpineBottomInset),
+            .padding(bottom = SpineBottomInset),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (book.volumeLabel != null) {
+            SpineVolumeBookmark(book.volumeLabel, colors)
+            Spacer(Modifier.height(book.titleTopInset - SpineBookmarkHeight))
+        } else {
+            Spacer(Modifier.height(book.titleTopInset))
+        }
         Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
             Spacer(Modifier.fillMaxSize().drawWithCache {
                 val color = lettering.toArgb()
@@ -100,6 +111,28 @@ private fun BookSpine(
                     style = MaterialTheme.typography.labelMedium, letterSpacing = 0.sp, maxLines = 1)
             }
         }
+    }
+}
+
+@Composable
+private fun SpineVolumeBookmark(label: String, colors: SpineColors) {
+    Box(
+        Modifier.padding(horizontal = 2.dp).widthIn(min = 23.dp).height(SpineBookmarkHeight)
+            .drawWithCache {
+                val ribbon = Path().apply {
+                    lineTo(size.width, 0f)
+                    lineTo(size.width, size.height)
+                    lineTo(size.width / 2f, size.height - 4.dp.toPx())
+                    lineTo(0f, size.height)
+                    close()
+                }
+                onDrawBehind { drawPath(ribbon, colors.lettering) }
+            }.padding(start = 2.dp, end = 2.dp, bottom = 5.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = colors.paper, fontFamily = FontFamily.Serif, maxLines = 1, softWrap = false,
+            style = MaterialTheme.typography.labelLarge, letterSpacing = 0.sp,
+            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 15.sp))
     }
 }
 

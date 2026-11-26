@@ -233,6 +233,12 @@ Validation guidance and failure injection methods are in
   so the next sync reapplies its state even when the remote version is cached.
   Sync directory lookup checks the normalized exact path first, enumerating the
   library only for legacy Unicode-equivalent names that need fallback resolution.
+- `BookSeriesTitles` parses the display title. `resolveBookSeries` uses the full library snapshot,
+  author and per-book corrections to group and order books. The home series cards and spine
+  bookmarks read the same catalog. Series membership is derived independently of custom shelf
+  membership and order. Each Android metadata override uses null for automatic recognition and
+  an empty string for an intentionally blank field. Local sidecar and archive writes preserve
+  these overrides without adding fields to the shared Drive protocol.
 - Shelf identity uses NFC (`syncKey`): trim new name input, then use the canonical
   name for duplicate checks, creation, rename, move targets and published UI state.
   Existing identity lookups normalize without trimming stored names.
@@ -268,7 +274,7 @@ Validation guidance and failure injection methods are in
   Selection belongs to the Books ViewModel across home, shelf details and search.
   Filtering changes the displayed books. Bulk actions use the full set of selected IDs.
   Selecting a whole shelf updates only its members. The unfiltered overview supports
-  dragging entire shelves outside selection mode. Shelf details use one keyed grid item per book in every layout.
+  dragging entire shelves outside selection mode. Custom shelf details use one keyed grid item per book in every layout.
   Each spine spans its measured thickness so the preview and saved order use the same row packing. A drop immediately projects the
   pending order for that shelf version until the repository reloads the stored order.
   The view sheet reads the current library settings. Each control updates its field

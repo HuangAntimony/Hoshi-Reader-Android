@@ -194,6 +194,7 @@ class SyncStorageTest {
     @Test fun applyingSyncedMetadataPreservesNativeIdentityAndLocalSettings() = runBlocking {
         val root = local()
         repository.saveMetadata(root, repository.loadMetadata(root)!!.copy(profileId = "profile", bookLanguage = "ja"))
+        repository.setSeriesOverrides(BookEntry(root, repository.loadMetadata(root)!!), "Series", "")
         storage.prepareLibrary()
         storage.applyBook("book-a", remote())
         val metadata = repository.loadMetadata(root)!!
@@ -202,6 +203,8 @@ class SyncStorageTest {
         assertEquals("Remote", metadata.renamedTitle)
         assertEquals("profile", metadata.profileId)
         assertEquals("ja", metadata.bookLanguage)
+        assertEquals("Series", metadata.seriesNameOverride)
+        assertEquals("", metadata.seriesVolumeOverride)
         assertEquals(1000L, metadata.modified)
     }
 
