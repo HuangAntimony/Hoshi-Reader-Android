@@ -1538,6 +1538,19 @@ class BookshelfHomeTest {
                 val progress = compose.onNode(hasText("38%") and hasAnyAncestor(hasContentDescription(book.displayTitle)),
                     useUnmergedTree = true)
                 assertTrue(label.fetchSemanticsNode().boundsInRoot.bottom < progress.fetchSemanticsNode().boundsInRoot.top)
+                if (eInk && book == books.first()) {
+                    val image = spine.captureToImage().asAndroidBitmap()
+                    val textTop = (progress.fetchSemanticsNode().boundsInRoot.top -
+                        spine.fetchSemanticsNode().boundsInRoot.top).toInt()
+                    assertTrue("Expected a partially filled short bar above 38%", (textTop - image.width / 3 until textTop).any { y ->
+                        val margin = image.getPixel(image.width / 8, y)
+                        val fill = image.getPixel(image.width / 3, y)
+                        val track = image.getPixel(image.width * 2 / 3, y)
+                        ColorUtils.calculateContrast(fill, margin) > 4.5 &&
+                            ColorUtils.calculateContrast(track, margin) > 1.5 &&
+                            ColorUtils.calculateContrast(fill, track) > 1.5
+                    })
+                }
                 label.performTouchInput { click() }
                 compose.runOnIdle { assertEquals(book.metadata.id, opened); opened = null }
                 spine.assertIsDisplayed()

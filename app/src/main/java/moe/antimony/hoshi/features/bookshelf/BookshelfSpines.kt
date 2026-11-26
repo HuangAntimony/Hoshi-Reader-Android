@@ -96,7 +96,8 @@ internal fun ShelfSpineItem(
     menu: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
-    val statusHeight = with(density) { (MaterialTheme.typography.labelMedium.lineHeight.toDp() + 2.dp).coerceAtLeast(18.dp) }
+    val statusHeight = with(density) { MaterialTheme.typography.labelMedium.lineHeight.toDp().coerceAtLeast(16.dp) } +
+        2.dp + SpineProgressThickness + SpineProgressGap
     val titleHeight = shelf.bookHeight - book.titleTopInset - statusHeight - SpineBottomInset
     val title = remember(book.title, widthDp, titleHeight, density) {
         with(density) { SpineTitleLayout(book.title, SpineTitleSize.toPx(), titleHeight.toPx(), widthDp >= shelf.twoColumnWidthDp) }
@@ -141,6 +142,8 @@ internal fun Modifier.spineLedges(state: LazyGridState, horizontalPadding: Dp): 
 internal val ShelfFoot = 6.dp
 internal val SpineBookmarkHeight = 30.dp
 internal val SpineBottomInset = 2.dp
+internal val SpineProgressThickness = 1.5.dp
+internal val SpineProgressGap = 2.dp
 
 internal val SpineTitleSize = 14.sp
 internal val SpineSlotGap = 1.dp

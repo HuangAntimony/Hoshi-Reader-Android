@@ -4,6 +4,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
+import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.ColorUtils
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -68,6 +71,19 @@ class SpineTitleLayoutTest {
         edge.fill(Color.TRANSPARENT)
         cover.setPixels(edge, 0, 6, 54, 0, 6, 80)
         assertEquals(null, sampleSpineColors(cover))
+    }
+
+    @Test
+    fun volumeRibbonFollowsEachPaperColorAndKeepsItsLightNumeralsReadable() {
+        val papers = listOf(0xFF7D88AA, 0xFF8E838C, 0xFF82604C, 0xFFC4B2A1, 0xFF897F98, 0xFF464F64)
+        val ribbons = papers.map { spineRibbonColor(ComposeColor(it.toInt())) }
+        assertEquals(papers.size, ribbons.distinct().size)
+        assertTrue(ribbons[0].blue > ribbons[0].red)
+        assertTrue(ribbons[2].red > ribbons[2].blue)
+        for (paper in papers + listOf(0xFFFFFFFF, 0xFF000000, 0xFFFFFF00, 0xFF00FFFF)) {
+            val ribbon = spineRibbonColor(ComposeColor(paper.toInt()))
+            assertTrue(ColorUtils.calculateContrast(SpineRibbonText.toArgb(), ribbon.toArgb()) >= 4.5)
+        }
     }
 
     @Test

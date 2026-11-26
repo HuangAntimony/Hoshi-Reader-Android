@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.platform.LocalContext
 import coil3.SingletonImageLoader
 import coil3.request.CachePolicy
@@ -25,6 +26,18 @@ import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 internal data class SpineColors(val paper: Color, val lettering: Color)
+
+internal val SpineRibbonText = Color(0xFFFFF6E8)
+
+internal fun spineRibbonColor(paper: Color): Color {
+    val (lightness, a, b) = paper.convert(ColorSpaces.Oklab)
+    return Color(
+        red = (lightness * 0.68f).coerceIn(0.19f, 0.52f),
+        green = a * 0.88f,
+        blue = b * 0.88f,
+        colorSpace = ColorSpaces.Oklab,
+    ).convert(ColorSpaces.Srgb)
+}
 
 private val lightLettering = Color(0xFFEFE8DB)
 private val darkLettering = Color(0xFF17130F)

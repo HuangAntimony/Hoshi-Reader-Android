@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -74,15 +75,13 @@ private fun BookSpine(
                         drawLine(trim, Offset(0f, 7.dp.toPx()), Offset(size.width, 7.dp.toPx()), hairline)
                         drawLine(trim, Offset(0f, 9.dp.toPx()), Offset(size.width, 9.dp.toPx()), hairline)
                     }
-                    val foot = size.height - (statusHeight + SpineBottomInset + 1.dp).toPx()
-                    drawLine(trim, Offset(0f, foot), Offset(size.width, foot), hairline)
                 }
             }
             .padding(bottom = SpineBottomInset),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (book.volumeLabel != null) {
-            SpineVolumeBookmark(book.volumeLabel, colors)
+            SpineVolumeBookmark(book.volumeLabel, colors, ink)
             Spacer(Modifier.height(book.titleTopInset - SpineBookmarkHeight))
         } else {
             Spacer(Modifier.height(book.titleTopInset))
@@ -106,19 +105,37 @@ private fun BookSpine(
                 )
                 book.archived -> Icon(Icons.Rounded.Inventory2, androidx.compose.ui.res.stringResource(moe.antimony.hoshi.R.string.bookshelf_archive_icon), Modifier.size(13.dp), tint = lettering)
                 book.cloudOnly -> Icon(Icons.Rounded.CloudDownload, null, Modifier.size(13.dp), tint = lettering)
-                book.progress > 0 -> Text(bookshelfProgressText(book.progress, wholePercent = true),
-                    modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, color = lettering,
-                    style = MaterialTheme.typography.labelMedium, letterSpacing = 0.sp, maxLines = 1)
+                book.progress > 0 -> Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(SpineProgressGap),
+                ) {
+                    LinearProgressIndicator(
+                        progress = { if (isBookCompleted(book.progress)) 1f else book.progress.toFloat().coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(0.52f).height(SpineProgressThickness).clearAndSetSemantics {},
+                        color = lettering,
+                        trackColor = trim,
+                        gapSize = 0.dp,
+                        drawStopIndicator = {},
+                    )
+                    Text(bookshelfProgressText(book.progress, wholePercent = true),
+                        modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, color = lettering,
+                        style = MaterialTheme.typography.labelMedium, letterSpacing = 0.sp, maxLines = 1)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun SpineVolumeBookmark(label: String, colors: SpineColors) {
+private fun SpineVolumeBookmark(label: String, colors: SpineColors, ink: Boolean) {
+    val textColor = if (ink) colors.paper else SpineRibbonText
     Box(
-        Modifier.padding(horizontal = 2.dp).widthIn(min = 23.dp).height(SpineBookmarkHeight)
+        Modifier.padding(horizontal = 2.dp).widthIn(min = 25.dp).height(SpineBookmarkHeight)
             .drawWithCache {
+                val fill = if (ink) colors.lettering else spineRibbonColor(colors.paper)
+                val thread = textColor.copy(alpha = if (ink) 0.75f else 0.5f)
+                val inset = 2.5.dp.toPx()
+                val stroke = 0.7.dp.toPx()
                 val ribbon = Path().apply {
                     lineTo(size.width, 0f)
                     lineTo(size.width, size.height)
@@ -126,11 +143,18 @@ private fun SpineVolumeBookmark(label: String, colors: SpineColors) {
                     lineTo(0f, size.height)
                     close()
                 }
-                onDrawBehind { drawPath(ribbon, colors.lettering) }
-            }.padding(start = 2.dp, end = 2.dp, bottom = 5.dp),
+                onDrawBehind {
+                    drawPath(ribbon, fill)
+                    clipPath(ribbon) {
+                        drawLine(thread, Offset(inset, 0f), Offset(inset, size.height), stroke)
+                        val right = size.width - inset
+                        drawLine(thread, Offset(right, 0f), Offset(right, size.height), stroke)
+                    }
+                }
+            }.padding(start = 4.dp, end = 4.dp, bottom = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = colors.paper, fontFamily = FontFamily.Serif, maxLines = 1, softWrap = false,
+        Text(label, color = textColor, fontFamily = FontFamily.Serif, maxLines = 1, softWrap = false,
             style = MaterialTheme.typography.labelLarge, letterSpacing = 0.sp,
             autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 15.sp))
     }
