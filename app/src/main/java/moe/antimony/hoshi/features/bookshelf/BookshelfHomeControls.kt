@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FileOpen
@@ -241,6 +242,7 @@ internal fun BookshelfSelectionControls(
     onFinish: () -> Unit,
     onMove: (String?) -> Unit,
     onCreateShelf: () -> Unit,
+    onSetSeries: () -> Unit,
     onMark: (BookshelfMarkAction) -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -280,6 +282,10 @@ internal fun BookshelfSelectionControls(
                 }
             } else {
                 MenuAction(R.string.bookshelf_move, Icons.Rounded.FolderOpen, expanded) { menu = SelectionMenu.Move }
+                MenuAction(R.string.bookshelf_set_series, Icons.Rounded.CollectionsBookmark, expanded) {
+                    menu = null
+                    onSetSeries()
+                }
                 if (canMarkRead || canMarkUnread || editDate) {
                     MenuAction(R.string.bookshelf_mark, Icons.Rounded.TaskAlt, expanded) { menu = SelectionMenu.Mark }
                 }

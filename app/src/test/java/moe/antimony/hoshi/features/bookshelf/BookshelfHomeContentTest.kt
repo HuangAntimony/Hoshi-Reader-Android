@@ -4,7 +4,10 @@ import java.io.File
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookShelf
+import moe.antimony.hoshi.epub.SeriesLibrary
+import moe.antimony.hoshi.epub.StoredSeries
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -82,12 +85,14 @@ class BookshelfHomeContentTest {
         val first = book("first", "川の旅 第1巻")
         val second = book("second", "川の旅 第2巻")
         val singleton = book("single", "海の旅 第3巻")
-        val manual = book("manual", "短編集").let { it.copy(metadata = it.metadata.copy(seriesNameOverride = "手動")) }
+        val manual = book("manual", "短編集")
         val books = listOf(second, singleton, manual, first)
         val shelf = BookShelf("川の旅", listOf("second"))
         val shelves = listOf(shelf)
         val sections = bookshelfSections(books, shelves)
-        val catalog = resolveBookSeries(books)
+        val manualId = "manual:baa8a37a-b53e-4338-a26a-aebcca64f7cf"
+        val catalog = resolveBookSeries(books, SeriesLibrary(series = mapOf(manualId to StoredSeries("手動")),
+            assignments = mapOf(manual.metadata.seriesMembershipKey to manualId)))
         fun home(groups: List<BookSeriesGroup>) =
             bookshelfHomeContent(shelves, sections, books, emptyMap(), null, true, visibleSeries = groups)
 
@@ -114,8 +119,7 @@ class BookshelfHomeContentTest {
         val others = listOf(book("b1", first.displayTitle, "雪"), book("b2", second.displayTitle, "雪"))
         val key = resolveBookSeries(listOf(first, second)).groups.single().key
         val entries = others + listOf(third, second, first)
-        val catalog = resolveBookSeries(entries)
-        val series = catalog.groups.withDisplayNames(mapOf(key to "River"))
+        val series = resolveBookSeries(entries, SeriesLibrary(names = mapOf(key to "River"))).groups
         val home = bookshelfHomeContent(emptyList(), bookshelfSections(entries), entries, emptyMap(), null, false,
             visibleSeries = series)
 
@@ -126,6 +130,27 @@ class BookshelfHomeContentTest {
         assertEquals("川の旅", home.series.last().section().title)
         assertEquals(listOf(renamed), home.searchResults(entries, emptyMap(), "river").seriesMatches)
         assertEquals(listOf("River", "川の旅"), home.searchResults(entries, emptyMap(), "第2巻").groups.map { it.title })
+    }
+
+    @Test
+    fun homeAndSearchDistinguishMatchingNamesWithAuthorsAndRepresentativeBooks() {
+        val groups = listOf(
+            BookSeriesGroup("a", "朝", listOf(book("1", "春の朝")), "晴", "旅"),
+            BookSeriesGroup("b", "夕", listOf(book("2", "冬の夕")), "晴", "旅"),
+            BookSeriesGroup("c", "旅", listOf(book("3", "街道")), "雪"),
+            BookSeriesGroup("d", "読書", listOf(book("4", "山越え")), displayName = "旅"),
+            BookSeriesGroup("e", "湖", listOf(book("5", "湖物語")), "雨"),
+        )
+        val books = groups.flatMap { it.books }
+        val home = bookshelfHomeContent(emptyList(), bookshelfSections(books), books, emptyMap(), null, false,
+            visibleSeries = groups)
+        val expected = mapOf("a" to "春の朝", "b" to "冬の夕", "c" to "雪", "d" to "山越え")
+        assertEquals(expected, home.series.seriesDetails(duplicatesOnly = true))
+        assertEquals(expected, home.searchResults(books, emptyMap(), "旅").seriesMatches.seriesDetails(duplicatesOnly = true))
+        assertEquals(expected + ("e" to "雨"), groups.seriesDetails())
+        assertFalse(groups.seriesNameTaken(groups[1], "朝"))
+        assertTrue(groups.seriesNameTaken(groups[1], "旅"))
+        assertFalse(groups.seriesNameTaken(groups[4], "旅"))
     }
 
     @Test

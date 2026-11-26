@@ -211,19 +211,22 @@ class SyncStorageTest {
 
     @Test fun applyingSyncedMetadataPreservesNativeIdentityAndLocalSettings() = runBlocking {
         val root = local()
-        repository.saveMetadata(root, repository.loadMetadata(root)!!.copy(profileId = "profile", bookLanguage = "ja"))
-        repository.setSeriesOverrides(BookEntry(root, repository.loadMetadata(root)!!), "Series", "")
+        repository.saveMetadata(root, repository.loadMetadata(root)!!.copy(id = "reimported", profileId = "profile",
+            bookLanguage = "ja", seriesMembershipId = "original"))
+        repository.setSeriesVolume(BookEntry(root, repository.loadMetadata(root)!!), "")
+        repository.updateSeriesLibrary { it.copy(assignments = mapOf("original" to "manual:series")) }
         storage.prepareLibrary()
         storage.applyBook("book-a", remote())
         val metadata = repository.loadMetadata(root)!!
-        assertEquals("ABC", metadata.id)
+        assertEquals("reimported", metadata.id)
         assertEquals("Title", metadata.title)
         assertEquals("Remote", metadata.renamedTitle)
         assertEquals("profile", metadata.profileId)
         assertEquals("ja", metadata.bookLanguage)
-        assertEquals("Series", metadata.seriesNameOverride)
+        assertEquals("manual:series", repository.loadSeriesLibrary().assignments[metadata.seriesMembershipKey])
         assertEquals("", metadata.seriesVolumeOverride)
         assertEquals(1000L, metadata.modified)
+        assertEquals(remote(), storage.loadBook("book-a"))
     }
 
     @Test fun deleteLocalPreservesRemoteReferenceAndReadingState() = runBlocking {
@@ -387,6 +390,7 @@ class SyncStorageTest {
 
     @Test fun deletionKeepsSessionsAndReimportAdvancesGeneration() = runBlocking {
         val root = local()
+        repository.updateSeriesLibrary { it.copy(assignments = mapOf("ABC" to "")) }
         storage.prepareLibrary()
         val sessions = mapOf("SESSION" to Timestamped<ReadingSession?>(20, ReadingSession(10, 20, 10, 2.0)))
         storage.applyBook("book-a", remote().copy(sessions = sessions))
@@ -398,8 +402,12 @@ class SyncStorageTest {
         assertNull(deleted.bookmark)
         assertNull(deleted.files[SyncFileType.epub])
         assertEquals(setOf(1), storage.state.books.getValue("book-a").cleanup)
-        val reimported = local()
-        storage.handleBookImport(repository.loadMetadata(reimported)!!, reimported)
+        val reimported = repository.createBookDirectory("book-a")
+        val newMetadata = BookMetadata("new-local-id", "Book", folder = "book-a", lastAccess = 0.0)
+        storage.handleBookImport(newMetadata, reimported)
+        val restored = requireNotNull(repository.loadMetadata(reimported))
+        assertEquals("new-local-id", restored.id)
+        assertEquals("", repository.loadSeriesLibrary().assignments[restored.seriesMembershipKey])
         val live = storage.loadBook("book-a")!!
         assertEquals(2, live.generation)
         assertFalse(live.deleted)

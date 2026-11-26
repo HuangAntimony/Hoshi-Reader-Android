@@ -237,15 +237,17 @@ Validation guidance and failure injection methods are in
   Sync directory lookup checks the normalized exact path first, enumerating the
   library only for legacy Unicode-equivalent names that need fallback resolution.
 - `BookSeriesTitles` parses the display title. `resolveBookSeries` uses the full library snapshot,
-  author and per-book corrections to group and order books. The home series cards and spine
+  author, local series membership and volume overrides to group and order books. The home series cards and spine
   bookmarks read the same catalog. Enabling Series Shelf in Library view exposes series groups
   in the overview and search and excludes their members from Unshelved. Series membership is
-  derived independently of custom shelf membership and order. Each Android metadata override uses
-  null for automatic recognition and an empty string for an intentionally blank field. Local
-  sidecar and archive writes preserve these overrides without adding fields to the shared Drive protocol.
-  Series shelf display names live in `Books/series_names.json`, keyed by the inferred series
-  identity. The UI uses these names for cards, shelf titles and search. Recognition and
-  per-book metadata edits use the underlying series name.
+  independent of custom shelf membership and order. `SeriesLibrary` in `Bookshelf/series.json`
+  owns series definitions, display names and explicit book assignments. Recognized series use their original name/author key,
+  and manually created series have their own ID. Batch assignment updates the library atomically.
+  An absent assignment enables recognition and an empty ID explicitly excludes the book from series.
+  The picker, cards and search read the same display names. The per-book volume override remains in
+  local metadata (null for automatic, empty for no label). Archive and restore preserve the book’s
+  membership key and volume override. Android book backups include the series library alongside the books.
+  These fields are local to Android.
 - Shelf identity uses NFC (`syncKey`): trim new name input, then use the canonical
   name for duplicate checks, creation, rename, move targets and published UI state.
   Existing identity lookups normalize without trimming stored names.

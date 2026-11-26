@@ -53,7 +53,7 @@ data class BookMetadata(
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val epubRemoved: Boolean = false,
-    val seriesNameOverride: String? = null,
+    val seriesMembershipId: String? = null,
     val seriesVolumeOverride: String? = null,
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
@@ -61,13 +61,25 @@ data class BookMetadata(
 ) {
     val displayTitle: String
         get() = renamedTitle?.takeIf { it.isNotBlank() } ?: title.orEmpty()
+
+    val seriesMembershipKey: String get() = seriesMembershipId ?: id
 }
 
-internal fun BookMetadata.preservingSeriesOverrides(current: BookMetadata?): BookMetadata =
+internal fun BookMetadata.preservingLocalSeries(current: BookMetadata?): BookMetadata =
     if (current?.id == id) copy(
-        seriesNameOverride = current.seriesNameOverride,
+        seriesMembershipId = current.seriesMembershipId,
         seriesVolumeOverride = current.seriesVolumeOverride,
     ) else this
+
+@Serializable
+data class StoredSeries(val name: String, val author: String? = null)
+
+@Serializable
+data class SeriesLibrary(
+    val series: Map<String, StoredSeries> = emptyMap(),
+    val names: Map<String, String> = emptyMap(),
+    val assignments: Map<String, String> = emptyMap(),
+)
 
 internal fun BookMetadata.withCompletionDate(date: Long?): BookMetadata {
     val last = completed?.modified ?: 0L

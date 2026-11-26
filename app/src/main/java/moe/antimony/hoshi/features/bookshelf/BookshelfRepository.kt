@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import moe.antimony.hoshi.di.CacheDir
 import moe.antimony.hoshi.di.IoDispatcher
 import moe.antimony.hoshi.dictionary.DictionaryRepository
+import moe.antimony.hoshi.epub.SeriesLibrary
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookRepository
@@ -81,14 +82,14 @@ internal interface BookshelfRepository {
     suspend fun createShelf(name: String)
     suspend fun createShelfAndMoveBooks(name: String, bookIds: Set<String>): List<BookShelf>?
     suspend fun deleteShelf(name: String)
-    suspend fun setSeriesName(key: String, name: String?)
+    suspend fun updateSeriesLibrary(transform: (SeriesLibrary) -> SeriesLibrary)
     suspend fun renameShelf(oldName: String, newName: String)
     suspend fun reorderShelves(expectedOrder: List<String>, newOrder: List<String>): Boolean
     suspend fun setShelfBookOrder(shelf: BookShelf, folders: List<String>?): Boolean
     suspend fun markRead(entry: BookEntry, completedDate: Long)
     suspend fun updateCompletionDate(entry: BookEntry, date: Long)
     suspend fun markUnread(entry: BookEntry)
-    suspend fun setSeriesOverrides(entry: BookEntry, name: String?, volume: String?)
+    suspend fun setSeriesVolume(entry: BookEntry, volume: String?)
     suspend fun renameBook(entry: BookEntry, title: String?)
     suspend fun setBookProfile(entry: BookEntry, profileId: String?)
     suspend fun updateViewSettings(transform: (BookshelfSettings) -> BookshelfSettings): BookshelfSettings
@@ -133,7 +134,7 @@ internal class AndroidBookshelfRepository @Inject constructor(
             coverSourcesById = loadBookCoverSourcesById(entries, bookRepository),
             shelves = shelves,
             settings = settingsRepository.settings.first(),
-            seriesNames = bookRepository.loadSeriesNames(),
+            seriesLibrary = bookRepository.loadSeriesLibrary(),
             canDeleteLocalBookIds = hoshiSync.store.transaction {
                 entries.filter { it.metadata.epub != null && hoshiSync.store.state.books[it.root.name.syncKey()]?.files?.get(moe.antimony.hoshi.features.sync.SyncFileType.epub)?.value != null }.mapTo(mutableSetOf()) { it.metadata.id }
             },
@@ -317,10 +318,10 @@ internal class AndroidBookshelfRepository @Inject constructor(
 
     override suspend fun markUnread(entry: BookEntry) = bookRepository.markUnread(entry.root, entry.metadata.id)
 
-    override suspend fun setSeriesName(key: String, name: String?) = bookRepository.setSeriesName(key, name)
+    override suspend fun updateSeriesLibrary(transform: (SeriesLibrary) -> SeriesLibrary) = bookRepository.updateSeriesLibrary(transform)
 
-    override suspend fun setSeriesOverrides(entry: BookEntry, name: String?, volume: String?) =
-        bookRepository.setSeriesOverrides(entry, name, volume)
+    override suspend fun setSeriesVolume(entry: BookEntry, volume: String?) =
+        bookRepository.setSeriesVolume(entry, volume)
 
     override suspend fun renameBook(entry: BookEntry, title: String?) = withContext(ioDispatcher) {
         bookRepository.storageLock.withLock {
@@ -369,7 +370,7 @@ internal class AndroidBookshelfRepository @Inject constructor(
             folder = root.name,
             lastAccess = bookRepository.currentAppleReferenceDateSeconds(),
             renamedTitle = previous?.renamedTitle,
-            seriesNameOverride = previous?.seriesNameOverride,
+            seriesMembershipId = previous?.seriesMembershipKey,
             seriesVolumeOverride = previous?.seriesVolumeOverride,
             completed = previous?.completed,
             epub = epub,

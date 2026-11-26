@@ -172,7 +172,7 @@ class BookRepository private constructor(
         val old = loadMetadata(bookRoot)
         val completed = Timestamped.newest(old?.completed, metadata.completed)
         val checkedWhileEditing = old?.takeIf { it.id == metadata.id && it.epubAuthorChecked && !metadata.epubAuthorChecked }
-        val updated = metadata.preservingSeriesOverrides(old).copy(
+        val updated = metadata.preservingLocalSeries(old).copy(
             completed = completed,
             author = if (metadata.author.isNullOrBlank() && checkedWhileEditing != null) checkedWhileEditing.author else metadata.author,
             epubAuthorChecked = metadata.epubAuthorChecked || checkedWhileEditing != null,
@@ -182,11 +182,11 @@ class BookRepository private constructor(
         if (changed || old?.completed != completed || old?.shelves != metadata.shelves || old?.characterCount != metadata.characterCount) onBookChange?.invoke(bookRoot.name.syncKey(), null)
     }
 
-    suspend fun setSeriesOverrides(entry: BookEntry, name: String?, volume: String?) = withContext(ioDispatcher) {
+    suspend fun setSeriesVolume(entry: BookEntry, volume: String?) = withContext(ioDispatcher) {
         storageLock.withLock {
             val current = loadMetadata(entry.root) ?: return@withLock
             if (current.id != entry.metadata.id) return@withLock
-            val updated = current.copy(seriesNameOverride = name?.trim(), seriesVolumeOverride = volume?.trim())
+            val updated = current.copy(seriesVolumeOverride = volume?.trim())
             if (updated != current) sidecarDataSource.saveMetadata(entry.root, updated)
         }
     }
@@ -298,11 +298,11 @@ class BookRepository private constructor(
     suspend fun saveShelfList(shelves: Map<String, Timestamped<Int?>>) =
         sidecarDataSource.saveShelfList(fileDataSource.booksDirectory, shelves)
 
-    internal suspend fun loadSeriesNames(): Map<String, String> =
-        sidecarDataSource.loadSeriesNames(fileDataSource.booksDirectory)
+    internal suspend fun loadSeriesLibrary(): SeriesLibrary =
+        sidecarDataSource.loadSeriesLibrary(filesDir)
 
-    internal suspend fun setSeriesName(key: String, name: String?) =
-        sidecarDataSource.setSeriesName(fileDataSource.booksDirectory, key, name)
+    internal suspend fun updateSeriesLibrary(transform: (SeriesLibrary) -> SeriesLibrary) =
+        sidecarDataSource.updateSeriesLibrary(filesDir, transform)
 
     internal suspend fun loadShelfOrders(): Map<String, Timestamped<List<String>?>> =
         sidecarDataSource.loadShelfOrders(fileDataSource.booksDirectory)
@@ -704,12 +704,15 @@ class BookRepository private constructor(
     // Legacy migration for Android builds that predate iOS-compatible Books backup.
     // Once supported users have upgraded through this path, remove this function and
     // the associated legacy migration tests; normal writes already produce this shape.
-    private suspend fun BookMetadata.withIosBackupCompatibleFields(root: File): BookMetadata =
-        copy(
-            id = id.takeIf { it.isUuidString() } ?: UUID.randomUUID().toString(),
+    private suspend fun BookMetadata.withIosBackupCompatibleFields(root: File): BookMetadata {
+        val migratedId = id.takeIf { it.isUuidString() } ?: UUID.randomUUID().toString()
+        return copy(
+            id = migratedId,
+            seriesMembershipId = seriesMembershipId ?: id.takeIf { migratedId != id && it in loadSeriesLibrary().assignments },
             folder = folder ?: root.name,
             cover = cover?.let { metadataCoverPath(root, it) ?: it },
         )
+    }
 
     private suspend fun migrateLegacyExtractedBookToPackedEpub(root: File, metadata: BookMetadata): BookMetadata =
         withContext(ioDispatcher) {
@@ -1235,17 +1238,14 @@ class BookSidecarDataSource(
         writeBookJson(booksRoot.resolve(SHELVES_FILE_NAME), SyncFormat.json.encodeToString(shelfSerializer, shelves))
     }
 
-    internal suspend fun loadSeriesNames(booksRoot: File): Map<String, String> = locked {
-        val file = booksRoot.resolve(SERIES_NAMES_FILE_NAME)
-        if (file.isFile) json.decodeFromString<Map<String, String>>(file.readText()) else emptyMap()
-    }
+    internal suspend fun loadSeriesLibrary(filesDir: File): SeriesLibrary =
+        locked { readSeriesLibrary(filesDir, json) }
 
-    internal suspend fun setSeriesName(booksRoot: File, key: String, name: String?) = locked {
-        val names = loadSeriesNames(booksRoot)
-        if (names[key] != name) {
-            val updated = if (name == null) names - key else names + (key to name)
-            writeBookJson(booksRoot.resolve(SERIES_NAMES_FILE_NAME), json.encodeToString(updated))
-        }
+    internal suspend fun updateSeriesLibrary(filesDir: File, transform: (SeriesLibrary) -> SeriesLibrary) = locked {
+        val current = readSeriesLibrary(filesDir, json)
+        val updated = transform(current)
+        val file = filesDir.resolve(SERIES_LIBRARY_PATH)
+        if (updated != current || !file.exists()) writeBookJson(file, json.encodeToString(updated))
     }
 
     suspend fun loadShelfOrders(booksRoot: File): Map<String, Timestamped<List<String>?>> = locked {
@@ -1291,6 +1291,8 @@ private const val HIGHLIGHTS_FILE_NAME = "highlights.json"
 private const val BOOKINFO_FILE_NAME = "bookinfo.json"
 private const val SHELVES_FILE_NAME = "shelves.json"
 private const val SERIES_NAMES_FILE_NAME = "series_names.json"
+internal const val BOOKSHELF_DIRECTORY = "Bookshelf"
+internal const val SERIES_LIBRARY_PATH = "$BOOKSHELF_DIRECTORY/series.json"
 private const val SHELF_ORDERS_FILE_NAME = "shelf_orders.json"
 private const val SASAYAKI_MATCH_FILE_NAME = "sasayaki_match.json"
 private const val SASAYAKI_PLAYBACK_FILE_NAME = "sasayaki_playback.json"
@@ -1333,6 +1335,14 @@ private fun File.isSvgCover(): Boolean {
 
 internal fun String.isUuidString(): Boolean =
     runCatching { UUID.fromString(this) }.isSuccess
+
+/** Caller holds the book storage lock. Legacy display aliases remain readable until the first update. */
+internal fun readSeriesLibrary(filesDir: File, json: Json): SeriesLibrary {
+    val file = filesDir.resolve(SERIES_LIBRARY_PATH)
+    if (file.exists()) return json.decodeFromString<SeriesLibrary>(file.readText())
+    val legacy = filesDir.resolve("Books").resolve(SERIES_NAMES_FILE_NAME)
+    return if (legacy.isFile) SeriesLibrary(names = json.decodeFromString(legacy.readText())) else SeriesLibrary()
+}
 
 internal fun writeBookJson(file: File, contents: String) {
     file.parentFile!!.mkdirs()

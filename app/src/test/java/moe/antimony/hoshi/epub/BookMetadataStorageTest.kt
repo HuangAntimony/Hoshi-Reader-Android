@@ -22,18 +22,57 @@ import java.util.zip.ZipFile
 
 class BookMetadataStorageTest {
     @Test
-    fun librarySeriesNamesPersistIndependentlyAndCanBeRestored() = runBlocking {
-        val root = Files.createTempDirectory("hoshi-series-names").toFile()
+    fun editingOldMetadataKeepsTheVolumeAndDropsTheFormerFreeTextSeries() = runBlocking {
+        val files = Files.createTempDirectory("hoshi-legacy-series").toFile()
+        try {
+            val repository = BookRepository(files)
+            val root = repository.createBookDirectory("book")
+            val file = root.resolve("metadata.json")
+            file.writeText("""{"id":"book","lastAccess":0,"seriesNameOverride":"Old","seriesVolumeOverride":"Extra"}""")
+            val metadata = requireNotNull(repository.loadMetadata(root))
+            repository.saveMetadata(root, metadata.copy(title = "Revised"))
+            val saved = Json.parseToJsonElement(file.readText()).jsonObject
+            assertFalse("seriesNameOverride" in saved)
+            assertEquals("Extra", saved.getValue("seriesVolumeOverride").jsonPrimitive.content)
+        } finally {
+            files.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun libraryKeepsLegacyAliasesAndPublishesConcurrentAssignmentBatches() = runBlocking {
+        val root = Files.createTempDirectory("hoshi-series-library").toFile()
         try {
             val books = BookRepository(root)
-            assertTrue(books.loadSeriesNames().isEmpty())
-            listOf("a" to "First", "b" to "Second").map { (key, name) ->
-                async(Dispatchers.Default) { books.setSeriesName(key, name) }
+            val bookFolder = books.createBookDirectoryForImportedTitle("series_library.json")
+            assertEquals(SeriesLibrary(), books.loadSeriesLibrary())
+            val oldNames = root.resolve("Books/series_names.json")
+            oldNames.parentFile!!.mkdirs()
+            oldNames.writeText("""{"inferred":"Custom"}""")
+            assertEquals(mapOf("inferred" to "Custom"), books.loadSeriesLibrary().names)
+
+            val groups = mapOf("manual:first" to StoredSeries("First"), "inferred" to StoredSeries("Original", "Author"))
+            groups.map { (key, group) ->
+                async(Dispatchers.Default) {
+                    books.updateSeriesLibrary { current ->
+                        current.copy(
+                            series = current.series + (key to group),
+                            assignments = current.assignments + mapOf("$key/1" to key, "$key/2" to ""),
+                        )
+                    }
+                }
             }.awaitAll()
+            oldNames.writeText("""{"obsolete":"Ignore"}""")
             val reopened = BookRepository(root)
-            assertEquals(mapOf("a" to "First", "b" to "Second"), reopened.loadSeriesNames())
-            reopened.setSeriesName("a", null)
-            assertEquals(mapOf("b" to "Second"), books.loadSeriesNames())
+            val expected = SeriesLibrary(
+                series = groups,
+                names = mapOf("inferred" to "Custom"),
+                assignments = mapOf("manual:first/1" to "manual:first", "manual:first/2" to "", "inferred/1" to "inferred", "inferred/2" to ""),
+            )
+            assertEquals(expected, reopened.loadSeriesLibrary())
+            assertEquals(listOf(bookFolder.canonicalFile), reopened.loadAllBooks().map { it.canonicalFile })
+            reopened.updateSeriesLibrary { it.copy(names = it.names - "inferred", assignments = it.assignments - "manual:first/2") }
+            assertEquals(expected.copy(names = emptyMap(), assignments = expected.assignments - "manual:first/2"), books.loadSeriesLibrary())
         } finally {
             root.deleteRecursively()
         }
@@ -90,7 +129,6 @@ class BookMetadataStorageTest {
         assertEquals("Original Title", metadata.title)
         assertEquals(null, metadata.epub)
         assertEquals(null, metadata.author)
-        assertEquals(null, metadata.seriesNameOverride)
         assertEquals(null, metadata.seriesVolumeOverride)
         assertEquals(null, metadata.renamedTitle)
         assertEquals("Original Title", metadata.displayTitle)
@@ -155,17 +193,19 @@ class BookMetadataStorageTest {
         val entry = BookEntry(root, initial)
         repository.saveMetadata(root, initial)
         repository.saveMetadata(root, initial.copy(profileId = "new"))
-        repository.setSeriesOverrides(entry, " Series ", " ")
+        repository.setSeriesVolume(entry, " ")
         val edited = requireNotNull(repository.loadMetadata(root))
-        assertEquals(initial.copy(profileId = "new", seriesNameOverride = "Series", seriesVolumeOverride = ""), edited)
+        assertEquals(initial.copy(profileId = "new", seriesVolumeOverride = ""), edited)
 
-        repository.setSeriesOverrides(entry, null, "II")
+        repository.setSeriesVolume(entry, " II ")
         repository.saveMetadata(root, edited.copy(lastAccess = 10.0))
-        assertEquals(edited.copy(lastAccess = 10.0, seriesNameOverride = null, seriesVolumeOverride = "II"), repository.loadMetadata(root))
+        assertEquals(edited.copy(lastAccess = 10.0, seriesVolumeOverride = "II"), repository.loadMetadata(root))
+        repository.setSeriesVolume(entry, null)
+        assertEquals(null, repository.loadMetadata(root)?.seriesVolumeOverride)
 
         val replacement = initial.copy(id = "replacement")
         repository.saveMetadata(root, replacement)
-        repository.setSeriesOverrides(entry, "Stale", "")
+        repository.setSeriesVolume(entry, "")
         assertEquals(replacement, repository.loadMetadata(root))
     }
 
@@ -468,7 +508,7 @@ class BookMetadataStorageTest {
     @Test
     fun loadBookEntriesMigratesLegacyNonUuidBookIdsAndShelfMembershipsForIosBackupCompatibility() = runBlocking {
         val filesDir = Files.createTempDirectory("hoshi-metadata-uuid-migration").toFile()
-        val storage = BookStorage(filesDir)
+        val storage = BookRepository(filesDir)
         val root = storage.createBookDirectory("屍人荘の殺人")
         storage.saveMetadata(
             root,
@@ -481,6 +521,7 @@ class BookMetadataStorageTest {
             ),
         )
         storage.saveShelves(listOf(BookShelf(name = "Manga", bookIds = listOf("屍人荘の殺人"))))
+        storage.updateSeriesLibrary { it.copy(assignments = mapOf("屍人荘の殺人" to "")) }
 
         val entry = storage.loadBookEntries().single()
 
@@ -488,6 +529,7 @@ class BookMetadataStorageTest {
         assertFalse(entry.metadata.id == "屍人荘の殺人")
         assertEquals(listOf(BookShelf(name = "Manga", bookIds = listOf(entry.metadata.id))), storage.loadShelves())
         assertEquals(entry.metadata.id, storage.loadMetadata(root)?.id)
+        assertEquals("", storage.loadSeriesLibrary().assignments[entry.metadata.seriesMembershipKey])
     }
 
     @Test

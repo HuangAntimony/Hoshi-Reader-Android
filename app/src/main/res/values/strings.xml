@@ -225,8 +225,14 @@
     <string name="bookshelf_restore_series_name">Restore original name</string>
     <string name="bookshelf_series_shelf">Series Shelf</string>
     <string name="bookshelf_section_series">Series</string>
-    <string name="bookshelf_series_author_count" comment="Author and book count for series with the same name">%1$s · %2$s</string>
+    <string name="bookshelf_series_detail_count" comment="Author or representative book title, followed by the series book count">%1$s · %2$s</string>
     <string name="bookshelf_series_edit">Edit series information</string>
+    <string name="bookshelf_set_series">Set series</string>
+    <string name="bookshelf_series_search_or_create">Find or create a series</string>
+    <string name="bookshelf_series_create_format">Create “%1$s”</string>
+    <string name="bookshelf_series_auto_recognize">Detect series automatically</string>
+    <string name="bookshelf_series_none">No series</string>
+    <string name="bookshelf_series_edit_volume">Edit volume</string>
     <string name="bookshelf_series_name">Series name</string>
     <string name="bookshelf_series_volume">Volume</string>
     <string name="bookshelf_series_automatic">Use automatic value</string>

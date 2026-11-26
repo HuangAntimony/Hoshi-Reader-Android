@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.epub.StoredSeries
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.LegacyBookMigrationProgress
@@ -699,21 +700,35 @@ internal class BookshelfViewModel : ViewModel {
 
     fun renameSeries(key: String, name: String) {
         val state = _uiState.value
-        val groups = state.seriesCatalog.groups.withDisplayNames(state.seriesNames)
+        val groups = state.seriesCatalog.groups
         val group = groups.find { it.key == key } ?: return
         val trimmed = name.trim().syncKey()
         if (trimmed.isEmpty() || groups.seriesNameTaken(group, trimmed)) return
         val customName = trimmed.takeUnless { it == group.name.syncKey() }
-        if (customName == state.seriesNames[key]) return
+        if (customName == state.seriesLibrary.names[key]) return
         launchBookshelfOperation {
-            repository.setSeriesName(key, customName)
+            repository.updateSeriesLibrary { library ->
+                val names = if (customName == null) library.names - key else library.names + (key to customName)
+                library.copy(series = library.series + (key to StoredSeries(group.name, group.author)), names = names)
+            }
             reloadBookEntriesSync()
         }
     }
 
-    fun setSeriesOverrides(entry: BookEntry, name: String?, volume: String?) {
+    fun assignSeries(bookIds: Set<String>, choice: SeriesChoice, finishSelection: Boolean = false) {
+        val state = _uiState.value
+        val keys = state.bookEntries.filter { it.metadata.id in bookIds }.mapTo(mutableSetOf()) { it.metadata.seriesMembershipKey }
+        if (keys.isEmpty()) return
         launchBookshelfOperation {
-            repository.setSeriesOverrides(entry, name, volume)
+            repository.updateSeriesLibrary { library -> library.assignBooks(keys, choice, state.seriesCatalog) }
+            if (finishSelection && _uiState.value.selectedBookIds == bookIds) clearSelection()
+            reloadBookEntriesSync()
+        }
+    }
+
+    fun setSeriesVolume(entry: BookEntry, volume: String?) {
+        launchBookshelfOperation {
+            repository.setSeriesVolume(entry, volume)
             reloadBookEntriesSync()
         }
     }
@@ -950,7 +965,7 @@ internal class BookshelfViewModel : ViewModel {
             it.copy(
                 bookEntries = entries,
                 seriesCatalog = result.seriesCatalog,
-                seriesNames = result.seriesNames,
+                seriesLibrary = result.seriesLibrary,
                 canDeleteLocalBookIds = result.canDeleteLocalBookIds,
                 bookProgressById = result.progressById,
                 bookReadingStateById = result.readingStateById,

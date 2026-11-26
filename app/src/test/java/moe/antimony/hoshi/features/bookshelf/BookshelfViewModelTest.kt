@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.epub.SeriesLibrary
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookReadingState
 import moe.antimony.hoshi.epub.LegacyBookMigrationProgress
@@ -357,10 +358,58 @@ class BookshelfViewModelTest {
         vm.reloadBookEntries()
         val group = vm.uiState.value.seriesCatalog.groups.single()
         vm.renameSeries(group.key, " River ")
-        assertEquals(mapOf(group.key to "River"), vm.uiState.value.seriesNames)
+        assertEquals(mapOf(group.key to "River"), vm.uiState.value.seriesLibrary.names)
         vm.renameSeries(group.key, group.name)
-        assertTrue(vm.uiState.value.seriesNames.isEmpty())
+        assertTrue(vm.uiState.value.seriesLibrary.names.isEmpty())
         assertEquals(books, repository.entries)
+    }
+
+    @Test
+    fun assigningSelectedBooksToARenamedSeriesKeepsThemTogetherAcrossRenames() {
+        val originals = (1..2).map { volume -> bookEntry("a$volume").let {
+            it.copy(metadata = it.metadata.copy(title = "原作 第${volume}巻", author = "著者"))
+        } }
+        val extra = listOf("化物語", "傷物語").map { title -> bookEntry(title).let {
+            it.copy(metadata = it.metadata.copy(title = title, author = "西尾維新", seriesVolumeOverride = "外伝"))
+        } }
+        val vm = BookshelfViewModel(FakeBookshelfRepository(entries = originals + extra), testScope())
+        vm.reloadBookEntries()
+        val key = vm.uiState.value.seriesCatalog.groups.single().key
+        vm.renameSeries(key, "B")
+        val ids = extra.mapTo(mutableSetOf()) { it.metadata.id }
+        vm.startSelecting()
+        extra.forEach(vm::toggleSelectedBook)
+        vm.assignSeries(ids, SeriesChoice.Existing(key), finishSelection = true)
+        assertFalse(vm.uiState.value.isSelecting)
+        vm.renameSeries(key, "C")
+        val state = vm.uiState.value
+        val group = state.seriesCatalog.groups.single()
+        assertEquals(key, group.key)
+        assertEquals("C", group.displayName)
+        assertEquals((originals + extra).toSet(), group.books.toSet())
+        for (entry in extra) {
+            assertEquals(SeriesChoice.Existing(key), state.seriesLibrary.seriesChoiceFor(entry))
+            assertEquals("C", state.seriesCatalog.byBookId.getValue(entry.metadata.id).seriesName)
+            assertEquals("外伝", state.seriesCatalog.byBookId.getValue(entry.metadata.id).volumeLabel)
+        }
+        vm.assignSeries(ids, SeriesChoice.Automatic)
+        assertEquals(originals, vm.uiState.value.seriesCatalog.groups.single().books)
+    }
+
+    @Test
+    fun failedBatchSeriesAssignmentKeepsTheBooksSelected() {
+        val book = bookEntry("book-a")
+        val vm = BookshelfViewModel(FakeBookshelfRepository(entries = listOf(book), localUpdateError = IOException("Disk full")), testScope())
+        vm.reloadBookEntries()
+        vm.startSelecting()
+        vm.toggleSelectedBook(book)
+        val ids = setOf(book.metadata.id)
+        vm.assignSeries(ids, SeriesChoice.New("物語"), finishSelection = true)
+        val state = vm.uiState.value
+        assertTrue(state.isSelecting)
+        assertEquals(ids, state.selectedBookIds)
+        assertEquals(SeriesLibrary(), state.seriesLibrary)
+        assertEquals("Could not update the bookshelf.\nDisk full", state.errorMessage.testString())
     }
 
     @Test
@@ -1130,7 +1179,8 @@ class BookshelfViewModelTest {
         val repository = FakeBookshelfRepository(entries = listOf(entry))
         val viewModel = BookshelfViewModel(repository, testScope())
         viewModel.reloadBookEntries()
-        viewModel.setSeriesOverrides(entry, "Manual series", "5")
+        viewModel.assignSeries(setOf(entry.metadata.id), SeriesChoice.New("Manual series"))
+        viewModel.setSeriesVolume(entry, "5")
         val edited = viewModel.uiState.value.bookEntries.single()
         assertEquals(listOf(edited), viewModel.uiState.value.seriesCatalog.groups.single().books)
         assertEquals("5", viewModel.uiState.value.seriesCatalog.byBookId.getValue("book-a").volumeLabel)
@@ -2308,7 +2358,7 @@ class BookshelfViewModelTest {
                 coverSourcesById = coverSourcesById,
                 shelves = shelves,
                 settings = plan?.settings ?: settings,
-                seriesNames = seriesNames,
+                seriesLibrary = seriesLibrary,
             )
         }
 
@@ -2442,16 +2492,17 @@ class BookshelfViewModelTest {
             readingStateById = readingStateById + (entry.metadata.id to BookReadingState(canMarkRead = true))
         }
 
-        private var seriesNames = emptyMap<String, String>()
+        private var seriesLibrary = SeriesLibrary()
 
-        override suspend fun setSeriesName(key: String, name: String?) {
-            seriesNames = if (name == null) seriesNames - key else seriesNames + (key to name)
+        override suspend fun updateSeriesLibrary(transform: (SeriesLibrary) -> SeriesLibrary) {
+            localUpdateError?.let { throw it }
+            seriesLibrary = transform(seriesLibrary)
         }
 
-        override suspend fun setSeriesOverrides(entry: BookEntry, name: String?, volume: String?) {
+        override suspend fun setSeriesVolume(entry: BookEntry, volume: String?) {
             entries = entries.map {
                 if (it.metadata.id != entry.metadata.id) it
-                else it.copy(metadata = it.metadata.copy(seriesNameOverride = name, seriesVolumeOverride = volume))
+                else it.copy(metadata = it.metadata.copy(seriesVolumeOverride = volume))
             }
         }
 

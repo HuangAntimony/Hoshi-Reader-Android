@@ -12,7 +12,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import moe.antimony.hoshi.di.FilesDir
 import moe.antimony.hoshi.di.IoDispatcher
-import moe.antimony.hoshi.epub.preservingSeriesOverrides
+import moe.antimony.hoshi.epub.preservingLocalSeries
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookRepository
@@ -288,7 +288,7 @@ class SyncStorage @Inject constructor(
             shelves = book.shelves.takeUnless { book.deleted },
             profileId = oldMetadata?.profileId,
             bookLanguage = oldMetadata?.bookLanguage,
-            seriesNameOverride = oldMetadata?.seriesNameOverride,
+            seriesMembershipId = oldMetadata?.seriesMembershipId,
             seriesVolumeOverride = oldMetadata?.seriesVolumeOverride,
         )
         if (!stored && metadata != oldMetadata) {
@@ -357,7 +357,7 @@ class SyncStorage @Inject constructor(
                 SyncRecord(maxOf(1, old.generation + 1), false, attached = old.attached || old.generation > 0, cleanup = old.cleanup + old.generation)
             }
         }
-        sidecars.saveMetadata(root, book.preservingSeriesOverrides(books.loadMetadata(root)).copy(modified = System.currentTimeMillis()))
+        sidecars.saveMetadata(root, book.preservingLocalSeries(books.loadMetadata(root)).copy(modified = System.currentTimeMillis()))
         statistics.restore(book.folder)
         prepareBook(root)
         for (type in SyncFileType.entries) if (sourceURL(key, type) != null) markFileChanged(key, type)

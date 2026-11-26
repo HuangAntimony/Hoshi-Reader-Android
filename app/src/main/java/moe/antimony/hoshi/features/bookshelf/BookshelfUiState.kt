@@ -3,6 +3,7 @@ package moe.antimony.hoshi.features.bookshelf
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookReadingState
 import moe.antimony.hoshi.epub.BookShelf
+import moe.antimony.hoshi.epub.SeriesLibrary
 import moe.antimony.hoshi.epub.BookSortOption
 import moe.antimony.hoshi.ui.UiText
 
@@ -25,7 +26,7 @@ data class ShelfCreationMoveDialogState(
 internal data class BookshelfUiState(
     val bookEntries: List<BookEntry> = emptyList(),
     val seriesCatalog: BookSeriesCatalog = BookSeriesCatalog(),
-    val seriesNames: Map<String, String> = emptyMap(),
+    val seriesLibrary: SeriesLibrary = SeriesLibrary(),
     val remoteBookEntries: List<RemoteBookEntry> = emptyList(),
     val bookProgressById: Map<String, Double> = emptyMap(),
     val bookReadingStateById: Map<String, BookReadingState> = emptyMap(),
@@ -70,14 +71,14 @@ internal fun BookshelfUiState.updatedSeriesCatalog(
     if (replacement == null || replacement.metadata.id != bookId ||
         replacement.displayTitle != previous.displayTitle ||
         replacement.metadata.author != previous.metadata.author ||
-        replacement.metadata.seriesNameOverride != previous.metadata.seriesNameOverride ||
+        replacement.metadata.seriesMembershipKey != previous.metadata.seriesMembershipKey ||
         replacement.metadata.seriesVolumeOverride != previous.metadata.seriesVolumeOverride
-    ) return resolveBookSeries(entries)
+    ) return resolveBookSeries(entries, seriesLibrary)
 
     // Opening a book normally changes only its access time. Reuse the library's inference.
-    val name = seriesCatalog.byBookId[bookId]?.seriesName ?: return seriesCatalog
+    val key = seriesCatalog.byBookId[bookId]?.groupKey ?: return seriesCatalog
     return seriesCatalog.copy(groups = seriesCatalog.groups.map { group ->
-        if (group.name != name || group.books.none { it.metadata.id == bookId }) group
+        if (group.key != key) group
         else group.copy(books = group.books.map { if (it.metadata.id == bookId) replacement else it })
     })
 }
@@ -131,9 +132,9 @@ internal data class BookshelfLoadResult(
     val settings: BookshelfSettings,
     val canDeleteLocalBookIds: Set<String> = emptySet(),
     val readingStateById: Map<String, BookReadingState> = emptyMap(),
-    val seriesNames: Map<String, String> = emptyMap(),
+    val seriesLibrary: SeriesLibrary = SeriesLibrary(),
 ) {
-    val seriesCatalog = resolveBookSeries(entries)
+    val seriesCatalog = resolveBookSeries(entries, seriesLibrary)
 }
 
 data class RemoteBookshelfLoadResult(

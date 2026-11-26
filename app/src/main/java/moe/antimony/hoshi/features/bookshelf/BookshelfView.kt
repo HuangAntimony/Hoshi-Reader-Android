@@ -364,6 +364,7 @@ fun BookshelfView(
         },
         onShelfExpandedChange = booksViewModel::setShelfExpanded,
         onMoveSelectedBooks = booksViewModel::moveSelectedBooks,
+        onSetSelectedSeries = { ids, choice -> booksViewModel.assignSeries(ids, choice, finishSelection = true) },
         onCreateShelfForSelectedBooks = {
             booksViewModel.beginShelfCreationMoveForSelectedBooks()
         },
@@ -538,11 +539,9 @@ fun BookshelfView(
     seriesCandidateId?.let { id ->
         uiState.bookEntries.firstOrNull { it.metadata.id == id }?.let { entry ->
             BookSeriesEditDialog(
-                entry, uiState.bookEntries, uiState.seriesCatalog,
-                onSave = { name, volume ->
-                    booksViewModel.setSeriesOverrides(entry, name, volume)
-                    seriesCandidateId = null
-                },
+                entry, uiState.bookEntries, uiState.seriesCatalog, uiState.seriesLibrary,
+                onSetSeries = { choice -> booksViewModel.assignSeries(setOf(id), choice) },
+                onSaveVolume = { volume -> booksViewModel.setSeriesVolume(entry, volume) },
                 onDismiss = { seriesCandidateId = null },
             )
         }
@@ -1002,6 +1001,7 @@ internal fun BooksTab(
     onMarkSelectedBooks: (BookshelfMarkAction) -> Unit,
     onShelfExpandedChange: (String, Boolean) -> Unit,
     onMoveSelectedBooks: (String?) -> Unit,
+    onSetSelectedSeries: (Set<String>, SeriesChoice) -> Unit,
     onCreateShelfForSelectedBooks: () -> Unit,
     onDeleteSelectedBooks: () -> Unit,
     onCreateShelf: () -> Unit,
@@ -1037,9 +1037,7 @@ internal fun BooksTab(
     snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
 ) {
-    val visibleSeries = remember(state.showSeries, state.seriesCatalog.groups, state.seriesNames) {
-        if (state.showSeries) state.seriesCatalog.groups.withDisplayNames(state.seriesNames) else emptyList()
-    }
+    val visibleSeries = if (state.showSeries) state.seriesCatalog.groups else emptyList()
     val home = remember(state.shelves, state.sections, state.bookEntries, state.bookProgressById, state.pendingShelfOrder, state.pendingBookOrders, state.showCompleted, state.sortOption, visibleSeries) {
         bookshelfHomeContent(
             shelves = state.shelves,
@@ -1056,6 +1054,7 @@ internal fun BooksTab(
     var openSectionKey by rememberSaveable { mutableStateOf<String?>(null) }
     val query = rememberTextFieldState()
     var expandedMenu by rememberSaveable { mutableStateOf<BookshelfFabMenu?>(null) }
+    var assigningSeriesBookIds by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
     var showViewSettings by rememberSaveable { mutableStateOf(false) }
     var searchActive by rememberSaveable { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
@@ -1606,6 +1605,7 @@ internal fun BooksTab(
                         canMoveTo = { name -> state.selectedBookIds.any { shelfNamesByBook[it] != name } },
                         onFinish = onClearSelection,
                         onMove = onMoveSelectedBooks,
+                        onSetSeries = { assigningSeriesBookIds = ArrayList(state.selectedBookIds) },
                         onCreateShelf = onCreateShelfForSelectedBooks,
                         onMark = onMarkSelectedBooks,
                         onDelete = onDeleteSelectedBooks,
@@ -1670,6 +1670,21 @@ internal fun BooksTab(
             } else key(openSectionKey) {
                 libraryContent(innerPadding, false, rememberLazyGridState())
             }
+        }
+        assigningSeriesBookIds?.let { ids ->
+            val targets = remember(ids) { ids.toSet() }
+            val choice = remember(targets, state.seriesLibrary, state.bookEntries) {
+                state.bookEntries.filter { it.metadata.id in targets }
+                    .map(state.seriesLibrary::seriesChoiceFor).distinct().singleOrNull()
+            }
+            SeriesPickerDialog(
+                catalog = state.seriesCatalog, library = state.seriesLibrary, current = choice,
+                onChoose = { selected ->
+                    assigningSeriesBookIds = null
+                    onSetSelectedSeries(targets, selected)
+                },
+                onDismiss = { assigningSeriesBookIds = null },
+            )
         }
         renameSeriesKey?.let { key ->
             val group = home.series.find { it.key == key }

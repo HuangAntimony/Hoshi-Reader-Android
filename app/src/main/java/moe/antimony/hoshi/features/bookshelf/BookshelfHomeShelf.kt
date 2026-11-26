@@ -93,13 +93,13 @@ internal fun LazyGridScope.seriesShelfSection(
         )
     }
     if (expanded) {
-        val nameCounts = groups.groupingBy { it.displayName }.eachCount()
+        val details = groups.seriesDetails(duplicatesOnly = true)
         items(groups, key = { "series-card:${it.key}" }, contentType = { "seriesCard" }, span = { GridItemSpan(span) }) { group ->
             var menuOpen by remember { mutableStateOf(false) }
             val card: @Composable (Modifier) -> Unit = { modifier ->
                 ShelfCardContent(
                     name = group.displayName, bookCount = group.books.size, modifier = modifier,
-                    author = group.author.takeIf { nameCounts[group.displayName] != 1 },
+                    detail = details[group.key],
                 ) { cover ->
                     ShelfCoverStack(group.books, coverSources, coverMode, compact = false, modifier = cover)
                 }
@@ -174,12 +174,12 @@ private fun ShelfCardContent(
     name: String,
     bookCount: Int,
     modifier: Modifier,
-    author: String? = null,
+    detail: String? = null,
     cover: @Composable (Modifier) -> Unit,
 ) {
     Column(modifier) {
         cover(Modifier.fillMaxWidth().weight(1f))
-        ShelfCardText(name, bookCount, author)
+        ShelfCardText(name, bookCount, detail)
     }
 }
 
@@ -230,12 +230,12 @@ internal fun ShelfCoverStack(
 }
 
 @Composable
-private fun ShelfCardText(name: String, bookCount: Int, author: String?) {
+private fun ShelfCardText(name: String, bookCount: Int, detail: String?) {
     Column {
         Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         val count = pluralStringResource(R.plurals.bookshelf_card_book_count, bookCount, bookCount)
         Text(
-            if (author == null) count else stringResource(R.string.bookshelf_series_author_count, author, count),
+            if (detail == null) count else stringResource(R.string.bookshelf_series_detail_count, detail, count),
             style = MaterialTheme.typography.bodySmall,
             color = hoshiSurfaces.muted,
             maxLines = 1,

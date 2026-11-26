@@ -71,6 +71,7 @@ import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookReadingState
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookShelf
+import moe.antimony.hoshi.epub.SeriesLibrary
 import moe.antimony.hoshi.epub.BookSortOption
 import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
 import org.junit.Assert.assertEquals
@@ -1349,7 +1350,8 @@ class BookshelfHomeTest {
         compose.setContent { HoshiReaderTheme {
             BookshelfFixture(state, onRenameSeries = { key, name ->
                 assertEquals(group.key, key)
-                state = state.copy(seriesNames = if (name == group.name) emptyMap() else mapOf(key to name))
+                val library = state.seriesLibrary.copy(names = if (name == group.name) emptyMap() else mapOf(key to name))
+                state = state.copy(seriesLibrary = library, seriesCatalog = resolveBookSeries(books, library))
             })
         } }
         val card = compose.onNodeWithText(group.name)
@@ -1374,6 +1376,52 @@ class BookshelfHomeTest {
         compose.onNodeWithText(text(R.string.bookshelf_restore_series_name)).performClick()
         compose.onNodeWithText(text(R.string.action_save)).performClick()
         compose.onNodeWithText(group.name).assertIsDisplayed()
+    }
+
+    @Test
+    fun selectedSearchResultsJoinOneSeriesAndFollowItsNextRename() {
+        val originals = (1..2).map { testBook("original-$it", "原作 第${it}巻", "著者") }
+        val extra = listOf(testBook("bake", "化物語", "西尾維新"), testBook("kizu", "傷物語", "西尾維新"))
+        val books = originals + extra
+        val original = resolveBookSeries(books).groups.single()
+        val library = SeriesLibrary(names = mapOf(original.key to "B"))
+        val shelves = listOf(BookShelf("Favorites", listOf("bake")))
+        var state by mutableStateOf(BookshelfUiState(hasLoadedBooks = true, bookEntries = books, shelves = shelves,
+            sections = bookshelfSections(books, shelves), seriesLibrary = library, seriesCatalog = resolveBookSeries(books, library),
+            shelfExpansionState = mapOf(SeriesCollapseKey to true), homeLayout = BookshelfHomeLayout.List))
+        fun publish(updated: SeriesLibrary) {
+            state = state.copy(seriesLibrary = updated, seriesCatalog = resolveBookSeries(books, updated))
+        }
+        compose.setContent { HoshiReaderTheme {
+            BookshelfFixture(state,
+                onStartSelecting = { state = state.copy(isSelecting = true) },
+                onToggleSelectedBook = { book -> state = state.copy(selectedBookIds = state.selectedBookIds + book.metadata.id) },
+                onSetSelectedSeries = { ids, choice ->
+                    assertEquals(setOf("bake", "kizu"), ids)
+                    assertEquals(SeriesChoice.Existing(original.key), choice)
+                    publish(state.seriesLibrary.assignBooks(ids, choice, state.seriesCatalog))
+                    state = state.copy(isSelecting = false, selectedBookIds = emptySet())
+                },
+                onRenameSeries = { key, name -> publish(state.seriesLibrary.copy(names = mapOf(key to name))) },
+            )
+        } }
+        chooseHomeAction(R.string.bookshelf_tool_select)
+        openSearch()
+        compose.onNode(hasSetTextAction()).performTextInput("物語")
+        extra.forEach { compose.onNodeWithText(it.displayTitle).performClick() }
+        compose.onNode(hasSetTextAction()).performImeAction()
+        chooseHomeAction(R.string.bookshelf_set_series)
+        compose.onNode(hasText("B") and hasAnyAncestor(isDialog())).performClick()
+        compose.onNodeWithContentDescription(text(R.string.search_close)).performClick()
+        val grid = compose.onNodeWithTag(BookshelfHomeGridTag)
+        grid.performScrollToNode(hasText("B"))
+        compose.onNodeWithText("B").performTouchInput { longClick() }
+        compose.onNodeWithText(text(R.string.bookshelf_rename_series)).performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("C")
+        compose.onNodeWithText(text(R.string.action_save)).performClick()
+        compose.onNodeWithText("C").performClick()
+        compose.runOnIdle { assertEquals(books.toSet(), state.seriesCatalog.groups.single().books.toSet()) }
+        extra.forEach { compose.onNodeWithText(it.displayTitle).assertExists() }
     }
 
     @Test

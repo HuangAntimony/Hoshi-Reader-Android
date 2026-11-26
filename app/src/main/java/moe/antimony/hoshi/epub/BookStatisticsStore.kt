@@ -162,7 +162,7 @@ class BookStatisticsStore private constructor(
         val cover = if (merged.values.any { it.value != null }) runCatching { writeArchivedCover(bookRoot, metadata, destination) }.getOrNull() else null
         val archivedMetadata = BookMetadata(
             id = UUID.randomUUID().toString().uppercase(), title = metadata.displayTitle,
-            seriesNameOverride = metadata.seriesNameOverride, seriesVolumeOverride = metadata.seriesVolumeOverride,
+            seriesMembershipId = metadata.seriesMembershipKey, seriesVolumeOverride = metadata.seriesVolumeOverride,
             author = metadata.author, folder = destination.name, cover = cover,
             lastAccess = metadata.lastAccess, modified = metadata.modified,
             completed = Timestamped.newest(metadata.completed, readMetadata(destination).completed),
@@ -184,9 +184,16 @@ class BookStatisticsStore private constructor(
     private fun restoreArchivedMetadata(active: File, archived: File) {
         val metadata = readMetadata(active)
         val previous = readMetadata(archived)
+        // A new import has a fresh local UUID. An existing active book may already have
+        // its own explicit assignment (including None), which takes priority on restore.
+        val archivedKey = previous.seriesMembershipKey
+        val membershipId = if (metadata.seriesMembershipId == null && archivedKey != metadata.id && archived.resolve("metadata.json").isFile) {
+            val assignments = readSeriesLibrary(filesDir, json).assignments
+            archivedKey.takeIf { metadata.id !in assignments && (previous.seriesMembershipId != null || it in assignments) }
+        } else metadata.seriesMembershipId
         val restored = metadata.copy(
             completed = Timestamped.newest(metadata.completed, previous.completed),
-            seriesNameOverride = metadata.seriesNameOverride ?: previous.seriesNameOverride,
+            seriesMembershipId = membershipId,
             seriesVolumeOverride = metadata.seriesVolumeOverride ?: previous.seriesVolumeOverride,
         )
         if (metadata != restored) {

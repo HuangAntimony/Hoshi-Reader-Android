@@ -5,14 +5,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
@@ -28,6 +32,8 @@ import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookReadingState
+import moe.antimony.hoshi.epub.SeriesLibrary
+import moe.antimony.hoshi.epub.StoredSeries
 import moe.antimony.hoshi.features.sync.SyncProvider
 import moe.antimony.hoshi.features.sync.Timestamped
 import moe.antimony.hoshi.features.sync.SyncSettings
@@ -81,42 +87,81 @@ class BookReadActionsTest {
         assertMainMenu()
     }
 
-    @Test fun seriesDialogRestoresAutomaticNameAndKeepsExplicitlyBlankVolume() {
-        entry = entry.copy(metadata = entry.metadata.copy(seriesNameOverride = "Manual"))
-        val books = listOf(entry)
-        val catalog = resolveBookSeries(books)
-        var saved: Pair<String?, String?>? = null
+    @Test fun singleSeriesEditorShowsTheAliasAndSavesVolumeIndependently() {
+        entry = entry.copy(metadata = entry.metadata.copy(title = "作品 第1巻", author = "著者", seriesVolumeOverride = "9"))
+        val second = BookEntry(File("second"), BookMetadata("second", "作品 第2巻", lastAccess = 0.0, author = "著者"))
+        val original = resolveBookSeries(listOf(entry, second))
+        val key = original.groups.single().key
+        var library by mutableStateOf(SeriesLibrary(names = mapOf(key to "B"))
+            .assignBooks(setOf(entry.metadata.seriesMembershipKey), SeriesChoice.Existing(key), original))
+        val seriesWrites = mutableListOf<SeriesChoice>()
+        val volumeWrites = mutableListOf<String?>()
         compose.setContent {
+            val books = listOf(entry, second)
+            val catalog = resolveBookSeries(books, library)
             MaterialTheme {
-                BookSeriesEditDialog(entry, books, catalog, onSave = { name, volume -> saved = name to volume }, onDismiss = {})
+                BookSeriesEditDialog(entry, books, catalog, library, onSetSeries = { choice ->
+                    seriesWrites += choice
+                    library = library.assignBooks(setOf(entry.metadata.seriesMembershipKey), choice, catalog)
+                }, onSaveVolume = { volume ->
+                    volumeWrites += volume
+                    entry = entry.copy(metadata = entry.metadata.copy(seriesVolumeOverride = volume))
+                }, onDismiss = {})
             }
         }
-        val automatic = compose.onAllNodesWithText(context.getString(R.string.bookshelf_series_automatic))
-        automatic[0].performScrollTo().performClick()
-        automatic[1].performScrollTo().performClick()
-        compose.onNodeWithText(context.getString(R.string.bookshelf_series_volume)).performTextClearance()
-        compose.onNodeWithText(context.getString(R.string.action_save)).performClick()
-        compose.runOnIdle { assertEquals(null to "", saved) }
+        val volume = compose.onNodeWithText(context.getString(R.string.bookshelf_series_volume))
+        val save = compose.onNodeWithText(context.getString(R.string.action_save))
+        compose.onNodeWithText("B").assertIsDisplayed()
+        volume.performClick()
+        volume.performTextClearance()
+        compose.onNodeWithText(context.getString(R.string.action_cancel)).performClick()
+        compose.onNodeWithText("9").assertIsDisplayed()
+        volume.performClick()
+        volume.performTextClearance()
+        save.performClick()
+        compose.onNodeWithText("B").performClick()
+        compose.onNodeWithText("B").assertIsSelected()
+        compose.onNodeWithText(context.getString(R.string.bookshelf_series_auto_recognize)).performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(""), volumeWrites)
+            assertEquals(listOf(SeriesChoice.Automatic), seriesWrites)
+        }
+        compose.onNodeWithText(context.getString(R.string.bookshelf_series_inferred, "B")).assertIsDisplayed()
+        volume.performClick()
+        compose.onNodeWithText(context.getString(R.string.bookshelf_series_automatic)).performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("1").fetchSemanticsNodes().isNotEmpty() }
+        save.performClick()
+        compose.runOnIdle { assertEquals(listOf("", null), volumeWrites) }
     }
 
-    @Test fun restoringBothAutomaticFieldsPreviewsTheDraftBeforeSaving() {
-        val first = entry.copy(metadata = entry.metadata.copy(
-            title = "作品", author = "著者", seriesNameOverride = "手動", seriesVolumeOverride = "序章",
-        ))
-        val later = BookEntry(File("later"), BookMetadata("later", "作品2", lastAccess = 0.0, author = "著者"))
-        val books = listOf(first, later)
-        val catalog = resolveBookSeries(books)
+    @Test fun mixedSelectionCanPickEitherNamesakeOrExplicitlyCreateANewSeries() {
+        val occupied = BookSeriesGroup("source", "Original", listOf(entry), "Author One", displayName = "B")
+        val emptyKey = "${ManualSeriesKeyPrefix}empty"
+        val catalog = BookSeriesCatalog(groups = listOf(occupied))
+        val library = SeriesLibrary(series = mapOf(emptyKey to StoredSeries("Original Two", "Author Two")),
+            names = mapOf(occupied.key to "B", emptyKey to "B"))
+        val choices = mutableListOf<SeriesChoice>()
         compose.setContent {
             MaterialTheme {
-                BookSeriesEditDialog(first, books, catalog, onSave = { _, _ -> }, onDismiss = {})
+                SeriesPickerDialog(catalog, library, current = null, onChoose = { choices += it }, onDismiss = {})
             }
         }
-        val automatic = compose.onAllNodesWithText(context.getString(R.string.bookshelf_series_automatic))
-        automatic[0].performScrollTo().performClick()
-        automatic[1].performScrollTo().performClick()
-        compose.waitUntil(5_000) {
-            compose.onAllNodesWithText("作品").fetchSemanticsNodes().isNotEmpty() &&
-                compose.onAllNodesWithText("1").fetchSemanticsNodes().isNotEmpty()
+        val auto = compose.onNodeWithText(context.getString(R.string.bookshelf_series_auto_recognize))
+        val none = compose.onNodeWithText(context.getString(R.string.bookshelf_series_none))
+        auto.assertIsNotSelected().performClick()
+        none.assertIsNotSelected().performClick()
+        val search = compose.onNodeWithText(context.getString(R.string.bookshelf_series_search_or_create))
+        search.performTextReplacement("ｂ")
+        compose.onNodeWithText(context.getString(R.string.bookshelf_series_create_format, "ｂ")).assertDoesNotExist()
+        for (author in listOf("Author One", "Author Two")) {
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(author))
+            compose.onNode(hasText("B") and hasText(author)).performClick()
+        }
+        search.performTextReplacement(" New Series ")
+        compose.onNodeWithText(context.getString(R.string.bookshelf_series_create_format, "New Series")).performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(SeriesChoice.Automatic, SeriesChoice.None, SeriesChoice.Existing(occupied.key),
+                SeriesChoice.Existing(emptyKey), SeriesChoice.New("New Series")), choices)
         }
     }
 
