@@ -7,7 +7,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Added
 
-- Expand **Series** on the Books home to browse stacks of covers and open books in volume order. Spines show recognized volume numbers, and you can edit the series or volume from a book’s menu.
+- Expand **Series** on the Books home to browse stacks of covers and open books in volume order, including subtitled first volumes and sequels numbered with Roman numerals. Spines show recognized volume numbers, and you can edit the series or volume from a book’s menu.
 - Long-press and drag a book in a custom shelf to preview the new order. In Spines view the cover folds back as you drag, and neighboring spines wrap across rows according to their widths. Release to save the order for Hoshi Drive sync, or use **⋯** to restore the library order.
 - Choose or edit a completion date, including “Date unknown,” for local books and cloud books with a known length.
 - When marking a local book as finished or editing its completion date, you can remove its EPUB across synced devices while keeping the cover and reading history.

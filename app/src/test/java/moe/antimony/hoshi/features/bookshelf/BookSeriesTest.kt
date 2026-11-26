@@ -16,6 +16,73 @@ class BookSeriesTest {
     )
 
     @Test
+    fun konosubaJoinsTheSubtitledFirstVolumeToTheNumberedSequel() {
+        val first = book("この素晴らしい世界に祝福を！　あぁ、駄女神さま", "暁 なつめ")
+        val second = book("この素晴らしい世界に祝福を！２　中二病でも魔女がしたい！", "暁 なつめ")
+        val catalog = resolveBookSeries(listOf(second, first))
+        assertEquals("この素晴らしい世界に祝福を!", catalog.groups.single().name)
+        assertEquals(listOf(first, second), catalog.groups.single().books)
+        assertEquals("1", catalog.byBookId.getValue(first.metadata.id).volumeLabel)
+    }
+
+    @Test
+    fun silentWitchRecognizesRomanVolumesBeforeSubtitlesAndKeepsAnotherSeparate() {
+        val name = "サイレント・ウィッチ"
+        val subtitle = "沈黙の魔女の隠しごと"
+        val first = book("$name　$subtitle")
+        val second = book("$name II　$subtitle")
+        val ninth = book("$name IX -extra-　沈黙の魔女の短編集")
+        val bonus = book("『$name $subtitle』BOOK☆WALKER限定書き下ろしショートストーリー")
+        val branch = "$name -another-　結界の魔術師の成り上がり"
+        val upper = book("$branch〈上〉")
+        val lower = book("$branch〈下〉")
+        val catalog = resolveBookSeries(listOf(lower, ninth, bonus, upper, first, second))
+        val main = catalog.groups.single { it.name == name }
+        assertEquals(listOf(first, second, ninth, bonus), main.books)
+        assertEquals(listOf("1", "2", "9", null), main.books.map { catalog.byBookId.getValue(it.metadata.id).volumeLabel })
+        assertEquals(listOf(upper, lower), catalog.groups.single { it != main }.books)
+        assertEquals("1 上", catalog.byBookId.getValue(upper.metadata.id).volumeLabel)
+        assertEquals("2 下", catalog.byBookId.getValue(lower.metadata.id).volumeLabel)
+        val trilogy = resolveBookSeries(listOf(lower, book("$branch〈中〉"), upper))
+        assertEquals("3 下", trilogy.byBookId.getValue(lower.metadata.id).volumeLabel)
+        assertNull(parseSeriesTitle("VIVID　物語").volume)
+        assertNull(parseSeriesTitle("The Life I Remember").volume)
+        assertEquals("2", parseSeriesTitle("The Life I Remember II").volume)
+        assertEquals("5", parseSeriesTitle("作品5 魔女の楽章 II 特装版").volume)
+        assertEquals("3", parseSeriesTitle("長いシリーズ II 副題 第3巻").volume)
+    }
+
+    @Test
+    fun prefixMatchingPrefersTheLongestSharedAuthorSeriesAndAnExactFirst() {
+        val short = "魔法使いの旅"
+        val long = "$short 再出発"
+        val first = book("$long 冬の都")
+        val exact = book(long)
+        val other = book("$long 夏の国")
+        val books = listOf(book("$short 2"), book("$long 2"), first)
+        fun label(catalog: BookSeriesCatalog, entry: BookEntry) = catalog.byBookId.getValue(entry.metadata.id).volumeLabel
+        val catalog = resolveBookSeries(books)
+        assertEquals(long, catalog.groups.single().name)
+        assertEquals("1", label(catalog, first))
+        val ambiguous = resolveBookSeries(books + other)
+        assertNull(label(ambiguous, first))
+        assertNull(label(ambiguous, other))
+        val preferred = resolveBookSeries(books + other + exact)
+        assertEquals("1", label(preferred, exact))
+        assertNull(label(preferred, first))
+        assertNull(label(resolveBookSeries(books + book("$long 第1巻")), first))
+        assertNull(label(resolveBookSeries(listOf(first, book("$long 2", "別人"))), first))
+        assertNull(label(resolveBookSeries(listOf(first, book("$long 2", name = ""))), first))
+        val corrected = book(first.displayTitle, name = "自選")
+        assertEquals(BookSeriesInfo("自選", "1"), resolveBookSeries(listOf(corrected, book("$long 2"))).byBookId[corrected.metadata.id])
+        val unnumbered = book(first.displayTitle, volume = "")
+        assertNull(label(resolveBookSeries(books.dropLast(1) + unnumbered), unnumbered))
+        val side = book("$long 外伝 小さな旅")
+        assertNull(label(resolveBookSeries(listOf(book("$long 2"), side)), side))
+        assertTrue(resolveBookSeries(listOf(book("異修羅 副題"), book("異修羅 2"))).groups.isEmpty())
+    }
+
+    @Test
     fun readsCommonVolumeFormsAndPreservesTitleNumbers() {
         val forms = mapOf(
             "【電子特典付き】作品８．５（ＧＡ文庫）" to "8.5",

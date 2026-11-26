@@ -56,7 +56,7 @@ private val ambiguousPrefix = Regex("""(?:(?:レベル|level|lv\.?|年齢|西暦
 private val romanNumerals = (1..39).associateBy { number ->
     "X".repeat(number / 10) + listOf("", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX")[number % 10]
 }
-private val roman = Regex("""\s+([IVX]+)$""")
+private val roman = Regex("""(?<![a-zA-Z0-9])([IVX]+)(?=$|\s)""")
 
 private fun numberLabel(value: String): String? {
     value.toBigDecimalOrNull()?.let { return it.stripTrailingZeros().toPlainString() }
@@ -132,7 +132,16 @@ private fun parseRegularTitle(folded: String): SeriesTitle {
     markedVolume.find(text)?.let { match ->
         return parsed(match, numberLabel(match.groupValues.drop(1).first(String::isNotEmpty)))
     }
-    roman.find(text)?.let { return parsed(it, romanNumerals[it.groupValues[1]]?.toString()) }
+    val romanVolume = roman.findAll(text).firstOrNull { match ->
+        val prefix = text.take(match.range.first)
+        val tail = text.substring(match.range.last + 1)
+        val latinWord = match.value.length == 1 && tail.isNotEmpty() &&
+            prefix.none { it.isLetter() && it.code > 127 }
+        match.value in romanNumerals && prefix.any(Char::isLetter) && !latinWord && tail.none(Char::isDigit)
+    }
+    if (romanVolume != null && romanVolume.range.last == text.lastIndex) {
+        return parsed(romanVolume, romanNumerals.getValue(romanVolume.value).toString())
+    }
     for (match in bareVolume.findAll(text)) {
         val prefix = text.take(match.range.first)
         val tail = text.substring(match.range.last + 1).trimStart()
@@ -142,5 +151,7 @@ private fun parseRegularTitle(folded: String): SeriesTitle {
         ) continue
         return parsed(match, numberLabel(match.value), bare = true)
     }
+    if (romanVolume != null) return parsed(romanVolume, romanNumerals.getValue(romanVolume.value).toString())
+    if (part.isNotEmpty() && text.any(Char::isLetter)) return SeriesTitle(whole, text, part = part)
     return SeriesTitle(whole)
 }

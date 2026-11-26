@@ -29,10 +29,11 @@ private val numericVolume = Regex("""([0-9]+(?:\.[0-9]+)?)(?:\s*[-–—~〜]\s*
 
 private data class Member(
     val book: SeriesBook,
-    val name: String?,
     val label: String?,
-    val manuallyNamed: Boolean,
+    val automaticName: String = book.title.name,
 ) {
+    val name = (book.entry.metadata.seriesNameOverride ?: automaticName).trim().takeIf(String::isNotEmpty)
+    val manuallyNamed = !book.entry.metadata.seriesNameOverride.isNullOrBlank()
     private val number = label?.let { numericVolume.matchEntire(foldSeriesText(it)) }
     val start = number?.groupValues?.get(1)?.toBigDecimalOrNull()
     val end = number?.groupValues?.get(2)?.toBigDecimalOrNull() ?: start
@@ -43,6 +44,9 @@ private data class Member(
         else -> 0
     }
 }
+
+private val sideBookSubtitle = Regex("""^[-~〜:・「(]*(?:外伝|番外編|短編集|画集|イラスト集|another-|extra-)""")
+private val splitSequences = listOf(listOf("上", "中", "下"), listOf("上", "下"), listOf("前", "後"))
 
 private val memberOrder = compareBy<Member> { it.start == null }
     .thenBy { it.start }.thenBy { it.end }.thenBy { it.part }
@@ -91,20 +95,52 @@ private fun correctEmbeddedNumbers(books: List<SeriesBook>): List<SeriesBook> {
     }
 }
 
+private fun matchUnnumberedSeries(members: List<Member>): List<Member> {
+    // Only numbered works establish a prefix. Prefer the most specific match by the same author.
+    val namesByAuthor = members.filter {
+        it.book.title.regular && it.start != null && it.name != null && it.book.author.isNotEmpty() &&
+            (it.book.title.volume != null || it.book.title.part.isNotEmpty() || it.manuallyNamed)
+    }.groupBy { it.book.author }.mapValues { (_, numbered) ->
+        numbered.mapNotNull { it.name }.associateBy(::seriesKey).entries.sortedByDescending { it.key.length }
+    }
+    return members.map { member ->
+        val title = member.book.title
+        if (title.volume != null || title.part.isNotEmpty() || (!title.regular && !title.bonus)) return@map member
+        val key = seriesKey(title.name)
+        val match = namesByAuthor[member.book.author]?.firstOrNull { (prefix) ->
+            key.startsWith(prefix) && (key == prefix || prefix.codePointCount(0, prefix.length) >= 4)
+        }
+        if (match == null) member else member.copy(automaticName = match.value)
+    }
+}
+
+private fun membersWithVolumes(books: List<SeriesBook>): List<Member> {
+    fun splitIdentity(book: SeriesBook) = SeriesIdentity(seriesKey(book.title.name), book.author)
+    val splitParts = books.filter {
+        val metadata = it.entry.metadata
+        it.title.volume == null && it.title.part.isNotEmpty() && metadata.seriesVolumeOverride?.isBlank() != true &&
+            (metadata.seriesNameOverride == null || seriesKey(foldSeriesText(metadata.seriesNameOverride)) == seriesKey(it.title.name))
+    }.groupBy(::splitIdentity)
+        .mapValues { (_, parts) -> parts.map { it.title.part }.toSet() }
+
+    return books.map { book ->
+        val title = book.title
+        val number = title.volume ?: if (title.part.isEmpty()) null else {
+            val parts = splitParts[splitIdentity(book)].orEmpty()
+            splitSequences.firstOrNull { title.part in it && parts.containsAll(it) }
+                ?.let { (it.indexOf(title.part) + 1).toString() }
+        }
+        val inferredLabel = number?.let {
+            if (title.part.isEmpty()) it else "$it ${title.part}"
+        }
+        Member(book, (book.entry.metadata.seriesVolumeOverride?.trim() ?: inferredLabel)?.takeIf(String::isNotEmpty))
+    }
+}
+
 private fun groupSeries(books: List<SeriesBook>): BookSeriesCatalog {
     val groups = mutableListOf<BookSeriesGroup>()
     val info = mutableMapOf<String, BookSeriesInfo>()
-    val members = correctEmbeddedNumbers(books).map { book ->
-        val metadata = book.entry.metadata
-        val title = book.title
-        val named = metadata.seriesNameOverride
-        val volume = metadata.seriesVolumeOverride
-        val inferredLabel = title.volume?.let { number ->
-            if (title.part.isEmpty()) number else "$number ${title.part}"
-        }
-        Member(book, (named?.trim() ?: title.name).takeIf(String::isNotEmpty),
-            (volume?.trim() ?: inferredLabel)?.takeIf(String::isNotEmpty), !named.isNullOrBlank())
-    }
+    val members = matchUnnumberedSeries(membersWithVolumes(correctEmbeddedNumbers(books)))
     val byName = members.groupBy { seriesKey(foldSeriesText(it.name.orEmpty())) }
     val buckets = mutableMapOf<SeriesIdentity, List<Member>>()
     for ((key, sameName) in byName) {
@@ -121,12 +157,14 @@ private fun groupSeries(books: List<SeriesBook>): BookSeriesCatalog {
     // its original name, using its siblings' current overrides for both name and number.
     fun firstCandidate(member: Member): Boolean {
         val book = member.book
+        val suffix = seriesKey(book.title.whole).removePrefix(seriesKey(member.automaticName))
         return book.author.isNotEmpty() && book.title.regular && book.title.volume == null &&
-            book.entry.metadata.seriesVolumeOverride == null
+            book.title.part.isEmpty() && book.entry.metadata.seriesVolumeOverride == null &&
+            !sideBookSubtitle.containsMatchIn(suffix)
     }
     val firstVolumes = mutableSetOf<String>()
     val candidatesByTitle = members.filter(::firstCandidate).groupBy {
-        SeriesIdentity(seriesKey(it.book.title.whole), it.book.author)
+        SeriesIdentity(seriesKey(it.automaticName), it.book.author)
     }
     for ((identity, candidates) in candidatesByTitle) {
         val siblings = buckets[identity] ?: continue
@@ -135,9 +173,12 @@ private fun groupSeries(books: List<SeriesBook>): BookSeriesCatalog {
         if (siblings.any { it.start != null && it.start <= BigDecimal.ONE && it.end!! >= BigDecimal.ONE }) continue
         val currentIds = siblings.mapTo(HashSet()) { it.book.entry.metadata.id }
         val currentCandidates = candidates.count { it.book.entry.metadata.id in currentIds }
+        val exactIds = candidates.filter { seriesKey(it.book.title.whole) == identity.name }.mapTo(HashSet()) { it.book.entry.metadata.id }
+        val currentExact = exactIds.count { it in currentIds }
         for (candidate in candidates) {
             val id = candidate.book.entry.metadata.id
-            if (currentCandidates == (if (id in currentIds) 1 else 0)) firstVolumes += id
+            val competing = if (id in exactIds) currentExact else currentCandidates
+            if (competing == (if (id in currentIds) 1 else 0)) firstVolumes += id
         }
     }
 
