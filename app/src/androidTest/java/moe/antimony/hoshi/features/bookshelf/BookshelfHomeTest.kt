@@ -1340,7 +1340,7 @@ class BookshelfHomeTest {
     }
 
     @Test
-    fun renameSeriesFromCardAndRestoreItsNameInsideTheSameShelf() {
+    fun seriesRenamingAndRestoringAreAvailableFromTheHomeCard() {
         val books = (1..2).map { testBook("river-$it", "川の旅 第${it}巻", "星野") }
         val group = resolveBookSeries(books).groups.single()
         var state by mutableStateOf(BookshelfUiState(hasLoadedBooks = true, bookEntries = books,
@@ -1364,11 +1364,16 @@ class BookshelfHomeTest {
         compose.onNode(hasText("River") and hasAnyAncestor(hasTestTag(BookshelfSearchListTag))).performClick()
         compose.onNodeWithText(books.first().displayTitle).assertIsDisplayed()
         compose.onNodeWithContentDescription(text(R.string.action_more)).performClick()
+        compose.onNodeWithText(text(R.string.bookshelf_tool_view)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.bookshelf_rename_series)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(text(R.string.action_close)).performClick()
+        compose.onNodeWithContentDescription(text(R.string.action_back)).performClick()
+        compose.onNodeWithContentDescription(text(R.string.search_close)).performClick()
+        compose.onNodeWithText("River").performTouchInput { longClick() }
         compose.onNodeWithText(text(R.string.bookshelf_rename_series)).performClick()
         compose.onNodeWithText(text(R.string.bookshelf_restore_series_name)).performClick()
         compose.onNodeWithText(text(R.string.action_save)).performClick()
         compose.onNodeWithText(group.name).assertIsDisplayed()
-        compose.onNodeWithText(books.first().displayTitle).assertIsDisplayed()
     }
 
     @Test

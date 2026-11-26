@@ -1592,7 +1592,6 @@ internal fun BooksTab(
                         hasLoadedBooks = state.hasLoadedBooks,
                         onView = { showViewSettings = true },
                         onSelect = onStartSelecting,
-                        onRenameSeries = openedSection?.seriesKey?.let { key -> { renameSeriesKey = key } },
                         onResetOrder = openedShelf?.shelf?.takeIf { it.bookOrder?.value != null && it !in state.pendingBookOrders }?.let { shelf ->
                             { resetOrderShelf = shelf }
                         },
