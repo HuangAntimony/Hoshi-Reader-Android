@@ -79,6 +79,20 @@ class GroupVolumeDiscoveryTest {
             "$name 第4巻 第5巻", "$name 第2巻 星空", "$name 第3巻 月"))
     }
 
+    @Test fun anExplicitVolumeEditReplacesItsEvidenceForTheRestOfTheSeries() {
+        val titles = listOf("夜の観測所 雨の街", "夜の観測所 2 星空", "夜の観測所 3 月")
+        val books = titles.mapIndexed { i, title -> DiscoveryBook(i.toString(), title, null) }
+        val groups = books.associate { it.id to DiscoverySeries("夜の観測所") }
+        fun labels(vararg edits: Pair<String, String>): List<String?> {
+            val volumes = discoverVolumes(books, groups, edits.toMap())
+            return books.map { volumes[it.id] }
+        }
+        assertEquals(listOf("1", "2", "3"), labels())
+        assertEquals(listOf(null, "１-３", "3"), labels("1" to "１-３"))
+        assertEquals(listOf(null, null, "序章"), labels("1" to "", "2" to "序章"))
+        assertEquals(listOf(null, "2", "3"), labels("0" to ""))
+    }
+
     @Test fun standardNumeralsAndConflictingVolumeMarkersAreIndependentOfBookVocabulary() {
         assertEquals(listOf("74", "2001", null), volumes(null,
             "Starfield Vol. LXXIV", "古卷 第2001巻", "流域 第2巻 第3巻"))

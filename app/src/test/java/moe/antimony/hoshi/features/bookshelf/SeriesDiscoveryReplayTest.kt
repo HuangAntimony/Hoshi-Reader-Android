@@ -6,12 +6,11 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookMetadata
-import moe.antimony.hoshi.epub.SeriesLibrary
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
-/** Offline comparison against the running app's resolver, using only title metadata.
+/** Replay the catalog entry point and the raw title/volume engine on the same title metadata.
  *
  * Set HOSHI_SERIES_INPUT and HOSHI_SERIES_OUTPUT to distinct JSONL paths, then run
  * :app:testDebugUnitTest --tests '*SeriesDiscoveryReplayTest.replaySnapshot' --rerun.
@@ -58,7 +57,7 @@ class SeriesDiscoveryReplayTest {
         return rows.mapIndexed { index, row ->
             val old = baseline.byBookId.getValue(row.id)
             val oldAutomatic = if (row.volumeOverride == null) old.volumeLabel else {
-                automaticSeriesForEditor(entries[index], entries, baseline, SeriesLibrary())?.volumeLabel
+                automaticSeriesForEditor(entries[index], baseline)?.volumeLabel
             }
             val group = groups[row.id]
             val automatic = volumes[row.id]
@@ -88,6 +87,20 @@ class SeriesDiscoveryReplayTest {
         }
         File(output).bufferedWriter().use { writer ->
             for (book in result) writer.appendLine(Json.encodeToString(book))
+        }
+    }
+
+    @Test
+    fun catalogUsesSharedTitlesEvenWithoutVolumeNumbers() {
+        val entries = listOf("海辺の観測所 春の潮", "海辺の観測所 夏の波", "海辺の観測所 秋の風").mapIndexed { i, title ->
+            ReplayBook(i.toString(), title).entry(null)
+        }
+        val catalog = resolveBookSeries(entries)
+        val group = catalog.groups.single()
+        assertEquals("海辺の観測所", group.displayName)
+        assertEquals(entries.toSet(), group.books.toSet())
+        for (book in entries) {
+            assertEquals(BookSeriesInfo(group.displayName, null, group.key), catalog.byBookId[book.metadata.id])
         }
     }
 

@@ -31,7 +31,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.SeriesLibrary
-import moe.antimony.hoshi.epub.StoredSeries
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.LegacyBookMigrationProgress
@@ -150,6 +149,19 @@ internal class BookshelfViewModel private constructor(
         else copy(metadata = metadata.copy(seriesVolumeOverride = edit.label))
     }
 
+    private suspend fun updateReaderBookState(
+        stillCurrent: () -> Boolean = { true },
+        transform: (BookshelfUiState, Map<String, SavedVolume>) -> BookshelfUiState,
+    ) {
+        while (stillCurrent()) {
+            val state = _uiState.value
+            val volumes = volumeEdits
+            // A missing book or a changed title can regroup the library on reader open or return.
+            val updated = withContext(calculationContext) { transform(state, volumes) }
+            if (stillCurrent() && volumes === volumeEdits && _uiState.compareAndSet(state, updated)) return
+        }
+    }
+
     fun onBookshelfVisible() {
         val opened = returningBook
         if (opened == null || !_uiState.value.hasLoadedBooks || importInProgress) {
@@ -166,25 +178,25 @@ internal class BookshelfViewModel private constructor(
             val load = workScope.async { repository.loadBook(opened) }
             returningBookLoads += load
             val snapshot = try {
-                load.await()?.let { it.copy(entry = it.entry.withConcurrentVolumeEdit(volumesAtStart)) }
+                load.await()
             } finally {
                 returningBookLoads -= load
             }
             // Another book can open/return while this book is still saving.
             // Only a newer refresh of this book or a full load supersedes its snapshot.
             if (bookRefreshGenerations[id] != generation) return@launchBookshelfOperation
-            bookRefreshGenerations.remove(id)
             if (returningBook == opened) returningBook = null
-            _uiState.update { state ->
+            updateReaderBookState({ bookRefreshGenerations[id] == generation }) { state, volumes ->
+                val replacement = snapshot?.entry?.withConcurrentVolumeEdit(volumesAtStart, volumes)
                 val entries = state.bookEntries.mapNotNull { entry ->
-                    if (entry.metadata.id == id) snapshot?.entry else entry
+                    if (entry.metadata.id == id) replacement else entry
                 }.sortedBooks(state.sortOption)
                 val progress = state.bookProgressById - id + (snapshot?.let { mapOf(id to it.readingState.progress) } ?: emptyMap())
                 val readingStates = state.bookReadingStateById - id + (snapshot?.let { mapOf(id to it.readingState) } ?: emptyMap())
                 val covers = state.coverSourcesById - id + (snapshot?.coverSource?.let { mapOf(id to it) } ?: emptyMap())
                 state.copy(
                     bookEntries = entries,
-                    seriesCatalog = state.updatedSeriesCatalog(id, snapshot?.entry, entries),
+                    seriesCatalog = state.updatedSeriesCatalog(id, replacement, entries),
                     bookProgressById = progress,
                     bookReadingStateById = readingStates,
                     coverSourcesById = covers,
@@ -193,6 +205,8 @@ internal class BookshelfViewModel private constructor(
                     sections = bookshelfSections(entries, state.shelves, progress, state.showReading, state.sortOption),
                 )
             }
+            if (bookRefreshGenerations[id] != generation) return@launchBookshelfOperation
+            bookRefreshGenerations.remove(id)
             // Sync may have changed other books while Reader suppressed scheduled reloads.
             if (libraryReloadRequired) reloadBookEntriesSync()
         }
@@ -236,12 +250,12 @@ internal class BookshelfViewModel private constructor(
                 val volumesAtStart = volumeEdits
                 val saved = repository.openBook(entry)
                 if (cloud) reloadBookEntriesSync()
-                val opened = saved.withConcurrentVolumeEdit(volumesAtStart)
-                returningBook = opened
+                returningBook = saved.withConcurrentVolumeEdit(volumesAtStart)
                 // A load started before this write must not restore the old access time.
                 reloadGeneration += 1
-                bookRefreshGenerations.remove(opened.metadata.id)
-                _uiState.update { state ->
+                bookRefreshGenerations.remove(saved.metadata.id)
+                updateReaderBookState { state, volumes ->
+                    val opened = saved.withConcurrentVolumeEdit(volumesAtStart, volumes)
                     val entries = state.bookEntries.map { if (it.metadata.id == entry.metadata.id) opened else it }
                         .sortedBooks(state.sortOption)
                     state.copy(
@@ -747,7 +761,7 @@ internal class BookshelfViewModel private constructor(
             val state = _uiState.value
             val saved = repository.updateSeriesLibrary { library ->
                 val catalog = if (library == state.seriesLibrary) state.seriesCatalog
-                    else resolveBookSeries(state.bookEntries, library, state.seriesCatalog.parsedTitles)
+                    else resolveBookSeries(state.bookEntries, library, state.seriesCatalog)
                 transform(library, catalog)
             }
             lastSeriesWrite = saved
@@ -766,7 +780,7 @@ internal class BookshelfViewModel private constructor(
                 val customName = trimmed.takeUnless { it == group.name.syncKey() }
                 if (customName == library.names[key]) return@updateSeriesLibrary library
                 val names = if (customName == null) library.names - key else library.names + (key to customName)
-                library.copy(series = library.series + (key to StoredSeries(group.name, group.author)), names = names)
+                library.copy(series = library.series + (key to group.definition), names = names)
             }
         }
     }
@@ -822,7 +836,7 @@ internal class BookshelfViewModel private constructor(
                 return if (index < 0) this else toMutableList().also { it[index] = edited }
             }
             val entries = state.bookEntries.replaceEditedBook()
-            val catalog = withContext(calculationContext) { resolveBookSeries(entries, library, state.seriesCatalog.parsedTitles) }
+            val catalog = withContext(calculationContext) { resolveBookSeries(entries, library, state.seriesCatalog) }
             val latest = _uiState.value
             // A reader return or import can publish newer books while inference runs.
             if (latest.bookEntries !== state.bookEntries || latest.seriesLibrary !== state.seriesLibrary) continue

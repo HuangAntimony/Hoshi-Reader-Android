@@ -45,7 +45,6 @@ private enum class SeriesEditorPage { Summary, Series, Volume }
 @Composable
 internal fun BookSeriesEditDialog(
     entry: BookEntry,
-    books: List<BookEntry>,
     catalog: BookSeriesCatalog,
     library: SeriesLibrary,
     onSetSeries: (SeriesChoice) -> Unit,
@@ -87,8 +86,8 @@ internal fun BookSeriesEditDialog(
             onDismiss = { page = SeriesEditorPage.Summary },
         )
         SeriesEditorPage.Volume -> {
-            val inferred by produceState(info?.volumeLabel.takeIf { metadata.seriesVolumeOverride == null }, entry, books, catalog, library) {
-                value = withContext(Dispatchers.Default) { automaticSeriesForEditor(entry, books, catalog, library)?.volumeLabel }
+            val inferred by produceState(info?.volumeLabel.takeIf { metadata.seriesVolumeOverride == null }, entry, catalog) {
+                value = withContext(Dispatchers.Default) { automaticSeriesForEditor(entry, catalog)?.volumeLabel }
             }
             var saving by remember { mutableStateOf(false) }
             VolumeDialog(metadata.seriesVolumeOverride, inferred, saving, onSave = { volume ->

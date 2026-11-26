@@ -69,7 +69,7 @@ internal fun BookshelfUiState.updatedSeriesCatalog(
 ): BookSeriesCatalog {
     val previous = bookEntries.firstOrNull { it.metadata.id == bookId } ?: return seriesCatalog
     if (replacement == previous) return seriesCatalog
-    if (replacement == null || !previous.hasSameSeriesInputs(replacement)) return resolveBookSeries(entries, seriesLibrary, seriesCatalog.parsedTitles)
+    if (replacement == null || !previous.hasSameSeriesInputs(replacement)) return resolveBookSeries(entries, seriesLibrary, seriesCatalog)
 
     // Opening a book normally changes only its access time. Reuse the library's inference.
     val key = seriesCatalog.byBookId[bookId]?.groupKey ?: return seriesCatalog
@@ -110,7 +110,7 @@ internal fun BookshelfUiState.withEditedBooks(
             val edited = snapshots[old.metadata.id]?.entry
             edited != null && !old.hasSameSeriesInputs(edited)
         }
-        if (needsRecognition) resolveBookSeries(entries, seriesLibrary, seriesCatalog.parsedTitles)
+        if (needsRecognition) resolveBookSeries(entries, seriesLibrary, seriesCatalog)
         else seriesCatalog.copy(groups = seriesCatalog.groups.map { group ->
             if (group.books.none { it.metadata.id in snapshots }) group
             else group.copy(books = group.books.map { snapshots[it.metadata.id]?.entry ?: it })

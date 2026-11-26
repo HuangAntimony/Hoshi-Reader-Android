@@ -356,7 +356,7 @@ class BookshelfViewModelTest {
     @Test
     fun seriesRenameReloadsTheLibraryAndRestoringTheOriginalClearsTheOverride() {
         val books = (1..2).map { volume -> bookEntry("r$volume").let {
-            it.copy(metadata = it.metadata.copy(title = "川の旅 第${volume}巻"))
+            it.copy(metadata = it.metadata.copy(title = "川の旅 第${volume}巻", author = "著者"))
         } }
         val repository = FakeBookshelfRepository(entries = books)
         val vm = BookshelfViewModel(repository, testScope())
@@ -364,6 +364,8 @@ class BookshelfViewModelTest {
         val group = vm.uiState.value.seriesCatalog.groups.single()
         vm.renameSeries(group.key, " River ")
         assertEquals(mapOf(group.key to "River"), vm.uiState.value.seriesLibrary.names)
+        assertEquals("著者", group.author)
+        assertNull(vm.uiState.value.seriesLibrary.series.getValue(group.key).author)
         vm.renameSeries(group.key, group.name)
         assertTrue(vm.uiState.value.seriesLibrary.names.isEmpty())
         assertEquals(books, repository.entries)

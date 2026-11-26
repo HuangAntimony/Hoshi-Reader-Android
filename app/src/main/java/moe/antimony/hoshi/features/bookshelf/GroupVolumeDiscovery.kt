@@ -4,6 +4,7 @@ import java.math.BigDecimal
 
 private const val kanjiDigits = "〇零一二三四五六七八九十百千壱弐参肆伍陸漆捌玖拾"
 private const val digits = """[0-9]+(?:\.[0-9]+)?"""
+internal val seriesVolumeLabelPattern = Regex("""($digits)(?:\s*[-–—~〜]\s*($digits))?\s*([上中下前後])?""")
 private val token = Regex("""$digits|[$kanjiDigits]+|(?<![A-Za-z])[IVXLCDM]+(?![A-Za-z])""")
 internal val ordinalOnly = Regex("""(?:第|(?i:vol(?:ume)?)\.?|#)?\s*(?:$digits|[$kanjiDigits]+|[IVXLCDM]+)\s*(?:巻|冊|部)?""")
 private val leadingOrdinal = Regex("""^(?:第|(?i:vol(?:ume)?)\.?|#)\s*($digits|[$kanjiDigits]+|[IVXLCDM]+(?![A-Za-z]))""")
@@ -97,7 +98,7 @@ private data class VolumeReading(
 )
 
 private fun readVolume(book: DiscoveryBook, group: String?): VolumeReading {
-    val title = DiscoveryTitle(book.title)
+    val title = book.parsedTitle
     val body = title.text
     fun finished(label: String?) = VolumeReading(book, body, emptyList(), fixed = label, supplemental = true)
     if (title.bonus) return finished(null)
@@ -191,7 +192,7 @@ private fun inferFirstVolume(
     return candidates.singleOrNull { credits.getValue(it).any(recurring::contains) }
 }
 
-private fun volumeLabels(group: String?, readings: List<VolumeReading>): Map<String, String> {
+private fun volumeLabels(group: String?, readings: List<VolumeReading>, overrides: Map<String, String>): Map<String, String> {
     val variants = if (group == null) emptyMap() else readings.flatMap { it.choices }
         .groupBy { it.position }.mapValues { (_, choices) -> choices.map { it.label }.toSet().size }
     val labels = mutableMapOf<String, String>()
@@ -208,14 +209,23 @@ private fun volumeLabels(group: String?, readings: List<VolumeReading>): Map<Str
         val best = reading.choices.groupBy(::rank).maxByOrNull { it.key }
         // If equally strong positions disagree, the title does not identify a single volume.
         val choice = best?.takeIf { it.key > 0 && it.value.distinctBy(Choice::label).size == 1 }?.value?.first()
-        val label = reading.fixed ?: listOfNotNull(choice?.label, reading.part).joinToString(" ").ifEmpty { null }
-        if (label != null) labels[reading.book.id] = label
-        if (choice != null && choice.label.toBigDecimal() > BigDecimal.ONE) sequels[reading] = choice
-        if (label == null && !reading.supplemental && (best == null || best.key == 0)) unnumbered.add(reading)
+        val override = overrides[reading.book.id]?.trim()
+        val label = override ?: reading.fixed ?: listOfNotNull(choice?.label, reading.part).joinToString(" ")
+        if (label.isNotEmpty()) labels[reading.book.id] = label
+        if (choice != null) {
+            val number = (override?.let(::foldSeriesText) ?: choice.label).substringBefore(' ').toBigDecimalOrNull()
+            if (number != null && number > BigDecimal.ONE) {
+                sequels[reading] = if (override == null) choice else choice.copy(label = number.stripTrailingZeros().toPlainString())
+            }
+        }
+        if (override == null && label.isEmpty() && !reading.supplemental && (best == null || best.key == 0)) unnumbered.add(reading)
     }
     if (group == null || sequels.isEmpty() || unnumbered.isEmpty()) return labels
-    val firstAlreadyPresent = labels.values.any {
-        it.substringBefore(' ').substringBefore('–').toBigDecimalOrNull()?.compareTo(BigDecimal.ONE) == 0
+    val firstAlreadyPresent = labels.values.any { label ->
+        val match = seriesVolumeLabelPattern.matchEntire(foldSeriesText(label)) ?: return@any false
+        val start = match.groupValues[1].toBigDecimal()
+        val end = match.groups[2]?.value?.toBigDecimal() ?: start
+        BigDecimal.ONE in start..end
     }
     if (firstAlreadyPresent) return labels
 
@@ -223,9 +233,13 @@ private fun volumeLabels(group: String?, readings: List<VolumeReading>): Map<Str
     return labels
 }
 
-internal fun discoverVolumes(books: List<DiscoveryBook>, groups: Map<String, DiscoverySeries>): Map<String, String> = buildMap {
+internal fun discoverVolumes(
+    books: List<DiscoveryBook>,
+    groups: Map<String, DiscoverySeries>,
+    volumeOverrides: Map<String, String> = emptyMap(),
+): Map<String, String> = buildMap {
     for ((series, members) in books.groupBy { groups[it.id] }) {
         val readings = members.map { readVolume(it, series?.name) }
-        putAll(volumeLabels(series?.name, readings))
+        putAll(volumeLabels(series?.name, readings, volumeOverrides))
     }
 }

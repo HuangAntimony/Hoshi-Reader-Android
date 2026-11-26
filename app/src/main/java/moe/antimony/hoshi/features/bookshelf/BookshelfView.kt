@@ -540,7 +540,7 @@ fun BookshelfView(
     seriesCandidateId?.let { id ->
         uiState.bookEntries.firstOrNull { it.metadata.id == id }?.let { entry ->
             BookSeriesEditDialog(
-                entry, uiState.bookEntries, uiState.seriesCatalog, uiState.seriesLibrary,
+                entry, uiState.seriesCatalog, uiState.seriesLibrary,
                 onSetSeries = { choice -> booksViewModel.assignSeries(setOf(id), choice) },
                 onSaveVolume = { volume, done -> booksViewModel.setSeriesVolume(entry, volume, done) },
                 onDismiss = { seriesCandidateId = null },

@@ -36,7 +36,7 @@ class BookSeriesTest {
         val namesakes = listOf("Ann A", "Anna").flatMap { author ->
             (1..2).map { book("Story $it", author, id = "$author-$it") }
         }
-        assertEquals(2, resolveBookSeries(namesakes).groups.size)
+        assertEquals(namesakes.toSet(), resolveBookSeries(namesakes).groups.single().books.toSet())
     }
 
     @Test
@@ -62,6 +62,74 @@ class BookSeriesTest {
         val groups = resolveBookSeries(books + withSpace, twoSaved).groups.associateBy { it.displayName }
         assertEquals(listOf(withSpace, extra), groups.getValue("本編").books)
         assertEquals(listOf(first, second), groups.getValue("別版").books)
+    }
+
+    @Test
+    fun savedLatinTitlesWithDifferentWordBreaksKeepTheirOwnAliases() {
+        val spaced = listOf(book("Sea Bird 1"), book("Sea Bird 2"))
+        val joined = listOf(book("Seabird 1"), book("Seabird 2"))
+        val original = resolveBookSeries(spaced + joined)
+        val names = original.groups.associate { it.key to "My ${it.name}" }
+        val catalog = resolveBookSeries(spaced + joined, SeriesLibrary(names = names))
+        assertEquals(spaced, catalog.groups.single { it.displayName == "My Sea Bird" }.books)
+        assertEquals(joined, catalog.groups.single { it.displayName == "My Seabird" }.books)
+    }
+
+    @Test
+    fun savingOneWordBreakDoesNotCaptureAnotherTitle() {
+        val spaced = listOf(book("Star Fox 1"), book("Star Fox 2"))
+        val joined = listOf(book("Starfox 1"), book("Starfox 2"))
+        val original = resolveBookSeries(spaced).groups.single()
+        val saved = SeriesLibrary(names = mapOf(original.key to "Space"))
+        val groups = resolveBookSeries(spaced + joined, saved).groups
+        assertEquals(spaced, groups.single { it.displayName == "Space" }.books)
+        assertEquals(joined, groups.single { it.name == "Starfox" }.books)
+        assertNull(resolveBookSeries(joined.take(1), saved).byBookId.getValue("Starfox 1").groupKey)
+        val legacy = SeriesLibrary(names = mapOf("7:starfox著者" to "Space"))
+        assertEquals("7:starfox著者", resolveBookSeries(spaced, legacy).groups.single().key)
+    }
+
+    @Test
+    fun aWeakSeriesCanRecoverItsRemainingBookUsingTheOriginalContributorCredit() {
+        for (author in listOf("Ann", "山田 / 絵師")) {
+            val first = book("学園朝", author)
+            val second = book("学園夜", author)
+            val original = resolveBookSeries(listOf(first, second)).groups.single()
+            val alias = SeriesLibrary(names = mapOf(original.key to "Collection"))
+            val group = resolveBookSeries(listOf(first), alias).groups.single()
+            assertEquals(original.key, group.key)
+            assertEquals("Collection", group.displayName)
+            assertEquals(listOf(first), group.books)
+        }
+    }
+
+    @Test
+    fun savingAStrongTitleDoesNotTurnItsCurrentDisplayAuthorIntoARequirement() {
+        val first = book("星空観測所 1")
+        val second = book("星空観測所 2")
+        val third = book("星空観測所 3", "別の著者")
+        val catalog = resolveBookSeries(listOf(first, second))
+        val group = catalog.groups.single()
+        assertEquals("著者", group.author)
+        val saved = SeriesLibrary(names = mapOf(group.key to "観測"))
+            .assignBooks(setOf(first.metadata.seriesMembershipKey), SeriesChoice.Existing(group.key), catalog)
+        assertEquals(StoredSeries(group.name), saved.series[group.key])
+        val observed = resolveBookSeries(listOf(first, second, third), saved).groups.single()
+        assertEquals(group.key, observed.key)
+        assertEquals(listOf(first, second, third), observed.books)
+    }
+
+    @Test
+    fun activeLegacyAssignmentCanRecoverItsOriginalSeriesFromTheEncodedKey() {
+        val first = book("川の旅 第1巻")
+        val extra = book("旅のあと", "他")
+        val key = "3:川の旅著者"
+        val library = SeriesLibrary(assignments = mapOf(extra.metadata.seriesMembershipKey to key))
+        val group = resolveBookSeries(listOf(extra, first), library).groups.single()
+        assertEquals(key, group.key)
+        assertEquals("川の旅", group.name)
+        assertEquals(listOf(first, extra), group.books)
+        assertTrue(resolveBookSeries(listOf(first), library).groups.isEmpty())
     }
 
     @Test
@@ -133,7 +201,7 @@ class BookSeriesTest {
     }
 
     @Test
-    fun prefixMatchingPrefersTheLongestSharedAuthorSeriesAndAnExactFirst() {
+    fun subtitlesNeedIndependentEvidenceForABranchAndPreferAnExactFirst() {
         val short = "魔法使いの旅"
         val long = "$short 再出発"
         val first = book("$long 冬の都")
@@ -142,7 +210,7 @@ class BookSeriesTest {
         val books = listOf(book("$short 2"), book("$long 2"), first)
         fun label(catalog: BookSeriesCatalog, entry: BookEntry) = catalog.byBookId.getValue(entry.metadata.id).volumeLabel
         val catalog = resolveBookSeries(books)
-        assertEquals(long, catalog.groups.single().name)
+        assertEquals(short, catalog.groups.single().name)
         assertEquals("1", label(catalog, first))
         val ambiguous = resolveBookSeries(books + other)
         assertNull(label(ambiguous, first))
@@ -151,14 +219,14 @@ class BookSeriesTest {
         assertEquals("1", label(preferred, exact))
         assertNull(label(preferred, first))
         assertNull(label(resolveBookSeries(books + book("$long 第1巻")), first))
-        assertNull(label(resolveBookSeries(listOf(first, book("$long 2", "別人"))), first))
+        assertEquals("1", label(resolveBookSeries(listOf(first, book("$long 2", "別人"))), first))
         val selected = resolveBookSeries(listOf(first, book("$long 2")), manualLibrary("自選", first))
         assertEquals(BookSeriesInfo("自選", "1", manualId), selected.byBookId[first.metadata.id])
         val unnumbered = book(first.displayTitle, volume = "")
         assertNull(label(resolveBookSeries(books.dropLast(1) + unnumbered), unnumbered))
         val side = book("$long 外伝 小さな旅")
         assertNull(label(resolveBookSeries(listOf(book("$long 2"), side)), side))
-        assertTrue(resolveBookSeries(listOf(book("異修羅 副題"), book("異修羅 2"))).groups.isEmpty())
+        assertEquals("異修羅", resolveBookSeries(listOf(book("異修羅 副題"), book("異修羅 2"))).groups.single().name)
     }
 
     @Test
@@ -181,7 +249,7 @@ class BookSeriesTest {
     }
 
     @Test
-    fun infersOnlyUniqueUnnumberedFirstOfSameKnownAuthor() {
+    fun infersOnlyUniqueUnnumberedFirstWithTitleEvidence() {
         val name = "悪役令嬢レベル99"
         val later = "$name その5"
         val pair = listOf(book(name), book(later))
@@ -191,8 +259,6 @@ class BookSeriesTest {
         assertEquals("5", catalog.byBookId.getValue(later).volumeLabel)
         val ambiguous = listOf(
             pair + book(name, id = "copy"),
-            listOf(book(name, null), book(later)),
-            listOf(book(name), book(later, "別人")),
             pair + book("$name 第1巻"),
         )
         for (library in ambiguous) assertNull(resolveBookSeries(library).byBookId.getValue(name).volumeLabel)
@@ -202,12 +268,13 @@ class BookSeriesTest {
     }
 
     @Test
-    fun countsDistinctVolumesSeparatelyForEachAuthor() {
-        val books = listOf(book("作品 2"), book("作品 2", id = "copy"), book("作品 3", "B"))
-        assertTrue(resolveBookSeries(books).groups.isEmpty())
-        val groups = resolveBookSeries(books + book("作品 3", id = "three") + book("作品 2", "B", id = "two")).groups
-        assertEquals(2, groups.map { it.key }.distinct().size)
-        assertTrue(groups.all { it.books.map { book -> book.metadata.author }.distinct().size == 1 })
+    fun distinctNumberedTitlesEstablishOneGroupAcrossCredits() {
+        val original = book("作品 2")
+        val copy = book("作品 2", id = "copy")
+        val sequel = book("作品 3", "B")
+        assertTrue(resolveBookSeries(listOf(original, copy)).groups.isEmpty())
+        val books = listOf(original, copy, sequel)
+        assertEquals(books.toSet(), resolveBookSeries(books).groups.single().books.toSet())
     }
 
     @Test
@@ -216,7 +283,7 @@ class BookSeriesTest {
         val omnibus = "作品 1-3巻合本版"
         val books = listOf(book("作品2【電子特典付き】"), book(bonus), book(omnibus))
         val catalog = resolveBookSeries(books)
-        assertTrue(catalog.groups.isEmpty())
+        assertEquals(listOf(omnibus, "作品2【電子特典付き】", bonus), catalog.groups.single().books.map(BookEntry::displayTitle))
         assertNull(catalog.byBookId.getValue(bonus).volumeLabel)
         val ordered = resolveBookSeries(books + book("作品3 下") + book("作品3 上"))
         assertEquals(listOf(omnibus, "作品2【電子特典付き】", "作品3 上", "作品3 下", bonus),
@@ -238,9 +305,10 @@ class BookSeriesTest {
         assertEquals(listOf(third, first), catalog.groups.single().books)
 
         val automatic = resolveBookSeries(books, library.copy(assignments = emptyMap()))
-        assertTrue(automatic.groups.isEmpty())
-        assertEquals(BookSeriesInfo("作品", "序章"), automatic.byBookId[third.metadata.id])
-        assertEquals(BookSeriesInfo(null, null), automatic.byBookId[first.metadata.id])
+        val group = automatic.groups.single()
+        assertEquals(books.toSet(), group.books.toSet())
+        assertEquals(BookSeriesInfo("作品", "序章", group.key), automatic.byBookId[third.metadata.id])
+        assertEquals(BookSeriesInfo("作品", null, group.key), automatic.byBookId[first.metadata.id])
     }
 
     @Test
@@ -292,26 +360,41 @@ class BookSeriesTest {
     }
 
     @Test
-    fun missingAuthorCanCorroborateNameButCannotEstablishFirstVolume() {
+    fun exactSeriesTitleAndSequelIdentifyVolumeOneEvenWhenACreditIsMissing() {
         val name = "ジタンヌ90"
         for ((first, later) in listOf(null to "著者", "著者" to null)) {
             val books = listOf(book(name, first), book("$name Vol.2", later))
             val catalog = resolveBookSeries(books)
-            assertTrue(catalog.groups.isEmpty())
-            assertNull(catalog.byBookId.getValue(name).volumeLabel)
+            assertEquals(books, catalog.groups.single().books)
+            assertEquals("1", catalog.byBookId.getValue(name).volumeLabel)
         }
     }
 
     @Test
-    fun bonusWithGuestAuthorJoinsOnlyOneMatchingSourceSeries() {
+    fun bonusWithGuestAuthorFollowsTheMatchingTitleFamily() {
         val bonus = book("『魔女の旅々3』限定特典SS", "ゲスト")
         val originals = listOf(book("魔女の旅々3 灰の魔女"), book("魔女の旅々4"))
         val catalog = resolveBookSeries(originals + bonus)
         assertEquals(bonus, catalog.groups.single().books.last())
         assertNull(catalog.byBookId.getValue(bonus.metadata.id).volumeLabel)
         val conflicting = listOf(book("魔女の旅々 1", "別人"), book("魔女の旅々 2", "別人"))
-        assertTrue(resolveBookSeries(originals + conflicting + bonus).groups.none { bonus in it.books })
+        assertEquals((originals + conflicting + bonus).toSet(), resolveBookSeries(originals + conflicting + bonus).groups.single().books.toSet())
     }
+
+    @Test
+    fun aGuestBonusFollowsTheOnlyCorroboratedSavedOriginal() {
+        val originals = listOf(book("魔女の旅々3 灰の魔女"), book("魔女の旅々4"))
+        val bonus = book("『魔女の旅々3』限定特典SS", "ゲスト")
+        val name = "魔女の旅々"
+        val key = "${name.length}:${name}著者"
+        val saved = SeriesLibrary(names = mapOf(key to "本編"))
+        assertEquals(originals + bonus, resolveBookSeries(originals + bonus, saved).groups.single().books)
+
+        val others = listOf(book("$name 1", "別人"), book("$name 2", "別人"))
+        val twoSaved = saved.copy(names = saved.names + ("${name.length}:${name}別人" to "別版"))
+        assertNull(resolveBookSeries(originals + others + bonus, twoSaved).byBookId.getValue(bonus.metadata.id).groupKey)
+    }
+
     @Test
     fun editorPreviewsAutomaticVolumeForTheSelectedSeries() {
         val first = book("作品", volume = "序章")
@@ -320,30 +403,30 @@ class BookSeriesTest {
         val selected = manualLibrary("編選", first)
         val catalog = resolveBookSeries(entries, selected)
         assertEquals(BookSeriesInfo("編選", "序章", manualId), catalog.byBookId[first.metadata.id])
-        assertEquals(BookSeriesInfo("編選", "1", manualId), automaticSeriesForEditor(first, entries, catalog, selected))
+        assertEquals(BookSeriesInfo("編選", "1", manualId), automaticSeriesForEditor(first, catalog))
         val excluded = selected.copy(assignments = selected.assignments + (later.metadata.seriesMembershipKey to ""))
         assertEquals(BookSeriesInfo("編選", null, manualId),
-            automaticSeriesForEditor(first, entries, resolveBookSeries(entries, excluded), excluded))
+            automaticSeriesForEditor(first, resolveBookSeries(entries, excluded)))
     }
 
     @Test
     fun inferredSeriesRetainsIdentityThroughRenamesAssignmentsAndNewVolumes() {
-        val first = book("旅 第1巻")
-        val second = book("旅 第2巻")
-        val third = book("旅 第3巻")
+        val first = book("旅路 第1巻")
+        val second = book("旅路 第2巻")
+        val third = book("旅路 第3巻")
         val other = book("異郷 第4巻", "別人")
         val missing = book("短編集", author = null)
-        val homonyms = listOf(book("旅 第1巻", "他", "b1"), book("旅 第2巻", "他", "b2"))
-        val key = resolveBookSeries(listOf(first, second)).groups.single().key
+        val homonyms = listOf(book("旅路 第1巻", "他", "b1"), book("旅路 第2巻", "他", "b2"))
+        val key = "2:旅路著者"
         val library = SeriesLibrary(
-            series = mapOf(key to StoredSeries("旅", "著者")),
+            series = mapOf(key to StoredSeries("旅路", "著者")),
             assignments = mapOf(other.metadata.seriesMembershipKey to key, missing.metadata.seriesMembershipKey to key),
         )
-        for (alias in listOf("旅", "改題", "再改題")) {
+        for (alias in listOf("旅路", "改題", "再改題")) {
             val catalog = resolveBookSeries(homonyms + listOf(missing, second, other, first, third),
                 library.copy(names = mapOf(key to alias)))
             val group = catalog.groups.single { it.key == key }
-            assertEquals("旅", group.name)
+            assertEquals("旅路", group.name)
             assertEquals(alias, group.displayName)
             assertEquals(listOf(first, second, third, other, missing), group.books)
             assertEquals(BookSeriesInfo(alias, "4", key), catalog.byBookId[other.metadata.id])
@@ -353,11 +436,37 @@ class BookSeriesTest {
     }
 
     @Test
+    fun savedParentLetsAnEstablishedBranchSplitAndKeepsItsExplicitMembers() {
+        val originals = listOf(book("夜の公園1"), book("夜の公園2"))
+        val branch = listOf(book("夜の公園 ABC"), book("夜の公園 ABC2"), book("夜の公園 ABC3"))
+        val key = resolveBookSeries(originals).groups.single().key
+        val library = SeriesLibrary(series = mapOf(key to StoredSeries("夜の公園")), names = mapOf(key to "本編"))
+        val split = resolveBookSeries(originals + branch, library)
+        assertEquals(originals, split.groups.single { it.key == key }.books)
+        assertEquals(branch, split.groups.single { it.key != key }.books)
+        val pinned = library.copy(assignments = mapOf(branch.last().metadata.seriesMembershipKey to key))
+        assertEquals((originals + branch.last()).toSet(),
+            resolveBookSeries(originals + branch, pinned).groups.single { it.key == key }.books.toSet())
+    }
+
+    @Test
+    fun savedSeriesPrintedAfterTheTitleRecognizesItsLastRemainingBook() {
+        val first = book("夏の話 -雨上がり通信-")
+        val second = book("冬の日 -雨上がり通信-")
+        val original = resolveBookSeries(listOf(first, second)).groups.single()
+        val library = SeriesLibrary(names = mapOf(original.key to "季節の便り"))
+        val group = resolveBookSeries(listOf(first), library).groups.single()
+        assertEquals(original.key, group.key)
+        assertEquals("季節の便り", group.displayName)
+        assertEquals(listOf(first), group.books)
+    }
+
+    @Test
     fun renamedAuthorlessSeriesRetainsItsKeyWhenAnImportOrBackfillAddsTheAuthor() {
         val first = book("川 第1巻", null)
         val second = book("川 第2巻", null)
         val third = book("川 第3巻", "晴")
-        val original = resolveBookSeries(listOf(first, second)).groups.single()
+        val original = BookSeriesGroup("1:川", "川", listOf(first, second))
         val alias = SeriesLibrary(names = mapOf(original.key to "River"))
         for (library in listOf(alias, alias.copy(series = mapOf(original.key to StoredSeries("川"))))) {
             val backfilled = listOf(first, second).map { it.copy(metadata = it.metadata.copy(author = "晴")) }
@@ -378,7 +487,7 @@ class BookSeriesTest {
         val identified = resolveBookSeries(known + listOf(third, otherAuthor), recorded)
         assertEquals(known + third, identified.groups.single { it.key == original.key }.books)
         val fourth = book("川 第4巻", "晴")
-        val named = resolveBookSeries(listOf(third, fourth)).groups.single()
+        val named = BookSeriesGroup("1:川晴", "川", listOf(third, fourth), "晴")
         val separateAliases = alias.copy(names = alias.names + (named.key to "川の本"))
         val separate = resolveBookSeries(listOf(first, second, third, fourth), separateAliases)
         assertEquals(listOf(first, second), separate.groups.single { it.key == original.key }.books)
@@ -387,8 +496,8 @@ class BookSeriesTest {
 
     @Test
     fun retainedInferredIdentityAcceptsOneRemainingVolumeAndIgnoresInactiveAssignments() {
-        val first = book("旅 第1巻")
-        val second = book("旅 第2巻")
+        val first = book("旅路 第1巻")
+        val second = book("旅路 第2巻")
         val group = resolveBookSeries(listOf(first, second)).groups.single()
         for (library in listOf(SeriesLibrary(names = mapOf(group.key to "改題")),
             SeriesLibrary(series = mapOf(group.key to StoredSeries(group.name, group.author))))) {
@@ -396,8 +505,8 @@ class BookSeriesTest {
             assertEquals(group.key, remaining.groups.single().key)
             assertEquals(listOf(second), remaining.groups.single().books)
         }
-        val archived = book("旅 第3巻")
-        val retained = manualLibrary("旅", archived)
+        val archived = book("旅路 第3巻")
+        val retained = manualLibrary("旅路", archived)
         val auto = resolveBookSeries(listOf(second), retained)
         assertTrue(auto.groups.isEmpty())
         assertNull(auto.byBookId.getValue(second.metadata.id).groupKey)
@@ -405,7 +514,7 @@ class BookSeriesTest {
         val restored = archived.copy(metadata = archived.metadata.copy(id = "restored", seriesMembershipId = archived.metadata.id))
         val restoredCatalog = resolveBookSeries(listOf(restored), retained)
         assertEquals(listOf(restored), restoredCatalog.groups.single().books)
-        assertEquals(BookSeriesInfo("旅", "3", manualId), restoredCatalog.byBookId["restored"])
+        assertEquals(BookSeriesInfo("旅路", "3", manualId), restoredCatalog.byBookId["restored"])
     }
 
     @Test
@@ -467,12 +576,13 @@ class BookSeriesTest {
     }
 
     @Test
-    fun completeSeriesNamesRetainPunctuation() {
+    fun seriesNamesRetainPunctuationSharedByTheNumberedTitles() {
         val books = listOf(book("作品！"), book("作品？ 第2巻"), book("作品。 第3巻"))
-        assertTrue(resolveBookSeries(books).groups.isEmpty())
-        assertNull(resolveBookSeries(books).byBookId.getValue("作品！").volumeLabel)
+        assertEquals("作品", resolveBookSeries(books).groups.single().name)
         val match = listOf(book("作品！"), book("作品!2"))
-        assertEquals("1", resolveBookSeries(match).byBookId.getValue("作品！").volumeLabel)
+        val catalog = resolveBookSeries(match)
+        assertEquals("作品!", catalog.groups.single().name)
+        assertEquals("1", catalog.byBookId.getValue("作品！").volumeLabel)
     }
 
     @Test

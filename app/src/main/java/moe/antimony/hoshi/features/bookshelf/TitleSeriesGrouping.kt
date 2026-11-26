@@ -11,10 +11,16 @@ private fun positions(text: String) = text.indices.filter { i ->
     !text[i].isWhitespace() || (i > 0 && i < text.lastIndex && text[i - 1].isLatinLetter() && text[i + 1].isLatinLetter())
 }
 private fun key(text: String) = buildString { for (i in positions(text)) append(text[i].lowercaseChar()) }
-private data class Work(val book: DiscoveryBook, val title: DiscoveryTitle) {
+internal fun discoveryNameKey(text: String): String = key(foldSeriesText(text))
+
+internal fun discoveryCredits(author: String?): Set<String> =
+    creditsSeparator.split(foldSeriesText(author.orEmpty())).map(::key).filter(String::isNotEmpty).toSet()
+
+private data class Work(val book: DiscoveryBook) {
+    val title = book.parsedTitle
     val identity = key(title.text)
     val workWithoutPart = key(standalonePart.replace(title.text, ""))
-    val credits = creditsSeparator.split(foldSeriesText(book.author.orEmpty())).map(::key).filter(String::isNotEmpty).toSet()
+    val credits = discoveryCredits(book.author)
 }
 
 /** Retain the original spelling when a shared string is used as the display name. */
@@ -61,6 +67,16 @@ private fun edges(work: Work): List<Edge> = buildList {
         val unwrapped = pairedTitleText.matchEntire(fragment)?.value?.let { it.drop(1).dropLast(1) } ?: fragment
         val core = unwrapped.trim { it in " -~〜—–" }
         if (core.isNotEmpty() && core != text) add(Edge(work, core))
+    }
+}
+
+/** A saved series may have just one book left, too few to discover a new group. */
+internal fun DiscoveryBook.matchesSeriesName(name: String): Boolean {
+    val normalized = key(foldSeriesText(name))
+    if (normalized.isEmpty()) return false
+    return edges(Work(this)).any { edge ->
+        val prefix = if (edge.reverse) normalized.reversed() else normalized
+        edge.index.startsWith(prefix) && !edge.cutsWord(prefix.length)
     }
 }
 
@@ -152,7 +168,7 @@ private fun mostSpecific(options: List<Match>, retired: Set<DiscoverySeries>): D
 }
 
 internal fun discoverSeries(books: List<DiscoveryBook>): Map<String, DiscoverySeries> {
-    val works = books.map { Work(it, DiscoveryTitle(it.title)) }
+    val works = books.map(::Work)
     val completeTitles = works.filterNot { it.title.bonus }.mapTo(mutableSetOf()) { it.workWithoutPart }
     val edges = works.flatMap(::edges)
     val patterns = mutableMapOf<String, Pattern>()

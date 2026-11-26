@@ -117,7 +117,7 @@ class BookshelfHomeContentTest {
         val second = book("a2", "川の旅 第2巻", "晴")
         val third = book("a3", "川の旅 第3巻", "晴")
         val others = listOf(book("b1", first.displayTitle, "雪"), book("b2", second.displayTitle, "雪"))
-        val key = resolveBookSeries(listOf(first, second)).groups.single().key
+        val key = "3:川の旅晴" // Previously saved author-qualified series key.
         val entries = others + listOf(third, second, first)
         val series = resolveBookSeries(entries, SeriesLibrary(names = mapOf(key to "River"))).groups
         val home = bookshelfHomeContent(emptyList(), bookshelfSections(entries), entries, emptyMap(), null, false,

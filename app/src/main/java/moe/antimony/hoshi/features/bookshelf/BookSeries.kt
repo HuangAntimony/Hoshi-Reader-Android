@@ -1,6 +1,5 @@
 package moe.antimony.hoshi.features.bookshelf
 
-import java.math.BigDecimal
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.SeriesLibrary
 import moe.antimony.hoshi.epub.StoredSeries
@@ -9,7 +8,10 @@ import moe.antimony.hoshi.features.sync.syncKey
 internal data class BookSeriesCatalog(
     val groups: List<BookSeriesGroup> = emptyList(),
     val byBookId: Map<String, BookSeriesInfo> = emptyMap(),
-    val parsedTitles: Map<String, SeriesTitle> = emptyMap(),
+    val parsedTitles: Map<String, CatalogTitle> = emptyMap(),
+    val discovery: CatalogDiscovery = CatalogDiscovery(),
+    val unassignedDiscovery: CatalogDiscovery = discovery,
+    val editorEvidence: Map<String, VolumeEvidence> = emptyMap(),
 )
 
 internal data class BookSeriesGroup(
@@ -18,7 +20,10 @@ internal data class BookSeriesGroup(
     val books: List<BookEntry>,
     val author: String? = null,
     val displayName: String = name,
-)
+    private val identityAuthor: String? = author,
+) {
+    val definition get() = StoredSeries(name, identityAuthor)
+}
 
 private val BookSeriesGroup.authorKey get() = author?.let(::compactAuthorSpaces)
 
@@ -47,30 +52,146 @@ private const val japaneseNameLetter = """[\p{sc=Han}\p{sc=Hiragana}\p{sc=Kataka
 private val japaneseNameSpace = Regex("""($japaneseNameLetter)[\s\p{Z}]+(?=$japaneseNameLetter)""")
 private fun compactAuthorSpaces(text: String): String = japaneseNameSpace.replace(text, "$1")
 
-private data class SeriesBook(val entry: BookEntry, val title: SeriesTitle, val authorSpelling: String, val assignment: String?) {
-    val author = compactAuthorSpaces(authorSpelling)
+internal val sideBookSubtitle = Regex("""^[-~〜:・「(]*(?:外伝|番外編|短編集|画集|イラスト集|another-|extra-)""")
 
-    fun supportsSource(name: String): Boolean {
-        if (assignment == null) return true
-        val key = seriesKey(name)
-        return compactAuthorSpaces(assignment) == SeriesIdentity(key, author).key || assignment == SeriesIdentity(key, "").key
+internal class CatalogTitle(raw: String) {
+    val discovery = DiscoveryTitle(raw)
+    val legacy by lazy { parseSeriesTitle(raw) }
+}
+
+internal data class CatalogDiscovery(
+    val books: List<DiscoveryBook> = emptyList(),
+    val groups: Map<String, DiscoverySeries> = emptyMap(),
+) {
+    fun recognize(current: List<DiscoveryBook>): CatalogDiscovery =
+        if (current == books) this else CatalogDiscovery(current, discoverSeries(current))
+}
+
+private data class CatalogBook(
+    val entry: BookEntry,
+    val input: DiscoveryBook,
+    val title: CatalogTitle,
+    val assignment: String?,
+) {
+    val id get() = input.id
+    val author = foldSeriesText(input.author.orEmpty())
+    val authorKey = compactAuthorSpaces(author)
+}
+
+private data class SeriesSource(val key: String, val name: String, val author: String? = null)
+
+/** Both generations of inferred keys store the name length before the name and optional contributor. */
+private data class SavedSeries(
+    val key: String, val name: String, val encodedName: String, val suffix: String, val author: String?,
+) {
+    val nameKey = seriesKey(foldSeriesText(name))
+    val authorKey = compactAuthorSpaces(suffix)
+
+    companion object {
+        fun from(key: String, stored: StoredSeries?): SavedSeries? {
+            val separator = key.indexOf(':')
+            if (separator < 1) return null
+            val length = key.take(separator).toIntOrNull() ?: return null
+            val payload = key.substring(separator + 1)
+            if (length !in 1..payload.length) return null
+            val encoded = payload.take(length)
+            return SavedSeries(key, stored?.name ?: encoded, encoded, payload.drop(length), stored?.author)
+        }
     }
 }
 
-private data class SeriesIdentity(val name: String, val author: String) {
-    val key get() = "${name.length}:$name$author"
+private fun savedSources(
+    books: List<CatalogBook>,
+    groups: Map<String, DiscoverySeries>,
+    saved: List<SavedSeries>,
+): Map<String, SeriesSource> {
+    if (saved.isEmpty()) return emptyMap()
+    val bySpelling = saved.groupBy { discoveryNameKey(it.name) }
+    val currentNames = groups.values.mapTo(mutableSetOf()) { discoveryNameKey(it.name) }
+    // Older keys discarded all spaces and case. Use that fallback only for an encoded
+    // legacy spelling that has no exact title family of its own in this library.
+    val byLegacyName = saved.filter { it.encodedName == it.nameKey && discoveryNameKey(it.name) !in currentNames }
+        .groupBy { it.nameKey }
+    fun candidates(name: String): List<SavedSeries>? =
+        bySpelling[discoveryNameKey(name)] ?: byLegacyName[seriesKey(name)]
+    val matches = books.associateWith { book ->
+        val found = groups[book.id]
+        if (found != null) candidates(found.name) else {
+            // With one surviving book a title family may only be identifiable from its
+            // previous key. An independently recognized branch keeps its own identity.
+            candidates(book.title.legacy.name) ?: candidates(book.title.legacy.whole)
+                ?: bySpelling.values.filter { book.input.matchesSeriesName(it.first().name) }.singleOrNull()
+        }
+    }
+    val authorsBySeries = matches.entries.filter { (book, options) ->
+        options != null && book.authorKey.isNotEmpty() && !book.title.discovery.bonus &&
+            (book.assignment == null || options.any { it.key == book.assignment })
+    }.groupBy({ it.value }, { it.key.authorKey }).mapValues { it.value.toSet() }
+    return buildMap {
+        for ((book, options) in matches) {
+            if (options == null) continue
+            val found = groups[book.id]
+            val authors = authorsBySeries[options].orEmpty()
+            val authorless = options.singleOrNull { it.suffix.isEmpty() }
+            val credits = if (found == null) discoveryCredits(book.input.author) else setOfNotNull(found.contributor)
+            val useSourceAuthor = book.authorKey.isEmpty() && authorless == null ||
+                book.title.discovery.bonus && found != null && options.size == 1
+            val author = if (useSourceAuthor) authors.singleOrNull() ?: book.authorKey else book.authorKey
+            val qualified = options.filter { it.suffix.isNotEmpty() && (it.authorKey == author || it.suffix in credits) }
+            val match = qualified.singleOrNull() ?: qualified.firstOrNull { it.suffix == book.author }
+                ?: qualified.firstOrNull { it.suffix == book.authorKey }
+                ?: authorless?.takeIf {
+                    book.authorKey.isEmpty() || book.authorKey == it.author?.let(::compactAuthorSpaces) ||
+                        (it.author == null && (authors.size == 1 || options.size == 1 && found?.key == it.key))
+                } ?: continue
+            val name = found?.name ?: match.name
+            put(book.id, SeriesSource(match.key, name, match.author ?: match.suffix.ifEmpty { null }))
+        }
+    }
 }
 
-private val numericVolume = Regex("""([0-9]+(?:\.[0-9]+)?)(?:\s*[-–—~〜]\s*([0-9]+(?:\.[0-9]+)?))?\s*([上中下前後])?""")
-
-private data class Member(
-    val book: SeriesBook,
-    val label: String?,
-    private val splitPosition: Int? = null,
-    val automaticName: String = book.title.name,
+internal class VolumeEvidence(
+    private val books: List<DiscoveryBook>,
+    private val group: DiscoverySeries?,
+    private val overrides: Map<String, String>,
 ) {
-    private val number = label?.let { numericVolume.matchEntire(foldSeriesText(it)) }
-    val start = number?.groupValues?.get(1)?.toBigDecimalOrNull() ?: splitPosition?.toBigDecimal()
+    fun labels(automaticBook: String? = null): Map<String, String> {
+        val groups = if (group == null) emptyMap() else books.associate { it.id to group }
+        return discoverVolumes(books, groups, if (automaticBook == null) overrides else overrides - automaticBook)
+    }
+}
+
+private fun catalogVolumes(
+    books: List<CatalogBook>,
+    sources: Map<String, SeriesSource>,
+    editor: MutableMap<String, VolumeEvidence>,
+): Map<String, String> = buildMap {
+    for ((source, siblings) in books.groupBy { sources[it.id] }) {
+        // A moved book keeps evidence from its title family. Books still at the source use
+        // only siblings that stayed there. Unrelated titles selected into one shelf stay independent.
+        val destinations = siblings.groupBy { book -> book.assignment?.takeUnless { it == source?.key } }
+        val unassigned = destinations[null].orEmpty()
+        for ((destination, members) in destinations) {
+            val evidence = if (source != null && destination != null) unassigned + members else members
+            val overrides = evidence.mapNotNull { book -> book.entry.metadata.seriesVolumeOverride?.let { book.id to it } }.toMap()
+            val context = VolumeEvidence(evidence.map { it.input }, source?.let { DiscoverySeries(it.name) }, overrides)
+            val labels = context.labels()
+            for (book in members) {
+                labels[book.id]?.let { put(book.id, it) }
+                if (book.id in overrides) {
+                    editor[book.id] = if (source == null) VolumeEvidence(listOf(book.input), null, emptyMap()) else context
+                }
+            }
+        }
+    }
+}
+
+private val splitSequences = listOf(listOf("上", "中", "下"), listOf("上", "下"), listOf("前", "後"))
+
+private class OrderedMember(val book: CatalogBook, val label: String?, parts: Set<String>) {
+    private val number = label?.let { seriesVolumeLabelPattern.matchEntire(foldSeriesText(it)) }
+    private val split = splitSequences.firstOrNull { label in it && parts.containsAll(it) }
+    val start = number?.groupValues?.get(1)?.toBigDecimalOrNull() ?: split?.let { (it.indexOf(label) + 1).toBigDecimal() }
     val end = number?.groupValues?.get(2)?.toBigDecimalOrNull() ?: start
     val part = when (number?.groupValues?.get(3) ?: label) {
         "上", "前" -> 1
@@ -80,200 +201,78 @@ private data class Member(
     }
 }
 
-internal val sideBookSubtitle = Regex("""^[-~〜:・「(]*(?:外伝|番外編|短編集|画集|イラスト集|another-|extra-)""")
-private val splitSequences = listOf(listOf("上", "中", "下"), listOf("上", "下"), listOf("前", "後"))
-
-private val memberOrder = compareBy<Member> { it.start == null }
+private val memberOrder = compareBy<OrderedMember> { it.start == null }
     .thenBy { it.start }.thenBy { it.end }.thenBy { it.part }
     .thenBy { it.label == null }.thenBy { if (it.start == null) it.label else null }
-    .thenBy { it.book.entry.displayTitle }.thenBy { it.book.entry.metadata.id }
+    .thenBy { it.book.entry.displayTitle }.thenBy { it.book.id }
 
 internal fun resolveBookSeries(
     books: List<BookEntry>,
     library: SeriesLibrary = SeriesLibrary(),
-    previousTitles: Map<String, SeriesTitle> = emptyMap(),
+    previous: BookSeriesCatalog = BookSeriesCatalog(),
 ): BookSeriesCatalog {
-    val titles = mutableMapOf<String, SeriesTitle>()
-    val parsed = books.map { book ->
-        val name = book.displayTitle
-        val title = titles.getOrPut(name) { previousTitles[name] ?: parseSeriesTitle(name) }
-        SeriesBook(book, title, foldSeriesText(book.metadata.author.orEmpty()),
-            library.assignments[book.metadata.seriesMembershipKey])
+    val titles = mutableMapOf<String, CatalogTitle>()
+    val parsed = books.map { entry ->
+        val name = entry.displayTitle
+        val title = titles.getOrPut(name) { previous.parsedTitles[name] ?: CatalogTitle(name) }
+        val input = DiscoveryBook(entry.metadata.id, name, entry.metadata.author, title.discovery)
+        CatalogBook(entry, input, title, library.assignments[entry.metadata.seriesMembershipKey])
     }
-    return groupSeries(parsed, library).copy(parsedTitles = titles)
-}
-
-internal fun automaticSeriesForEditor(
-    entry: BookEntry,
-    books: List<BookEntry>,
-    catalog: BookSeriesCatalog,
-    library: SeriesLibrary,
-): BookSeriesInfo? {
-    val metadata = entry.metadata
-    if (metadata.seriesVolumeOverride == null) return catalog.byBookId[metadata.id]
-    val draft = entry.copy(metadata = metadata.copy(seriesVolumeOverride = null))
-    return resolveBookSeries(books.map { if (it.metadata.id == metadata.id) draft else it }, library, catalog.parsedTitles).byBookId[metadata.id]
-}
-
-private fun correctEmbeddedNumbers(books: List<SeriesBook>): List<SeriesBook> {
-    // An explicit volume such as "ジタンヌ90 Vol.2" identifies the whole preceding name.
-    val witnesses = books.filter {
-        val title = it.title
-        title.regular && title.volume != null && !title.bareNumber && it.entry.metadata.seriesVolumeOverride?.isBlank() != true
-    }.groupBy { seriesKey(it.title.name) }.mapValues { (_, siblings) -> siblings.map { it.author }.filter(String::isNotEmpty).toSet() }
-    return books.map { book ->
-        val title = book.title
-        val authors = witnesses[seriesKey(title.whole)]
-        val compatible = authors != null && (authors.isEmpty() || book.author in authors ||
-            (authors.size == 1 && (book.author.isEmpty() || title.bonus)))
-        if (compatible && (title.bareNumber || title.bonus)) {
-            book.copy(title = title.copy(name = title.whole, volume = null, bareNumber = false))
-        } else book
+    val discovery = previous.discovery.recognize(parsed.map { it.input })
+    val unassigned = parsed.filter { it.assignment == null }
+    val free = if (unassigned.size == parsed.size) discovery else previous.unassignedDiscovery.recognize(unassigned.map { it.input })
+    val savedKeys = library.series.keys + library.names.keys + parsed.mapNotNull { it.assignment }
+    val saved = savedKeys.mapNotNull { SavedSeries.from(it, library.series[it]) }
+    val retained = savedSources(parsed, discovery.groups + free.groups, saved)
+    fun automatic(book: CatalogBook, groups: Map<String, DiscoverySeries>): SeriesSource? {
+        retained[book.id]?.let { return it }
+        val group = groups[book.id] ?: return null
+        // An authorless historical key can coexist with a different saved edition of this title.
+        val key = if (group.key in savedKeys) DiscoverySeries(group.name, book.authorKey).key else group.key
+        return SeriesSource(key, group.name, group.contributor)
     }
-}
-
-private fun matchUnnumberedSeries(members: List<Member>): List<Member> {
-    // Only numbered works establish a prefix. Prefer the most specific match by the same author.
-    val namesByAuthor = members.filter {
-        it.book.title.regular && it.start != null && it.book.author.isNotEmpty() &&
-            (it.book.title.volume != null || it.book.title.part.isNotEmpty())
-    }.groupBy { it.book.author }.mapValues { (_, numbered) ->
-        numbered.map { it.automaticName }.associateBy(::seriesKey).entries.sortedByDescending { it.key.length }
-    }
-    return members.map { member ->
-        val title = member.book.title
-        if (title.volume != null || title.part.isNotEmpty() || (!title.regular && !title.bonus)) return@map member
-        val key = seriesKey(title.name)
-        val match = namesByAuthor[member.book.author]?.firstOrNull { (prefix) ->
-            key.startsWith(prefix) && (key == prefix || prefix.codePointCount(0, prefix.length) >= 4)
-        }
-        if (match == null) member else member.copy(automaticName = match.value)
-    }
-}
-
-private fun membersWithVolumes(books: List<SeriesBook>): List<Member> {
-    fun splitIdentity(book: SeriesBook) = SeriesIdentity(seriesKey(book.title.name), book.author)
-    val splitParts = books.filter {
-        it.title.volume == null && it.title.part.isNotEmpty() && it.entry.metadata.seriesVolumeOverride?.isBlank() != true
-    }.groupBy(::splitIdentity)
-        .mapValues { (_, parts) -> parts.map { it.title.part }.toSet() }
-
-    return books.map { book ->
-        val title = book.title
-        val label = book.entry.metadata.seriesVolumeOverride?.trim() ?: when {
-            title.volume == null -> title.part
-            title.part.isEmpty() -> title.volume
-            else -> "${title.volume} ${title.part}"
-        }
-        val splitPosition = if (title.volume == null && title.part.isNotEmpty() && label == title.part) {
-            val parts = splitParts[splitIdentity(book)].orEmpty()
-            splitSequences.firstOrNull { title.part in it && parts.containsAll(it) }
-                ?.let { it.indexOf(title.part) + 1 }
-        } else null
-        Member(book, label.takeIf(String::isNotEmpty), splitPosition)
-    }
-}
-
-private data class InferredSeries(val identity: SeriesIdentity, val key: String)
-
-private fun inferredBuckets(members: List<Member>, library: SeriesLibrary): Map<InferredSeries, List<Member>> {
-    val buckets = mutableMapOf<InferredSeries, MutableList<Member>>()
-    // In an inferred key the title is already space-free. Only the author suffix can change.
-    val savedKeys = (library.names.keys + library.series.keys).groupBy(::compactAuthorSpaces)
-    for ((name, sameName) in members.groupBy { seriesKey(it.automaticName) }) {
-        val authors = sameName.filter { it.book.title.regular && it.book.supportsSource(it.automaticName) }
-            .map { it.book.author }.filter(String::isNotEmpty).distinct()
-        val authorlessKey = SeriesIdentity(name, "").key
-        val savedAuthor = library.series[authorlessKey]?.author?.let(::compactAuthorSpaces)
-        val onlyAuthor = (authors + listOfNotNull(savedAuthor)).distinct().singleOrNull()
-        val knownKey = onlyAuthor?.let { SeriesIdentity(name, it).key }
-        val hasSeparateKeys = knownKey != null && authorlessKey in savedKeys && knownKey in savedKeys
-        for (member in sameName) {
-            val book = member.book
-            val author = when {
-                book.author.isEmpty() && hasSeparateKeys -> ""
-                book.author.isEmpty() || book.title.bonus -> onlyAuthor ?: book.author
-                else -> book.author
-            }
-            val identity = SeriesIdentity(name, author)
-            val spellings = savedKeys[identity.key].orEmpty()
-            val key = when {
-                spellings.size == 1 -> spellings.single()
-                // Two separately saved groups can each have their own name and explicit members.
-                spellings.size > 1 -> SeriesIdentity(name, book.authorSpelling).key.takeIf { it in spellings }
-                    ?: identity.key.takeIf { it in spellings } ?: spellings.min()
-                author == (savedAuthor ?: onlyAuthor) && authorlessKey in savedKeys -> authorlessKey
-                else -> identity.key
-            }
-            buckets.getOrPut(InferredSeries(identity, key), ::mutableListOf).add(member)
-        }
-    }
-    return buckets
-}
-
-private fun inferredFirst(identity: SeriesIdentity, siblings: List<Member>): Member? {
-    if (siblings.none { it.book.author == identity.author && it.book.title.regular &&
-            it.start != null && it.start > BigDecimal.ONE }) return null
-    if (siblings.any { it.start != null && it.start <= BigDecimal.ONE && it.end!! >= BigDecimal.ONE }) return null
-
-    val candidates = siblings.filter { member ->
-        val book = member.book
-        val suffix = seriesKey(book.title.whole).removePrefix(identity.name)
-        book.author.isNotEmpty() && book.author == identity.author && book.title.regular && book.title.volume == null &&
-            book.title.part.isEmpty() && book.entry.metadata.seriesVolumeOverride == null &&
-            !sideBookSubtitle.containsMatchIn(suffix)
-    }
-    return candidates.singleOrNull() ?: candidates.singleOrNull { seriesKey(it.book.title.whole) == identity.name }
-}
-
-private fun inferFirstVolumes(sourceSeries: InferredSeries, members: List<Member>): List<Member> {
-    // Moving books together preserves their shared volume evidence. Books left in the source
-    // series only use siblings that stayed there.
-    val byAssignment = members.groupBy { it.book.assignment?.takeUnless { key -> key == sourceSeries.key } }
-    val source = byAssignment[null].orEmpty()
-    return byAssignment.flatMap { (assignment, assigned) ->
-        val evidence = if (assignment == null || source.isEmpty()) assigned else source + assigned
-        val first = inferredFirst(sourceSeries.identity, evidence)
-        assigned.map { if (it === first) it.copy(label = "1") else it }
-    }
-}
-
-private fun groupSeries(books: List<SeriesBook>, library: SeriesLibrary): BookSeriesCatalog {
-    val members = matchUnnumberedSeries(membersWithVolumes(correctEmbeddedNumbers(books)))
+    val sources = parsed.mapNotNull { book ->
+        automatic(book, if (book.assignment == null && book.id in free.groups) free.groups else discovery.groups)
+            ?.let { book.id to it }
+    }.toMap()
+    val editor = mutableMapOf<String, VolumeEvidence>()
+    val labels = catalogVolumes(parsed, sources, editor)
+    val members = parsed.groupBy { book -> book.assignment ?: automatic(book, free.groups)?.key }
     val definitions = library.series.toMutableMap()
-    val byGroup = mutableMapOf<String, MutableList<Member>>()
+    for (source in sources.values) definitions.putIfAbsent(source.key, StoredSeries(source.name, source.author))
+    for (series in saved) definitions.putIfAbsent(series.key, StoredSeries(series.name, series.author ?: series.suffix.ifEmpty { null }))
+
     val info = mutableMapOf<String, BookSeriesInfo>()
-    for ((sourceSeries, candidates) in inferredBuckets(members, library)) {
-        val identity = sourceSeries.identity
-        val inferredKey = sourceSeries.key.takeIf { identity.name.isNotEmpty() }
-        if (inferredKey != null) {
-            val stored = library.series[inferredKey]
-            val displayAuthor = stored?.author ?: candidates.firstOrNull { it.book.author == identity.author }
-                ?.book?.authorSpelling?.ifEmpty { null } ?: identity.author.ifEmpty { null }
-            definitions[inferredKey] = StoredSeries(stored?.name ?: candidates.first().automaticName, displayAuthor)
-        }
-        for (member in inferFirstVolumes(sourceSeries, candidates)) {
-            val book = member.book
-            val key = book.assignment ?: inferredKey
-            if (!key.isNullOrEmpty()) byGroup.getOrPut(key, ::mutableListOf).add(member)
-            val recognized = member.automaticName.takeIf { it.isNotEmpty() && book.assignment == null &&
-                (book.title.volume != null || !book.title.regular) }
-            info[book.entry.metadata.id] = BookSeriesInfo(recognized, member.label)
+    val groups = mutableListOf<BookSeriesGroup>()
+    for ((key, assigned) in members) {
+        val definition = definitions[key]
+        val visible = definition != null && key != null && (key in library.series || key in library.names ||
+            assigned.any { it.assignment == key } || assigned.asSequence().filterNot { it.title.discovery.bonus }
+                .map { it.title.discovery.text }.distinct().take(2).count() == 2)
+        if (visible) {
+            val displayName = library.names[key] ?: definition.name
+            val parts = assigned.mapNotNullTo(mutableSetOf()) { labels[it.id] }
+            val ordered = assigned.map { book ->
+                info[book.id] = BookSeriesInfo(displayName, labels[book.id], key)
+                OrderedMember(book, labels[book.id], parts)
+            }.sortedWith(memberOrder).map { it.book.entry }
+            val authors = assigned.filter { it.author.isNotEmpty() && (it.assignment == null || sources[it.id]?.key == key) }
+                .distinctBy { it.authorKey }
+            val displayAuthor = definition.author ?: authors.singleOrNull()?.author
+            groups.add(BookSeriesGroup(key, definition.name, ordered, displayAuthor, displayName, definition.author))
+        } else {
+            for (book in assigned) {
+                val hint = if (book.assignment == null) book.title.legacy.takeIf { it.volume != null || !it.regular }?.name else null
+                info[book.id] = BookSeriesInfo(hint, labels[book.id])
+            }
         }
     }
-    val groups = byGroup.mapNotNull { (key, assigned) ->
-        val definition = definitions[key] ?: return@mapNotNull null
-        val explicit = key in library.series || key in library.names || assigned.any { it.book.assignment == key }
-        if (!explicit) {
-            val volumes = assigned.filter { it.book.title.regular }.mapNotNull { it.start?.stripTrailingZeros() }
-            if (volumes.distinct().size < 2) return@mapNotNull null
-        }
-        val displayName = library.names[key] ?: definition.name
-        val ordered = assigned.sortedWith(memberOrder).map { member ->
-            info[member.book.entry.metadata.id] = BookSeriesInfo(displayName, member.label, key)
-            member.book.entry
-        }
-        BookSeriesGroup(key, definition.name, ordered, definition.author, displayName)
-    }
-    return BookSeriesCatalog(groups.sortedWith(compareBy({ it.displayName }, { it.key })), info)
+    return BookSeriesCatalog(groups.sortedWith(compareBy({ it.displayName }, { it.key })), info, titles, discovery, free, editor)
+}
+
+internal fun automaticSeriesForEditor(entry: BookEntry, catalog: BookSeriesCatalog): BookSeriesInfo? {
+    val id = entry.metadata.id
+    val current = catalog.byBookId[id] ?: return null
+    val evidence = catalog.editorEvidence[id] ?: return current
+    return current.copy(volumeLabel = evidence.labels(automaticBook = id)[id])
 }

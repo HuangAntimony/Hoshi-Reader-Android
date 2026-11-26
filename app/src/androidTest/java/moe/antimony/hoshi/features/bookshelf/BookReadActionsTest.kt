@@ -100,7 +100,7 @@ class BookReadActionsTest {
             val books = listOf(entry, second)
             val catalog = resolveBookSeries(books, library)
             MaterialTheme {
-                BookSeriesEditDialog(entry, books, catalog, library, onSetSeries = { choice ->
+                BookSeriesEditDialog(entry, catalog, library, onSetSeries = { choice ->
                     seriesWrites += choice
                     library = library.assignBooks(setOf(entry.metadata.seriesMembershipKey), choice, catalog)
                 }, onSaveVolume = { volume, done ->

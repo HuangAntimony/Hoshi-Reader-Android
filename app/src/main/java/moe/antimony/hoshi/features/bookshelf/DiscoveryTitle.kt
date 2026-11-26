@@ -1,6 +1,11 @@
 package moe.antimony.hoshi.features.bookshelf
 
-internal data class DiscoveryBook(val id: String, val title: String, val author: String?)
+internal data class DiscoveryBook(
+    val id: String,
+    val title: String,
+    val author: String?,
+    val parsedTitle: DiscoveryTitle = DiscoveryTitle(title),
+)
 internal data class DiscoverySeries(val name: String, val contributor: String? = null) {
     val key: String get() = "${name.length}:$name${contributor.orEmpty()}"
 }
@@ -27,5 +32,5 @@ internal class DiscoveryTitle(raw: String) {
     }
     val quotedSource = source?.groupValues?.get(1)
     val bonus = standaloneTag != null || quotedSource != null || plain.startsWith("購入特典")
-    val text = whitespace.replace(quotedSource ?: plain, " ").trim()
+    val text = alignLeadingVolumeTag(whitespace.replace(quotedSource ?: plain, " ").trim())
 }

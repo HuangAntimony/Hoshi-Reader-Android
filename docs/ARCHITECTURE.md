@@ -236,8 +236,9 @@ Validation guidance and failure injection methods are in
   so the next sync reapplies its state even when the remote version is cached.
   Sync directory lookup checks the normalized exact path first, enumerating the
   library only for legacy Unicode-equivalent names that need fallback resolution.
-- `BookSeriesTitles` parses the display title. `resolveBookSeries` uses the full library snapshot,
-  author, local series membership and volume overrides to group and order books. The home series cards and spine
+- `resolveBookSeries` builds the catalog from the full in-memory library snapshot.
+  `TitleSeriesGrouping` finds recurring text across display titles and `GroupVolumeDiscovery` resolves volumes
+  using the books in each series. Explicit series membership and volume labels take precedence. The home series cards and spine
   bookmarks read the same catalog. Enabling Series Shelf in Library view exposes series groups
   in the overview and search and excludes their members from Unshelved. Series membership is
   independent of custom shelf membership and order. `SeriesLibrary` in `Bookshelf/series.json`

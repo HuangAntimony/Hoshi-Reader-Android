@@ -36,7 +36,7 @@ internal fun SeriesLibrary.assignBooks(
             val group = catalog.groups.find { it.key == key } ?: return this
             if (key !in series) {
                 if (key.startsWith(ManualSeriesKeyPrefix)) return this
-                definitions = series + (key to StoredSeries(group.name, group.author))
+                definitions = series + (key to group.definition)
             }
         }
         is SeriesChoice.New -> {

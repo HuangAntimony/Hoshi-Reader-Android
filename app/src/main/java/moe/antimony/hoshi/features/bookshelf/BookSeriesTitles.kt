@@ -44,6 +44,8 @@ private val leadingVolumeTag = Regex(
     """^(?:【|\[|\()\s*(?:(?:漫画|コミック)\s*)?(?:第?\s*($numeral)\s*巻|vol(?:ume)?\.?\s*($decimal))\s*(?:】|\]|\))""",
     RegexOption.IGNORE_CASE,
 )
+private val endsInVolume = Regex("""$numeral\s*巻\s*$""")
+
 private val markedVolume = Regex(
     """(?:第\s*($numeral)\s*(?:巻|話|章|分冊|幕)|(?:その|巻[ノ之]|其ノ|(?<![a-z])vol(?:ume)?\.?|#)\s*($numeral)(?=$|\s|[~:〜])|($numeral)(?:の)?巻(?!の))""",
     RegexOption.IGNORE_CASE,
@@ -58,6 +60,21 @@ private val romanNumerals = (1..39).associateBy { number ->
 }
 private val roman = Regex("""(?<![a-zA-Z0-9])([IVX]+)(?=$|\s)""")
 private val japaneseSubtitleStart = Regex("""^[\s\p{P}]*[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]""")
+
+/** Put a publisher's leading volume label after its work title for title-first discovery. */
+internal fun alignLeadingVolumeTag(title: String): String {
+    val closing = leadingBrackets[title.firstOrNull()] ?: return title
+    val end = title.indexOf(closing)
+    if (end < 1 || end == title.lastIndex) return title
+    val tag = title.substring(0, end + 1)
+    if (novelVolumeTag.matches(tag) || leadingVolumeTag.matches(tag)) {
+        val parsed = parseRegularTitle(title)
+        val volume = parsed.volume ?: return title
+        return "${parsed.name} 第${volume}巻${parsed.part}"
+    }
+    // Numbers in an unrecognized publisher label are not evidence about the work after it.
+    return if (endsInVolume.containsMatchIn(tag.dropLast(1))) title.substring(end + 1).trimStart() else title
+}
 
 private fun numberLabel(value: String): String? {
     value.toBigDecimalOrNull()?.let { return it.stripTrailingZeros().toPlainString() }
