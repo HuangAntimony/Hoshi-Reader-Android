@@ -30,14 +30,15 @@ private val numericVolume = Regex("""([0-9]+(?:\.[0-9]+)?)(?:\s*[-–—~〜]\s*
 private data class Member(
     val book: SeriesBook,
     val label: String?,
+    private val splitPosition: Int? = null,
     val automaticName: String = book.title.name,
 ) {
     val name = (book.entry.metadata.seriesNameOverride ?: automaticName).trim().takeIf(String::isNotEmpty)
     val manuallyNamed = !book.entry.metadata.seriesNameOverride.isNullOrBlank()
     private val number = label?.let { numericVolume.matchEntire(foldSeriesText(it)) }
-    val start = number?.groupValues?.get(1)?.toBigDecimalOrNull()
+    val start = number?.groupValues?.get(1)?.toBigDecimalOrNull() ?: splitPosition?.toBigDecimal()
     val end = number?.groupValues?.get(2)?.toBigDecimalOrNull() ?: start
-    val part = when (number?.groupValues?.get(3)) {
+    val part = when (number?.groupValues?.get(3) ?: label) {
         "上", "前" -> 1
         "中" -> 2
         "下", "後" -> 3
@@ -125,15 +126,17 @@ private fun membersWithVolumes(books: List<SeriesBook>): List<Member> {
 
     return books.map { book ->
         val title = book.title
-        val number = title.volume ?: if (title.part.isEmpty()) null else {
+        val label = book.entry.metadata.seriesVolumeOverride?.trim() ?: when {
+            title.volume == null -> title.part
+            title.part.isEmpty() -> title.volume
+            else -> "${title.volume} ${title.part}"
+        }
+        val splitPosition = if (title.volume == null && title.part.isNotEmpty() && label == title.part) {
             val parts = splitParts[splitIdentity(book)].orEmpty()
             splitSequences.firstOrNull { title.part in it && parts.containsAll(it) }
-                ?.let { (it.indexOf(title.part) + 1).toString() }
-        }
-        val inferredLabel = number?.let {
-            if (title.part.isEmpty()) it else "$it ${title.part}"
-        }
-        Member(book, (book.entry.metadata.seriesVolumeOverride?.trim() ?: inferredLabel)?.takeIf(String::isNotEmpty))
+                ?.let { it.indexOf(title.part) + 1 }
+        } else null
+        Member(book, label.takeIf(String::isNotEmpty), splitPosition)
     }
 }
 

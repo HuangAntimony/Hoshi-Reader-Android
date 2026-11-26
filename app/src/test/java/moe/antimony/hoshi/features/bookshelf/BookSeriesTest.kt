@@ -41,15 +41,32 @@ class BookSeriesTest {
         assertEquals(listOf(first, second, ninth, bonus), main.books)
         assertEquals(listOf("1", "2", "9", null), main.books.map { catalog.byBookId.getValue(it.metadata.id).volumeLabel })
         assertEquals(listOf(upper, lower), catalog.groups.single { it != main }.books)
-        assertEquals("1 上", catalog.byBookId.getValue(upper.metadata.id).volumeLabel)
-        assertEquals("2 下", catalog.byBookId.getValue(lower.metadata.id).volumeLabel)
+        assertEquals("上", catalog.byBookId.getValue(upper.metadata.id).volumeLabel)
+        assertEquals("下", catalog.byBookId.getValue(lower.metadata.id).volumeLabel)
         val trilogy = resolveBookSeries(listOf(lower, book("$branch〈中〉"), upper))
-        assertEquals("3 下", trilogy.byBookId.getValue(lower.metadata.id).volumeLabel)
+        assertEquals(listOf("上", "中", "下"), trilogy.groups.single().books.map { trilogy.byBookId.getValue(it.metadata.id).volumeLabel })
         assertNull(parseSeriesTitle("VIVID　物語").volume)
         assertNull(parseSeriesTitle("The Life I Remember").volume)
         assertEquals("2", parseSeriesTitle("The Life I Remember II").volume)
         assertEquals("5", parseSeriesTitle("作品5 魔女の楽章 II 特装版").volume)
         assertEquals("3", parseSeriesTitle("長いシリーズ II 副題 第3巻").volume)
+    }
+
+    @Test
+    fun partBookmarksShowOnlyTheVolumeInformationOnTheBook() {
+        val front = book("作品（前編）")
+        val back = book("作品（後編）")
+        val pair = resolveBookSeries(listOf(back, front))
+        assertEquals(listOf(front, back), pair.groups.single().books)
+        assertEquals(listOf("前", "後"), pair.groups.single().books.map { pair.byBookId.getValue(it.metadata.id).volumeLabel })
+        val lone = resolveBookSeries(listOf(back))
+        assertTrue(lone.groups.isEmpty())
+        assertEquals("後", lone.byBookId.getValue(back.metadata.id).volumeLabel)
+
+        for ((entry, label) in listOf(book("作品 第3巻〈上〉") to "3 上", book(front.displayTitle, volume = "1 上") to "1 上",
+            book(front.displayTitle, volume = "") to null)) {
+            assertEquals(label, resolveBookSeries(listOf(entry, back)).byBookId.getValue(entry.metadata.id).volumeLabel)
+        }
     }
 
     @Test
