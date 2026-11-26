@@ -1,5 +1,8 @@
 package moe.antimony.hoshi.features.bookshelf
 
+import java.math.BigDecimal
+import java.util.SortedMap
+
 private val standalonePart = Regex("""(?:\s+|[〈(【\[])[上中下前後](?:巻|編)?[〉)】\]]?$""")
 private val tailOfDecimal = Regex("""[0-9]+(?:\.[0-9]+)?$""")
 private val tailOfRoman = Regex("""(?<![a-zA-Z])[IVXLCDM]+$""")
@@ -7,6 +10,8 @@ private val volumeMarker = Regex("""(?:第|その|(?<![a-z])vol(?:ume)?\.?)\s*$"
 private val word = Regex("""\S+""")
 private val creditsSeparator = Regex("""[、,;/&]""")
 private fun Char.isLatinLetter() = isLetter() && Character.UnicodeScript.of(code) == Character.UnicodeScript.LATIN
+private fun String.cutsLatinWord(offset: Int) =
+    getOrNull(offset - 1)?.isLatinLetter() == true && getOrNull(offset)?.isLatinLetter() == true
 private fun positions(text: String) = text.indices.filter { i ->
     !text[i].isWhitespace() || (i > 0 && i < text.lastIndex && text[i - 1].isLatinLetter() && text[i + 1].isLatinLetter())
 }
@@ -21,6 +26,19 @@ private data class Work(val book: DiscoveryBook) {
     val identity = key(title.text)
     val workWithoutPart = key(standalonePart.replace(title.text, ""))
     val credits = discoveryCredits(book.author)
+    private val sourceOffsets by lazy(LazyThreadSafetyMode.NONE) { positions(title.text) }
+
+    fun textAfter(spelling: String): String? {
+        var index = identity.indexOf(spelling)
+        while (index >= 0) {
+            val end = index + spelling.length
+            if (!identity.cutsLatinWord(index) && !identity.cutsLatinWord(end)) {
+                return title.text.substring(sourceOffsets[end - 1] + 1).trimStart()
+            }
+            index = identity.indexOf(spelling, index + 1)
+        }
+        return null
+    }
 }
 
 /** Retain the original spelling when a shared string is used as the display name. */
@@ -34,10 +52,7 @@ private class Edge(val work: Work, val text: String, val reverse: Boolean = fals
         return if (reverse) piece.reversed() else piece
     }
 
-    fun cutsWord(length: Int): Boolean {
-        val pos = positions[length - 1]
-        return oriented[pos].isLatinLetter() && oriented.getOrNull(pos + 1)?.isLatinLetter() == true
-    }
+    fun cutsWord(length: Int): Boolean = oriented.cutsLatinWord(positions[length - 1] + 1)
 
     fun followingNumber(length: Int): String? {
         if (reverse) return null
@@ -46,7 +61,7 @@ private class Edge(val work: Work, val text: String, val reverse: Boolean = fals
         val rest = text.substring(last + 1)
         if (text[last].isDigit() && (rest.firstOrNull()?.isDigit() == true ||
                 rest.startsWith('.') && rest.getOrNull(1)?.isDigit() == true)) return null
-        return leadingVolumeNumber(rest.dropWhile { !it.isLetterOrDigit() && it != '#' })
+        return leadingVolume(rest.dropWhile { !it.isLetterOrDigit() && it != '#' })?.number
     }
 }
 
@@ -131,6 +146,38 @@ private fun collectPatterns(edges: List<Edge>, reverse: Boolean, patterns: Mutab
     }
 }
 
+/** In "A B" and "A 2 B", the recurring B (or the end of both titles) locates the optional volume after A. */
+private fun titlesWithPairedVolume(
+    spelling: String,
+    works: List<Work>,
+    recurringPhrases: SortedMap<Int, Set<String>>,
+): Set<String> {
+    val numbered = mutableMapOf<String, MutableSet<String>>()
+    val unnumbered = mutableMapOf<String, MutableSet<String>>()
+    for (work in works) {
+        val rest = work.textAfter(spelling) ?: continue
+        val volume = leadingVolume(rest, allowBareYear = false)
+        if (volume != null && volume.number.toBigDecimal() <= BigDecimal.ONE) continue
+        val examples = if (volume == null) unnumbered else numbered
+        val following = if (volume == null) rest else rest.drop(volume.length).removePrefix("巻")
+        val tail = key(following).trim { !it.isLetterOrDigit() }
+        if (tail.isEmpty()) examples.getOrPut("") { mutableSetOf() }.add(work.identity)
+        for ((length, phrases) in recurringPhrases) {
+            if (length > tail.length) break
+            if (tail.cutsLatinWord(length)) continue
+            val prefix = tail.take(length)
+            if (prefix != spelling && prefix in phrases) examples.getOrPut(prefix) { mutableSetOf() }.add(work.identity)
+        }
+    }
+    return buildSet {
+        for ((tail, titles) in numbered) {
+            val peers = unnumbered[tail] ?: continue
+            addAll(titles)
+            addAll(peers)
+        }
+    }
+}
+
 private data class Match(
     val series: DiscoverySeries,
     val text: String,
@@ -140,12 +187,18 @@ private data class Match(
     val differentHeads: Boolean,
     val support: Int,
     val matchesVolume: Boolean,
+    val pairedTitles: Lazy<Set<String>>?,
 ) {
     val nameLength = text.count(Char::isLetter)
 }
 
-private fun mostSpecific(options: List<Match>, retired: Set<DiscoverySeries>): DiscoverySeries? {
-    val available = options.filter { it.series !in retired }
+private fun mostSpecific(title: String, options: List<Match>, retired: Set<DiscoverySeries>): DiscoverySeries? {
+    val eligible = options.filter { it.series !in retired }
+    eligible.singleOrNull()?.let { return it.series }
+    fun hasPairedVolume(match: Match) = match.pairedTitles?.value?.contains(title) == true
+    val available = if (eligible.any(::hasPairedVolume)) {
+        eligible.filter { it.matchesVolume || hasPairedVolume(it) }
+    } else eligible
     // A recurring name inside two identically formatted editions can also be
     // witnessed by other, differently titled works.
     val active = available.filterNot { outer ->
@@ -174,6 +227,8 @@ internal fun discoverSeries(books: List<DiscoveryBook>): Map<String, DiscoverySe
     val patterns = mutableMapOf<String, Pattern>()
     collectPatterns(edges, false, patterns)
     collectPatterns(edges, true, patterns)
+    val recurringPhrases = patterns.filterValues { it.titles.size >= 2 }.keys
+        .groupBy(String::length).mapValues { it.value.toSet() }.toSortedMap()
     val byText = patterns.values.groupBy { it.name.filter(Char::isLetterOrDigit).lowercase() }
     val spellingVariants = patterns.keys.groupBy { name -> name.trimEnd { !it.isLetterOrDigit() } }
     val choices = mutableMapOf<Work, MutableList<Match>>()
@@ -214,14 +269,22 @@ internal fun discoverSeries(books: List<DiscoveryBook>): Map<String, DiscoverySe
             variant.startsWith(spelling) && variant.length > spelling.length && distinct.all { it.identity.startsWith(variant) }
         }.maxByOrNull(String::length)
         val displayName = sharedSpelling?.let { patterns.getValue(it).name } ?: pattern.name
+        val pairedTitlesByCredit = mutableMapOf<String?, Lazy<Set<String>>>()
         for ((work, numbers) in pattern.hits) {
             val credit = if (weak) {
                 val possible = work.credits.filter(cohorts::containsKey)
                 if (possible.map { cohorts.getValue(it) }.distinct().size != 1) continue
                 possible.min()
             } else null
+            val paired = if (numbered || numberedWorks.isEmpty()) null else pairedTitlesByCredit.getOrPut(credit) {
+                lazy(LazyThreadSafetyMode.NONE) {
+                    val peers = if (credit == null) distinct else seeds.filter { credit in it.credits }.distinctBy { it.identity }
+                    titlesWithPairedVolume(spelling, peers, recurringPhrases)
+                }
+            }
             val match = Match(DiscoverySeries(displayName, credit), text, completeTitle, numbered,
-                starts, differentHeads, cohorts[credit]?.size ?: support, matchesVolume = numbered && numbers.isNotEmpty())
+                starts, differentHeads, cohorts[credit]?.size ?: support, matchesVolume = numbered && numbers.isNotEmpty(),
+                pairedTitles = paired)
             choices.getOrPut(work) { mutableListOf() }.add(match)
         }
     }
@@ -233,7 +296,7 @@ internal fun discoverSeries(books: List<DiscoveryBook>): Map<String, DiscoverySe
     val retired = mutableSetOf<DiscoverySeries>()
     while (true) {
         val winners = ranked.mapNotNull { (work, options) ->
-            mostSpecific(options, retired)?.let { work to it }
+            mostSpecific(work.identity, options, retired)?.let { work to it }
         }.toMap()
         val singletons = winners.entries.groupBy { it.value }.filterValues { group ->
             group.filterNot { it.key.title.bonus }.distinctBy { it.key.identity }.size < 2

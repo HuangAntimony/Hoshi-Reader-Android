@@ -33,12 +33,15 @@ private val normalizedKanji = "〇壱弐参肆伍陸漆捌玖拾".zip("零一二
 
 private fun compact(text: String) = text.filter(Char::isLetterOrDigit).lowercase()
 
-internal fun leadingVolumeNumber(text: String): String? {
+internal data class LeadingVolume(val number: String, val length: Int)
+
+internal fun leadingVolume(text: String, allowBareYear: Boolean = true): LeadingVolume? {
     val marked = leadingOrdinal.find(text)
-    if (marked != null) return volumeNumber(marked.groupValues[1])
-    val bare = leadingBareNumber.find(text) ?: return null
-    if (dimensional.containsMatchIn(text.substring(bare.range.last + 1))) return null
-    return volumeNumber(bare.value)
+    val match = marked ?: leadingBareNumber.find(text) ?: return null
+    if (marked == null && (dimensional.containsMatchIn(text.substring(match.value.length)) ||
+            !allowBareYear && calendarYear.matches(match.value))) return null
+    val number = volumeNumber(marked?.groupValues?.get(1) ?: match.value) ?: return null
+    return LeadingVolume(number, match.value.length)
 }
 
 private fun volumeNumber(text: String): String? {

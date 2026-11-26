@@ -92,6 +92,38 @@ class TitleSeriesGroupingTest {
     }
 
     @Test
+    fun anOptionalVolumeBeforeTheSameSubtitleIdentifiesTheNumberedSeries() {
+        val collection = "琥珀の記録"
+        val branch = "海峡航路"
+        val siblings = listOf("花の便り $collection 春風", "風の手紙 $collection 夏至")
+        for (ordinal in listOf("２", "第2巻", "第Ⅱ巻")) {
+            val titles = listOf("$branch $collection 夜明け", "$branch$ordinal $collection 夕立") + siblings
+            val books = titles.map { DiscoveryBook(it, it, null) }
+            val groups = discoverSeries(books)
+            assertEquals(listOf(branch, branch, collection, collection), titles.map { groups[it]?.name })
+            assertEquals(listOf("1", "2"), titles.take(2).map(discoverVolumes(books, groups)::get))
+            assertEquals(groups, discoverSeries(books.reversed()))
+        }
+    }
+
+    @Test
+    fun aRepeatedOpeningDoesNotSplitBooksNumberedAfterTheirSharedSubtitle() {
+        val series = "白夜通信"
+        val titles = arrayOf("冬の手紙 ${series}１", "遅い春 ${series}２",
+            "花の見える、 ${series}６", "花の見える丘で ${series}７")
+        assertEquals(titles.associateWith { series }, classify(*titles))
+    }
+
+    @Test
+    fun partOfAnotherWordCannotCorroborateThePositionOfAVolume() {
+        val series = "灰色航路"
+        val books = arrayOf("東の灯台 Starling $series 春風", "東の灯台２ Stardust $series 秋風",
+            "冬の手紙 $series 初雪", "七つの島 $series 夏至", "Star 1", "Star 2")
+        val groups = classify(*books)
+        assertEquals(List(4) { series }, books.take(4).map(groups::get))
+    }
+
+    @Test
     fun anEstablishedBranchWinsEvenWhenANewSubtitleTouchesItsClosingPunctuation() {
         for (separator in listOf("-", "~", "—")) {
             val parent = "Paper Atlas"
