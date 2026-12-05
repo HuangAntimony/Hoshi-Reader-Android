@@ -141,7 +141,15 @@ class BookMetadataStorageTest {
         val before = BookMetadata(UUID.randomUUID().toString(), "Original", folder = root.name, lastAccess = 42.0,
             epub = "book.epub", renamedTitle = "My title", modified = 17)
         repository.saveMetadata(root, before)
-        writeMinimalEpubArchive(root.resolve("book.epub"), author = "葵　せきな")
+        writeMinimalEpubArchive(
+            root.resolve("book.epub"),
+            additionalMetadata = """
+                <dc:creator id="illustrator">Illustrator</dc:creator>
+                <dc:creator id="author">葵　せきな</dc:creator>
+                <meta refines="#illustrator" property="role" scheme="marc:relators">ill</meta>
+                <meta refines="#author" property="role" scheme="marc:relators">aut</meta>
+            """.trimIndent(),
+        )
 
         val recovered = repository.loadBookEntries().single().metadata
         assertEquals("葵　せきな", recovered.author)

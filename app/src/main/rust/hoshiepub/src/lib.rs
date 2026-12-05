@@ -80,10 +80,12 @@ impl EpubBook {
     }
 
     pub fn author(&self) -> Option<String> {
-        self.epub
-            .metadata()
-            .creators()
-            .next()
+        let mut creators = self.epub.metadata().creators().peekable();
+        let first = creators.peek().copied();
+        // rbook resolves both EPUB 2 role attributes and EPUB 3 role refinements.
+        creators
+            .find(|creator| creator.roles().any(|role| role.code().trim() == "aut"))
+            .or(first)
             .map(|creator| creator.value().to_string())
     }
 

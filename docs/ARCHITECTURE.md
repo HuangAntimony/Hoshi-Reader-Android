@@ -223,7 +223,9 @@ Validation guidance and failure injection methods are in
   Book discovery rechecks each directory and completes its legacy metadata/EPUB
   migration under the same storage lock; an earlier directory snapshot must not
   recreate or return a book that has since been deleted.
-  Discovery backfills missing authors from local EPUBs. Metadata records a completed
+  EPUB parsing prefers the first creator tagged `aut` through an EPUB 2 role attribute
+  or an EPUB 3 role refinement and falls back to the first creator. Discovery uses
+  the same rule to backfill missing authors from local EPUBs. Metadata records a completed
   check even when the EPUB has no creator; cloud-only entries wait for a local file.
   This local check survives same-generation sync and does not advance the shared title timestamp.
   Directory ordering snapshots modification times before sorting; comparators

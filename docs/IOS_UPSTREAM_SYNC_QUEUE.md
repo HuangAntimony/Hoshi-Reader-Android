@@ -33,21 +33,21 @@ Status: Open
 
 **Validation** Extend `GoogleDriveSyncManagerTest` and `SyncStorageTest` with shelves-only conflicts, prompt-free attachment, same-root resumption, and deletion with live sessions, completion dates or only tombstones. Check both local sidecars and published state.
 
-### 2. EPUB metadata, navigation labels and TTU import
+### 2. EPUB navigation, guide metadata and TTU import
 
 Status: Open
 
-**Commits** `ffe77b1`, `961bcfe`, `83f0ca5`, `2d5968f`
+**Commits** `ffe77b1`, `961bcfe`, `83f0ca5`
 
 **Dependency and value** Independent import and parsing fixes. Incorrect metadata can hide an imported book or affect navigation and narration.
 
-**iOS behavior** Nav labels read nested text and omit ruby annotations. EPUB XML accepts leading whitespace. TTU import can recover an incomplete destination without metadata. An explicitly tagged author takes precedence over another creator.
+**iOS behavior** Nav labels read nested text and omit ruby annotations. EPUB XML accepts leading whitespace. TTU import can recover an incomplete destination without metadata.
 
-**Android current gap** The `hoshiepub` rbook nav parser collects nested text including `rt` and `rp`, and `EpubBook::author` takes the first creator. Native EPUB parsing tolerates the whitespace, but `EpubBookParser.readGuideTocHrefs` passes raw container and OPF XML to JAXP and loses EPUB 2 guide classification on parse failure. `TtuBookDataConverter.importBookData` returns a synthetic entry for a nonempty destination missing `metadata.json` without building the EPUB.
+**Android current gap** The `hoshiepub` rbook nav parser collects nested text including `rt` and `rp`. Native EPUB parsing tolerates the whitespace, but `EpubBookParser.readGuideTocHrefs` passes raw container and OPF XML to JAXP and loses EPUB 2 guide classification on parse failure. `TtuBookDataConverter.importBookData` returns a synthetic entry for a nonempty destination missing `metadata.json` without building the EPUB.
 
-**Suggested slice** Recover the TTU destination through the staged import path. Update EPUB label extraction, author role preference and guide parsing at their respective boundaries.
+**Suggested slice** Recover the TTU destination through the staged import path. Update EPUB label extraction and guide parsing at their respective boundaries.
 
-**Validation** Use `TtuBookDataConverterTest`, `EpubBookParserTest` and the native parser fixtures. Cover an orphan destination, an existing valid book, nested span/ruby labels, EPUB 2 guide declarations after whitespace, and EPUB 2/3 creator lists with an illustrator before the author.
+**Validation** Use `TtuBookDataConverterTest`, `EpubBookParserTest` and the native parser fixtures. Cover an orphan destination, an existing valid book, nested span/ruby labels, and EPUB 2 guide declarations after whitespace.
 
 ### 3. Dictionary result consistency and WebView recovery
 
@@ -278,7 +278,7 @@ Status: Open
 | Slice | Open commits | Remaining Android behavior |
 | --- | --- | --- |
 | 1 | `8fbfefb`, `3b4ffa3` | Detect shelves-only libraries, clean tombstones on prompt-free attach, and classify tombstone-only unattached archives. |
-| 2 | `ffe77b1`, `961bcfe`, `83f0ca5`, `2d5968f` | Omit ruby annotations in nav, tolerate whitespace in guide XML, recover incomplete TTU destinations, and prefer the tagged author. |
+| 2 | `ffe77b1`, `961bcfe`, `83f0ca5` | Omit ruby annotations in nav, tolerate whitespace in guide XML, and recover incomplete TTU destinations. |
 | 3 | `62ee37c`, `4bbe749`, `2d71a00` | Avoid duplicate result serialization, keep Back consistent mid-redirect, and recover terminated Dictionary WebViews. |
 | 4 | `3faf24c` | Persist and retry AnkiConnect notes and media offline. |
 | 5 | `09db21b`, `108c016`, `715775b`, `7824d9a` | Top always-visible progress, scroll/tap exclusion, scrubber preview, and forward-history clearing. |
@@ -311,6 +311,7 @@ Status: Open
 | `941c6fd` | `BookCover3D` already scales artwork, binding and shadow as a unit. The iOS pixel and material adjustments are platform-specific. |
 | `ad4e277`, `ef35cbc`, `d2fb850`, `2f38030` | `BookRepository`, `BookshelfHomeContent` and `SyncStorage` handle cloud-only reading state, dated completion, Completed membership and EPUB removal guards. `bookshelfSections` excludes marked-read books from Reading, and `BookGridCell` already shows the iOS grid completion badge. iOS `BookRow` displays progress and uses its checkmark for selection. |
 | `ffe77b1`, `961bcfe`, `cc24553` | `EpubBookParser` already handles SVG covers and XHTML fallback spines, and native manifest/NCX parsing tolerates leading whitespace. `ReaderWebViewStateHolder` and `ReaderPageIndex` identify chapter positions by index, which avoids the iOS snapshot URL mismatch. |
+| `2d5968f` | `EpubBook::author` prefers the first creator tagged `aut` in EPUB 2 or 3 and falls back to the first creator. Import and one-time missing-author recovery share this rule. |
 | `71d204d`, `e64cc90`, `83f0ca5` | `GoogleDriveSyncManager` builds book facts in private download scratch space and `BookRepository.saveProcessedBookInfo` resolves the bookmark by character count. `EpubBookParser` rejects incomplete cached facts. The normal book deletion path prepares its sync record and `BookStatisticsStore` can read missing metadata. |
 | `5851b83` | `BookContextMenu` offers Download for available cloud EPUBs. Android opens Sasayaki matching from a loaded Reader, so cloud-only shelf rows cannot launch the match flow. |
 | `022f2ad`, `0fc4685`, `3b4ffa3` | `GoogleDriveSyncManager` preserves the library association on same-root reauthorization and the OAuth paths retain credentials across transient failures. `SyncQueueView` and sync settings show activity during change checks. Existing device-replacement cleanup already removes shelf-order tombstones. |

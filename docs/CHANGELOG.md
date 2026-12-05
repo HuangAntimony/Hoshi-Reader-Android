@@ -46,6 +46,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Fixed
 
+- Imported EPUBs show the tagged author when an illustrator or another creator is listed first.
 - Books imported before Android recorded authors now show the author from the local EPUB when available.
 - Syncing from Android preserves completion dates recorded on another device.
 - Downloading a Hoshi Drive book restores its reading position to the corresponding chapter, whether you download it in advance or open it directly.
