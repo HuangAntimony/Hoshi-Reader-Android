@@ -169,6 +169,44 @@ class BookshelfHomeTest {
     }
 
     @Test
+    fun shelfRowsFollowTheTallestTitleInEachRow() = checkShelfRowHeight(series = false)
+
+    @Test
+    fun seriesRowsFollowTheTallestTitleInEachRow() = checkShelfRowHeight(series = true)
+
+    private fun checkShelfRowHeight(series: Boolean) {
+        val longTitle = "A title that is long enough to use two lines"
+        var secondTitle by mutableStateOf(longTitle)
+        compose.setContent { HoshiReaderTheme {
+            Box(Modifier.requiredWidth(360.dp)) {
+                val names = listOf("First", secondTitle, "Third")
+                val state = if (series) {
+                    val groups = names.mapIndexed { index, name ->
+                        val book = testBook("book-$index", "Volume $index")
+                        BookSeriesGroup("series-$index", name, listOf(book))
+                    }
+                    BookshelfUiState(
+                        hasLoadedBooks = true,
+                        bookEntries = groups.flatMap { it.books },
+                        seriesCatalog = BookSeriesCatalog(groups = groups),
+                        shelfExpansionState = mapOf(SeriesCollapseKey to true),
+                    )
+                } else homeWithShelves(*names.toTypedArray())
+                BookshelfFixture(state)
+            }
+        } }
+        fun titleTop(name: String): Float =
+            compose.onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
+        fun rowStep(): Float = titleTop("Third") - titleTop("First")
+
+        assertEquals(titleTop("First"), titleTop(longTitle), 1f)
+        val mixedStep = rowStep()
+        compose.runOnIdle { secondTitle = "Second" }
+        assertEquals(titleTop("First"), titleTop("Second"), 1f)
+        assertEquals(with(compose.density) { 20.sp.toPx() }, mixedStep - rowStep(), 2f)
+    }
+
+    @Test
     fun heldShelfPreviewContainsBothLabelsWithRoomForItsRoundedCorners() {
         val name = "A shelf with a long title that fills the width"
         val state = homeWithShelves("First", name)
@@ -496,7 +534,7 @@ class BookshelfHomeTest {
 
     @Test
     fun draggingAcrossScreensDropsIntoTheLastShelfSlot() {
-        val names = (1..12).map { "Shelf $it" }
+        val names = (1..12).map { if (it == 3) "A shelf with a title that wraps onto two lines" else "Shelf $it" }
         var state by mutableStateOf(homeWithShelves(*names.toTypedArray()))
         val moves = mutableListOf<List<String>>()
         compose.setContent { HoshiReaderTheme {

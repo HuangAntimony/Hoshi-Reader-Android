@@ -1198,7 +1198,7 @@ internal fun BooksTab(
                             (shelfColumns - 1) * layoutSpec.bookGridSpacingDp) / shelfColumns
                         val shelvesExpanded = searching || (state.shelfExpansionState[CustomShelvesCollapseKey] ?: true)
                         val seriesExpanded = state.shelfExpansionState[SeriesCollapseKey] == true
-                        val cardHeight = shelfCardHeight(shelfWidth.dp)
+                        val coverHeight = shelfCoverHeight(shelfWidth.dp)
                         val shelfKeysAreUnique = home.shelves.distinctBy { it.shelf.name.syncKey() }.size == home.shelves.size
                         val canReorderShelves = detail == null && !searchVisible && !state.isSelecting && shelvesExpanded &&
                             state.pendingShelfOrder == null && !fileTaskBlocked && shelfKeysAreUnique
@@ -1211,7 +1211,6 @@ internal fun BooksTab(
                             items = if (detail == null && shelvesExpanded) visibleShelfCards else emptyList(),
                             itemKey = { it.section.layoutKey },
                             enabled = canReorderShelves,
-                            rowHeight = cardHeight,
                             verticalPadding = 0.dp,
                             itemShape = MaterialTheme.shapes.large,
                             liftedSurface = { content -> LiftedShelfPreview(content) },
@@ -1238,6 +1237,7 @@ internal fun BooksTab(
                             BookshelfHomeShelfCard(
                                 shelf = card.shelf,
                                 bookCount = card.section.books.size,
+                                coverHeight = coverHeight,
                                 enabled = !fileTaskBlocked,
                                 lifted = lifted,
                                 canReorder = canReorderShelves,
@@ -1506,7 +1506,7 @@ internal fun BooksTab(
                                         layoutSpec = layoutSpec,
                                         contentWidthDp = contentWidthDp,
                                         span = bookColumns,
-                                        cardHeight = cardHeight,
+                                        coverHeight = coverHeight,
                                         coverSources = state.coverSourcesById,
                                         coverMode = state.coverMode,
                                         onToggle = if (searching) null else ({ onShelfExpandedChange(SeriesCollapseKey, !seriesExpanded) }),

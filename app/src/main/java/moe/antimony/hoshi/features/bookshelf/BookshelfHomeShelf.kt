@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,7 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -85,7 +83,7 @@ internal fun LazyGridScope.seriesShelfSection(
     layoutSpec: MainShellLayoutSpec,
     contentWidthDp: Int,
     span: Int,
-    cardHeight: Dp,
+    coverHeight: Dp,
     coverSources: Map<String, BookCoverSource>,
     coverMode: BookshelfCoverMode,
     onToggle: (() -> Unit)?,
@@ -111,12 +109,12 @@ internal fun LazyGridScope.seriesShelfSection(
             val card: @Composable (Modifier) -> Unit = { modifier ->
                 ShelfCardContent(
                     name = group.displayName, bookCount = group.books.size, modifier = modifier,
-                    detail = details[group.key],
+                    coverHeight = coverHeight, detail = details[group.key],
                 ) { cover ->
                     ShelfCoverStack(group.books, coverSources, coverMode, compact = false, modifier = cover)
                 }
             }
-            Box(Modifier.fillMaxWidth().height(cardHeight)) {
+            Box(Modifier.fillMaxWidth()) {
                 if (menuOpen && enabled && onRename != null) {
                     ShelfFocusMenu(
                         phase = ReorderHoldMenuPhase.Released,
@@ -183,27 +181,16 @@ internal fun <T> LazyGridScope.collapsedShelfPreview(
     }
 }
 
-@Composable
-internal fun shelfCardHeight(width: Dp): Dp {
-    val coverHeight = ((width - ShelfStackSideInset * 2) / BookCoverAspectRatio).coerceIn(0.dp, 300.dp)
-    return coverHeight + shelfCardTextHeight()
-}
+internal fun shelfCoverHeight(width: Dp): Dp =
+    ((width - ShelfStackSideInset * 2) / BookCoverAspectRatio).coerceIn(0.dp, 300.dp)
 
 internal fun TextStyle.bookshelfItemTitle(): TextStyle = copy(fontSize = 14.sp, lineHeight = 20.sp)
-
-@Composable
-private fun shelfCardTextHeight(): Dp {
-    val typography = MaterialTheme.typography
-    val title = typography.titleMedium.bookshelfItemTitle()
-    return with(LocalDensity.current) {
-        title.lineHeight.toDp() * ShelfCardTitleLines + typography.bodySmall.lineHeight.toDp()
-    }
-}
 
 @Composable
 internal fun BookshelfHomeShelfCard(
     shelf: BookShelf,
     bookCount: Int,
+    coverHeight: Dp,
     enabled: Boolean,
     lifted: Boolean,
     canReorder: Boolean,
@@ -228,10 +215,10 @@ internal fun BookshelfHomeShelfCard(
     )
     if (menu != null) {
         ShelfFocusMenu(menu.phase, onDismissMenu, onRename, onDelete, onMoveEarlier, onMoveLater) {
-            ShelfCardContent(shelf.name, bookCount, Modifier.fillMaxSize(), cover = cover)
+            ShelfCardContent(shelf.name, bookCount, Modifier.fillMaxSize(), coverHeight, cover = cover)
         }
     } else {
-        ShelfCardContent(shelf.name, bookCount, body, cover = cover)
+        ShelfCardContent(shelf.name, bookCount, body, coverHeight, cover = cover)
     }
 }
 
@@ -240,12 +227,25 @@ private fun ShelfCardContent(
     name: String,
     bookCount: Int,
     modifier: Modifier,
+    coverHeight: Dp,
     detail: String? = null,
     cover: @Composable (Modifier) -> Unit,
 ) {
-    Column(modifier) {
-        cover(Modifier.fillMaxWidth().weight(1f))
-        ShelfCardText(name, bookCount, detail)
+    Layout(
+        modifier = modifier,
+        content = {
+            cover(Modifier.fillMaxWidth())
+            ShelfCardText(name, bookCount, detail)
+        },
+    ) { (coverContent, captionContent), constraints ->
+        // Keep same-row covers aligned and reserve room for the caption in a bounded preview.
+        val caption = captionContent.measure(constraints.copy(minHeight = 0))
+        val height = coverHeight.roundToPx().coerceAtMost(constraints.maxHeight - caption.height)
+        val artwork = coverContent.measure(constraints.copy(minHeight = height, maxHeight = height))
+        layout(maxOf(artwork.width, caption.width), (height + caption.height).coerceAtLeast(constraints.minHeight)) {
+            artwork.placeRelative(0, 0)
+            caption.placeRelative(0, height)
+        }
     }
 }
 
@@ -299,7 +299,7 @@ internal fun ShelfCoverStack(
 
 @Composable
 private fun ShelfCardText(name: String, bookCount: Int, detail: String?) {
-    Column(Modifier.heightIn(min = shelfCardTextHeight())) {
+    Column {
         Text(
             name, style = MaterialTheme.typography.titleMedium.bookshelfItemTitle(),
             maxLines = ShelfCardTitleLines, overflow = TextOverflow.Ellipsis,
