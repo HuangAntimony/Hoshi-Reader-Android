@@ -7,54 +7,38 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Added
 
-- Expand **Series** on the Books home to browse books by recurring titles or subtitles, including unnumbered books and separately numbered spin-offs that share a subtitle. Series cards follow the library sort, using the latest time a volume was opened or imported for **Recent**. Spine bookmarks show recognized volume numbers, inferred first volumes, or part labels such as 上 and 下.
-- Choose **Edit series** from a book’s menu to change its series or volume, or select several books to add them to an existing or new series. Long-press the series card to rename it for current and future volumes or to remove it while keeping its books. Empty series disappear from the picker. Saving a book’s volume updates both the number in the editor and its position in the series.
-- Long-press and drag a book in a custom shelf to preview the new order. In Spines view the cover folds back as you drag, and neighboring spines wrap across rows according to their widths. Release to save the order for Hoshi Drive sync, or choose **Reset order** from **⋯** to use the library’s sort setting.
-- Choose or edit a completion date, including “Date unknown,” for local books and cloud books with a known length.
-- When marking books as read or editing a completion date, you can remove their EPUB files from the device and from Hoshi Drive on sync while keeping covers and reading history.
-- Select several books to delete their local copies when the corresponding EPUBs are available on Hoshi Drive.
-- In **Spines** view, books share a height that scales with the shelf width, grow thicker with book length up to 250,000 characters, and leave room for two columns of title text even on thin books.
-- Spines use cover colors and matching volume ribbons on standard displays, with monochrome artwork in E-ink mode. Two fine lines run across the top of each spine beneath any volume ribbon. Both modes use the same book sizes, enlarge short titles, and show a short progress bar above the reading percentage. E-ink mode uses a thicker, outlined progress bar so small amounts of progress stay visible.
-- Even in the collapsed Reading row, tap a spine to open or select the book, swipe from a book or empty space to preview covers across rows, or hold a spine to keep its cover out while its menu opens.
+- Choose **Grid**, **List**, or **Spines** in **Library view**, and swipe across spines to preview covers.
+- Browse automatically grouped **Series** that follow your library sort, with recognized volume numbers shown on book spines.
+- Edit a book’s series or volume, assign several books to a series at once, and rename or remove series while keeping their books.
+- Long-press and drag books to reorder them within a custom shelf, with Hoshi Drive sync and a **Reset order** action.
+- Set or edit completion dates for local books and cloud books with a known length, with a **Date unknown** option.
+- Remove EPUBs from your device and Hoshi Drive when marking books as read or editing a completion date, while keeping covers and reading history.
+- Delete local copies of several books at once when their EPUBs are available on Hoshi Drive.
 - Boost or reduce playback volume for individual audiobooks. ([#181](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/181))
 
 ### Changed
 
-- With recent sorting, the Completed shelf shows dated books first and follows the selected sort direction for them.
 - In continuous mode, you can scroll and select text across chapters, and the page stays still when you swipe past either end of the book. ([#110](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/110), [#185](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/185))
 - Drag a slider to set the font size or page margins, or use + and − to adjust them one step at a time.
 - When you tap a word in the reader, the first dictionary definition appears while the rest of the entry loads, and tapping another word while the popup is open switches to it sooner.
-- Long-press and drag an online or local database source in audio settings to change its playback priority.
-- Tap **+** on the Books home to create a shelf or import books, or tap **+** inside a custom shelf to import files or a folder directly into it.
-- From home or inside a shelf, tap **⋯** to select books or open **Library view**, where choices apply immediately, including reversing automatic sort order while keeping manually ordered books in place. A contrasting fill marks the selected layout, sort and cover option in E-ink mode. **Series Shelf** is on by default and keeps books on a series shelf out of **Unshelved** while enabled.
-- Search your whole library from the Books home, where the field scrolls with your books and stays at the top while you browse matches grouped by shelf in your chosen layout.
-- In Dictionary’s compact search field, tap the inner **×** to type another word while keeping the current definition, or the outer **×** to close the keyboard and return to lookup history.
-- When selecting across shelves and search results, unselected books dim, the title shows your total, **Select all** adds the books in the open custom shelf or series, and **⋯** lets you move, mark, or delete the whole selection.
-- Moving or deleting the last book in an open shelf returns you to the Books home, where you can reopen the empty shelf to import more books.
-- Open **Move** to choose or create a shelf for one or more books. If the destination disappears before the move is saved, the books keep their current shelves.
-- Long-press a book to change its profile or reading status directly from its menu.
-- Under smaller section headings, shelves stay in a cover grid and compact book rows show a title, a lighter author name, and a reading percentage that becomes a check circle during selection. Grid covers show a completion checkmark for books marked read.
-- Book, shelf, and series names use slightly smaller text, and rows of shelf or series cards grow only when a name wraps to a second line.
-- Library rows sit closer together in every layout, and grid view uses smaller percentages with less space around the progress bar.
-- Grid view fits three books per row on more mid-sized screens with side navigation.
-- Books use flat covers in E-ink mode and show page edges and binding on standard displays, including in shelf stacks. Expanded shelf and series stacks use full-size cover images for all three books.
-- In grid, list and spine views, covers show a plain background while loading, and books without cover art show their title and author on a cover the same color as their spine.
-- Reading starts expanded on a cold launch, and you can tap the Reading or Completed heading to toggle its books in place.
-- Reading, Shelves, Series, and Google Drive show previews when collapsed, and you can expand Shelves or Series by tapping the preview row or expand Reading by tapping a thumbnail in grid or list view.
-- Long-press a shelf to drag it into place, or hold still for a menu that offers Rename and Delete, leaves the library at normal brightness, and closes when you drag.
-- Long-press a dictionary to start reordering it, and swipe it sideways to reveal its delete action.
+- Search the whole library from the Books home and see matches grouped by shelf in your chosen layout.
+- Select books across shelves and search results, then use **⋯** to move, mark, or delete them together.
+- Import files or folders directly into a custom shelf with **+**, or create a destination shelf from **Move**.
+- **Library view** settings apply immediately, with options to reverse automatic sorting or hide the **Series** and **Completed** sections.
+- **Reading** starts expanded, **Completed** expands in place, and collapsed shelf and series sections show cover previews.
+- The library uses tighter rows, stacked covers for shelves and series, and three grid columns on more mid-sized screens.
+- E-ink mode uses flat covers and outlined spine progress bars.
+- Clear the Dictionary query to type again while keeping the definition, or close search to return to lookup history.
+- Long-press and drag shelves, dictionaries, or word audio sources to reorder them, and swipe a dictionary to reveal **Delete**.
 
 ### Fixed
 
-- A library with only empty shelves now asks how to combine with an existing Hoshi Drive library. When setup can proceed without asking, old local deletion records no longer remove books or shelf data from the new library.
-- New, renamed, and deleted shelves update in place after saving, even in a large library.
-- Imported EPUBs show the tagged author when an illustrator or another creator is listed first.
-- Books imported before Android recorded authors now show the author from the local EPUB when available.
-- Syncing from Android preserves completion dates recorded on another device.
-- Downloading a Hoshi Drive book restores its reading position to the corresponding chapter, whether you download it in advance or open it directly.
-- When a book’s EPUB is removed and reimported on one device, other devices open the replacement even if they missed the removal.
-- Open a Hoshi Drive book once its download finishes, and see book and local-copy deletions update in place.
-- Dragging a dictionary to the edge of the list scrolls to offscreen entries, and releasing it places the card in the highlighted slot.
+- Hoshi Drive setup recognizes empty shelves as library data and protects a newly connected library from old local deletion records during automatic setup.
+- Saved shelf edits, book downloads, and book or local-copy deletions update the library in place.
+- EPUB imports prefer creators tagged as authors, and older local books recover missing authors where possible.
+- Android sync preserves completion dates recorded on other devices.
+- Hoshi Drive downloads restore your reading position in the corresponding chapter.
+- After an EPUB is removed and reimported on another device, Android opens the replacement even if it missed the removal.
 - The previous and next buttons on Bluetooth headsets and car controls now follow your audiobook **Skip Action** setting. ([#186](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/186))
 - About now shows a dialog when a manual update check fails and no longer repeats old preview download errors when you return.
 - With **Split into short clauses** enabled, text-to-speech also splits at ellipses and long dashes.
