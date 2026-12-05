@@ -7,6 +7,7 @@ Hoshi Reader Android 是使用 Kotlin 和 Jetpack Compose 开发的原生 Androi
 
 - 开始任务先检查 Git 状态，保留无关改动。修改 App 代码前，读取 [通用实现契约](docs/ARCHITECTURE.md#common-implementation-contracts)，再按架构索引查相关领域约束、owner、代码与测试，通过对应 owner 实现改动。涉及边界调整时先在当前任务说明。
 - 日常开发以本次需求和 Android 架构契约为依据，结合当前代码与测试梳理交互、状态流和边界行为；修复问题先定位根因。
+- 只有用户明确要求时，才将专门的无障碍适配纳入设计、实现、审查和验收，包括 TalkBack、屏幕阅读器语义、播报、无障碍焦点和遍历顺序。确认常规输入和界面行为不受影响后，可以移除已有的无障碍专用代码。
 - iOS 功能迁移通过 `sync-ios-upstream` 流程及 `docs/IOS_UPSTREAM_SYNC_QUEUE.md` 推进；迁移和行为对齐任务以 `reference/Hoshi-Reader-iOS` 的对应实现为依据。
 - Android 平台能力、权限、SAF、WebView、Media3、WorkManager、Google/Jetpack API、打包、安装和后台机制，优先查官方文档确认当前推荐做法。
 

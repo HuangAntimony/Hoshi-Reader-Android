@@ -138,10 +138,6 @@ Names without an extension are searchable types, not necessarily filenames.
   pickup through the menu, reserving space for the actions before revealing them.
   The grid retains the original pointer to resume dragging. Only
   release publishes a move, which the feature owner validates and persists.
-- Accessibility-only work (TalkBack, screen-reader semantics, announcements and
-  focus/traversal adaptations) requires an explicit user request.
-  Existing accessibility-only code may be removed after checking ordinary input
-  and UI behavior are unaffected.
 
 ### Errors and diagnostics
 
