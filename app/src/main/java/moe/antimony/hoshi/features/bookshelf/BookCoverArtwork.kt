@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -80,10 +81,11 @@ internal fun BookCoverCard(
     neutralFallback: Boolean = false,
     threeDimensional: Boolean = true,
     bitmapLimit: Size? = null,
+    dimmed: Boolean = false,
 ) = SizedBookCoverCard(
     bookId, title, author, coverSource, coverMode,
     modifier.fillMaxWidth().aspectRatio(BookCoverAspectRatio),
-    neutralFallback, threeDimensional, bitmapLimit,
+    neutralFallback, threeDimensional, bitmapLimit, dimmed,
 )
 
 @Composable
@@ -97,6 +99,7 @@ internal fun SizedBookCoverCard(
     neutralFallback: Boolean = false,
     threeDimensional: Boolean = true,
     bitmapLimit: Size? = null,
+    dimmed: Boolean = false,
 ) {
     val eInk = LocalHoshiEInkMode.current
     val finish = if (threeDimensional) {
@@ -111,12 +114,17 @@ internal fun SizedBookCoverCard(
             .clip(RoundedCornerShape(6.dp))
     }
     BookCoverFace(
-        title, author, coverSource, coverMode, modifier.then(finish),
+        title, author, coverSource, coverMode, modifier.then(finish).dimBookCover(dimmed),
         fallbackColors = fallbackSpineColors(bookId, coverMode, eInk),
         useGradientForHiddenCover = !neutralFallback && !eInk,
         bitmapLimit = bitmapLimit,
     )
 }
+
+internal fun Modifier.dimBookCover(dimmed: Boolean): Modifier = if (dimmed) drawWithContent {
+    drawContent()
+    drawRect(Color.Black.copy(alpha = 0.3f))
+} else this
 
 @Composable
 internal fun BookCoverFace(

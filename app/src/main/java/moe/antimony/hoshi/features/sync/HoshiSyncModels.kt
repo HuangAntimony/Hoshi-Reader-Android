@@ -174,6 +174,13 @@ data class SyncRecord(
     @Required val cleanup: Set<Int> = emptySet(),
 )
 
+internal val SyncRecord?.hasCurrentRemoteEpub: Boolean
+    get() {
+        if (this == null || deleted) return false
+        val published = files[SyncFileType.epub] ?: return false
+        return published.value != null && published.modified >= (sources[SyncFileType.epub] ?: Long.MIN_VALUE)
+    }
+
 @Serializable
 data class SyncState(@Required val books: Map<String, SyncRecord> = emptyMap(), @Required val shelvesPending: Boolean = false)
 

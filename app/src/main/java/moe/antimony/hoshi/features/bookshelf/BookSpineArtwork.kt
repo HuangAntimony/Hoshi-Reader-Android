@@ -32,6 +32,7 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -65,12 +66,41 @@ import kotlin.math.sin
 private fun BookSpine(
     book: SpineBook, title: SpineTitleLayout, colors: SpineColors, statusHeight: Dp, ink: Boolean, modifier: Modifier,
 ) {
+    val selected = book.selected
+    val face = modifier.hoshiContainerOutline(RectangleShape)
+    if (selected == null) {
+        BookSpineArtwork(book, title, colors, statusHeight, ink, face)
+        return
+    }
+
     val palette = MaterialTheme.colorScheme
+    Box(face) {
+        val artwork = Modifier.fillMaxSize().then(
+            if (selected) Modifier else Modifier.drawWithContent {
+                drawContent()
+                // Shade toward the E-ink foreground in both polarities while keeping the lettering legible.
+                drawRect(if (ink) palette.onSurface else Color.Black, alpha = if (ink) 0.18f else 0.30f)
+            },
+        )
+        BookSpineArtwork(book, title, colors, statusHeight, ink, artwork)
+        Box(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = SpineBottomInset).height(statusHeight),
+            contentAlignment = Alignment.Center,
+        ) {
+            BookSelectionIcon(selected, Modifier.size(16.dp).background(palette.surface, RoundedCornerShape(100)))
+        }
+    }
+}
+
+@Composable
+private fun BookSpineArtwork(
+    book: SpineBook, title: SpineTitleLayout, colors: SpineColors, statusHeight: Dp, ink: Boolean, modifier: Modifier,
+) {
     val paper = colors.paper
     val lettering = colors.lettering
     val trim = lettering.copy(alpha = if (ink) 0.65f else 0.26f)
     Column(
-        modifier.hoshiContainerOutline(RectangleShape).background(paper)
+        modifier.background(paper)
             .drawWithCache {
                 val shading = if (ink) null else Brush.horizontalGradient(
                     0f to Color.Black.copy(alpha = 0.12f), 0.11f to Color.White.copy(alpha = 0.17f),
@@ -100,10 +130,10 @@ private fun BookSpine(
                 scale(titleScale) { title.draw(drawContext.canvas.nativeCanvas, center.x, top, color) }
             }
         })
-        Box(Modifier.fillMaxWidth().height(statusHeight), contentAlignment = Alignment.Center) {
+        if (book.selected != null) {
+            Spacer(Modifier.height(statusHeight))
+        } else Box(Modifier.fillMaxWidth().height(statusHeight), contentAlignment = Alignment.Center) {
             when {
-                book.selected != null -> BookSelectionIcon(book.selected,
-                    Modifier.size(16.dp).background(palette.surface, RoundedCornerShape(100)))
                 book.downloadProgress != null -> LinearProgressIndicator(
                     progress = { book.downloadProgress.coerceIn(0.0, 1.0).toFloat() }, modifier = Modifier.fillMaxWidth(0.78f),
                 )
@@ -310,8 +340,10 @@ internal fun SpineSlot(
         } else null
         if (geometry != null) {
             Box(restingFace.projectedBookFace(height * SpineCoverAspectRatio, height, geometry, cover = true)) {
+                val coverFace = Modifier.fillMaxSize().hoshiContainerOutline(RectangleShape)
+                    .dimBookCover(book.selected == false)
                 BookCoverFace(book.title, book.author, book.cover, coverMode,
-                    Modifier.fillMaxSize().hoshiContainerOutline(RectangleShape), colors)
+                    coverFace, colors)
             }
         }
         val spineFace = if (geometry == null) restingFace else restingFace.projectedBookFace(binding, height, geometry, cover = false)

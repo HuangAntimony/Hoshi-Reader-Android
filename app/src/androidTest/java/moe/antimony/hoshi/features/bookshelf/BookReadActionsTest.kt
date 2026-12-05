@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import java.nio.file.attribute.FileTime
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -30,6 +31,7 @@ import java.time.format.FormatStyle
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.BookEntry
+import moe.antimony.hoshi.epub.BookEpubFile
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookReadingState
 import moe.antimony.hoshi.epub.SeriesLibrary
@@ -217,6 +219,31 @@ class BookReadActionsTest {
         compose.onNodeWithText(confirm).performClick()
         compose.onNodeWithText(confirm).performClick()
         compose.runOnIdle { assertEquals(day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(), confirmed) }
+    }
+
+    @Test fun completionDialogCanRemoveEpubsWhenSomeOfTheBooksAreCloudOnly() {
+        val local = entry.copy(metadata = entry.metadata.copy(epub = "fixture.epub"))
+        val cloud = entry.copy(metadata = entry.metadata.copy(id = "cloud", epub = null))
+        var file by mutableStateOf(BookEpubFile(File("fixture.epub"), 12_000, FileTime.fromMillis(1), null))
+        var removesEpubs: Boolean? = null
+        compose.setContent {
+            MaterialTheme {
+                CompletionDateDialog(listOf(local, cloud), file.size, onDismiss = {}, removalFiles = setOf(file)) { _, remove ->
+                    removesEpubs = remove
+                }
+            }
+        }
+        val confirm = compose.onNodeWithText(context.getString(R.string.action_confirm))
+        confirm.performClick()
+        compose.runOnIdle { assertEquals(false, removesEpubs) }
+        val remove = compose.onNodeWithText(context.getString(R.string.bookshelf_remove_epubs))
+        remove.performClick()
+        compose.runOnIdle { file = file.copy(modified = FileTime.fromMillis(2)) }
+        confirm.performClick()
+        compose.runOnIdle { assertEquals(false, removesEpubs) }
+        remove.performClick()
+        confirm.performClick()
+        compose.runOnIdle { assertEquals(true, removesEpubs) }
     }
 
     @Test fun archivedBookCanEditCompletionDateButCannotDownloadOrResetHistory() {

@@ -10,9 +10,11 @@ import kotlinx.coroutines.runBlocking
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookRepository
+import moe.antimony.hoshi.epub.readBookEpubFile
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -36,8 +38,8 @@ class CompletedBookArchiveTest {
             val metadata = BookMetadata("id", "Title", folder = root.name, epub = "fixture.epub",
                 cover = source.name, lastAccess = 0.0, completed = Timestamped(1, 0L))
             books.saveMetadata(root, metadata)
-            root.resolve("fixture.epub").writeText("test payload")
-            store.removeBookEpub(BookEntry(root, metadata))
+            val epub = root.resolve("fixture.epub").apply { writeText("test payload") }
+            assertTrue(store.removeBookEpub(BookEntry(root, metadata), epub.readBookEpubFile()!!))
             val archive = books.loadMetadata(root)!!
             val thumbnail = books.coverFile(BookEntry(root, archive))!!
             assertFalse(source.exists())

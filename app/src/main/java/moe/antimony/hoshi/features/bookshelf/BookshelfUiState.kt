@@ -41,6 +41,7 @@ internal data class BookshelfUiState(
     val pendingBookOrders: Map<BookShelf, List<String>?> = emptyMap(),
     val sections: List<BookshelfSectionModel> = emptyList(),
     val sortOption: BookSortOption = BookSortOption.Recent,
+    val sortReversed: Boolean = false,
     val showReading: Boolean = false,
     val coverMode: BookshelfCoverMode = BookshelfCoverMode.Show,
     val homeLayout: BookshelfHomeLayout = BookshelfHomeLayout.Grid,
@@ -94,7 +95,7 @@ internal fun BookshelfUiState.withEditedBooks(
     snapshots: Map<String, BookshelfBookSnapshot>,
     membershipChanged: Boolean,
 ): BookshelfUiState {
-    val entries = bookEntries.map { snapshots[it.metadata.id]?.entry ?: it }.sortedBooks(sortOption)
+    val entries = bookEntries.map { snapshots[it.metadata.id]?.entry ?: it }.sortedBooks(sortOption, sortReversed)
     val reading = bookReadingStateById + snapshots.mapValues { it.value.readingState }
     val progress = bookProgressById + snapshots.mapValues { it.value.readingState.progress }
     val updatedShelves = if (!membershipChanged) shelves else shelves.map { shelf ->
@@ -123,7 +124,7 @@ internal fun BookshelfUiState.withEditedBooks(
             snapshot.coverSource?.let { snapshot.entry.metadata.id to it }
         },
         canDeleteLocalBookIds = canDeleteLocalBookIds - snapshots.filterValues { it.entry.metadata.epub == null }.keys,
-        shelves = updatedShelves, sections = bookshelfSections(entries, updatedShelves, progress, showReading, sortOption),
+        shelves = updatedShelves, sections = bookshelfSections(entries, updatedShelves, progress, showReading, sortOption, sortReversed),
     )
 }
 
@@ -165,6 +166,7 @@ internal fun BookshelfUiState.markTargets(action: BookshelfMarkAction): List<Boo
 internal val BookshelfUiState.viewSettings get() = BookshelfSettings(
     homeLayout = homeLayout,
     sortOption = sortOption,
+    sortReversed = sortReversed,
     coverMode = coverMode,
     showReading = showReading,
     showCompleted = showCompleted,

@@ -30,6 +30,7 @@ data class BookshelfSettings(
     val homeLayout: BookshelfHomeLayout = BookshelfHomeLayout.Grid,
     val showCompleted: Boolean = true,
     val showSeries: Boolean = true,
+    val sortReversed: Boolean = false,
 )
 
 class BookshelfSettingsRepository(
@@ -41,6 +42,7 @@ class BookshelfSettingsRepository(
         dataStore.edit { preferences ->
             val next = transform(preferences.toBookshelfSettings())
             preferences[KEY_SORT_OPTION] = next.sortOption.name
+            preferences[KEY_SORT_REVERSED] = next.sortReversed
             preferences[KEY_SHOW_READING] = next.showReading
             preferences[KEY_COVER_MODE] = next.coverMode.name
             preferences[KEY_HOME_LAYOUT] = next.homeLayout.name
@@ -57,10 +59,12 @@ class BookshelfSettingsRepository(
         },
         showCompleted = this[KEY_SHOW_COMPLETED] ?: true,
         showSeries = this[KEY_SHOW_SERIES] ?: true,
+        sortReversed = this[KEY_SORT_REVERSED] ?: false,
     )
 
     private companion object {
         val KEY_SORT_OPTION = stringPreferencesKey("bookshelfSortOption")
+        val KEY_SORT_REVERSED = booleanPreferencesKey("bookshelfSortReversed")
         val KEY_SHOW_READING = booleanPreferencesKey("bookshelfShowReading")
         val KEY_COVER_MODE = stringPreferencesKey("bookshelfCoverMode")
         val KEY_HOME_LAYOUT = stringPreferencesKey("bookshelfHomeLayout")

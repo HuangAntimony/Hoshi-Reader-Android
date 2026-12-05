@@ -140,6 +140,8 @@ class BookshelfOrderPersistenceTest {
             val shelves = BookRepository(files).loadShelves()
             val section = bookshelfSections(entries, shelves, sortOption = BookSortOption.Title).single()
             assertEquals(listOf("c", "b", "a", "d"), section.books.map { it.root.name })
+            val reversed = bookshelfSections(entries, shelves, sortOption = BookSortOption.Title, sortReversed = true).single()
+            assertEquals(listOf("c", "b", "d", "a"), reversed.books.map { it.root.name })
         } finally {
             files.deleteRecursively()
         }

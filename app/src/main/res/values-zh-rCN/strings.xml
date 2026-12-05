@@ -153,7 +153,9 @@
     <string name="bookshelf_completion_date">读完日期</string>
     <string name="bookshelf_completion_unknown">日期未知</string>
     <string name="bookshelf_remove_epub">移除 EPUB</string>
+    <string name="bookshelf_remove_epubs">移除 EPUB 文件</string>
     <string name="bookshelf_remove_epub_hint">可释放本机 %1$s 空间，同步时也会从 Google Drive 移除 EPUB。封面和阅读记录会保留。</string>
+    <string name="bookshelf_epub_changed_format">《%1$s》的 EPUB 在移除前已发生变化。请检查后重试。</string>
     <string name="bookshelf_epub_archived">EPUB 已移除。重新导入后即可阅读。</string>
     <string name="bookshelf_archive_icon">EPUB 已归档</string>
     <string name="bookshelf_mark_read_title_format">将“%1$s”标记为已读？</string>
@@ -180,13 +182,14 @@
     <string name="bookshelf_selected_count_format">已选 %1$d 本</string>
     <string name="bookshelf_sort_books">排序</string>
     <string name="bookshelf_sorting_by">排序方式...</string>
-    <string name="bookshelf_sort_recent">最近阅读 ↓</string>
-    <string name="bookshelf_sort_title">标题升序</string>
+    <string name="bookshelf_sort_recent">最近阅读</string>
+    <string name="bookshelf_sort_title" comment="Library sort criterion, distinct from the text field for renaming a book.">标题</string>
+    <string name="bookshelf_sort_reverse">反转顺序</string>
     <string name="bookshelf_select_all">全选</string>
     <string name="bookshelf_deselect_all">取消全选</string>
     <string name="bookshelf_back_to_actions">返回书籍操作</string>
     <string name="bookshelf_finish_selection">结束选择</string>
-    <string name="bookshelf_marking_books">正在更新阅读状态…</string>
+    <string name="bookshelf_marking_books">正在更新书籍…</string>
     <string name="bookshelf_bulk_unread_confirmation">这些书的阅读位置将重置，阅读统计也会清空。</string>
     <plurals name="bookshelf_bulk_mark_read_title">
         <item quantity="one">将 %1$d 本书标记为已读？</item>
@@ -254,6 +257,10 @@
     <plurals name="bookshelf_bulk_delete_title">
         <item quantity="one">删除 %1$d 本书？</item>
         <item quantity="other">删除 %1$d 本书？</item>
+    </plurals>
+    <plurals name="bookshelf_bulk_delete_local">
+        <item quantity="one">删除 %1$d 个本地副本</item>
+        <item quantity="other">删除 %1$d 个本地副本</item>
     </plurals>
     <plurals name="bookshelf_created_shelf_and_moved_books">
         <item quantity="one">已创建“%1$s”并移动 %2$d 本书。</item>

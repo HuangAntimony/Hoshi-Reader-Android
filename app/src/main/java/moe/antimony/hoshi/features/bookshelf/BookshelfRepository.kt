@@ -18,6 +18,8 @@ import moe.antimony.hoshi.dictionary.DictionaryRepository
 import moe.antimony.hoshi.epub.SeriesLibrary
 import moe.antimony.hoshi.epub.BookInfoCountCache
 import moe.antimony.hoshi.epub.BookEntry
+import moe.antimony.hoshi.epub.BookEpubFile
+import moe.antimony.hoshi.epub.readBookEpubFile
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookRepository
 import moe.antimony.hoshi.epub.BookShelf
@@ -46,6 +48,7 @@ import moe.antimony.hoshi.features.sync.TtuProgress
 import moe.antimony.hoshi.features.sync.TtuSyncRules
 import moe.antimony.hoshi.features.sync.TtuAudioBook
 import moe.antimony.hoshi.features.sync.googleDriveCoverCacheDirectory
+import moe.antimony.hoshi.features.sync.hasCurrentRemoteEpub
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import moe.antimony.hoshi.features.sync.resolveTtuCharacterPosition
@@ -79,8 +82,8 @@ internal interface BookshelfRepository {
     suspend fun deleteRemoteBook(entry: RemoteBookEntry)
     suspend fun deleteBook(entry: BookEntry)
     suspend fun deleteLocalBook(entry: BookEntry)
-    suspend fun removeBookEpub(entry: BookEntry)
-    suspend fun bookEpubSize(entry: BookEntry): Long? = null
+    suspend fun removeBookEpub(entry: BookEntry, expected: BookEpubFile): Boolean
+    suspend fun bookEpubFiles(entries: List<BookEntry>): Map<String, BookEpubFile>
     suspend fun deleteBooks(entries: Collection<BookEntry>)
     suspend fun moveBooks(entries: List<BookEntry>, shelfName: String?): Boolean
     suspend fun loadShelfOrdering(): SyncShelves
@@ -147,7 +150,9 @@ internal class AndroidBookshelfRepository @Inject constructor(
             settings = settingsRepository.settings.first(),
             seriesLibrary = library,
             canDeleteLocalBookIds = hoshiSync.store.transaction {
-                entries.filter { it.metadata.epub != null && hoshiSync.store.state.books[it.root.name.syncKey()]?.files?.get(moe.antimony.hoshi.features.sync.SyncFileType.epub)?.value != null }.mapTo(mutableSetOf()) { it.metadata.id }
+                entries.filter { it.metadata.epub != null && !it.metadata.epubRemoved &&
+                    hoshiSync.store.state.books[it.root.name.syncKey()].hasCurrentRemoteEpub
+                }.mapTo(mutableSetOf()) { it.metadata.id }
             },
             seriesCatalog = catalog.await(),
         )
@@ -260,16 +265,22 @@ internal class AndroidBookshelfRepository @Inject constructor(
     }
 
     override suspend fun deleteLocalBook(entry: BookEntry) {
-        hoshiSync.store.deleteLocalBook(entry.root.name.syncKey())
+        hoshiSync.store.deleteLocalBook(entry)
     }
 
-    override suspend fun removeBookEpub(entry: BookEntry) = hoshiSync.store.removeBookEpub(entry)
+    override suspend fun removeBookEpub(entry: BookEntry, expected: BookEpubFile) = hoshiSync.store.removeBookEpub(entry, expected)
 
-    override suspend fun bookEpubSize(entry: BookEntry): Long? = withContext(ioDispatcher) {
+    override suspend fun bookEpubFiles(entries: List<BookEntry>): Map<String, BookEpubFile> = withContext(ioDispatcher) {
         bookRepository.storageLock.withLock {
-            val current = bookRepository.loadMetadata(entry.root) ?: return@withLock null
-            if (current.id != entry.metadata.id || current.epub == null) return@withLock null
-            bookRepository.epubFile(entry.root, current)?.length()
+            buildMap {
+                for (entry in entries) {
+                    if (entry.metadata.epub == null || entry.metadata.epubRemoved) continue
+                    val current = bookRepository.loadMetadata(entry.root) ?: continue
+                    if (current.id != entry.metadata.id || current.epub != entry.metadata.epub) continue
+                    val file = bookRepository.epubFile(entry.root, current)?.readBookEpubFile() ?: continue
+                    put(current.id, file)
+                }
+            }
         }
     }
 
@@ -526,11 +537,13 @@ internal suspend fun loadRemoteBooksOnce(
     }.sortedWith(compareByIosLikeTitle { it.title })
 }
 
-internal fun List<RemoteBookEntry>.sortedRemoteBooks(sortOption: BookSortOption): List<RemoteBookEntry> =
-    when (sortOption) {
-        BookSortOption.Recent -> sortedByDescending { it.lastAccessMillis ?: Long.MIN_VALUE }
-        BookSortOption.Title -> sortedWith(compareByIosLikeTitle { it.title })
+internal fun List<RemoteBookEntry>.sortedRemoteBooks(sortOption: BookSortOption, sortReversed: Boolean): List<RemoteBookEntry> {
+    val order = when (sortOption) {
+        BookSortOption.Recent -> compareByDescending<RemoteBookEntry> { it.lastAccessMillis ?: Long.MIN_VALUE }
+        BookSortOption.Title -> compareByIosLikeTitle<RemoteBookEntry> { it.title }
     }
+    return sortedWith(if (sortReversed) order.reversed() else order)
+}
 
 private fun <T> compareByIosLikeTitle(selector: (T) -> String): Comparator<T> {
     val collator = Collator.getInstance(Locale.getDefault()).apply {

@@ -7,11 +7,12 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Added
 
-- Expand **Series** on the Books home to browse books by recurring titles or subtitles, including unnumbered books and separately numbered spin-offs that share a subtitle. Series cards follow the library sort, placing series with recently opened or imported books first in **Recent**. Spine bookmarks show recognized volume numbers, inferred first volumes, or part labels such as 上 and 下.
+- Expand **Series** on the Books home to browse books by recurring titles or subtitles, including unnumbered books and separately numbered spin-offs that share a subtitle. Series cards follow the library sort, using the latest time a volume was opened or imported for **Recent**. Spine bookmarks show recognized volume numbers, inferred first volumes, or part labels such as 上 and 下.
 - Choose **Edit series** from a book’s menu to change its series or volume, or select several books to add them to an existing or new series. Long-press the series card to rename it for current and future volumes or to remove it while keeping its books. Empty series disappear from the picker. Saving a book’s volume updates both the number in the editor and its position in the series.
 - Long-press and drag a book in a custom shelf to preview the new order. In Spines view the cover folds back as you drag, and neighboring spines wrap across rows according to their widths. Release to save the order for Hoshi Drive sync, or choose **Reset order** from **⋯** to use the library’s sort setting.
 - Choose or edit a completion date, including “Date unknown,” for local books and cloud books with a known length.
-- When marking a local book as finished or editing its completion date, you can remove its EPUB across synced devices while keeping the cover and reading history.
+- When marking books as read or editing a completion date, you can remove their EPUB files from the device and from Hoshi Drive on sync while keeping covers and reading history.
+- Select several books to delete their local copies when the corresponding EPUBs are available on Hoshi Drive.
 - In **Spines** view, books share a height that scales with the shelf width, grow thicker with book length up to 250,000 characters, and leave room for two columns of title text even on thin books.
 - Spines use cover colors and matching volume ribbons on standard displays, with monochrome artwork in E-ink mode. Two fine lines run across the top of each spine beneath any volume ribbon. Both modes use the same book sizes, enlarge short titles, and show a short progress bar above the reading percentage. E-ink mode uses a thicker, outlined progress bar so small amounts of progress stay visible.
 - Even in the collapsed Reading row, tap a spine to open or select the book, swipe from a book or empty space to preview covers across rows, or hold a spine to keep its cover out while its menu opens.
@@ -19,19 +20,20 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Changed
 
-- With recent sorting, the Completed shelf shows dated books first, most recently finished at the top.
+- With recent sorting, the Completed shelf shows dated books first and follows the selected sort direction for them.
 - In continuous mode, you can scroll and select text across chapters, and the page stays still when you swipe past either end of the book. ([#110](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/110), [#185](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/185))
 - Drag a slider to set the font size or page margins, or use + and − to adjust them one step at a time.
 - When you tap a word in the reader, the first dictionary definition appears while the rest of the entry loads, and tapping another word while the popup is open switches to it sooner.
 - Long-press and drag an online or local database source in audio settings to change its playback priority.
 - Tap **+** on the Books home to create a shelf or import books, or tap **+** inside a custom shelf to import files or a folder directly into it.
-- From home or inside a shelf, tap **⋯** to select books or open **Library view**, where choices apply immediately and a contrasting fill marks the selected layout, sort order and cover option in E-ink mode. **Series Shelf** is on by default and keeps books on a series shelf out of **Unshelved** while enabled.
+- From home or inside a shelf, tap **⋯** to select books or open **Library view**, where choices apply immediately, including reversing automatic sort order while keeping manually ordered books in place. A contrasting fill marks the selected layout, sort and cover option in E-ink mode. **Series Shelf** is on by default and keeps books on a series shelf out of **Unshelved** while enabled.
 - Search your whole library from the Books home, where the field scrolls with your books and stays at the top while you browse matches grouped by shelf in your chosen layout.
 - In Dictionary’s compact search field, tap the inner **×** to type another word while keeping the current definition, or the outer **×** to close the keyboard and return to lookup history.
-- When selecting across shelves and search results, the title shows your total, **Select all** adds the books in the open custom shelf or series, and **⋯** lets you move, mark, or delete the whole selection.
+- When selecting across shelves and search results, unselected books dim, the title shows your total, **Select all** adds the books in the open custom shelf or series, and **⋯** lets you move, mark, or delete the whole selection.
+- Moving or deleting the last book in an open shelf returns you to the Books home, where you can reopen the empty shelf to import more books.
 - Open **Move** to choose or create a shelf for one or more books. If the destination disappears before the move is saved, the books keep their current shelves.
 - Long-press a book to change its profile or reading status directly from its menu.
-- Under smaller section headings, shelves stay in a cover grid and compact book rows show a title, a lighter author name, and a reading percentage that becomes a check circle during selection.
+- Under smaller section headings, shelves stay in a cover grid and compact book rows show a title, a lighter author name, and a reading percentage that becomes a check circle during selection. Grid covers show a completion checkmark for books marked read.
 - Book, shelf, and series names use slightly smaller text, and rows of shelf or series cards grow only when a name wraps to a second line.
 - Library rows sit closer together in every layout, and grid view uses smaller percentages with less space around the progress bar.
 - Grid view fits three books per row on more mid-sized screens with side navigation.

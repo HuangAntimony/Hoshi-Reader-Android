@@ -675,6 +675,29 @@ class BookshelfHomeTest {
     }
 
     @Test
+    fun movingTheLastBookReturnsHomeAndTheEmptyShelfCanReopenForImports() {
+        val book = testBook("a", "Shelf-only novel")
+        val shelf = BookShelf("Novels", listOf("a"))
+        var state by mutableStateOf(BookshelfUiState(
+            hasLoadedBooks = true, bookEntries = listOf(book), shelves = listOf(shelf),
+            sections = bookshelfSections(listOf(book), listOf(shelf)),
+        ))
+        compose.setContent { HoshiReaderTheme { BookshelfFixture(state) } }
+
+        compose.onNodeWithText(shelf.name).performClick()
+        val back = compose.onNodeWithContentDescription(text(R.string.action_back))
+        back.assertIsDisplayed()
+        val emptyShelf = shelf.copy(bookIds = emptyList())
+        compose.runOnIdle {
+            state = state.copy(shelves = listOf(emptyShelf), sections = bookshelfSections(listOf(book), listOf(emptyShelf)))
+        }
+        back.assertDoesNotExist()
+        compose.onNodeWithText(shelf.name).performClick()
+        back.assertIsDisplayed()
+        compose.onNodeWithContentDescription(text(R.string.bookshelf_add_to_library)).assertIsDisplayed()
+    }
+
+    @Test
     fun readingThumbnailExpandsInPlaceAndOnlyTheExpandedBookOpens() {
         val book = testBook("a", "Current novel")
         val shelf = BookShelf("Novels", listOf(book.metadata.id))
@@ -734,18 +757,22 @@ class BookshelfHomeTest {
 
         val header = compose.onNodeWithText(text(R.string.bookshelf_section_completed))
         val read = compose.onNodeWithContentDescription(text(R.string.bookshelf_read))
-        read.assertDoesNotExist()
+        val progress = compose.onNodeWithText("100%")
+        progress.assertDoesNotExist()
         header.performClick()
-        read.assertIsDisplayed()
+        progress.assertIsDisplayed()
+        read.assertDoesNotExist()
         compose.onNodeWithContentDescription(text(R.string.bookshelf_add_to_library)).assertIsDisplayed()
         compose.onNodeWithContentDescription(text(R.string.action_back)).assertDoesNotExist()
         header.performClick()
-        read.assertDoesNotExist()
+        progress.assertDoesNotExist()
         compose.runOnIdle { state = state.copy(isSelecting = true) }
         header.performClick()
         compose.onNodeWithText(book.displayTitle).assertIsOff()
         compose.onNodeWithText(text(R.string.bookshelf_select_all)).assertDoesNotExist()
         compose.onNodeWithText(text(R.string.bookshelf_deselect_all)).assertDoesNotExist()
+        compose.runOnIdle { state = state.copy(isSelecting = false, homeLayout = BookshelfHomeLayout.Grid) }
+        read.assertIsDisplayed()
     }
 
     @Test
@@ -756,6 +783,7 @@ class BookshelfHomeTest {
                 BookshelfFixture(state, onViewSettingsChange = { change ->
                     val edited = change(state.viewSettings)
                     state = state.copy(homeLayout = edited.homeLayout, sortOption = edited.sortOption,
+                        sortReversed = edited.sortReversed,
                         coverMode = edited.coverMode, showReading = edited.showReading,
                         showCompleted = edited.showCompleted)
                 })
@@ -763,10 +791,10 @@ class BookshelfHomeTest {
         }
         chooseHomeAction(R.string.bookshelf_tool_view)
         val expected = state.viewSettings.copy(homeLayout = BookshelfHomeLayout.List, sortOption = BookSortOption.Title,
-            coverMode = BookshelfCoverMode.Hide, showReading = true, showCompleted = false)
+            sortReversed = true, coverMode = BookshelfCoverMode.Hide, showReading = true, showCompleted = false)
         compose.onNodeWithText(text(R.string.bookshelf_home_layout_list)).performClick()
         compose.runOnIdle { assertEquals(expected.homeLayout, state.homeLayout) }
-        for (option in listOf(R.string.bookshelf_sort_title, R.string.bookshelf_cover_mode_hide,
+        for (option in listOf(R.string.bookshelf_sort_title, R.string.bookshelf_sort_reverse, R.string.bookshelf_cover_mode_hide,
             R.string.bookshelf_reading_shelf, R.string.bookshelf_completed_shelf)) {
             compose.onNodeWithText(text(option)).performScrollTo().performClick()
         }
@@ -776,6 +804,7 @@ class BookshelfHomeTest {
         compose.onNodeWithText(text(R.string.bookshelf_view_options)).assertDoesNotExist()
         chooseHomeAction(R.string.bookshelf_tool_view)
         compose.onNodeWithText(text(R.string.bookshelf_home_layout_list)).assertIsOn()
+        compose.onNodeWithText(text(R.string.bookshelf_sort_reverse)).performScrollTo().assertIsOn()
         compose.onNodeWithText(text(R.string.bookshelf_completed_shelf)).assertIsOff()
         compose.runOnIdle { assertEquals(expected, state.viewSettings) }
     }

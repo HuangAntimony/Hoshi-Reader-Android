@@ -380,7 +380,7 @@ class GoogleDriveSyncManagerTest {
         f.store.handleBookImport(f.books.loadMetadata(root)!!, root)
         f.manager.sync()
         runCurrent()
-        f.store.deleteLocalBook("book-a")
+        f.store.deleteLocalBook(BookEntry(root, f.books.loadMetadata(root)!!))
         f.manager.sync()
         val error = runCatching { f.manager.downloadBook(f.books.loadMetadata(root)!!) {} }.exceptionOrNull()!!
         assertTrue(error.isSyncAuthorizationRecovery())
@@ -429,7 +429,7 @@ class GoogleDriveSyncManagerTest {
         f.store.handleBookImport(f.books.loadMetadata(root)!!, root)
         f.manager.sync()
         runCurrent()
-        f.store.deleteLocalBook("book-a")
+        f.store.deleteLocalBook(BookEntry(root, f.books.loadMetadata(root)!!))
         f.manager.sync()
         val reader = async { runCatching { f.manager.downloadBook(f.books.loadMetadata(root)!!) {} } }
         started.await()
@@ -477,7 +477,7 @@ class GoogleDriveSyncManagerTest {
         f.store.handleBookImport(book, root)
         f.manager.sync()
         runCurrent()
-        f.store.deleteLocalBook("book-a")
+        f.store.deleteLocalBook(BookEntry(root, f.books.loadMetadata(root)!!))
         f.manager.sync()
         runCurrent()
         io.shouldHold = { f.manager.cache.verifyConnection }
@@ -1864,7 +1864,7 @@ class GoogleDriveSyncManagerTest {
         assertNull(f.manager.state.value.progress)
         assertTrue(f.manager.state.value.queue.isEmpty())
         f.manager.sync()
-        f.store.deleteLocalBook("book-a")
+        f.store.deleteLocalBook(BookEntry(root, f.books.loadMetadata(root)!!))
         f.manager.sync()
         runCurrent()
         assertFalse(root.resolve("book-a.epub").exists())
@@ -1952,7 +1952,7 @@ class GoogleDriveSyncManagerTest {
         }
         f.manager.sync()
         runCurrent()
-        for (folder in folders) f.store.deleteLocalBook(folder)
+        for (root in roots) f.store.deleteLocalBook(BookEntry(root, f.books.loadMetadata(root)!!))
         f.manager.sync()
         runCurrent()
         assertEquals(3, f.manager.state.value.missingBooks)

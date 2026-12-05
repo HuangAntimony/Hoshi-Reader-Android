@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookEntry
+import moe.antimony.hoshi.epub.readBookEpubFile
 import moe.antimony.hoshi.epub.BookInfo
 import moe.antimony.hoshi.epub.EpubBookParser
 import moe.antimony.hoshi.epub.writeMinimalEpubArchive
@@ -232,14 +233,71 @@ class SyncStorageTest {
     @Test fun deleteLocalPreservesRemoteReferenceAndReadingState() = runBlocking {
         val root = local()
         storage.prepareLibrary()
-        storage.applyBook("book-a", remote())
-        storage.deleteLocalBook("book-a")
+        val published = storage.state.books.getValue(root.name).sources.getValue(SyncFileType.epub)
+        val remote = remote().copy(files = mapOf(SyncFileType.epub to Timestamped(published, "book-a.epub")))
+        storage.applyBook(root.name, remote)
+        storage.deleteLocalBook(BookEntry(root, repository.loadMetadata(root)!!))
         assertFalse(root.resolve("book-a.epub").exists())
         assertNull(repository.loadMetadata(root)!!.epub)
         assertFalse(repository.loadMetadata(root)!!.epubRemoved)
-        assertEquals(remote().files, storage.state.books.getValue("book-a").files)
+        assertEquals(remote.files, storage.state.books.getValue("book-a").files)
         assertNull(storage.state.books.getValue("book-a").sources[SyncFileType.epub])
         assertEquals(70, storage.loadBook("book-a")!!.bookmark!!.value.characterCount)
+    }
+
+    @Test fun deleteLocalRequiresTheCurrentBookAndPublishedEpub() = runBlocking {
+        val root = local()
+        val file = root.resolve("book-a.epub")
+        storage.prepareLibrary()
+        val entry = BookEntry(root, repository.loadMetadata(root)!!)
+        storage.deleteLocalBook(entry)
+        assertTrue(file.isFile)
+
+        val published = storage.state.books.getValue(root.name).sources.getValue(SyncFileType.epub)
+        storage.applyBook(root.name, remote().copy(files = mapOf(SyncFileType.epub to Timestamped(published, file.name))))
+        storage.deleteLocalBook(entry.copy(metadata = entry.metadata.copy(id = "replaced")))
+        storage.deleteLocalBook(entry.copy(metadata = entry.metadata.copy(epub = "different.epub")))
+        assertTrue(file.isFile)
+
+        storage.markFileChanged(root.name, SyncFileType.epub)
+        storage.deleteLocalBook(entry)
+        assertEquals("epub", file.readText())
+        assertEquals(file.name, repository.loadMetadata(root)?.epub)
+    }
+
+    @Test fun deleteLocalKeepsEpubIfTheDownloadStateCannotBeSaved() = runBlocking {
+        val root = local()
+        val file = root.resolve("book-a.epub")
+        storage.prepareLibrary()
+        val published = storage.state.books.getValue(root.name).sources.getValue(SyncFileType.epub)
+        storage.applyBook(root.name, remote().copy(files = mapOf(SyncFileType.epub to Timestamped(published, file.name))))
+        val metadata = repository.loadMetadata(root)!!
+        val syncState = root.parentFile!!.resolve(".sync.json")
+        assertTrue(syncState.delete())
+        assertTrue(syncState.mkdir())
+        syncState.resolve("block").writeText("")
+
+        assertTrue(runCatching { storage.deleteLocalBook(BookEntry(root, metadata)) }.isFailure)
+
+        assertEquals("epub", file.readText())
+        assertEquals(metadata, repository.loadMetadata(root))
+        assertEquals(published, storage.state.books.getValue(root.name).sources[SyncFileType.epub])
+    }
+
+    @Test fun removalConfirmationDoesNotRemoveAReplacementAtTheSamePath() = runBlocking {
+        val root = local()
+        val file = root.resolve("book-a.epub")
+        val metadata = repository.loadMetadata(root)!!.copy(completed = Timestamped(1, 0L))
+        repository.saveMetadata(root, metadata)
+        val entry = BookEntry(root, metadata)
+        val confirmed = file.readBookEpubFile()!!
+        file.writeText("replacement")
+
+        assertFalse(storage.removeBookEpub(entry, confirmed))
+        assertEquals("replacement", file.readText())
+        assertFalse(repository.loadMetadata(root)!!.epubRemoved)
+        assertTrue(storage.removeBookEpub(entry, file.readBookEpubFile()!!))
+        assertFalse(file.exists())
     }
 
     @Test fun removeEpubKeepsReadingDataAndSurvivesResetBeforeFirstUpload() = runBlocking {
@@ -421,6 +479,12 @@ class SyncStorageTest {
             for (localOnly in listOf(true, false)) {
                 val root = local("book-$localOnly")
                 storage.prepareLibrary()
+                if (localOnly) {
+                    val published = storage.state.books.getValue(root.name).sources.getValue(SyncFileType.epub)
+                    storage.updateRecord(root.name) {
+                        it.copy(files = mapOf(SyncFileType.epub to Timestamped(published, "${root.name}.epub")))
+                    }
+                }
                 var stopped = false
                 val work = launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
                     try {
@@ -435,7 +499,8 @@ class SyncStorageTest {
                     }
                 }
                 repository.workRegistry.register(root.resolve(".")) { work.cancelAndJoin() }.use {
-                    if (localOnly) storage.deleteLocalBook(root.name) else storage.deleteBook(root.name)
+                    if (localOnly) storage.deleteLocalBook(BookEntry(root, repository.loadMetadata(root)!!))
+                    else storage.deleteBook(root.name)
                 }
                 assertTrue(stopped)
                 assertFalse(root.resolve("${root.name}.epub").exists())

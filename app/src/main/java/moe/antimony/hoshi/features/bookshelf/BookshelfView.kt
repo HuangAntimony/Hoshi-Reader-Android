@@ -175,6 +175,7 @@ import moe.antimony.hoshi.LocalHoshiUiDependencies
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.content.ContentLanguageProfile
 import moe.antimony.hoshi.epub.BookEntry
+import moe.antimony.hoshi.epub.BookEpubFile
 import moe.antimony.hoshi.epub.BookRepository
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.BookReadingState
@@ -241,7 +242,7 @@ fun BookshelfView(
     val folderScanner = remember(context) { SafImportDirectoryScanner(context.contentResolver) }
     val renameTextState = rememberTextFieldState()
     val renameScrollState = rememberScrollState()
-    var showBulkDeleteConfirmation by remember { mutableStateOf(false) }
+    var bulkDeleteIds by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
     var showCreateShelf by rememberSaveable { mutableStateOf(false) }
     var renameShelfCandidate by remember { mutableStateOf<BookShelf?>(null) }
     var deleteShelfCandidate by remember { mutableStateOf<BookShelf?>(null) }
@@ -369,7 +370,7 @@ fun BookshelfView(
         onCreateShelfForSelectedBooks = {
             booksViewModel.beginShelfCreationMoveForSelectedBooks()
         },
-        onDeleteSelectedBooks = { showBulkDeleteConfirmation = true },
+        onDeleteSelectedBooks = { bulkDeleteIds = ArrayList(uiState.selectedBookIds) },
         onCreateShelf = { showCreateShelf = true },
         onRenameShelf = { renameShelfCandidate = it },
         onRenameSeries = booksViewModel::renameSeries,
@@ -511,16 +512,22 @@ fun BookshelfView(
 
     completionIds?.let { ids ->
         val confirmedIds = remember(ids) { ids.toSet() }
-        val targets = uiState.bookEntries.filter { it.metadata.id in confirmedIds }
+        val targets = remember(uiState.bookEntries, confirmedIds) {
+            uiState.bookEntries.filter { it.metadata.id in confirmedIds }
+        }
         if (targets.isNotEmpty()) {
             val single = targets.singleOrNull()
-            val epubSize by produceState<Long?>(null, single) {
-                value = single?.takeIf { it.metadata.epub != null }?.let { booksViewModel.bookEpubSize(it) }
+            val sizedTargets by produceState<Pair<List<BookEntry>, Map<String, BookEpubFile>>?>(null, targets) {
+                value = targets to booksViewModel.bookEpubFiles(targets)
             }
-            CompletionDateDialog(targets, epubSize, onDismiss = { completionIds = null }) { date, remove ->
+            val files = sizedTargets?.takeIf { it.first == targets }?.second.orEmpty()
+            val epubSize = files.values.takeIf { it.isNotEmpty() }?.sumOf { it.size }
+            CompletionDateDialog(targets, epubSize, onDismiss = { completionIds = null }, removalFiles = files.values.toSet()) { date, remove ->
                 completionIds = null
-                if (completingSelection) booksViewModel.markSelectedBooks(BookshelfMarkAction.Read, date, remove, confirmedIds)
-                else if (single != null) booksViewModel.markRead(single, date, remove)
+                val removeFiles = if (remove) files else emptyMap()
+                if (completingSelection) booksViewModel.markSelectedBooks(BookshelfMarkAction.Read, date, confirmedIds,
+                    removeEpubFiles = removeFiles)
+                else if (single != null) booksViewModel.markRead(single, date, removeFiles[single.metadata.id])
             }
         } else if (uiState.hasLoadedBooks) {
             LaunchedEffect(ids) { completionIds = null }
@@ -585,31 +592,50 @@ fun BookshelfView(
         )
     }
 
-    if (showBulkDeleteConfirmation) {
+    bulkDeleteIds?.let { ids ->
+        val confirmedIds = uiState.selectedBookIds.intersect(ids.toSet())
+        val driveSync = syncSettings.enabled && syncSettings.provider == SyncProvider.Gdrive
+        val localIds = confirmedIds.intersect(uiState.canDeleteLocalBookIds)
+        if (confirmedIds.isEmpty()) {
+            if (uiState.hasLoadedBooks) LaunchedEffect(ids) { bulkDeleteIds = null }
+            return@let
+        }
         AlertDialog(
-            onDismissRequest = { showBulkDeleteConfirmation = false },
+            onDismissRequest = { bulkDeleteIds = null },
             title = {
                 Text(
                     pluralStringResource(
                         R.plurals.bookshelf_bulk_delete_title,
-                        uiState.selectedBookIds.size,
-                        uiState.selectedBookIds.size,
+                        confirmedIds.size,
+                        confirmedIds.size,
                     ),
                 )
             },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        booksViewModel.deleteSelectedBooks()
-                        showBulkDeleteConfirmation = false
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) {
-                    Text(stringResource(R.string.action_delete))
+                Column(Modifier.fillMaxWidth()) {
+                    if (driveSync && localIds.isNotEmpty()) {
+                        TextButton(onClick = {
+                            booksViewModel.deleteSelectedLocalBooks(localIds)
+                            bulkDeleteIds = null
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (localIds.size == confirmedIds.size) stringResource(R.string.sync_delete_local)
+                                else pluralStringResource(R.plurals.bookshelf_bulk_delete_local, localIds.size, localIds.size))
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            booksViewModel.deleteSelectedBooks(confirmedIds)
+                            bulkDeleteIds = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) {
+                        Text(stringResource(if (driveSync) R.string.sync_delete_everywhere else R.string.action_delete))
+                    }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showBulkDeleteConfirmation = false }) {
+                TextButton(onClick = { bulkDeleteIds = null }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },
@@ -1043,7 +1069,8 @@ internal fun BooksTab(
     modifier: Modifier = Modifier,
 ) {
     val visibleSeries = if (state.showSeries) state.seriesCatalog.groups else emptyList()
-    val home = remember(state.shelves, state.sections, state.bookEntries, state.bookProgressById, state.pendingShelfOrder, state.pendingBookOrders, state.showCompleted, state.sortOption, visibleSeries) {
+    val home = remember(state.shelves, state.sections, state.bookEntries, state.bookProgressById, state.pendingShelfOrder,
+        state.pendingBookOrders, state.showCompleted, state.sortOption, state.sortReversed, visibleSeries) {
         bookshelfHomeContent(
             shelves = state.shelves,
             sections = state.sections,
@@ -1054,6 +1081,7 @@ internal fun BooksTab(
             visibleSeries = visibleSeries,
             showCompleted = state.showCompleted,
             sortOption = state.sortOption,
+            sortReversed = state.sortReversed,
         )
     }
     var openSectionKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1074,6 +1102,7 @@ internal fun BooksTab(
             home.series.find { "series:${it.key}" == key }?.section()
         }
     }
+    var openedSectionHadBooks by rememberSaveable(openSectionKey) { mutableStateOf(false) }
     var removeSeriesKey by rememberSaveable { mutableStateOf<String?>(null) }
     var renameSeriesKey by rememberSaveable { mutableStateOf<String?>(null) }
     var resetOrderShelf by remember(openSectionKey) { mutableStateOf<BookShelf?>(null) }
@@ -1102,9 +1131,14 @@ internal fun BooksTab(
         if (searchActive) keyboard?.hide()
         openSectionKey = key
     }
-    LaunchedEffect(openSectionKey, openedSection, state.hasLoadedBooks) {
-        if (state.hasLoadedBooks && !atHome && openedSection == null) {
+    val openedSectionHasBooks = openedSection?.books?.isNotEmpty()
+    LaunchedEffect(openSectionKey, openedSectionHasBooks, state.hasLoadedBooks) {
+        if (!state.hasLoadedBooks || atHome) return@LaunchedEffect
+        if (openedSectionHasBooks == null || (openedSectionHadBooks && !openedSectionHasBooks)) {
+            expandedMenu = null
             openSectionKey = null
+        } else if (openedSectionHasBooks) {
+            openedSectionHadBooks = true
         }
     }
     BackHandler(enabled = searchVisible || state.isSelecting || openedSection != null || expandedMenu != null) {
@@ -1926,17 +1960,18 @@ private fun BookGridCell(
                 coverSource = coverSource,
                 coverMode = coverMode,
                 neutralFallback = neutralFallback,
+                dimmed = isSelecting && !isSelected,
             )
-            if (!isSelecting && (entry.metadata.completed?.value != null || isBookCompleted(progress))) {
+            if (!listLayout && !isSelecting && (entry.metadata.completed?.value != null || isBookCompleted(progress))) {
                 Icon(
                     imageVector = Icons.Rounded.CheckCircle,
                     contentDescription = stringResource(R.string.bookshelf_read),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(if (listLayout) 2.dp else 8.dp)
+                        .padding(8.dp)
                         .background(hoshiSurfaces.page, RoundedCornerShape(100))
-                        .size(if (listLayout) 20.dp else 28.dp),
+                        .size(28.dp),
                 )
             }
         },

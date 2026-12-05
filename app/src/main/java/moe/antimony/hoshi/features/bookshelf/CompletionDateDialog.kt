@@ -41,6 +41,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.BookEntry
+import moe.antimony.hoshi.epub.BookEpubFile
 import moe.antimony.hoshi.ui.HoshiAlertDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -49,6 +50,7 @@ internal fun CompletionDateDialog(
     entries: List<BookEntry>,
     epubSize: Long?,
     onDismiss: () -> Unit,
+    removalFiles: Set<BookEpubFile> = emptySet(),
     onConfirm: (date: Long, removeEpub: Boolean) -> Unit,
 ) {
     val single = entries.singleOrNull()
@@ -58,7 +60,7 @@ internal fun CompletionDateDialog(
     val initialDay = stored?.takeUnless { it == 0L }?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() } ?: today
     var epochDay by rememberSaveable(initialDay) { mutableLongStateOf(initialDay.toEpochDay()) }
     var unknown by rememberSaveable(stored) { mutableStateOf(stored == 0L) }
-    var remove by rememberSaveable(single?.metadata?.id) { mutableStateOf(false) }
+    var remove by rememberSaveable(single?.metadata?.id, removalFiles) { mutableStateOf(false) }
     var picking by rememberSaveable { mutableStateOf(false) }
     val day = LocalDate.ofEpochDay(epochDay)
     if (picking) {
@@ -100,8 +102,9 @@ internal fun CompletionDateDialog(
                         }
                     }
                     CompletionCheckbox(stringResource(R.string.bookshelf_completion_unknown), unknown) { unknown = it }
-                    if (single != null && epubSize != null) {
-                        CompletionCheckbox(stringResource(R.string.bookshelf_remove_epub), remove) { remove = it }
+                    if (epubSize != null) {
+                        val label = if (single != null) R.string.bookshelf_remove_epub else R.string.bookshelf_remove_epubs
+                        CompletionCheckbox(stringResource(label), remove) { remove = it }
                         Text(
                             stringResource(R.string.bookshelf_remove_epub_hint, Formatter.formatShortFileSize(LocalContext.current, epubSize)),
                             style = MaterialTheme.typography.bodySmall,

@@ -345,6 +345,9 @@ internal fun BookshelfViewSheet(
                 ViewChoice(R.string.bookshelf_sort_books, BookSortOption.entries, settings.sortOption, {
                     if (it == BookSortOption.Recent) R.string.bookshelf_sort_recent else R.string.bookshelf_sort_title
                 }) { value -> onSettingsChange { it.copy(sortOption = value) } }
+                ViewToggle(R.string.bookshelf_sort_reverse, settings.sortReversed) {
+                    onSettingsChange { it.copy(sortReversed = !it.sortReversed) }
+                }
                 ViewChoice(R.string.bookshelf_covers, BookshelfCoverMode.entries, settings.coverMode, {
                     when (it) {
                         BookshelfCoverMode.Show -> R.string.bookshelf_cover_mode_show

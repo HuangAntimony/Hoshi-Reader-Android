@@ -31,6 +31,7 @@ internal fun bookshelfHomeContent(
     sortOption: BookSortOption = BookSortOption.Recent,
     pendingBookOrders: Map<BookShelf, List<String>?> = emptyMap(),
     visibleSeries: List<BookSeriesGroup> = emptyList(),
+    sortReversed: Boolean = false,
 ): BookshelfHomeContent {
     val shelvesByKey = shelves.associateBy { it.name.syncKey() }
     val orderedShelves = if (pendingOrder != null &&
@@ -46,8 +47,13 @@ internal fun bookshelfHomeContent(
     val completed = if (showCompleted) {
         val finished = books.filter { it.metadata.completed?.value != null || isBookCompleted(progressById[it.metadata.id] ?: 0.0) }
         if (sortOption == BookSortOption.Recent) {
-            finished.sortedByDescending { it.metadata.completed?.value?.takeUnless { date -> date == 0L } }
-        } else finished
+            val (dated, unknown) = finished.partition { (it.metadata.completed?.value ?: 0L) != 0L }
+            val dateOrder = compareByDescending<BookEntry> { it.metadata.completed?.value }
+            dated.sortedWith(if (sortReversed) dateOrder.reversed() else dateOrder) +
+                unknown.sortedBooks(BookSortOption.Recent, sortReversed = false)
+        } else {
+            finished.sortedBooks(sortOption, sortReversed)
+        }
     } else {
         emptyList()
     }
@@ -61,13 +67,21 @@ internal fun bookshelfHomeContent(
                 title = shelf.name, books = emptyList(), shelfName = shelf.name,
             )
             val pending = pendingBookOrders[shelf]
-            BookshelfHomeShelf(shelf, if (pending == null) section else section.copy(books = section.books.inShelfBookOrder(pending)))
+            val displayedSection = if (pending == null) section else section.copy(
+                books = section.books.sortedBooks(sortOption, sortReversed).inShelfBookOrder(pending),
+            )
+            BookshelfHomeShelf(shelf, displayedSection)
         },
-        series = if (sortOption == BookSortOption.Recent) {
-            // The catalog is already in name order, which the stable sort preserves for ties.
-            visibleSeries.map { group -> group to group.books.maxOfOrNull { it.metadata.lastAccess } }
-                .sortedByDescending { it.second }.map { it.first }
-        } else visibleSeries,
+        series = when (sortOption) {
+            BookSortOption.Recent -> {
+                // The catalog is already in name order, which the stable sort preserves for ties.
+                val accessOrder = if (sortReversed) naturalOrder<Double>() else reverseOrder<Double>()
+                visibleSeries.map { group -> group to group.books.maxOfOrNull { it.metadata.lastAccess } }
+                    .sortedWith(compareBy(nullsLast(accessOrder)) { it.second })
+                    .map { it.first }
+            }
+            BookSortOption.Title -> if (sortReversed) visibleSeries.asReversed() else visibleSeries
+        },
         completed = completed.takeIf { it.isNotEmpty() }?.let {
             BookshelfSectionModel("Completed", it, titleRes = R.string.bookshelf_section_completed, isCollapsible = true)
         },

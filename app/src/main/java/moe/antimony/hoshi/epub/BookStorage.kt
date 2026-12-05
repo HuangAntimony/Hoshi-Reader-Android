@@ -5,6 +5,10 @@ import android.content.ContentResolver
 import android.net.Uri
 import kotlinx.serialization.Serializable
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.attribute.BasicFileAttributes
+import java.nio.file.attribute.FileTime
 import java.util.UUID
 
 @Serializable
@@ -100,6 +104,15 @@ data class BookEntry(
 ) {
     val displayTitle: String
         get() = metadata.displayTitle.ifBlank { root.name }
+}
+
+internal data class BookEpubFile(val file: File, val size: Long, val modified: FileTime, val fileKey: Any?)
+
+internal fun File.readBookEpubFile(): BookEpubFile? = try {
+    val attributes = Files.readAttributes(toPath(), BasicFileAttributes::class.java)
+    if (attributes.isRegularFile) BookEpubFile(this, attributes.size(), attributes.lastModifiedTime(), attributes.fileKey()) else null
+} catch (_: IOException) {
+    null
 }
 
 data class BookReadingState(

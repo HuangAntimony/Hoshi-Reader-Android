@@ -1,11 +1,13 @@
 package moe.antimony.hoshi.features.sync
 
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -17,11 +19,13 @@ import moe.antimony.hoshi.di.FilesDir
 import moe.antimony.hoshi.di.IoDispatcher
 import moe.antimony.hoshi.epub.preservingLocalSeries
 import moe.antimony.hoshi.epub.BookEntry
+import moe.antimony.hoshi.epub.BookEpubFile
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookRepository
 import moe.antimony.hoshi.epub.EpubBookParser
 import moe.antimony.hoshi.epub.Bookmark
 import moe.antimony.hoshi.epub.ReadingSessions
+import moe.antimony.hoshi.epub.readBookEpubFile
 import moe.antimony.hoshi.epub.SasayakiPlaybackData
 import moe.antimony.hoshi.epub.writeBookJson
 import moe.antimony.hoshi.epub.writeBookCoverThumbnail
@@ -370,19 +374,20 @@ class SyncStorage @Inject constructor(
         saveChanges()
     }
 
-    suspend fun removeBookEpub(entry: BookEntry) = books.workRegistry.delete(entry.root) {
+    internal suspend fun removeBookEpub(entry: BookEntry, expected: BookEpubFile? = null): Boolean = books.workRegistry.delete(entry.root) {
         transaction {
             val root = entry.root
-            val metadata = books.loadMetadata(root) ?: return@transaction
-            if (metadata.id != entry.metadata.id || metadata.epub == null) return@transaction
-            if (!metadata.epubRemoved && (metadata.completed?.value == null || metadata.epub != entry.metadata.epub)) return@transaction
+            val metadata = books.loadMetadata(root) ?: return@transaction false
+            if (metadata.id != entry.metadata.id || metadata.epub == null) return@transaction false
+            if (!metadata.epubRemoved && (metadata.completed?.value == null || metadata.epub != entry.metadata.epub)) return@transaction false
+            if (expected != null && !metadata.epubRemoved && books.epubFile(root, metadata)?.readBookEpubFile() != expected) return@transaction false
             prepareBook(root)
             // Keep the exact payload path until cleanup completes. On interruption, a shelf
             // load or sync resumes this intent before publishing the book again.
             val removing = metadata.copy(epubRemoved = true)
             if (!metadata.epubRemoved) sidecars.saveMetadata(root, removing)
             finishEpubRemoval(root, removing, resuming = metadata.epubRemoved)
-            Unit
+            true
         }
     }
 
@@ -455,16 +460,39 @@ class SyncStorage @Inject constructor(
         }
     }
 
-    suspend fun deleteLocalBook(key: String) = books.workRegistry.delete(bookDirectory(key)) {
+    suspend fun deleteLocalBook(entry: BookEntry) = books.workRegistry.delete(entry.root) {
         transaction {
-            val root = bookDirectory(key)
+            val root = entry.root
+            val key = root.name.syncKey()
             val metadata = books.loadMetadata(root) ?: return@transaction
-            if (metadata.epub == null || metadata.epubRemoved) return@transaction
-            books.epubFile(root, metadata)?.let { Files.deleteIfExists(it.toPath()) }
-            sidecars.saveMetadata(root, metadata.copy(epub = null))
-            updateRecord(key) { it.copy(sources = it.sources - SyncFileType.epub) }
-            save()
-            notifyBooksChanged()
+            val record = state.books[key] ?: return@transaction
+            if (metadata.id != entry.metadata.id || metadata.epub == null || metadata.epubRemoved ||
+                metadata.epub != entry.metadata.epub || !record.hasCurrentRemoteEpub
+            ) return@transaction
+            withContext(NonCancellable) {
+                val epub = books.epubFile(root, metadata)
+                // Persist the ability to download before changing the metadata or removing the bytes.
+                updateRecord(key) { it.copy(sources = it.sources - SyncFileType.epub) }
+                try {
+                    save()
+                } catch (error: IOException) {
+                    updateRecord(key) { record }
+                    throw error
+                }
+                sidecars.saveMetadata(root, metadata.copy(epub = null))
+                try {
+                    epub?.let { Files.deleteIfExists(it.toPath()) }
+                } catch (error: IOException) {
+                    try {
+                        sidecars.saveMetadata(root, metadata)
+                    } catch (restoreError: IOException) {
+                        error.addSuppressed(restoreError)
+                    }
+                    throw error
+                } finally {
+                    notifyBooksChanged()
+                }
+            }
         }
     }
 

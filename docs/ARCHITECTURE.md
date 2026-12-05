@@ -269,10 +269,13 @@ Validation guidance and failure injection methods are in
   Book order within each custom shelf lives in `Books/shelf_orders.json` and syncs
   via `SyncShelves.orders`. Each shelf owns a timestamped list of normalized book
   folder keys. Reset publishes a timestamped null. A drop checks the membership
-  and order version under the storage lock before saving. Unranked members follow
-  the active library sort.
+  and order version under the storage lock before saving. Library sort direction
+  applies to unranked members and series cards. Saved shelf ranks stay first in
+  their stored order, and series members keep their volume order.
 - `BookshelfHomeContent` projects the loaded library into the overview and shelf
   details, including empty custom shelves and the pending order after a drop.
+  A detail that loses its last book returns to the overview. Empty named shelves
+  remain available to open and import into.
   The home grid uses the ViewModel's shelf expansion state, with Reading expanded
   in a new ViewModel until the user collapses it. Collapsed Shelves and Series
   use the same compact row of stacked covers. Only the overview has a search entry,
@@ -354,6 +357,11 @@ Validation guidance and failure injection methods are in
   sidecars. `SyncStorage` owns the removal intent, EPUB and transcript cleanup,
   retained cover and sync file tombstone. The tombstone distinguishes this state
   from an ordinary downloadable placeholder. Reimport supplies a new file version.
+  Completion confirmation snapshots each local EPUB version along with its size.
+  `SyncStorage` rechecks that version under the storage lock before recording the
+  removal intent. Local-only deletion rechecks the book identity, EPUB path and
+  published version. It clears the source stamp before switching to cloud-only
+  metadata and unlinking the local file so the remote copy remains downloadable.
 - Sidecars preserve iOS contracts. Bookmark dates use the Apple reference epoch;
   sync/session timestamps use Unix milliseconds. Provider conversion belongs
   at the sync boundary. JSON uses Kotlin Serialization or Moshi. Compatibility

@@ -222,6 +222,14 @@ fun settingsGroups(): List<List<SettingsRowModel>> = listOf(
     ),
 )
 
+internal fun List<BookEntry>.sortedBooks(sortOption: BookSortOption, sortReversed: Boolean): List<BookEntry> {
+    val order: Comparator<BookEntry> = when (sortOption) {
+        BookSortOption.Recent -> compareByDescending { it.metadata.lastAccess }
+        BookSortOption.Title -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.displayTitle }
+    }
+    return sortedWith(if (sortReversed) order.reversed() else order)
+}
+
 internal fun List<BookEntry>.inShelfBookOrder(folders: List<String>?): List<BookEntry> {
     if (folders.isNullOrEmpty()) return this
     val ranks = folders.mapIndexed { index, folder -> folder.syncKey() to index }.toMap()
@@ -234,24 +242,19 @@ fun bookshelfSections(
     progressById: Map<String, Double> = emptyMap(),
     showReading: Boolean = false,
     sortOption: BookSortOption = BookSortOption.Recent,
+    sortReversed: Boolean = false,
 ): List<BookshelfSectionModel> {
     if (entries.isEmpty()) return emptyList()
 
     val entriesById = entries.associateBy { it.metadata.id }
     val sections = mutableListOf<BookshelfSectionModel>()
-    fun List<BookEntry>.sortedForShelf(): List<BookEntry> =
-        when (sortOption) {
-            BookSortOption.Recent -> sortedByDescending { it.metadata.lastAccess }
-            BookSortOption.Title -> sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.displayTitle })
-        }
-
     if (showReading) {
         val reading = entries
             .filter { entry ->
                 val progress = progressById[entry.metadata.id] ?: 0.0
                 entry.metadata.completed?.value == null && progress > 0.0 && !isBookCompleted(progress)
             }
-            .sortedForShelf()
+            .sortedBooks(sortOption, sortReversed)
         if (reading.isNotEmpty()) {
             sections += BookshelfSectionModel(
                 title = "Reading",
@@ -264,7 +267,7 @@ fun bookshelfSections(
     }
 
     shelves.forEach { shelf ->
-        val sorted = shelf.bookIds.mapNotNull(entriesById::get).sortedForShelf()
+        val sorted = shelf.bookIds.mapNotNull(entriesById::get).sortedBooks(sortOption, sortReversed)
         val books = sorted.inShelfBookOrder(shelf.bookOrder?.value)
         sections += BookshelfSectionModel(
             title = shelf.name,
@@ -277,7 +280,7 @@ fun bookshelfSections(
     val shelvedIds = shelves.flatMapTo(mutableSetOf()) { it.bookIds }
     val unshelved = entries
         .filterNot { it.metadata.id in shelvedIds }
-        .sortedForShelf()
+        .sortedBooks(sortOption, sortReversed)
     if (unshelved.isNotEmpty()) {
         sections += BookshelfSectionModel("Unshelved", unshelved, titleRes = R.string.bookshelf_section_unshelved)
     }

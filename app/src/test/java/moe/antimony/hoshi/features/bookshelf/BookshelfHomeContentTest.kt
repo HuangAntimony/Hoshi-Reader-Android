@@ -4,8 +4,10 @@ import java.io.File
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookShelf
+import moe.antimony.hoshi.epub.BookSortOption
 import moe.antimony.hoshi.epub.SeriesLibrary
 import moe.antimony.hoshi.epub.StoredSeries
+import moe.antimony.hoshi.features.sync.Timestamped
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -45,6 +47,36 @@ class BookshelfHomeContentTest {
     }
 
     @Test
+    fun pendingBookRanksTakePriorityOverReversedAutomaticOrder() {
+        val books = listOf(book("a", "Alpha"), book("b", "Bravo"), book("c", "Charlie"), book("d", "Delta"))
+        val shelf = BookShelf("Novels", listOf("a", "b", "c", "d"), bookOrder = Timestamped(1, listOf("b", "a")))
+        val sections = bookshelfSections(books, listOf(shelf), sortOption = BookSortOption.Title, sortReversed = true)
+        val home = bookshelfHomeContent(
+            listOf(shelf), sections, books, emptyMap(), null, false,
+            sortOption = BookSortOption.Title,
+            pendingBookOrders = mapOf(shelf to listOf("a", "c")),
+            sortReversed = true,
+        )
+
+        assertEquals(listOf("a", "c", "d", "b"), home.shelves.single().section.books.map { it.metadata.id })
+    }
+
+    @Test
+    fun reversedRecentReordersBothReadingAndUnshelvedBooks() {
+        val books = listOf(
+            book("new", "Alpha", lastAccess = 30.0),
+            book("old", "Bravo", lastAccess = 10.0),
+            book("middle", "Charlie", lastAccess = 20.0),
+        )
+        val progress = mapOf("new" to 0.3, "old" to 0.2, "middle" to 0.4)
+        val sections = bookshelfSections(books, progressById = progress, showReading = true, sortReversed = true)
+
+        val expected = listOf("old", "middle", "new")
+        assertEquals(expected, sections.single { it.isReading }.books.map { it.metadata.id })
+        assertEquals(expected, sections.single { !it.isReading }.books.map { it.metadata.id })
+    }
+
+    @Test
     fun completedShortcutKeepsBookMembershipAndRespectsVisibility() {
         val finished = book("finished", "Finished")
         val partial = book("partial", "Partial")
@@ -66,7 +98,7 @@ class BookshelfHomeContentTest {
     @Test
     fun explicitCompletionsUseTheirDateAndOnlyDisappearFromUnshelvedWhenShown() {
         fun dated(id: String, day: Long) = book(id, id).let {
-            it.copy(metadata = it.metadata.copy(completed = moe.antimony.hoshi.features.sync.Timestamped(100, day)))
+            it.copy(metadata = it.metadata.copy(completed = Timestamped(100, day)))
         }
         val newest = dated("newest", 20)
         val oldest = dated("oldest", 10)
@@ -78,6 +110,50 @@ class BookshelfHomeContentTest {
         assertEquals(listOf(newest, oldest, unknown), home(true).completed?.books)
         assertEquals(listOf(unread), home(true).unshelved?.books)
         assertEquals(all.toSet(), home(false).unshelved?.books?.toSet())
+    }
+
+    @Test
+    fun reversedRecentChangesDatedCompletionsAndKeepsUnknownDatesLastByLatestAccess() {
+        val books = listOf(
+            book("unknown-old", "Delta", lastAccess = 30.0, completionDate = 0),
+            book("new", "Bravo", lastAccess = 10.0, completionDate = 200),
+            book("unknown-new", "Charlie", lastAccess = 40.0),
+            book("old", "Alpha", lastAccess = 20.0, completionDate = 100),
+        )
+        val progress = mapOf("unknown-new" to 1.0)
+        fun completed(option: BookSortOption, reversed: Boolean) =
+            bookshelfHomeContent(
+                emptyList(), emptyList(), books, progress, null, true, sortOption = option, sortReversed = reversed,
+            ).completed?.books?.map { it.metadata.id }
+
+        assertEquals(listOf("new", "old", "unknown-new", "unknown-old"), completed(BookSortOption.Recent, false))
+        assertEquals(listOf("old", "new", "unknown-new", "unknown-old"), completed(BookSortOption.Recent, true))
+        assertEquals(listOf("unknown-old", "unknown-new", "new", "old"), completed(BookSortOption.Title, true))
+    }
+
+    @Test
+    fun reversedSeriesCardsFollowTheSortOptionAndRetainVolumeOrder() {
+        val groups = listOf(
+            BookSeriesGroup("alpha", "Alpha", listOf(book("a", "Alpha 1", lastAccess = 20.0))),
+            BookSeriesGroup("bravo", "Bravo", listOf(book("b", "Bravo 1", lastAccess = 20.0))),
+            BookSeriesGroup("charlie", "Charlie", listOf(book("c", "Charlie 1", lastAccess = 40.0))),
+            BookSeriesGroup("delta", "Delta", listOf(
+                book("d1", "Delta 1", lastAccess = 5.0),
+                book("d2", "Delta 2", lastAccess = 30.0),
+            )),
+        )
+        val books = groups.flatMap { it.books }
+        fun series(option: BookSortOption, reversed: Boolean) =
+            bookshelfHomeContent(
+                emptyList(), emptyList(), books, emptyMap(), null, false,
+                sortOption = option, visibleSeries = groups, sortReversed = reversed,
+            ).series
+
+        val recent = series(BookSortOption.Recent, true)
+        assertEquals(listOf("charlie", "delta", "alpha", "bravo"), series(BookSortOption.Recent, false).map { it.key })
+        assertEquals(listOf("alpha", "bravo", "delta", "charlie"), recent.map { it.key })
+        assertEquals(listOf("d1", "d2"), recent.single { it.key == "delta" }.books.map { it.metadata.id })
+        assertEquals(listOf("delta", "charlie", "bravo", "alpha"), series(BookSortOption.Title, true).map { it.key })
     }
 
     @Test
@@ -176,6 +252,15 @@ class BookshelfHomeContentTest {
         assertEquals(listOf("Moon archive"), results.shelfMatches.map { it.shelf.name })
     }
 
-    private fun book(id: String, title: String, author: String? = null): BookEntry =
-        BookEntry(File(id), BookMetadata(id = id, title = title, author = author, folder = id, lastAccess = 0.0))
+    private fun book(
+        id: String,
+        title: String,
+        author: String? = null,
+        lastAccess: Double = 0.0,
+        completionDate: Long? = null,
+    ): BookEntry = BookEntry(
+        File(id),
+        BookMetadata(id = id, title = title, author = author, folder = id, lastAccess = lastAccess,
+            completed = completionDate?.let { Timestamped(100, it) }),
+    )
 }

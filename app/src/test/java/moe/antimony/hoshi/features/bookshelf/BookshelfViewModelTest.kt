@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.SeriesLibrary
 import moe.antimony.hoshi.epub.BookEntry
+import moe.antimony.hoshi.epub.BookEpubFile
 import moe.antimony.hoshi.epub.BookReadingState
 import moe.antimony.hoshi.epub.LegacyBookMigrationProgress
 import moe.antimony.hoshi.epub.BookMetadata
@@ -1763,6 +1764,48 @@ class BookshelfViewModelTest {
     }
 
     @Test
+    fun bulkDeleteLocalKeepsUnconfirmedUnpublishedAndCloudOnlyBooks() {
+        val books = listOf("published", "unpublished", "cloud", "unconfirmed").map { id ->
+            bookEntry(id).let { it.copy(metadata = it.metadata.copy(epub = "$id.epub".takeUnless { id == "cloud" })) }
+        }
+        val repository = FakeBookshelfRepository(entries = books, canDeleteLocalBookIds = setOf("published", "unconfirmed"))
+        val vm = BookshelfViewModel(repository, testScope())
+        vm.reloadBookEntries()
+        vm.startSelecting()
+        vm.setShelfBooksSelected(books, true)
+
+        vm.deleteSelectedLocalBooks(setOf("published", "unpublished", "cloud"))
+
+        val result = vm.uiState.value
+        assertEquals(listOf("published"), repository.deletedLocalEntries.map { it.metadata.id })
+        assertEquals(books.map { it.metadata.id }.toSet(), result.bookEntries.map { it.metadata.id }.toSet())
+        assertNull(result.bookEntries.single { it.metadata.id == "published" }.metadata.epub)
+        assertFalse(result.isSelecting)
+    }
+
+    @Test
+    fun bulkMarkReadRemovesOnlyConfirmedLocalEpubs() {
+        val books = listOf("local-a", "local-b", "cloud", "ineligible").map { id ->
+            bookEntry(id).let { it.copy(metadata = it.metadata.copy(epub = "$id.epub".takeUnless { id == "cloud" })) }
+        }
+        val repository = FakeBookshelfRepository(entries = books,
+            readingStateById = books.dropLast(1).associate { it.metadata.id to BookReadingState(canMarkRead = true) })
+        val vm = BookshelfViewModel(repository, testScope())
+        vm.reloadBookEntries()
+        vm.startSelecting()
+        vm.setShelfBooksSelected(books, true)
+
+        val files = books.filter { it.metadata.epub != null }.associate { entry ->
+            entry.metadata.id to BookEpubFile(entry.root.resolve(entry.metadata.epub!!), 12, java.nio.file.attribute.FileTime.fromMillis(1), null)
+        }
+        vm.markSelectedBooks(BookshelfMarkAction.Read, date = 42, removeEpubFiles = files)
+
+        assertEquals(setOf("local-a", "local-b", "cloud"), repository.markedReadEntries.map { it.metadata.id }.toSet())
+        assertEquals(setOf("local-a", "local-b"), repository.removedEpubs.map { it.metadata.id }.toSet())
+        assertFalse(vm.uiState.value.isSelecting)
+    }
+
+    @Test
     fun editingOneArchivedBooksDateDoesNotRewriteItsBookmarkOrRemoveOtherBooks() {
         val book = bookEntry("archived").let {
             it.copy(metadata = it.metadata.copy(epub = null, epubRemoved = true,
@@ -2412,6 +2455,7 @@ class BookshelfViewModelTest {
         val remoteImportError: Throwable? = null,
         val remoteDeleteError: Throwable? = null,
         val localDeleteError: Throwable? = null,
+        val canDeleteLocalBookIds: Set<String> = emptySet(),
         val localUpdateError: Throwable? = null,
         var unreadFailureId: String? = null,
         val localLoadError: Throwable? = null,
@@ -2443,6 +2487,7 @@ class BookshelfViewModelTest {
         val progressLoadRequests = mutableListOf<List<String>>()
         val remoteLoadRequests = mutableListOf<List<String>>()
         val deletedEntries = mutableListOf<BookEntry>()
+        val deletedLocalEntries = mutableListOf<BookEntry>()
         val movedBooks = mutableListOf<Pair<Set<String>, String?>>()
         val createdShelves = mutableListOf<String>()
         val createdShelvesWithBooks = mutableListOf<Triple<String, Set<String>, Boolean>>()
@@ -2478,6 +2523,7 @@ class BookshelfViewModelTest {
                 coverSourcesById = coverSourcesById,
                 shelves = shelves,
                 settings = plan?.settings ?: settings,
+                canDeleteLocalBookIds = canDeleteLocalBookIds,
                 seriesLibrary = savedSeries,
                 seriesCatalog = resolveSeries(plan?.entries ?: entries, savedSeries),
             )
@@ -2544,7 +2590,10 @@ class BookshelfViewModelTest {
             return importBookId
         }
 
-        override suspend fun deleteLocalBook(entry: BookEntry) = Unit
+        override suspend fun deleteLocalBook(entry: BookEntry) {
+            deletedLocalEntries += entry
+            entries = entries.map { if (it.metadata.id == entry.metadata.id) it.copy(metadata = it.metadata.copy(epub = null)) else it }
+        }
 
         override suspend fun deleteBook(entry: BookEntry) {
             localDeleteError?.let { throw it }
@@ -2613,7 +2662,12 @@ class BookshelfViewModelTest {
             return true
         }
 
-        override suspend fun removeBookEpub(entry: BookEntry) { removedEpubs += entry }
+        override suspend fun removeBookEpub(entry: BookEntry, expected: BookEpubFile): Boolean {
+            removedEpubs += entry
+            return true
+        }
+
+        override suspend fun bookEpubFiles(entries: List<BookEntry>): Map<String, BookEpubFile> = emptyMap()
 
         override suspend fun updateCompletionDate(entry: BookEntry, date: Long) { editedDates += entry to date }
 
