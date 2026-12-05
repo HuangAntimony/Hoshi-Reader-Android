@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -43,9 +44,12 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.withSave
@@ -154,7 +158,18 @@ private fun SpineVolumeBookmark(label: String, colors: SpineColors, ink: Boolean
     ) {
         Text(label, color = textColor, fontFamily = FontFamily.Serif, maxLines = 1, softWrap = false,
             style = MaterialTheme.typography.labelLarge, letterSpacing = 0.sp,
-            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 15.sp))
+            autoSize = SpineVolumeTextSize)
+    }
+}
+
+private data object SpineVolumeTextSize : TextAutoSize {
+    private val standard = 15.sp
+    private val smallerSizes = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = standard)
+
+    override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit {
+        // Most volume numbers already fit at full size. This layout also accounts for font scaling.
+        if (!performLayout(constraints, text, standard).hasVisualOverflow) return standard
+        return with(smallerSizes) { getFontSize(constraints, text) }
     }
 }
 
