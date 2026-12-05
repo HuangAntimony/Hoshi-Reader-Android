@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,10 +52,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.size.Size
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.BookEntry
@@ -69,6 +72,7 @@ import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 internal data class BookshelfHomeShelfMenu(val key: String, val phase: ReorderHoldMenuPhase = ReorderHoldMenuPhase.Released)
 
 private val ShelfStackSideInset = 10.dp
+private const val ShelfCardTitleLines = 2
 private const val RearCoverMaxDimensionPx = 256
 private val RearCoverBitmapLimit = Size(RearCoverMaxDimensionPx, RearCoverMaxDimensionPx)
 
@@ -182,9 +186,17 @@ internal fun <T> LazyGridScope.collapsedShelfPreview(
 @Composable
 internal fun shelfCardHeight(width: Dp): Dp {
     val coverHeight = ((width - ShelfStackSideInset * 2) / BookCoverAspectRatio).coerceIn(0.dp, 300.dp)
+    return coverHeight + shelfCardTextHeight()
+}
+
+internal fun TextStyle.bookshelfItemTitle(): TextStyle = copy(fontSize = 15.sp, lineHeight = 22.sp)
+
+@Composable
+private fun shelfCardTextHeight(): Dp {
     val typography = MaterialTheme.typography
+    val title = typography.titleMedium.bookshelfItemTitle()
     return with(LocalDensity.current) {
-        coverHeight + typography.titleMedium.lineHeight.toDp() + typography.bodySmall.lineHeight.toDp()
+        title.lineHeight.toDp() * ShelfCardTitleLines + typography.bodySmall.lineHeight.toDp()
     }
 }
 
@@ -287,8 +299,11 @@ internal fun ShelfCoverStack(
 
 @Composable
 private fun ShelfCardText(name: String, bookCount: Int, detail: String?) {
-    Column {
-        Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Column(Modifier.heightIn(min = shelfCardTextHeight())) {
+        Text(
+            name, style = MaterialTheme.typography.titleMedium.bookshelfItemTitle(),
+            maxLines = ShelfCardTitleLines, overflow = TextOverflow.Ellipsis,
+        )
         val count = pluralStringResource(R.plurals.bookshelf_card_book_count, bookCount, bookCount)
         Text(
             if (detail == null) count else stringResource(R.string.bookshelf_series_detail_count, detail, count),

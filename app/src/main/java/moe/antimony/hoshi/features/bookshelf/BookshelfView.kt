@@ -2028,7 +2028,7 @@ private fun BookshelfBookTitle(
                 Icon(if (archived) Icons.Rounded.Inventory2 else Icons.Rounded.CloudDownload, contentDescription = null, tint = color, modifier = Modifier.fillMaxSize())
             },
         ),
-        style = layoutSpec.bookTitleTextStyle.toTextStyle(),
+        style = layoutSpec.bookTitleTextStyle.toTextStyle().bookshelfItemTitle(),
         fontWeight = layoutSpec.bookTitleFontWeight.toFontWeight(),
         color = color,
         maxLines = maxLines,
