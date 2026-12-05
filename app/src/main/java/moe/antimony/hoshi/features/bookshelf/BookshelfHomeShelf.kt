@@ -114,8 +114,8 @@ internal fun LazyGridScope.seriesShelfSection(
                     ShelfCoverStack(group.books, coverSources, coverMode, compact = false, modifier = cover)
                 }
             }
-            Box(Modifier.fillMaxWidth()) {
-                if (menuOpen && enabled && onRename != null) {
+            if (menuOpen && enabled && onRename != null) {
+                Box(Modifier.fillMaxWidth()) {
                     ShelfFocusMenu(
                         phase = ReorderHoldMenuPhase.Released,
                         onDismiss = { menuOpen = false },
@@ -124,13 +124,13 @@ internal fun LazyGridScope.seriesShelfSection(
                         renameLabel = R.string.bookshelf_rename_series,
                         deleteLabel = R.string.bookshelf_remove_series,
                     ) { card(Modifier.fillMaxSize()) }
-                } else {
-                    card(Modifier.fillMaxSize().combinedClickable(
-                        enabled = enabled, role = Role.Button,
-                        onClick = { onOpen(group) },
-                        onLongClick = if (onRename != null) ({ menuOpen = true }) else null,
-                    ))
                 }
+            } else {
+                card(Modifier.fillMaxSize().combinedClickable(
+                    enabled = enabled, role = Role.Button,
+                    onClick = { onOpen(group) },
+                    onLongClick = if (onRename != null) ({ menuOpen = true }) else null,
+                ))
             }
         }
     } else if (onToggle != null) {
@@ -262,7 +262,7 @@ internal fun ShelfCoverStack(
         modifier = modifier.clearAndSetSemantics {}.padding(horizontal = ShelfStackSideInset * spacingScale),
         contentAlignment = Alignment.Center,
     ) {
-        // aspectRatio fits the face to the tighter of the cell's width and height during measurement.
+        // Size the face once per layer. The cover uses those bounds directly, including for decoding.
         val face = Modifier.aspectRatio(BookCoverAspectRatio)
         if (books.isEmpty()) {
             Box(face.background(hoshiSurfaces.nested, RoundedCornerShape(3.dp)), contentAlignment = Alignment.Center) {
@@ -282,7 +282,7 @@ internal fun ShelfCoverStack(
                         scale(shrink, shrink, pivot = center)
                     }) { this@drawWithContent.drawContent() }
                 }
-                BookCoverCard(
+                SizedBookCoverCard(
                     bookId = book.metadata.id,
                     title = book.displayTitle,
                     author = book.metadata.author,

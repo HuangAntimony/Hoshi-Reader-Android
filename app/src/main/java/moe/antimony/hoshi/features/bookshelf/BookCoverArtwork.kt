@@ -80,6 +80,23 @@ internal fun BookCoverCard(
     neutralFallback: Boolean = false,
     threeDimensional: Boolean = true,
     bitmapLimit: Size? = null,
+) = SizedBookCoverCard(
+    bookId, title, author, coverSource, coverMode,
+    modifier.fillMaxWidth().aspectRatio(BookCoverAspectRatio),
+    neutralFallback, threeDimensional, bitmapLimit,
+)
+
+@Composable
+internal fun SizedBookCoverCard(
+    bookId: String,
+    title: String,
+    author: String?,
+    coverSource: BookCoverSource?,
+    coverMode: BookshelfCoverMode,
+    modifier: Modifier,
+    neutralFallback: Boolean = false,
+    threeDimensional: Boolean = true,
+    bitmapLimit: Size? = null,
 ) {
     val eInk = LocalHoshiEInkMode.current
     val finish = if (threeDimensional) {
@@ -94,7 +111,7 @@ internal fun BookCoverCard(
             .clip(RoundedCornerShape(6.dp))
     }
     BookCoverFace(
-        title, author, coverSource, coverMode, modifier.fillMaxWidth().aspectRatio(BookCoverAspectRatio).then(finish),
+        title, author, coverSource, coverMode, modifier.then(finish),
         fallbackColors = fallbackSpineColors(bookId, coverMode, eInk),
         useGradientForHiddenCover = !neutralFallback && !eInk,
         bitmapLimit = bitmapLimit,
