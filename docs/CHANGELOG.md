@@ -8,8 +8,8 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 ### Added
 
 - Expand **Series** on the Books home to browse books by recurring titles or subtitles, including unnumbered books and separately numbered spin-offs that share a subtitle. Spine bookmarks show recognized volume numbers, inferred first volumes, or part labels such as 上 and 下.
-- Long-press a book or select several books to add them to an existing or new series. Long-press the series card to rename it for current and future volumes or to remove it while keeping its books. Empty series disappear from the picker. Saving a book’s volume updates both the number in the editor and its position in the series.
-- Long-press and drag a book in a custom shelf to preview the new order. In Spines view the cover folds back as you drag, and neighboring spines wrap across rows according to their widths. Release to save the order for Hoshi Drive sync, or use **⋯** to restore the library order.
+- Choose **Edit series** from a book’s menu to change its series or volume, or select several books to add them to an existing or new series. Long-press the series card to rename it for current and future volumes or to remove it while keeping its books. Empty series disappear from the picker. Saving a book’s volume updates both the number in the editor and its position in the series.
+- Long-press and drag a book in a custom shelf to preview the new order. In Spines view the cover folds back as you drag, and neighboring spines wrap across rows according to their widths. Release to save the order for Hoshi Drive sync, or choose **Reset order** from **⋯** to use the library’s sort setting.
 - Choose or edit a completion date, including “Date unknown,” for local books and cloud books with a known length.
 - When marking a local book as finished or editing its completion date, you can remove its EPUB across synced devices while keeping the cover and reading history.
 - In **Spines** view, books share a height that scales with the shelf width, grow thicker with book length up to 250,000 characters, and leave room for two columns of title text even on thin books.

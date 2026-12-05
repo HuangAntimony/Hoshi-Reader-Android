@@ -166,7 +166,7 @@
     <string name="bookshelf_add_to_library">添加到书库</string>
     <string name="bookshelf_move_earlier">前移一位</string>
     <string name="bookshelf_move_later">后移一位</string>
-    <string name="bookshelf_order_reset">恢复书库排序</string>
+    <string name="bookshelf_order_reset">重置顺序</string>
     <string name="bookshelf_order_reset_message">此书架中的书籍将按书库的排序设置显示。如果使用 Hoshi 同步，此更改也会应用到其他设备。</string>
     <string name="bookshelf_order_changed">书架已更新，请按最新顺序重试。</string>
     <string name="bookshelf_home_search">搜索书籍和书架</string>
@@ -227,7 +227,7 @@
     <string name="bookshelf_series_shelf">系列书架</string>
     <string name="bookshelf_section_series">系列</string>
     <string name="bookshelf_series_detail_count" comment="Author or representative book title, followed by the series book count">%1$s · %2$s</string>
-    <string name="bookshelf_series_edit">编辑系列信息</string>
+    <string name="bookshelf_series_edit">编辑系列</string>
     <string name="bookshelf_set_series">设置系列</string>
     <string name="bookshelf_series_search_or_create">搜索或新建系列</string>
     <string name="bookshelf_series_create_format">新建「%1$s」</string>

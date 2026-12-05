@@ -168,7 +168,7 @@
     <string name="bookshelf_add_to_library">Add to library</string>
     <string name="bookshelf_move_earlier">Move earlier</string>
     <string name="bookshelf_move_later">Move later</string>
-    <string name="bookshelf_order_reset">Restore library order</string>
+    <string name="bookshelf_order_reset">Reset order</string>
     <string name="bookshelf_order_reset_message">Books on this shelf will follow the library sort setting. If you use Hoshi Sync, the change also applies to your other devices.</string>
     <string name="bookshelf_order_changed">This shelf changed. Try again with the updated order.</string>
     <string name="bookshelf_home_search">Search books and shelves</string>
@@ -229,7 +229,7 @@
     <string name="bookshelf_series_shelf">Series Shelf</string>
     <string name="bookshelf_section_series">Series</string>
     <string name="bookshelf_series_detail_count" comment="Author or representative book title, followed by the series book count">%1$s · %2$s</string>
-    <string name="bookshelf_series_edit">Edit series information</string>
+    <string name="bookshelf_series_edit">Edit series</string>
     <string name="bookshelf_set_series">Set series</string>
     <string name="bookshelf_series_search_or_create">Find or create a series</string>
     <string name="bookshelf_series_create_format">Create “%1$s”</string>
