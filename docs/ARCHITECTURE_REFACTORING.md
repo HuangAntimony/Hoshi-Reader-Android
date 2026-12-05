@@ -14,10 +14,9 @@ Each slice preserves current behavior except for changes required by the task.
 
 Re-entering an already loaded Books tab can trigger a full local load and remote listing.
 Before skipping it, distinguish ordinary tab changes from backup/restore, library changes made
-outside Books, and a change of sync account or provider. Structural shelf operations such as
-rename and removal still rediscover the library after updating all affected memberships.
-Consider returning the confirmed membership changes from storage. Preserve recovery for partial
-writes, unknown changes and stale shelf orders when narrowing these paths.
+outside Books, and a change of sync account or provider. Book downloads and removals
+also use full refreshes after changing known entries. Preserve recovery for partial
+writes and unknown changes when narrowing these paths.
 
 ### Reduce Compose business orchestration
 

@@ -55,7 +55,9 @@ class BookshelfOrderPersistenceTest {
         try {
             val repo = BookRepository(files)
             val store = SyncStorage(files, repo, Dispatchers.Unconfined)
-            repo.saveShelves(listOf(BookShelf("A", emptyList()), BookShelf("B", emptyList())))
+            val root = repo.createBookDirectory("book")
+            repo.saveMetadata(root, BookMetadata("id", lastAccess = 0.0))
+            repo.saveShelves(listOf(BookShelf("A", listOf("id")), BookShelf("B", emptyList())))
             val before = store.booksChanged.value
             var scheduled = 0
             store.onChange = { scheduled++ }
@@ -63,6 +65,14 @@ class BookshelfOrderPersistenceTest {
             assertEquals(before, store.booksChanged.value)
             assertTrue(store.state.shelvesPending)
             assertEquals(1, scheduled)
+            val edit = checkNotNull(repo.updateShelves { renameShelfList(it, "A", "Renamed") })
+            val savedBook = edit.changedBooks.getValue("id")
+            assertEquals(repo.loadMetadata(root), savedBook.metadata)
+            assertEquals(true, savedBook.metadata.shelves?.get("Renamed")?.value)
+            assertEquals(false, savedBook.metadata.shelves?.get("A")?.value)
+            assertEquals(repo.loadShelves(), edit.shelves)
+            assertEquals(before, store.booksChanged.value)
+            assertEquals(3, scheduled) // Membership and shelf list both queue sync.
             val persisted = store.loadShelves()
             store.applyShelves(persisted.copy(shelves = persisted.shelves + ("New" to Timestamped(12L, 2))))
             assertTrue(store.booksChanged.value > before)

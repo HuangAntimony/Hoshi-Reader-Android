@@ -305,9 +305,12 @@ Validation guidance and failure injection methods are in
   dragging entire shelves outside selection mode. Custom shelf details use one keyed grid item per book in every layout.
   Each spine spans its measured thickness so the preview and saved order use the same row packing. A drop immediately projects the
   pending order for that shelf version until the stored order is published. Successful local
-  reorders schedule sync and notify Books to reread the two order tables. A stale drop or a
-  different set of stored shelves requires a full refresh. Applying external shelf changes
-  retains the library-wide invalidation.
+  reorders schedule sync and notify Books to reread the two order tables.
+  Local shelf creation, removal, rename and creation with a move publish the saved
+  shelf list and changed memberships together. Storage schedules sync without a
+  second Books invalidation for these edits. Shelf order and membership tombstone
+  writes stay under the storage lock. A stale snapshot, a failed write that may
+  have partially applied, or external shelf changes still trigger full discovery.
   The view sheet reads the current library settings. Each control updates its field
   through `BookshelfSettingsRepository` in tap order. In-flight library loads
   preserve view settings committed since the load began.

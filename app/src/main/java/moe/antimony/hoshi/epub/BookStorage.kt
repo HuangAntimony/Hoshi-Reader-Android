@@ -106,6 +106,14 @@ data class BookEntry(
         get() = metadata.displayTitle.ifBlank { root.name }
 }
 
+internal enum class ShelfChange { Order, LocalEdit, Library }
+
+internal data class SavedShelfEdit(
+    val previous: List<BookShelf>,
+    val shelves: List<BookShelf>,
+    val changedBooks: Map<String, BookEntry>,
+)
+
 internal data class BookEpubFile(val file: File, val size: Long, val modified: FileTime, val fileKey: Any?)
 
 internal fun File.readBookEpubFile(): BookEpubFile? = try {

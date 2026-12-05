@@ -32,6 +32,7 @@ import kotlinx.coroutines.sync.withLock
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.SeriesLibrary
 import moe.antimony.hoshi.epub.BookEntry
+import moe.antimony.hoshi.epub.SavedShelfEdit
 import moe.antimony.hoshi.epub.BookEpubFile
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.LegacyBookMigrationProgress
@@ -608,9 +609,8 @@ internal class BookshelfViewModel private constructor(
 
     fun createShelf(name: String) {
         launchBookshelfOperation {
-            repository.createShelf(name)
+            saveShelfEdit { repository.createShelf(name) }
             setShelfExpanded(CustomShelvesCollapseKey, true)
-            reloadBookEntriesSync()
         }
     }
 
@@ -671,8 +671,7 @@ internal class BookshelfViewModel private constructor(
 
     fun deleteShelf(name: String) {
         launchBookshelfOperation {
-            repository.deleteShelf(name)
-            reloadBookEntriesSync()
+            saveShelfEdit { repository.deleteShelf(name) }
         }
     }
 
@@ -680,8 +679,7 @@ internal class BookshelfViewModel private constructor(
         val trimmedName = newName.trim().syncKey()
         if (trimmedName.isEmpty()) return
         launchBookshelfOperation {
-            repository.renameShelf(oldName, trimmedName)
-            reloadBookEntriesSync()
+            saveShelfEdit { repository.renameShelf(oldName, trimmedName) }
         }
     }
 
@@ -984,8 +982,8 @@ internal class BookshelfViewModel private constructor(
         if (_uiState.value.shelfCreationMoveStatus is ShelfCreationMoveStatus.Submitting) return
         _uiState.update { it.copy(shelfCreationMoveStatus = ShelfCreationMoveStatus.Submitting) }
         workScope.launch {
-            val updatedShelves = try {
-                repository.createShelfAndMoveBooks(trimmedName, bookIds)
+            val saved = try {
+                saveShelfEdit { repository.createShelfAndMoveBooks(trimmedName, bookIds) }
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 _uiState.update {
@@ -997,7 +995,7 @@ internal class BookshelfViewModel private constructor(
                 }
                 return@launch
             }
-            if (updatedShelves == null) {
+            if (saved == null) {
                 _uiState.update {
                     it.copy(
                         shelfCreationMoveStatus = ShelfCreationMoveStatus.Failed(
@@ -1009,15 +1007,6 @@ internal class BookshelfViewModel private constructor(
             }
             _uiState.update { state ->
                 state.copy(
-                    shelves = updatedShelves,
-                    sections = bookshelfSections(
-                        entries = state.bookEntries,
-                        shelves = updatedShelves,
-                        progressById = state.bookProgressById,
-                        showReading = state.showReading,
-                        sortOption = state.sortOption,
-                        sortReversed = state.sortReversed,
-                    ),
                     isSelecting = if (clearSelectionOnSuccess) false else state.isSelecting,
                     selectedBookIds = if (clearSelectionOnSuccess) emptySet() else state.selectedBookIds,
                     shelfExpansionState = state.shelfExpansionState + (CustomShelvesCollapseKey to true),
@@ -1174,6 +1163,37 @@ internal class BookshelfViewModel private constructor(
 
     private suspend fun loadBookEntries(sortOption: BookSortOption): BookshelfLoadResult =
         repository.loadBooks(sortOption, ::showLegacyBookMigrationProgress, _uiState.value::seriesForReload)
+
+    private suspend fun saveShelfEdit(save: suspend () -> SavedShelfEdit?): SavedShelfEdit? = editRefreshMutex.withLock {
+        val generation = reloadGeneration
+        val edit = try {
+            save()
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            recoverLibraryAfterWriteFailure(error)
+            throw error
+        } ?: return@withLock null
+
+        while (generation == reloadGeneration && !libraryReloadRequired && !importInProgress && returningBookLoads.isEmpty()) {
+            val state = _uiState.value
+            if (!state.hasLoadedBooks) break
+            val updated = withContext(calculationContext) { state.withShelfEdit(edit) } ?: break
+            if (generation == reloadGeneration && !libraryReloadRequired && !importInProgress &&
+                returningBookLoads.isEmpty() && _uiState.compareAndSet(state, updated)
+            ) return@withLock edit
+        }
+        if (importInProgress) reloadAfterImport = true else reloadBookEntriesSync()
+        edit
+    }
+
+    private suspend fun recoverLibraryAfterWriteFailure(error: Exception) {
+        try {
+            if (importInProgress) reloadAfterImport = true else reloadBookEntriesSync()
+        } catch (refreshError: Exception) {
+            if (refreshError is CancellationException) throw refreshError
+            if (refreshError !== error) error.addSuppressed(refreshError)
+        }
+    }
 
     private suspend fun refreshShelfOrder() = editRefreshMutex.withLock {
         val generation = reloadGeneration

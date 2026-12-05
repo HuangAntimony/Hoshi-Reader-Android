@@ -88,7 +88,7 @@ class BookRepository private constructor(
 
     internal val storageLock get() = statisticsStore.storageLock
     var onBookChange: (suspend (String, moe.antimony.hoshi.features.sync.SyncFileType?) -> Unit)? = null
-    var onShelvesChange: (suspend (orderOnly: Boolean) -> Unit)? = null
+    internal var onShelvesChange: (suspend (ShelfChange) -> Unit)? = null
 
     val currentBookFile: File get() = fileDataSource.currentBookFile
 
@@ -334,13 +334,13 @@ class BookRepository private constructor(
             .sortedWith(compareBy({ it.value.value }, { it.key }))
             .map { it.key }
 
-    internal suspend fun updateShelves(transform: (List<BookShelf>) -> List<BookShelf>?): List<BookShelf>? =
+    internal suspend fun updateShelves(transform: (List<BookShelf>) -> List<BookShelf>?): SavedShelfEdit? =
         storageLock.withLock {
             val list = loadShelfList() // Legacy shelf migration must precede the membership snapshot.
             val entries = loadShelfMemberEntries()
-            val updated = transform(resolveShelves(list, entries.map { it.metadata })) ?: return@withLock null
-            writeShelves(updated, entries)
-            updated
+            val previous = resolveShelves(list, entries.map { it.metadata })
+            val updated = transform(previous) ?: return@withLock null
+            writeShelves(updated, entries, previous)
         }
 
     /** A missing destination leaves a valid import in the library and is reported by the caller. */
@@ -404,7 +404,7 @@ class BookRepository private constructor(
         val updated = old.toMutableMap()
         updateShelfIndexes(updated, names.map(storedNamesByKey::getValue), System.currentTimeMillis())
         saveShelfList(updated)
-        onShelvesChange?.invoke(true)
+        onShelvesChange?.invoke(ShelfChange.Order)
         true
     }
 
@@ -426,16 +426,23 @@ class BookRepository private constructor(
         if (orders[name]?.value == order) return@withLock true
         orders.updateBookOrder(name, order, System.currentTimeMillis())
         sidecarDataSource.saveShelfOrders(fileDataSource.booksDirectory, orders)
-        onShelvesChange?.invoke(true)
+        onShelvesChange?.invoke(ShelfChange.Order)
         true
     }
 
     private suspend fun loadShelfMemberEntries(): List<BookEntry> =
         loadAllBooks().mapNotNull { root -> loadMetadata(root)?.let { BookEntry(root, it) } }
 
-    suspend fun saveShelves(shelves: List<BookShelf>) = storageLock.withLock { writeShelves(shelves) }
+    suspend fun saveShelves(shelves: List<BookShelf>) = storageLock.withLock {
+        writeShelves(shelves)
+        Unit
+    }
 
-    private suspend fun writeShelves(shelves: List<BookShelf>, entries: List<BookEntry>? = null) {
+    private suspend fun writeShelves(
+        shelves: List<BookShelf>,
+        entries: List<BookEntry>? = null,
+        previous: List<BookShelf>? = null,
+    ): SavedShelfEdit? {
         val normalized = shelves.map { it.copy(name = it.name.syncKey()) }
         val order = normalized.map { it.name }
         val names = order.toSet()
@@ -456,17 +463,26 @@ class BookRepository private constructor(
         if (oldNames != order) updateShelfIndexes(list, order, now)
         val membersByShelf = normalized.associate { it.name to it.bookIds.toHashSet() }
         val affectedNames = oldNames.toSet() + names
+        val changedBooks = mutableMapOf<String, BookEntry>()
         for ((root, metadata) in entries ?: loadShelfMemberEntries()) {
             val memberships = metadata.shelves.orEmpty().toMutableMap()
             for (name in affectedNames) {
                 val member = membersByShelf[name]?.contains(metadata.id) == true
                 if ((memberships[name]?.value ?: false) != member) memberships[name] = Timestamped(now, member)
             }
-            if (memberships != metadata.shelves.orEmpty()) saveMetadata(root, metadata.copy(shelves = memberships))
+            if (memberships != metadata.shelves.orEmpty()) {
+                val updated = metadata.copy(shelves = memberships)
+                saveMetadata(root, updated)
+                changedBooks[metadata.id] = BookEntry(root, updated)
+            }
         }
         if (orders != updatedOrders) sidecarDataSource.saveShelfOrders(fileDataSource.booksDirectory, updatedOrders)
         saveShelfList(list)
-        if (old != list || orders != updatedOrders) onShelvesChange?.invoke(false)
+        if (old == list && orders == updatedOrders && changedBooks.isEmpty()) return null
+        onShelvesChange?.invoke(if (previous == null) ShelfChange.Library else ShelfChange.LocalEdit)
+        return previous?.let {
+            SavedShelfEdit(it, normalized.map { shelf -> shelf.copy(bookOrder = updatedOrders[shelf.name]) }, changedBooks)
+        }
     }
 
     private fun updateShelfIndexes(shelves: MutableMap<String, Timestamped<Int?>>, order: List<String>, now: Long) {

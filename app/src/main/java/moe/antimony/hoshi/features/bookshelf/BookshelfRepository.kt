@@ -23,6 +23,7 @@ import moe.antimony.hoshi.epub.readBookEpubFile
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookRepository
 import moe.antimony.hoshi.epub.BookShelf
+import moe.antimony.hoshi.epub.SavedShelfEdit
 import moe.antimony.hoshi.epub.BookSortOption
 import moe.antimony.hoshi.epub.BookReadingState
 import moe.antimony.hoshi.epub.Bookmark
@@ -87,11 +88,11 @@ internal interface BookshelfRepository {
     suspend fun deleteBooks(entries: Collection<BookEntry>)
     suspend fun moveBooks(entries: List<BookEntry>, shelfName: String?): Boolean
     suspend fun loadShelfOrdering(): SyncShelves
-    suspend fun createShelf(name: String)
-    suspend fun createShelfAndMoveBooks(name: String, bookIds: Set<String>): List<BookShelf>?
-    suspend fun deleteShelf(name: String)
+    suspend fun createShelf(name: String): SavedShelfEdit?
+    suspend fun createShelfAndMoveBooks(name: String, bookIds: Set<String>): SavedShelfEdit?
+    suspend fun deleteShelf(name: String): SavedShelfEdit?
     suspend fun updateSeriesLibrary(transform: (SeriesLibrary) -> SeriesLibrary): SeriesLibrary
-    suspend fun renameShelf(oldName: String, newName: String)
+    suspend fun renameShelf(oldName: String, newName: String): SavedShelfEdit?
     suspend fun reorderShelves(expectedOrder: List<String>, newOrder: List<String>): Boolean
     suspend fun setShelfBookOrder(shelf: BookShelf, folders: List<String>?): Boolean
     suspend fun markRead(entry: BookEntry, completedDate: Long)
@@ -293,9 +294,9 @@ internal class AndroidBookshelfRepository @Inject constructor(
 
     override suspend fun loadShelfOrdering(): SyncShelves = hoshiSync.store.loadShelves()
 
-    override suspend fun createShelf(name: String) = withContext<Unit>(ioDispatcher) {
+    override suspend fun createShelf(name: String) = withContext(ioDispatcher) {
         val trimmed = name.trim().syncKey()
-        if (trimmed.isEmpty()) return@withContext
+        if (trimmed.isEmpty()) return@withContext null
         bookRepository.updateShelves { shelves ->
             if (shelves.any { it.name.syncKey() == trimmed }) null
             else shelves + BookShelf(trimmed, emptyList())
@@ -305,16 +306,16 @@ internal class AndroidBookshelfRepository @Inject constructor(
     override suspend fun createShelfAndMoveBooks(
         name: String,
         bookIds: Set<String>,
-    ): List<BookShelf>? = withContext(ioDispatcher) {
+    ): SavedShelfEdit? = withContext(ioDispatcher) {
         bookRepository.updateShelves { shelves -> createShelfAndMoveBooksList(shelves, name, bookIds) }
     }
 
-    override suspend fun deleteShelf(name: String) = withContext<Unit>(ioDispatcher) {
+    override suspend fun deleteShelf(name: String) = withContext(ioDispatcher) {
         val targetName = name.syncKey()
-        bookRepository.updateShelves { shelves -> shelves.filterNot { it.name.syncKey() == targetName } }
+        bookRepository.updateShelves { shelves -> shelves.filterNot { it.name.syncKey() == targetName }.takeUnless { it == shelves } }
     }
 
-    override suspend fun renameShelf(oldName: String, newName: String) = withContext<Unit>(ioDispatcher) {
+    override suspend fun renameShelf(oldName: String, newName: String) = withContext(ioDispatcher) {
         bookRepository.updateShelves { shelves ->
             renameShelfList(shelves, oldName, newName).takeUnless { it == shelves }
         }

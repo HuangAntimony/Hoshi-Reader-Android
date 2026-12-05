@@ -25,6 +25,7 @@ import moe.antimony.hoshi.epub.BookRepository
 import moe.antimony.hoshi.epub.EpubBookParser
 import moe.antimony.hoshi.epub.Bookmark
 import moe.antimony.hoshi.epub.ReadingSessions
+import moe.antimony.hoshi.epub.ShelfChange
 import moe.antimony.hoshi.epub.readBookEpubFile
 import moe.antimony.hoshi.epub.SasayakiPlaybackData
 import moe.antimony.hoshi.epub.writeBookJson
@@ -539,10 +540,10 @@ class SyncStorage @Inject constructor(
         }
     }
 
-    private suspend fun handleShelvesChange(orderOnly: Boolean) = transaction {
+    private suspend fun handleShelvesChange(change: ShelfChange) = transaction {
         setShelvesPending(true)
-        saveChanges(booksChanged = !orderOnly)
-        if (orderOnly) localOrderChanges.tryEmit(Unit)
+        saveChanges(booksChanged = change == ShelfChange.Library)
+        if (change == ShelfChange.Order) localOrderChanges.tryEmit(Unit)
         Unit
     }
 

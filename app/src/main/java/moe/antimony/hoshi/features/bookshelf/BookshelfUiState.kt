@@ -5,6 +5,7 @@ import moe.antimony.hoshi.epub.BookReadingState
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.SeriesLibrary
 import moe.antimony.hoshi.epub.BookSortOption
+import moe.antimony.hoshi.epub.SavedShelfEdit
 import moe.antimony.hoshi.ui.UiText
 import moe.antimony.hoshi.features.sync.SyncShelves
 
@@ -89,6 +90,32 @@ internal fun SyncShelves.orderCurrentShelves(current: List<BookShelf>): List<Boo
         val shelf = byName[name] ?: return null
         shelf.copy(bookOrder = orders[name])
     }
+}
+
+internal fun BookshelfUiState.withShelfEdit(edit: SavedShelfEdit): BookshelfUiState? {
+    if (shelves.size != edit.previous.size || shelves.zip(edit.previous).any { (current, previous) ->
+        current.name != previous.name || current.bookOrder != previous.bookOrder ||
+            current.bookIds.toSet() != previous.bookIds.toSet()
+    }) return null
+
+    val updatedBooks = mutableMapOf<String, BookEntry>()
+    val entries = bookEntries.map { entry ->
+        val saved = edit.changedBooks[entry.metadata.id]
+        if (saved?.root == entry.root) {
+            entry.copy(metadata = entry.metadata.copy(shelves = saved.metadata.shelves))
+                .also { updatedBooks[entry.metadata.id] = it }
+        } else entry
+    }
+    if (updatedBooks.size != edit.changedBooks.size) return null
+    return copy(
+        bookEntries = entries,
+        seriesCatalog = seriesCatalog.copy(groups = seriesCatalog.groups.map { group ->
+            if (group.books.none { it.metadata.id in updatedBooks }) group
+            else group.copy(books = group.books.map { updatedBooks[it.metadata.id] ?: it })
+        }),
+        shelves = edit.shelves,
+        sections = bookshelfSections(entries, edit.shelves, bookProgressById, showReading, sortOption, sortReversed),
+    )
 }
 
 internal fun BookshelfUiState.withEditedBooks(

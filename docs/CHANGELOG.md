@@ -46,6 +46,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Fixed
 
+- New, renamed, and deleted shelves update in place after saving, even in a large library.
 - Imported EPUBs show the tagged author when an illustrator or another creator is listed first.
 - Books imported before Android recorded authors now show the author from the local EPUB when available.
 - Syncing from Android preserves completion dates recorded on another device.

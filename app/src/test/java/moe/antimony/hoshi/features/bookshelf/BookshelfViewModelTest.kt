@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.SeriesLibrary
 import moe.antimony.hoshi.epub.BookEntry
+import moe.antimony.hoshi.epub.SavedShelfEdit
 import moe.antimony.hoshi.epub.BookEpubFile
 import moe.antimony.hoshi.epub.BookReadingState
 import moe.antimony.hoshi.epub.LegacyBookMigrationProgress
@@ -1871,6 +1872,9 @@ class BookshelfViewModelTest {
         )
         assertFalse(viewModel.uiState.value.isSelecting)
         assertEquals(emptySet<String>(), viewModel.uiState.value.selectedBookIds)
+        assertEquals(listOf(BookShelf("New Shelf", listOf("book-a", "book-b"))), viewModel.uiState.value.shelves)
+        assertTrue(viewModel.uiState.value.bookEntries.all { it.metadata.shelves?.get("New Shelf")?.value == true })
+        assertEquals(1, repository.loadRequests.size)
         assertEquals(true, viewModel.uiState.value.shelfExpansionState[CustomShelvesCollapseKey])
         assertEquals(
             ShelfCreationMoveStatus.Succeeded(shelfName = "New Shelf", bookCount = 2),
@@ -1999,16 +2003,19 @@ class BookshelfViewModelTest {
     }
 
     @Test
-    fun createAndDeleteShelfDelegateToRepositoryAndReload() {
+    fun createAndDeleteShelfPublishWithoutRediscoveringBooks() {
         val repository = FakeBookshelfRepository()
         val viewModel = BookshelfViewModel(repository, testScope())
+        viewModel.reloadBookEntries()
 
         viewModel.createShelf("Manga")
+        assertEquals(listOf(BookShelf("Manga", emptyList())), viewModel.uiState.value.shelves)
         viewModel.deleteShelf("Manga")
 
         assertEquals(listOf("Manga"), repository.createdShelves)
         assertEquals(listOf("Manga"), repository.deletedShelves)
-        assertEquals(listOf(BookSortOption.Recent, BookSortOption.Recent), repository.loadRequests)
+        assertTrue(viewModel.uiState.value.shelves.isEmpty())
+        assertEquals(listOf(BookSortOption.Recent), repository.loadRequests)
     }
 
     @Test
@@ -2062,13 +2069,22 @@ class BookshelfViewModelTest {
     }
 
     @Test
-    fun renameShelfTrimsNameDelegatesToRepositoryAndReloadsShelf() {
-        val repository = FakeBookshelfRepository()
+    fun renameShelfPublishesMembershipWithoutRereadingBooks() {
+        val book = bookEntry("book-a").let {
+            it.copy(metadata = it.metadata.copy(shelves = mapOf("Manga" to Timestamped(1, true))))
+        }
+        val repository = FakeBookshelfRepository(entries = listOf(book), shelves = listOf(BookShelf("Manga", listOf("book-a"))))
         val viewModel = BookshelfViewModel(repository, testScope())
+        viewModel.reloadBookEntries()
 
         viewModel.renameShelf("Manga", "  Novels  ")
 
         assertEquals(listOf("Manga" to "Novels"), repository.renamedShelves)
+        assertEquals(listOf(BookShelf("Novels", listOf("book-a"))), viewModel.uiState.value.shelves)
+        val memberships = viewModel.uiState.value.bookEntries.single().metadata.shelves.orEmpty()
+        assertEquals(false, memberships["Manga"]?.value)
+        assertEquals(true, memberships["Novels"]?.value)
+        assertTrue(repository.singleBookRequests.isEmpty())
         assertEquals(listOf(BookSortOption.Recent), repository.loadRequests)
     }
 
@@ -2628,24 +2644,44 @@ class BookshelfViewModelTest {
             shelves.mapNotNull { shelf -> shelf.bookOrder?.let { shelf.name to it } }.toMap(),
         )
 
-        override suspend fun createShelf(name: String) {
+        override suspend fun createShelf(name: String): SavedShelfEdit {
             createdShelves += name
+            return saveShelves(shelves + BookShelf(name, emptyList()))
         }
 
-        override suspend fun createShelfAndMoveBooks(name: String, bookIds: Set<String>): List<BookShelf>? {
+        override suspend fun createShelfAndMoveBooks(name: String, bookIds: Set<String>): SavedShelfEdit? {
             createdShelvesWithBooks += Triple(name, bookIds, createShelfAndMoveResult)
             createShelfAndMoveGate?.await()
             createShelfAndMoveError?.let { throw it }
             if (!createShelfAndMoveResult) return null
-            return createShelfAndMoveBooksList(shelves, name, bookIds)
+            return createShelfAndMoveBooksList(shelves, name, bookIds)?.let(::saveShelves)
         }
 
-        override suspend fun deleteShelf(name: String) {
+        override suspend fun deleteShelf(name: String): SavedShelfEdit {
             deletedShelves += name
+            return saveShelves(shelves.filterNot { it.name == name })
         }
 
-        override suspend fun renameShelf(oldName: String, newName: String) {
+        override suspend fun renameShelf(oldName: String, newName: String): SavedShelfEdit {
             renamedShelves += oldName to newName
+            return saveShelves(renameShelfList(shelves, oldName, newName))
+        }
+
+        private fun saveShelves(updated: List<BookShelf>): SavedShelfEdit {
+            val previous = shelves
+            val names = (previous + updated).mapTo(mutableSetOf(), BookShelf::name)
+            val changed = mutableMapOf<String, BookEntry>()
+            entries = entries.map { book ->
+                val memberships = book.metadata.shelves.orEmpty().toMutableMap()
+                for (name in names) {
+                    val member = updated.any { it.name == name && book.metadata.id in it.bookIds }
+                    if ((memberships[name]?.value ?: false) != member) memberships[name] = Timestamped(2, member)
+                }
+                if (memberships == book.metadata.shelves.orEmpty()) book
+                else book.copy(metadata = book.metadata.copy(shelves = memberships)).also { changed[book.metadata.id] = it }
+            }
+            shelves = updated
+            return SavedShelfEdit(previous, updated, changed)
         }
 
         override suspend fun reorderShelves(expectedOrder: List<String>, newOrder: List<String>): Boolean {
