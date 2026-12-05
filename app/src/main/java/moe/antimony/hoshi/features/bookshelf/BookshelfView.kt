@@ -138,6 +138,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1260,13 +1261,22 @@ internal fun BooksTab(
                         @Composable
                         fun BookMenu(section: BookshelfSectionModel, entry: BookEntry) {
                             val id = entry.metadata.id
+                            val expanded = isBookContextMenuExpanded(contextMenuTarget, section, entry)
+                            if (spineShelf != null) {
+                                var opened by remember(section.layoutKey, id) { mutableStateOf(false) }
+                                if (!opened) {
+                                    if (!expanded) return
+                                    // Leave the popup mounted after its first open so its exit transition can finish.
+                                    SideEffect { opened = true }
+                                }
+                            }
                             BookContextMenu(
                                 entry = entry,
                                 readingState = state.bookReadingStateById[id] ?: BookReadingState(),
                                 shelves = state.shelves,
                                 currentShelfName = section.shelfName ?: shelfNamesByBook[id],
                                 hideMove = section.isReading,
-                                expanded = isBookContextMenuExpanded(contextMenuTarget, section, entry),
+                                expanded = expanded,
                                 focusable = heldBookId == null,
                                 onDismiss = { onContextMenuTargetChange(null) },
                                 onMoveBook = onMoveBook,

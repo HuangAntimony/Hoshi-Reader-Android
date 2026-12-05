@@ -25,7 +25,10 @@ internal class SpineTitleLayout(title: String, textSize: Float, maxHeight: Float
         // PaintFlags in the SDK annotation omits the documented Android 16 vertical flag.
         @Suppress("WrongConstant")
         if (Build.VERSION.SDK_INT >= 36) flags = flags or Paint.VERTICAL_TEXT_FLAG
-        else fontFeatureSettings = "'vert' 1, 'vrt2' 1"
+        else {
+            fontFeatureSettings = "'vert' 1, 'vrt2' 1"
+            textAlign = Paint.Align.CENTER
+        }
     }
     private val sidewaysBaseline = -(horizontal.ascent() + horizontal.descent()) / 2f
 
@@ -167,7 +170,7 @@ internal class SpineTitleLayout(title: String, textSize: Float, maxHeight: Float
                     drawText(run.text, 0f, sidewaysBaseline, horizontal)
                 }
                 Build.VERSION.SDK_INT >= 36 -> canvas.drawText(run.text, centerX, y, upright)
-                else -> canvas.drawText(run.text, centerX - upright.measureText(run.text) / 2f,
+                else -> canvas.drawText(run.text, centerX,
                     y + upright.textSize / 2f + sidewaysBaseline, upright)
             }
             y += run.advance

@@ -456,6 +456,40 @@ class BookshelfHomeTest {
     }
 
     @Test
+    fun spineMenuStaysMountedThroughItsFirstExitAnimation() {
+        val book = testBook("first", "First")
+        val shelf = BookShelf("Novels", listOf(book.metadata.id))
+        var edited: BookEntry? = null
+        compose.setContent { HoshiReaderTheme {
+            BookshelfFixture(
+                BookshelfUiState(
+                    hasLoadedBooks = true, bookEntries = listOf(book), shelves = listOf(shelf),
+                    sections = bookshelfSections(listOf(book), listOf(shelf)), homeLayout = BookshelfHomeLayout.Spines,
+                ),
+                onEditSeries = { edited = it },
+            )
+        } }
+        compose.onNodeWithText("Novels").performClick()
+        val spine = compose.onNodeWithContentDescription(book.displayTitle)
+        val menu = compose.onNode(isPopup())
+        menu.assertDoesNotExist()
+        spine.performTouchInput { longClick() }
+        menu.assertIsDisplayed()
+
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onNodeWithText(text(R.string.bookshelf_series_edit)).performClick()
+            compose.mainClock.advanceTimeByFrame()
+            compose.runOnIdle { assertEquals(book, edited) }
+            menu.assertExists()
+            compose.mainClock.advanceTimeBy(600)
+            menu.assertDoesNotExist()
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
     fun draggingAWideSpineBeforeANarrowOneInEInkMode() {
         val books = (1..3).map { n ->
             val book = testBook("id-$n", "Volume $n")
