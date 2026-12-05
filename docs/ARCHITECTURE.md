@@ -113,6 +113,12 @@ Names without an extension are searchable types, not necessarily filenames.
 - The edge-to-edge `MainActivity` requests `adjustResize` for keyboard insets.
   Settings content that resizes for the keyboard applies `imePadding()` after
   consuming any scaffold padding it already applied.
+- `hoshiContentKeyboardOptions` supplies profile language hints to the IME for
+  content searches, book titles, series names and shelf names. Dictionary and
+  Books use the effective profile. Reader search uses the profile activated for
+  the open book. The custom pronunciation editor uses the language in the
+  loaded TTS settings. Fields for technical values or app-wide settings use
+  their own input options.
 - App-authored visible text uses resources in both `values/strings.xml` and
   `values-zh-rCN/strings.xml`, following [TRANSLATING.md](TRANSLATING.md).
   Compose uses `stringResource`/`pluralStringResource`;
@@ -258,8 +264,10 @@ Validation guidance and failure injection methods are in
   The picker, cards and search use the same nonempty catalog groups. Removing a series clears
   its definition and name and sets its current members and archived explicit assignments to no series.
   Reassigning the last member of a manual series retires its ID when no archived assignment still uses it.
-  The per-book volume override remains in
-  local metadata (null for automatic, empty for no label). Archive and restore preserve the book’s
+  Volume label editing uses the current keyboard language. Custom labels retain
+  their entered text after trimming, and numeric ordering folds full-width digits.
+  The per-book volume override remains in local metadata (null for automatic,
+  empty for no label). Archive and restore preserve the book’s
   membership key and volume override. Android book backups include the series library alongside the books.
   These fields are local to Android. Series edits publish the committed volume or series library to
   the loaded bookshelf. A full load resolves series on the calculation dispatcher alongside sidecar reads

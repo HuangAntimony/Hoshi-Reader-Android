@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import moe.antimony.hoshi.content.ContentLanguageProfile
 import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -33,6 +34,7 @@ class HoshiSearchFieldTest {
                 if (active) {
                     HoshiSearchField(
                         state = rememberTextFieldState(), placeholder = "Search",
+                        contentLanguageProfile = ContentLanguageProfile.English,
                         onSubmit = {}, onClear = {}, onClose = {}, compact = true,
                     )
                 } else HoshiSearchButton("Search", onOpen = { active = true }, compact = true)
@@ -53,6 +55,7 @@ class HoshiSearchFieldTest {
                 HoshiReaderTheme {
                     HoshiSearchField(
                         state = rememberTextFieldState(),
+                        contentLanguageProfile = ContentLanguageProfile.Chinese,
                         placeholder = "查词",
                         onSubmit = {}, onClear = {}, onClose = {},
                         compact = true,

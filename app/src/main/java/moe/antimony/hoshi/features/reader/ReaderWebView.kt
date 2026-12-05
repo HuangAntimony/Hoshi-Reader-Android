@@ -2430,6 +2430,7 @@ fun ReaderWebView(
         if (showGoTo) {
             ReaderGoToSheet(
                 book = book,
+                contentLanguageProfile = contentLanguageProfile,
                 pageIndex = pageIndex,
                 currentPosition = readerPosition.displayedPosition,
                 progressDisplay = progressDisplay,

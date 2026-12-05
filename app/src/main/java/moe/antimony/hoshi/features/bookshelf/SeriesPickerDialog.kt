@@ -31,7 +31,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.content.ContentLanguageProfile
 import moe.antimony.hoshi.ui.HoshiAlertDialog
+import moe.antimony.hoshi.ui.hoshiContentKeyboardOptions
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
@@ -51,6 +53,7 @@ private fun pickerSeries(groups: List<BookSeriesGroup>): List<PickerSeries> {
 internal fun SeriesPickerDialog(
     catalog: BookSeriesCatalog,
     current: SeriesChoice?,
+    contentLanguageProfile: ContentLanguageProfile,
     onChoose: (SeriesChoice) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -68,6 +71,7 @@ internal fun SeriesPickerDialog(
                     onValueChange = { query = it },
                     singleLine = true,
                     label = { Text(stringResource(R.string.bookshelf_series_search_or_create)) },
+                    keyboardOptions = hoshiContentKeyboardOptions(contentLanguageProfile),
                     colors = hoshiOutlinedTextFieldColors(),
                     modifier = Modifier.fillMaxWidth(),
                 )

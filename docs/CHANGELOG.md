@@ -9,7 +9,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 - Choose **Grid**, **List**, or **Spines** in **Library view**, and swipe across spines to preview covers.
 - Browse automatically grouped **Series** that follow your library sort, with recognized volume numbers shown on book spines.
-- Edit a book’s series or volume, assign several books to a series at once, and rename or remove series while keeping their books.
+- Find and name series with keyboard language hints from your profile, edit volume labels, assign several books to a series at once, and remove series while keeping their books.
 - Long-press and drag books to reorder them within a custom shelf, with Hoshi Drive sync and a **Reset order** action.
 - Set or edit completion dates for local books and cloud books with a known length, with a **Date unknown** option.
 - Remove EPUBs from your device and Hoshi Drive when marking books as read or editing a completion date, while keeping covers and reading history.
@@ -21,7 +21,8 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - In continuous mode, you can scroll and select text across chapters, and the page stays still when you swipe past either end of the book. ([#110](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/110), [#185](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/185))
 - Drag a slider to set the font size or page margins, or use + and − to adjust them one step at a time.
 - When you tap a word in the reader, the first dictionary definition appears while the rest of the entry loads, and tapping another word while the popup is open switches to it sooner.
-- Search the whole library from the Books home and see matches grouped by shelf in your chosen layout.
+- Search the whole library from the Books home using your profile’s suggested keyboard language and see matches grouped by shelf in your chosen layout.
+- Get a keyboard language suggestion from your profile when searching inside a book, naming books or shelves, or editing custom pronunciations.
 - Select books across shelves and search results, then use **⋯** to move, mark, or delete them together.
 - Import files or folders directly into a custom shelf with **+**, or create a destination shelf from **Move**.
 - **Library view** settings apply immediately, with options to reverse automatic sorting or hide the **Series** and **Completed** sections.

@@ -23,7 +23,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
@@ -72,9 +71,11 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.content.ContentLanguageProfile
 import moe.antimony.hoshi.ui.withErrorDetails
 import moe.antimony.hoshi.epub.EpubBook
 import moe.antimony.hoshi.epub.ReaderHighlight
+import moe.antimony.hoshi.ui.hoshiContentKeyboardOptions
 import moe.antimony.hoshi.ui.hoshiSingleLineTextFieldLineLimits
 import moe.antimony.hoshi.ui.hoshiTextFieldCursorBrush
 import moe.antimony.hoshi.ui.rememberInitiallyCenteredLazyListState
@@ -94,6 +95,7 @@ internal fun readerGoToDefaultTab(): ReaderGoToTab = ReaderGoToTab.Chapters
 @Composable
 internal fun ReaderGoToSheet(
     book: EpubBook,
+    contentLanguageProfile: ContentLanguageProfile,
     currentPosition: ReaderChapterPosition,
     progressDisplay: ReaderProgressDisplay,
     highlights: List<ReaderHighlight>,
@@ -176,6 +178,7 @@ internal fun ReaderGoToSheet(
             ReaderGoToTab.Search -> ReaderSearchTab(
                 pageIndex = pageIndex,
                 searchState = searchState,
+                contentLanguageProfile = contentLanguageProfile,
                 progressDisplay = progressDisplay,
                 totalCharacters = book.bookInfo.characterCount,
                 onJump = onSearchResultJump,
@@ -288,6 +291,7 @@ private fun ReaderGoToTabs(
 @Composable
 private fun ReaderSearchTab(
     searchState: ReaderSearchSheetState,
+    contentLanguageProfile: ContentLanguageProfile,
     progressDisplay: ReaderProgressDisplay,
     totalCharacters: Int,
     onJump: (ReaderSearchResult) -> Unit,
@@ -308,6 +312,7 @@ private fun ReaderSearchTab(
     Column(modifier = modifier.fillMaxWidth()) {
         ReaderCompactSearchField(
             query = searchState.query,
+            contentLanguageProfile = contentLanguageProfile,
             onQueryChange = searchState::updateQuery,
             onSearch = {
                 readerSearchImeAction(
@@ -336,6 +341,7 @@ private fun ReaderSearchTab(
 @Composable
 private fun ReaderCompactSearchField(
     query: String,
+    contentLanguageProfile: ContentLanguageProfile,
     onQueryChange: (String) -> Unit,
     onSearch: () -> Unit,
     focusRequester: FocusRequester,
@@ -371,6 +377,7 @@ private fun ReaderCompactSearchField(
             ReaderCompactSearchInput(
                 fieldState = fieldState,
                 query = query,
+                contentLanguageProfile = contentLanguageProfile,
                 onSearch = onSearch,
                 fieldScrollState = fieldScrollState,
                 focusRequester = focusRequester,
@@ -384,6 +391,7 @@ private fun ReaderCompactSearchField(
 private fun ReaderCompactSearchInput(
     fieldState: TextFieldState,
     query: String,
+    contentLanguageProfile: ContentLanguageProfile,
     onSearch: () -> Unit,
     fieldScrollState: ScrollState,
     focusRequester: FocusRequester,
@@ -401,7 +409,7 @@ private fun ReaderCompactSearchInput(
             state = fieldState,
             lineLimits = hoshiSingleLineTextFieldLineLimits(),
             scrollState = fieldScrollState,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, showKeyboardOnFocus = true),
+            keyboardOptions = hoshiContentKeyboardOptions(contentLanguageProfile, imeAction = ImeAction.Search),
             onKeyboardAction = { onSearch() },
             textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
             cursorBrush = hoshiTextFieldCursorBrush(MaterialTheme.colorScheme.onSurface),

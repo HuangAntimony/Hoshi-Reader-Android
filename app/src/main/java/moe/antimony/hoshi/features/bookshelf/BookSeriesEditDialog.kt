@@ -34,9 +34,11 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.content.ContentLanguageProfile
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.SeriesLibrary
 import moe.antimony.hoshi.ui.HoshiAlertDialog
+import moe.antimony.hoshi.ui.hoshiContentKeyboardOptions
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
@@ -47,6 +49,7 @@ internal fun BookSeriesEditDialog(
     entry: BookEntry,
     catalog: BookSeriesCatalog,
     library: SeriesLibrary,
+    contentLanguageProfile: ContentLanguageProfile,
     onSetSeries: (SeriesChoice) -> Unit,
     onSaveVolume: (String?, (Boolean) -> Unit) -> Unit,
     onDismiss: () -> Unit,
@@ -79,6 +82,7 @@ internal fun BookSeriesEditDialog(
         SeriesEditorPage.Series -> SeriesPickerDialog(
             catalog = catalog,
             current = current,
+            contentLanguageProfile = contentLanguageProfile,
             onChoose = { choice ->
                 onSetSeries(choice)
                 page = SeriesEditorPage.Summary

@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
@@ -61,12 +60,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.size.Size
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.content.ContentLanguageProfile
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.features.sync.syncKey
 import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.ReorderHoldMenuPhase
+import moe.antimony.hoshi.ui.hoshiContentKeyboardOptions
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
 import moe.antimony.hoshi.ui.hoshiSingleLineTextFieldLineLimits
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
@@ -348,12 +349,14 @@ private fun ShelfCardText(name: String, bookCount: Int, detail: String?) {
 internal fun BookshelfShelfNameDialog(
     shelves: List<BookShelf>,
     shelf: BookShelf?,
+    contentLanguageProfile: ContentLanguageProfile,
     onSave: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val otherShelves = remember(shelves, shelf?.name) { shelves.filterNot { it.name == shelf?.name } }
     BookshelfNameDialog(
         initialName = shelf?.name.orEmpty(),
+        contentLanguageProfile = contentLanguageProfile,
         titleRes = if (shelf == null) R.string.bookshelf_add_shelf else R.string.bookshelf_rename_shelf,
         labelRes = R.string.bookshelf_shelf_name,
         isDuplicate = { validateNewShelfName(it, otherShelves) == NewShelfNameValidation.Duplicate },
@@ -364,6 +367,7 @@ internal fun BookshelfShelfNameDialog(
 @Composable
 internal fun BookshelfNameDialog(
     initialName: String,
+    contentLanguageProfile: ContentLanguageProfile,
     @StringRes titleRes: Int,
     @StringRes labelRes: Int,
     isDuplicate: (String) -> Boolean,
@@ -388,7 +392,7 @@ internal fun BookshelfNameDialog(
                 OutlinedTextField(
                     state = nameState,
                     label = { Text(stringResource(labelRes)) },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardOptions = hoshiContentKeyboardOptions(contentLanguageProfile, imeAction = ImeAction.Done),
                     onKeyboardAction = { save() },
                     lineLimits = hoshiSingleLineTextFieldLineLimits(),
                     colors = hoshiOutlinedTextFieldColors(),

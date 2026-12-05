@@ -55,7 +55,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.unit.IntSize
@@ -86,7 +85,6 @@ import moe.antimony.hoshi.features.reader.androidPixelsToCssPixels
 import moe.antimony.hoshi.features.reader.readerLookupPopupIframeUrl
 import moe.antimony.hoshi.ui.HoshiSearchButton
 import moe.antimony.hoshi.ui.HoshiSearchField
-import moe.antimony.hoshi.ui.hoshiContentKeyboardOptions
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.rememberSyncedTextFieldState
 import moe.antimony.hoshi.webview.applyHoshiWebViewSecurityDefaults
@@ -958,6 +956,7 @@ private fun DictionarySearchTopBar(
 
     HoshiSearchField(
         state = field,
+        contentLanguageProfile = contentLanguageProfile,
         compact = true,
         placeholder = stringResource(R.string.dictionary_search_placeholder),
         onSubmit = onSubmit,
@@ -978,7 +977,6 @@ private fun DictionarySearchTopBar(
             color = MaterialTheme.colorScheme.onSurface,
             contentLanguageProfile = contentLanguageProfile,
         ),
-        keyboardOptions = hoshiContentKeyboardOptions(contentLanguageProfile, imeAction = ImeAction.Search),
         scrollState = scrollState,
     )
     LaunchedEffect(focusRequestKey, field) {

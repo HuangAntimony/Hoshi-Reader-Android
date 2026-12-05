@@ -29,6 +29,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.content.ContentLanguageProfile
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookEpubFile
@@ -102,7 +103,7 @@ class BookReadActionsTest {
             val books = listOf(entry, second)
             val catalog = resolveBookSeries(books, library)
             MaterialTheme {
-                BookSeriesEditDialog(entry, catalog, library, onSetSeries = { choice ->
+                BookSeriesEditDialog(entry, catalog, library, ContentLanguageProfile.Japanese, onSetSeries = { choice ->
                     seriesWrites += choice
                     library = library.assignBooks(setOf(entry.metadata.seriesMembershipKey), choice, catalog)
                 }, onSaveVolume = { volume, done ->
@@ -162,7 +163,10 @@ class BookReadActionsTest {
         val choices = mutableListOf<SeriesChoice>()
         compose.setContent {
             MaterialTheme {
-                SeriesPickerDialog(catalog, current = null, onChoose = { choices += it }, onDismiss = {})
+                SeriesPickerDialog(
+                    catalog, current = null, contentLanguageProfile = ContentLanguageProfile.Japanese,
+                    onChoose = { choices += it }, onDismiss = {},
+                )
             }
         }
         val auto = compose.onNodeWithText(context.getString(R.string.bookshelf_series_auto_recognize))

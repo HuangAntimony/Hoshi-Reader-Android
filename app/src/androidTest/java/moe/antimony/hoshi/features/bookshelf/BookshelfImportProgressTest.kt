@@ -30,6 +30,7 @@ import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookRepository
 import moe.antimony.hoshi.features.sync.SyncSettings
 import moe.antimony.hoshi.features.sync.SyncStorage
+import moe.antimony.hoshi.profiles.HoshiProfile
 import moe.antimony.hoshi.profiles.ProfileState
 import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
 import org.junit.Assert.assertEquals
@@ -188,6 +189,9 @@ internal fun BookshelfFixture(
     onCreateShelf: () -> Unit = {},
     onRenameShelf: (moe.antimony.hoshi.epub.BookShelf) -> Unit = {},
     onDeleteShelf: (moe.antimony.hoshi.epub.BookShelf) -> Unit = {},
+    profileState: ProfileState = ProfileState(
+        listOf(HoshiProfile("fixture", "Fixture", "ja")), "fixture", "fixture", null, emptyMap(),
+    ),
 ) {
     val contextTarget = remember { mutableStateOf<BookContextMenuTarget?>(null) }
     BooksTab(
@@ -211,7 +215,7 @@ internal fun BookshelfFixture(
         remoteContextMenuTarget = null, onRemoteContextMenuTargetChange = {},
         onDeleteCandidate = {}, onExportCandidate = {}, onMarkReadCandidate = {}, onMarkUnreadCandidate = {},
         onRenameCandidate = {}, onEditSeries = onEditSeries, onMoveBook = { _, _ -> }, onCreateShelfForBook = onCreateShelfForBook,
-        profileState = ProfileState(emptyList(), "fixture", "fixture", null, emptyMap()),
+        profileState = profileState,
         onSetBookProfile = { _, _ -> }, syncSettings = SyncSettings(), driveAuthStatus = null,
         onSyncBook = { _, _ -> }, onDownloadBook = {},
     )

@@ -68,6 +68,8 @@ internal fun TtsWordEditorDialog(
     onSave: suspend (TtsWord) -> TtsWordError?, onDelete: suspend (String) -> TtsError?, onDismiss: () -> Unit,
     previewDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
+    val contentLanguageProfile = ContentLanguageProfile.fromDictionaryLanguageId(preferences.settings.languageId)
+        ?: ContentLanguageProfile.Default
     var surface by remember(initial.id) { mutableStateOf(initial.surface) }
     val replacementState = remember(initial.id) { TextFieldState(initial.replacement) }
     val replacement = replacementState.text.toString()
@@ -110,14 +112,14 @@ internal fun TtsWordEditorDialog(
             OutlinedTextField(surface, { surface = it; surfaceEdited = true }, modifier = Modifier.fillMaxWidth(),
                 label = { Text(stringResource(if (regex) R.string.tts_regex_pattern else R.string.tts_surface)) }, singleLine = true,
                 isError = validation == TtsWordError.Surface || validation == TtsWordError.RegexPattern,
-                keyboardOptions = hoshiContentKeyboardOptions(ContentLanguageProfile.Japanese), colors = hoshiOutlinedTextFieldColors())
+                keyboardOptions = hoshiContentKeyboardOptions(contentLanguageProfile), colors = hoshiOutlinedTextFieldColors())
             OutlinedTextField(state = replacementState, modifier = Modifier.fillMaxWidth(),
                 label = { Text(stringResource(R.string.tts_replacement)) },
                 labelPosition = TextFieldLabelPosition.Attached(alwaysMinimize = true),
                 lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 4),
                 placeholder = { Text(stringResource(R.string.tts_replacement_delete_hint)) },
                 isError = validation == TtsWordError.RegexReplacement,
-                keyboardOptions = hoshiContentKeyboardOptions(ContentLanguageProfile.Japanese, imeAction = ImeAction.Done),
+                keyboardOptions = hoshiContentKeyboardOptions(contentLanguageProfile, imeAction = ImeAction.Done),
                 colors = hoshiOutlinedTextFieldColors())
             if (regex) Text(stringResource(R.string.tts_regex_help), style = MaterialTheme.typography.bodySmall, color = hoshiSurfaces.muted)
             validation?.let { category ->
@@ -152,7 +154,7 @@ internal fun TtsWordEditorDialog(
                     textStyle = MaterialTheme.typography.bodyMedium,
                     label = { Text(stringResource(R.string.tts_replacement_sample)) },
                     placeholder = { Text(if (regex) stringResource(R.string.tts_replacement_sample_hint) else surface) },
-                    keyboardOptions = hoshiContentKeyboardOptions(ContentLanguageProfile.Japanese), colors = hoshiOutlinedTextFieldColors())
+                    keyboardOptions = hoshiContentKeyboardOptions(contentLanguageProfile), colors = hoshiOutlinedTextFieldColors())
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(R.string.tts_replacement_after), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)

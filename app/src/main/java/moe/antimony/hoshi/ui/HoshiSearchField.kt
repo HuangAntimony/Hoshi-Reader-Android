@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material.icons.Icons
@@ -35,6 +34,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.content.ContentLanguageProfile
 import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
@@ -50,6 +50,7 @@ private fun CompactSearchIcon(modifier: Modifier = Modifier) {
 @Composable
 internal fun HoshiSearchField(
     state: TextFieldState,
+    contentLanguageProfile: ContentLanguageProfile,
     placeholder: String,
     onSubmit: () -> Unit,
     onClear: () -> Unit,
@@ -59,7 +60,6 @@ internal fun HoshiSearchField(
     enabled: Boolean = true,
     compact: Boolean = false,
     textStyle: TextStyle = MaterialTheme.typography.bodyLarge,
-    keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
     scrollState: ScrollState = rememberScrollState(),
 ) {
     val fieldColor = SearchBarDefaults.collapsedContainedSearchBarColor
@@ -75,7 +75,7 @@ internal fun HoshiSearchField(
             onKeyboardAction = { onSubmit() },
             enabled = enabled,
             textStyle = textStyle,
-            keyboardOptions = keyboardOptions,
+            keyboardOptions = hoshiContentKeyboardOptions(contentLanguageProfile, imeAction = ImeAction.Search),
             scrollState = scrollState,
             lineLimits = TextFieldLineLimits.SingleLine,
             shape = SearchBarDefaults.inputFieldShape,

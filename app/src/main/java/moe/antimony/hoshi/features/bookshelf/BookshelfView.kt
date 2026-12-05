@@ -55,7 +55,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -130,6 +129,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import moe.antimony.hoshi.ui.HoshiSearchButton
 import moe.antimony.hoshi.ui.HoshiSearchField
+import moe.antimony.hoshi.ui.hoshiContentKeyboardOptions
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.drop
@@ -227,6 +227,7 @@ fun BookshelfView(
     val booksViewModel: BookshelfViewModel = hiltViewModel()
     val uiState by booksViewModel.uiState.collectAsStateWithLifecycle()
     val profileState by appContainer.profileRepository.state.collectAsStateWithLifecycle()
+    val contentLanguageProfile = profileState.effectiveContentLanguageProfile
     var contextMenuTarget by remember { mutableStateOf<BookContextMenuTarget?>(null) }
     var remoteContextMenuTarget by remember { mutableStateOf<RemoteBookContextMenuTarget?>(null) }
     var deleteCandidate by remember { mutableStateOf<BookEntry?>(null) }
@@ -547,6 +548,7 @@ fun BookshelfView(
         uiState.bookEntries.firstOrNull { it.metadata.id == id }?.let { entry ->
             BookSeriesEditDialog(
                 entry, uiState.seriesCatalog, uiState.seriesLibrary,
+                contentLanguageProfile = contentLanguageProfile,
                 onSetSeries = { choice -> booksViewModel.assignSeries(setOf(id), choice) },
                 onSaveVolume = { volume, done -> booksViewModel.setSeriesVolume(entry, volume, done) },
                 onDismiss = { seriesCandidateId = null },
@@ -569,7 +571,7 @@ fun BookshelfView(
                     lineLimits = hoshiSingleLineTextFieldLineLimits(),
                     scrollState = renameScrollState,
                     colors = hoshiOutlinedTextFieldColors(),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardOptions = hoshiContentKeyboardOptions(contentLanguageProfile, imeAction = ImeAction.Done),
                 )
             },
             confirmButton = {
@@ -644,6 +646,7 @@ fun BookshelfView(
         BookshelfShelfNameDialog(
             shelves = uiState.shelves,
             shelf = null,
+            contentLanguageProfile = contentLanguageProfile,
             onSave = { name ->
                 booksViewModel.createShelf(name)
                 showCreateShelf = false
@@ -655,6 +658,7 @@ fun BookshelfView(
         BookshelfShelfNameDialog(
             shelves = uiState.shelves,
             shelf = shelf,
+            contentLanguageProfile = contentLanguageProfile,
             onSave = { name ->
                 if (name != shelf.name.syncKey()) booksViewModel.renameShelf(shelf.name, name)
                 renameShelfCandidate = null
@@ -678,6 +682,7 @@ fun BookshelfView(
     uiState.shelfCreationMoveDialog?.let { dialog ->
         NewShelfMoveDialog(
             shelves = uiState.shelves,
+            contentLanguageProfile = contentLanguageProfile,
             name = dialog.name,
             status = uiState.shelfCreationMoveStatus,
             onNameChanged = booksViewModel::updateShelfCreationMoveName,
@@ -1069,6 +1074,7 @@ internal fun BooksTab(
     snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
 ) {
+    val contentLanguageProfile = profileState.effectiveContentLanguageProfile
     val visibleSeries = if (state.showSeries) state.seriesCatalog.groups else emptyList()
     val home = remember(state.shelves, state.sections, state.bookEntries, state.bookProgressById, state.pendingShelfOrder,
         state.pendingBookOrders, state.showCompleted, state.sortOption, state.sortReversed, visibleSeries) {
@@ -1678,6 +1684,7 @@ internal fun BooksTab(
                         val focus = remember { FocusRequester() }
                         HoshiSearchField(
                             state = query,
+                            contentLanguageProfile = contentLanguageProfile,
                             placeholder = stringResource(R.string.bookshelf_home_search),
                             onSubmit = { keyboard?.hide() },
                             onClear = query::clearText,
@@ -1718,6 +1725,7 @@ internal fun BooksTab(
             }
             SeriesPickerDialog(
                 catalog = state.seriesCatalog, current = choice,
+                contentLanguageProfile = contentLanguageProfile,
                 onChoose = { selected ->
                     assigningSeriesBookIds = null
                     onSetSelectedSeries(targets, selected)
@@ -1742,6 +1750,7 @@ internal fun BooksTab(
             val group = home.series.find { it.key == key }
             if (group != null) BookshelfNameDialog(
                 initialName = group.displayName,
+                contentLanguageProfile = contentLanguageProfile,
                 titleRes = R.string.bookshelf_rename_series,
                 labelRes = R.string.bookshelf_series_name,
                 isDuplicate = { name -> home.series.seriesNameTaken(group, name) },

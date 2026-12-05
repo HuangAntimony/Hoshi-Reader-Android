@@ -1,7 +1,6 @@
 package moe.antimony.hoshi.features.bookshelf
 
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -15,9 +14,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.content.ContentLanguageProfile
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.features.sync.syncKey
 import moe.antimony.hoshi.ui.asString
+import moe.antimony.hoshi.ui.hoshiContentKeyboardOptions
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
 import moe.antimony.hoshi.ui.hoshiSingleLineTextFieldLineLimits
 import moe.antimony.hoshi.ui.rememberSyncedTextFieldState
@@ -43,6 +44,7 @@ internal fun validateNewShelfName(
 @Composable
 internal fun NewShelfMoveDialog(
     shelves: List<BookShelf>,
+    contentLanguageProfile: ContentLanguageProfile,
     name: String,
     status: ShelfCreationMoveStatus,
     onNameChanged: (String) -> Unit,
@@ -77,7 +79,7 @@ internal fun NewShelfMoveDialog(
                 lineLimits = hoshiSingleLineTextFieldLineLimits(),
                 scrollState = nameScrollState,
                 colors = hoshiOutlinedTextFieldColors(),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardOptions = hoshiContentKeyboardOptions(contentLanguageProfile, imeAction = ImeAction.Done),
                 isError = errorText != null,
                 supportingText = errorText?.let { message ->
                     { Text(message) }
