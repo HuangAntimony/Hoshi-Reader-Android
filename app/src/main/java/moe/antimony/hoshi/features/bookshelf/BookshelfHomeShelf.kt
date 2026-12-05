@@ -189,7 +189,7 @@ internal fun shelfCardHeight(width: Dp): Dp {
     return coverHeight + shelfCardTextHeight()
 }
 
-internal fun TextStyle.bookshelfItemTitle(): TextStyle = copy(fontSize = 15.sp, lineHeight = 22.sp)
+internal fun TextStyle.bookshelfItemTitle(): TextStyle = copy(fontSize = 14.sp, lineHeight = 20.sp)
 
 @Composable
 private fun shelfCardTextHeight(): Dp {

@@ -187,7 +187,7 @@ class BookshelfHomeTest {
             val layouts = mutableListOf<TextLayoutResult>()
             titleNode.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             assertEquals(2, layouts.single().lineCount)
-            assertEquals(15.sp, layouts.single().layoutInput.style.fontSize)
+            assertEquals(14.sp, layouts.single().layoutInput.style.fontSize)
             val title = titleNode.fetchSemanticsNode().boundsInRoot
             val quantity = compose.onNode(hasText(count) and hasAnyAncestor(isPopup()), useUnmergedTree = true)
                 .fetchSemanticsNode().boundsInRoot
@@ -1527,7 +1527,7 @@ class BookshelfHomeTest {
         compose.onNode(series, useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(seriesTitle) }
         assertEquals(2, seriesTitle.single().layoutInput.maxLines)
-        assertEquals(15.sp, seriesTitle.single().layoutInput.style.fontSize)
+        assertEquals(14.sp, seriesTitle.single().layoutInput.style.fontSize)
         compose.onNode(series).performClick()
         val sorted = listOf(books[1], books[2], books[0])
         val rows = sorted.map { compose.onNodeWithText(it.displayTitle).fetchSemanticsNode().boundsInRoot }
@@ -1537,7 +1537,7 @@ class BookshelfHomeTest {
         titles.fetchSemanticsNodes().indices.forEach { i ->
             titles[i].performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(bookTitles) }
         }
-        assertEquals(15.sp, bookTitles.single { it.layoutInput.maxLines == 2 }.layoutInput.style.fontSize)
+        assertEquals(14.sp, bookTitles.single { it.layoutInput.maxLines == 2 }.layoutInput.style.fontSize)
         compose.onNodeWithContentDescription(text(R.string.action_back)).performClick()
         compose.onNode(series).assertIsDisplayed()
     }
