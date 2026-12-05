@@ -1,9 +1,11 @@
 package moe.antimony.hoshi.features.bookshelf
 
 import android.content.ContextWrapper
+import androidx.compose.ui.graphics.Color
 import coil3.Extras
 import coil3.ImageLoader
 import coil3.decode.Decoder
+import coil3.disk.DiskCache
 import coil3.fetch.SourceFetchResult
 import coil3.request.CachePolicy
 import coil3.request.Options
@@ -17,6 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import okio.FileSystem
+import okio.Path.Companion.toOkioPath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -28,6 +31,30 @@ import org.junit.rules.TemporaryFolder
 class BookCoverImagePipelineTest {
     @get:Rule
     val temporaryFolder = TemporaryFolder()
+
+    @Test
+    fun spineColorSurvivesReopeningTheCacheAndChangesWithTheCover() = runBlocking {
+        val directory = temporaryFolder.newFolder().toOkioPath()
+        fun openCache() = DiskCache.Builder().directory(directory).maxSizeBytes(1024 * 1024).build()
+        val cover = temporaryFolder.newFile("cover").apply { writeText("first") }
+        val original = cover.toBookCoverSource()
+        val dark = SpineColors(Color.Black, Color(0xFFEFE8DB))
+        val light = SpineColors(Color.White, Color(0xFF17130F))
+        var disk = openCache()
+        try {
+            assertEquals(dark, cachedSpineColors(disk, original) { dark })
+            disk.shutdown()
+            disk = openCache()
+            assertEquals(dark, cachedSpineColors(disk, original) { error("Decoded an unchanged cover") })
+            cover.appendText(" replacement")
+            val changed = cover.toBookCoverSource()
+            assertEquals(null, cachedSpineColors(disk, changed) { null })
+            assertEquals(light, cachedSpineColors(disk, changed) { light })
+            assertEquals(light, cachedSpineColors(disk, changed) { error("Decoded the replacement twice") })
+        } finally {
+            disk.shutdown()
+        }
+    }
 
     @Test
     fun transientThumbnailFailureFallsBackToOriginalCover() = runBlocking {

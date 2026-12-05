@@ -7,13 +7,15 @@ import android.graphics.Rect
 import android.util.LruCache
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import coil3.SingletonImageLoader
+import coil3.disk.DiskCache
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
@@ -21,6 +23,7 @@ import coil3.request.allowHardware
 import coil3.size.Precision
 import coil3.size.Scale
 import coil3.toBitmap
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -59,26 +62,66 @@ internal fun fallbackSpineColors(id: String, coverMode: BookshelfCoverMode, ink:
 
 @Composable
 internal fun rememberSpineColors(id: String, source: BookCoverSource?, coverMode: BookshelfCoverMode, ink: Boolean): SpineColors {
-    val fallback = fallbackSpineColors(id, coverMode, ink)
-    if (source == null || ink || coverMode == BookshelfCoverMode.Hide) return fallback
+    if (source == null || ink || coverMode == BookshelfCoverMode.Hide) {
+        return fallbackSpineColors(id, coverMode, ink)
+    }
+    val cached = remember(source) { sampledSpines.get(source) }
+    if (cached != null) return cached
     val context = LocalContext.current
-    val colors by key(source) {
-        produceState(sampledSpines.get(source)) {
-            if (value != null) return@produceState
-            val request = ImageRequest.Builder(context)
-                .data(source)
-                .size(60, 96)
-                .scale(Scale.FIT)
-                .precision(Precision.EXACT)
-                .allowHardware(false)
-                .memoryCachePolicy(CachePolicy.DISABLED)
-                .build()
-            val result = SingletonImageLoader.get(context).execute(request) as? SuccessResult ?: return@produceState
-            value = withContext(Dispatchers.Default) { sampleSpineColors(result.image.toBitmap()) }
-                ?.also { sampledSpines.put(source, it) }
+    val fallback = fallbackSpineColors(id, coverMode, ink)
+    val colors = key(source) {
+        produceState(fallback) {
+            val loader = SingletonImageLoader.get(context)
+            val palette = withContext(Dispatchers.IO) {
+                cachedSpineColors(loader.diskCache, source) {
+                    val request = ImageRequest.Builder(context)
+                        .data(source)
+                        .size(60, 96)
+                        .scale(Scale.FIT)
+                        .precision(Precision.EXACT)
+                        .allowHardware(false)
+                        .memoryCachePolicy(CachePolicy.DISABLED)
+                        .build()
+                    val result = loader.execute(request) as? SuccessResult ?: return@cachedSpineColors null
+                    sampleSpineColors(result.image.toBitmap())
+                }
+            } ?: return@produceState
+            sampledSpines.put(source, palette)
+            value = palette
         }
     }
-    return colors ?: fallback
+    return colors.value
+}
+
+/** Called on IO. The cover fingerprint invalidates both the thumbnail and its sampled color. */
+internal suspend fun cachedSpineColors(
+    disk: DiskCache?, source: BookCoverSource, sample: suspend () -> SpineColors?,
+): SpineColors? {
+    if (disk == null) return sample()
+    val key = "hoshi-spine-color-v1:${source.cacheKey}"
+    try {
+        disk.openSnapshot(key)?.use { entry ->
+            val argb = disk.fileSystem.read(entry.data) { readInt() }
+            if (argb ushr 24 == 255) return spineColorsForPaper(Color(argb))
+        }
+    } catch (_: IOException) {
+        // A missing or incomplete derivative can be sampled again.
+    }
+    val colors = sample() ?: return null
+    try {
+        disk.openEditor(key)?.let { editor ->
+            try {
+                disk.fileSystem.write(editor.data) { writeInt(colors.paper.toArgb()) }
+                editor.commit()
+            } catch (error: IOException) {
+                editor.abort()
+                throw error
+            }
+        }
+    } catch (_: IOException) {
+        // The live palette is still usable when the cache is full or unavailable.
+    }
+    return colors
 }
 
 /** The rightmost strip of a Japanese front cover meets the binding. */
@@ -107,6 +150,10 @@ internal fun sampleSpineColors(thumbnail: Bitmap): SpineColors? {
     if (totalAlpha == 0) return null
     val paper = Color((red.toFloat() / totalAlpha).roundToInt(), (green.toFloat() / totalAlpha).roundToInt(),
         (blue.toFloat() / totalAlpha).roundToInt())
+    return spineColorsForPaper(paper)
+}
+
+private fun spineColorsForPaper(paper: Color): SpineColors {
     val luma = 0.2126f * paper.red + 0.7152f * paper.green + 0.0722f * paper.blue
     return SpineColors(paper, if (luma > 0.55f) darkLettering else lightLettering)
 }

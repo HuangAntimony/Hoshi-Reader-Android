@@ -284,7 +284,8 @@ Validation guidance and failure injection methods are in
   Movement past touch slop transfers the spine to the shared reorderable grid. The shelf owns
   pull progress by book ID so a returning cover can keep moving through pickup and landing. Local thickness
   uses the total from the existing reading-state load and remote thickness uses TTU book-data metadata.
-  Spine colors reuse the cover thumbnail pipeline and its versioned source identity.
+  Spine colors use the cover fingerprint to reuse a sampled paper color from Coil's disk cache
+  across launches. A cache miss samples the thumbnail on demand.
   For books without artwork, grid and list covers and pulled spine previews share the title/author
   renderer and use the same book-ID-based palette as the spine, with the theme palette in E-ink or Hide mode.
   Search owns its grid position from activation,
