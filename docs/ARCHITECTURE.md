@@ -273,8 +273,10 @@ Validation guidance and failure injection methods are in
   the active library sort.
 - `BookshelfHomeContent` projects the loaded library into the overview and shelf
   details, including empty custom shelves and the pending order after a drop.
-  Reading and Completed expand in the home grid using the ViewModel's shelf
-  expansion state. Only the overview has a search entry, which scrolls with its content. Activating it
+  The home grid uses the ViewModel's shelf expansion state, with Reading expanded
+  in a new ViewModel until the user collapses it. Collapsed Shelves and Series
+  use the same compact row of stacked covers. Only the overview has a search entry,
+  which scrolls with its content. Activating it
   pins the shared `HoshiSearchField` above the content and searches across the library.
   A blank query keeps the current library view. `BookshelfHomeContent.searchResults` groups matches by
   membership for the current book layout. `BookshelfSpines.kt` packs rows by available width

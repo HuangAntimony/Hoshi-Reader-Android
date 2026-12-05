@@ -1392,7 +1392,7 @@ internal fun BooksTab(
                         }
 
                         fun LazyGridScope.expandableBookSection(section: BookshelfSectionModel) {
-                            val expanded = state.shelfExpansionState[section.layoutKey] == true
+                            val expanded = state.shelfExpansionState[section.layoutKey] ?: section.isReading
                             homeSectionHeader(section, layoutSpec, expanded, enabled = !fileTaskBlocked) {
                                 onShelfExpandedChange(section.layoutKey, !expanded)
                             }
@@ -1483,28 +1483,19 @@ internal fun BooksTab(
                                     }
                                     with(reorder) { reorderableItems(shelfGroup, span = { GridItemSpan(bookColumns) }) }
                                     if (!shelvesExpanded) {
-                                        item(key = "preview:custom-shelves", span = { GridItemSpan(maxLineSpan) }) {
-                                            val previewWidth = layoutSpec.collapsedShelfPreviewCoverWidthDp(contentWidthDp).dp
-                                            val shelvesLabel = stringResource(R.string.bookshelf_shelves)
-                                            Row(
-                                                Modifier.fillMaxWidth()
-                                                    .clickable(enabled = !fileTaskBlocked) { onShelfExpandedChange(CustomShelvesCollapseKey, true) }
-                                                    .semantics { contentDescription = shelvesLabel },
-                                                horizontalArrangement = Arrangement.spacedBy(CollapsedShelfCoverSpacingDp.dp),
-                                            ) {
-                                                visibleShelfCards.take(layoutSpec.collapsedShelfPreviewColumns(contentWidthDp)).forEach { card ->
-                                                    key(card.section.layoutKey) {
-                                                        ShelfCoverStack(
-                                                            books = card.section.books,
-                                                            coverSources = state.coverSourcesById,
-                                                            coverMode = state.coverMode,
-                                                            compact = true,
-                                                            modifier = Modifier.width(previewWidth),
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
+                                        collapsedShelfPreview(
+                                            sectionKey = CustomShelvesCollapseKey,
+                                            label = R.string.bookshelf_shelves,
+                                            shelves = visibleShelfCards,
+                                            shelfKey = { it.section.layoutKey },
+                                            books = { it.section.books },
+                                            layoutSpec = layoutSpec,
+                                            contentWidthDp = contentWidthDp,
+                                            coverSources = state.coverSourcesById,
+                                            coverMode = state.coverMode,
+                                            enabled = !fileTaskBlocked,
+                                            onExpand = { onShelfExpandedChange(CustomShelvesCollapseKey, true) },
+                                        )
                                     }
                                 }
                                 if (detail == null) {
@@ -1513,6 +1504,7 @@ internal fun BooksTab(
                                         expanded = searching || seriesExpanded,
                                         enabled = !fileTaskBlocked,
                                         layoutSpec = layoutSpec,
+                                        contentWidthDp = contentWidthDp,
                                         span = bookColumns,
                                         cardHeight = cardHeight,
                                         coverSources = state.coverSourcesById,

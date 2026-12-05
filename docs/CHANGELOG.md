@@ -35,7 +35,8 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Grid view fits three books per row on more mid-sized screens with side navigation.
 - Books use flat covers in E-ink mode and show page edges and binding on standard displays, including in the three-book stacks above shelf names and in the collapsed Shelves row.
 - In grid, list and spine views, covers show a plain background while loading, and books without cover art show their title and author on a cover the same color as their spine.
-- Reading, Shelves, and Google Drive keep their previews when collapsed, and you can expand Reading or Completed in place by tapping its heading, or by tapping a Reading thumbnail in grid or list view.
+- Reading starts expanded on a cold launch, and you can tap the Reading or Completed heading to toggle its books in place.
+- Reading, Shelves, Series, and Google Drive show previews when collapsed, and you can expand Shelves or Series by tapping the preview row or expand Reading by tapping a thumbnail in grid or list view.
 - Long-press a shelf to drag it into place, or hold still for a menu that offers Rename and Delete, leaves the library at normal brightness, and closes when you drag.
 - Long-press a dictionary to start reordering it, and swipe it sideways to reveal its delete action.
 

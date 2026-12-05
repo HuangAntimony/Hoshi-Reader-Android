@@ -619,6 +619,8 @@ class BookshelfHomeTest {
 
         val header = compose.onNodeWithText(text(R.string.bookshelf_section_reading))
         val progressLabel = compose.onNodeWithText("50.0%")
+        progressLabel.assertIsDisplayed()
+        header.performClick()
         progressLabel.assertDoesNotExist()
         val thumbnail = compose.onNodeWithText(book.displayTitle)
         assertTrue(SemanticsActions.OnLongClick !in thumbnail.fetchSemanticsNode().config)
@@ -905,6 +907,7 @@ class BookshelfHomeTest {
                 },
             )
         } }
+        compose.onNodeWithText(text(R.string.bookshelf_section_reading)).performClick()
         chooseHomeAction(R.string.bookshelf_tool_select)
         compose.onNodeWithText(current.displayTitle).performClick()
         compose.onNodeWithText(current.displayTitle).assertIsOff()
@@ -1506,8 +1509,14 @@ class BookshelfHomeTest {
         val grid = compose.onNodeWithTag(BookshelfHomeGridTag)
         val header = hasText(text(R.string.bookshelf_section_series))
         val series = hasText("川の旅")
+        val preview = compose.onNodeWithContentDescription(text(R.string.bookshelf_section_series))
         grid.performScrollToNode(header)
         compose.onNode(series).assertDoesNotExist()
+        preview.assertIsDisplayed().performClick()
+        preview.assertDoesNotExist()
+        grid.performScrollToNode(header)
+        compose.onNode(header).performClick()
+        preview.assertIsDisplayed()
         compose.onNode(header).performClick()
         grid.performScrollToNode(series)
         compose.onNode(series).performClick()
@@ -1881,6 +1890,8 @@ class BookshelfHomeTest {
                     state = state.copy(shelfExpansionState = state.shelfExpansionState + (key to expanded))
                 })
         } }
+        val header = compose.onNodeWithText(text(R.string.bookshelf_section_reading))
+        header.performClick()
         val first = compose.onNodeWithContentDescription(books.first().displayTitle)
         val last = compose.onNodeWithContentDescription(books.last().displayTitle)
         val preview = compose.onNodeWithTag("spine-preview:id-1", useUnmergedTree = true)
@@ -1899,7 +1910,7 @@ class BookshelfHomeTest {
             assertTrue(state.shelfExpansionState["__reading__"] != true)
         }
         last.assertDoesNotExist()
-        compose.onNodeWithText(text(R.string.bookshelf_section_reading)).performClick()
+        header.performClick()
         compose.onNodeWithTag(BookshelfHomeGridTag).performScrollToNode(hasContentDescription(books.last().displayTitle))
         last.assertIsDisplayed()
     }

@@ -4,14 +4,17 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.items
@@ -45,6 +48,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,6 +79,7 @@ internal fun LazyGridScope.seriesShelfSection(
     expanded: Boolean,
     enabled: Boolean,
     layoutSpec: MainShellLayoutSpec,
+    contentWidthDp: Int,
     span: Int,
     cardHeight: Dp,
     coverSources: Map<String, BookCoverSource>,
@@ -122,6 +128,51 @@ internal fun LazyGridScope.seriesShelfSection(
                         onClick = { onOpen(group) },
                         onLongClick = if (onRename != null) ({ menuOpen = true }) else null,
                     ))
+                }
+            }
+        }
+    } else if (onToggle != null) {
+        collapsedShelfPreview(
+            sectionKey = SeriesCollapseKey,
+            label = R.string.bookshelf_section_series,
+            shelves = groups,
+            shelfKey = { it.key },
+            books = { it.books },
+            layoutSpec = layoutSpec,
+            contentWidthDp = contentWidthDp,
+            coverSources = coverSources,
+            coverMode = coverMode,
+            enabled = enabled,
+            onExpand = onToggle,
+        )
+    }
+}
+
+internal fun <T> LazyGridScope.collapsedShelfPreview(
+    sectionKey: String,
+    @StringRes label: Int,
+    shelves: List<T>,
+    shelfKey: (T) -> String,
+    books: (T) -> List<BookEntry>,
+    layoutSpec: MainShellLayoutSpec,
+    contentWidthDp: Int,
+    coverSources: Map<String, BookCoverSource>,
+    coverMode: BookshelfCoverMode,
+    enabled: Boolean,
+    onExpand: () -> Unit,
+) {
+    item(key = "preview:$sectionKey", contentType = "shelfPreview", span = { GridItemSpan(maxLineSpan) }) {
+        val width = layoutSpec.collapsedShelfPreviewCoverWidthDp(contentWidthDp).dp
+        val description = stringResource(label)
+        Row(
+            Modifier.fillMaxWidth()
+                .clickable(enabled = enabled, onClick = onExpand)
+                .semantics { contentDescription = description },
+            horizontalArrangement = Arrangement.spacedBy(CollapsedShelfCoverSpacingDp.dp),
+        ) {
+            shelves.take(layoutSpec.collapsedShelfPreviewColumns(contentWidthDp)).forEach { shelf ->
+                key(shelfKey(shelf)) {
+                    ShelfCoverStack(books(shelf), coverSources, coverMode, compact = true, modifier = Modifier.width(width))
                 }
             }
         }
