@@ -30,12 +30,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.maxBitmapSize
+import coil3.size.Size
 import moe.antimony.hoshi.ui.theme.LocalHoshiDarkTheme
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 
@@ -72,6 +76,7 @@ internal fun BookCoverCard(
     modifier: Modifier = Modifier,
     neutralFallback: Boolean = false,
     threeDimensional: Boolean = true,
+    bitmapLimit: Size? = null,
 ) {
     val eInk = LocalHoshiEInkMode.current
     val finish = if (threeDimensional) {
@@ -89,6 +94,7 @@ internal fun BookCoverCard(
         title, author, coverSource, coverMode, modifier.fillMaxWidth().aspectRatio(BookCoverAspectRatio).then(finish),
         fallbackColors = fallbackSpineColors(bookId, coverMode, eInk),
         useGradientForHiddenCover = !neutralFallback && !eInk,
+        bitmapLimit = bitmapLimit,
     )
 }
 
@@ -101,6 +107,7 @@ internal fun BookCoverFace(
     modifier: Modifier,
     fallbackColors: SpineColors,
     useGradientForHiddenCover: Boolean = false,
+    bitmapLimit: Size? = null,
 ) {
     val artwork = resolveBookCoverArtwork(coverMode, Build.VERSION.SDK_INT, coverSource)
     Box(
@@ -115,9 +122,20 @@ internal fun BookCoverFace(
             BookCoverFallback(title, author, if (hidden && useGradientForHiddenCover) null else fallbackColors)
         }
         if (source != null) {
+            val model = if (bitmapLimit == null) source else {
+                val context = LocalContext.current
+                remember(context, source, bitmapLimit) {
+                    // Preserve the on-disk size bucket while keeping the smaller bitmap out of full-size requests.
+                    ImageRequest.Builder(context)
+                        .data(source)
+                        .maxBitmapSize(bitmapLimit)
+                        .memoryCacheKeyExtra("hoshi:bitmapLimit", bitmapLimit.toString())
+                        .build()
+                }
+            }
             val image: @Composable (Modifier) -> Unit = { imageModifier ->
                 AsyncImage(
-                    model = source,
+                    model = model,
                     contentDescription = if (showFallback) null else title,
                     contentScale = ContentScale.Crop,
                     onLoading = { loadFailed = false },

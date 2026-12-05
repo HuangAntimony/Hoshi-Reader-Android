@@ -52,6 +52,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil3.size.Size
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookShelf
@@ -65,6 +66,8 @@ import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 internal data class BookshelfHomeShelfMenu(val key: String, val phase: ReorderHoldMenuPhase = ReorderHoldMenuPhase.Released)
 
 private val ShelfStackSideInset = 10.dp
+private const val RearCoverMaxDimensionPx = 256
+private val RearCoverBitmapLimit = Size(RearCoverMaxDimensionPx, RearCoverMaxDimensionPx)
 
 internal const val SeriesCollapseKey = "__series_groups__"
 
@@ -198,7 +201,12 @@ internal fun ShelfCoverStack(
         modifier = modifier.clearAndSetSemantics {}.padding(horizontal = ShelfStackSideInset * spacingScale),
         contentAlignment = Alignment.Center,
     ) {
-        val face = Modifier.width(minOf(maxWidth, maxHeight * BookCoverAspectRatio)).aspectRatio(BookCoverAspectRatio)
+        val faceWidth = minOf(maxWidth, maxHeight * BookCoverAspectRatio)
+        val face = Modifier.width(faceWidth).aspectRatio(BookCoverAspectRatio)
+        // Only narrow strips of the two rear covers are visible.
+        val capRearCovers = with(LocalDensity.current) {
+            (faceWidth / BookCoverAspectRatio).toPx() > RearCoverMaxDimensionPx
+        }
         if (books.isEmpty()) {
             Box(face.background(hoshiSurfaces.nested, RoundedCornerShape(3.dp)), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.FolderOpen, null, Modifier.size(if (compact) 18.dp else 26.dp), tint = hoshiSurfaces.muted)
@@ -225,6 +233,7 @@ internal fun ShelfCoverStack(
                     coverMode = coverMode,
                     modifier = face.then(transform),
                     neutralFallback = true,
+                    bitmapLimit = if (index > 0 && capRearCovers) RearCoverBitmapLimit else null,
                 )
             }
         }

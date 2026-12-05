@@ -116,6 +116,9 @@ including thermal state, build type, cache warmth, book position, viewport, font
 layout and playback state. Save raw samples with build SHA, WebView version and
 start/end markers. Keep traces and recordings outside Git. Collect comparison
 timings without intrusive tracing and use separate traces for attribution.
+For first-scroll measurements, a one-shot screenshot can confirm the bookshelf
+is visible before resetting the frame counters. Recording the gestures can add
+RenderThread buffer waits to the measured frames.
 
 For Reader opening, time tap → WebView target → restore → visible paint separately.
 Inspect source frame timestamps for variable-frame-rate recordings, since fixed-rate
