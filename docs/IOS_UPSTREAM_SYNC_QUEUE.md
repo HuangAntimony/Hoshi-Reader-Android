@@ -85,17 +85,17 @@ Status: Open
 
 Status: Open
 
-**Commits** `09db21b`, `04369d3`, `152623a`, `d2fb850`, `99fe470`, `4e12893`
+**Commits** `09db21b`, `04369d3`, `152623a`, `99fe470`, `4e12893`
 
 **Dependency and value** Extend existing shelf and reading-state operations. Reuse sync deletion semantics for any bulk action that changes local files.
 
-**iOS behavior** Users can reverse library sorting, see unselected covers dimmed, and retain a completion badge on books marked read. The detail view closes after losing its last displayed book. Bulk Delete can remove local copies only, and bulk Mark Read can also remove eligible EPUB files.
+**iOS behavior** Users can reverse automatic sorting. Books with a saved manual position stay first in that order, followed by books in automatic order. Unselected covers dim in both grid and list during selection. The detail view closes after losing its last displayed book. Bulk Delete can remove local copies only, and bulk Mark Read can also remove eligible EPUB files.
 
-**Android current gap** `BookshelfSettings`, `BookshelfHomeControls` and `BookshelfViewModel.sortedBooks` have fixed sort directions. `BookshelfView` keeps a still-existing empty shelf open after edits. `BookGridCell`, `BookshelfBookCell` and `BookSpineArtwork.BookSpine` show selection without dimming unselected artwork. The spine does not receive explicit completion state. Only the single-book confirmation offers Delete Local, and `CompletionDateDialog` and `BookshelfViewModel.markSelectedBooks` restrict optional EPUB removal to a single book.
+**Android current gap** `BookshelfSettings`, `BookshelfHomeControls` and `BookshelfViewModel.sortedBooks` have fixed sort directions. `BookshelfView` keeps a still-existing empty shelf open after edits. `BookGridCell`, `BookshelfBookCell` and `BookSpineArtwork.BookSpine` show selection without dimming unselected artwork. Only the single-book confirmation offers Delete Local, and `CompletionDateDialog` and `BookshelfViewModel.markSelectedBooks` restrict optional EPUB removal to a single book.
 
 **Suggested slice** Add the missing presentation and sort options while honoring manual order and keeping empty named shelves available for imports. Offer the two bulk file operations using their existing single-book eligibility and storage paths.
 
-**Validation** Extend bookshelf model and UI fixtures for reversed sorting with manual order and unknown dates, last-book move/delete, and selection and completion feedback in every layout. Exercise mixed local, cloud-only and ineligible selections and verify remote references, completion and statistics after each action.
+**Validation** Extend bookshelf model and UI fixtures for reversed sorting with manual order and unknown dates, last-book move/delete, and unselected artwork dimming in every layout. Exercise mixed local, cloud-only and ineligible selections and verify remote references, completion and statistics after each action.
 
 ### 6. Reader scrubbing, history and scroll gestures
 
@@ -297,7 +297,7 @@ Status: Open
 | 2 | `ffe77b1`, `961bcfe`, `83f0ca5`, `2d5968f` | Omit ruby annotations in nav, tolerate whitespace in guide XML, recover incomplete TTU destinations, and prefer the tagged author. |
 | 3 | `62ee37c`, `4bbe749`, `2d71a00` | Avoid duplicate result serialization, keep Back consistent mid-redirect, and recover terminated Dictionary WebViews. |
 | 4 | `3faf24c` | Persist and retry AnkiConnect notes and media offline. |
-| 5 | `09db21b`, `04369d3`, `152623a`, `d2fb850`, `99fe470`, `4e12893` | Reverse sort, close a shelf emptied by edits, show dimming and spine completion, and offer bulk local deletion and EPUB removal. |
+| 5 | `09db21b`, `04369d3`, `152623a`, `99fe470`, `4e12893` | Reverse automatic sort, close a shelf emptied by edits, dim unselected covers, and offer bulk local deletion and EPUB removal. |
 | 6 | `09db21b`, `108c016`, `715775b`, `7824d9a` | Top always-visible progress, scroll/tap exclusion, scrubber preview, and forward-history clearing. |
 | 7 | `09db21b`, `3e03eed` | Wide spreads, hinge-aware popup placement and physical-page illustration layout. |
 | 8 | `97b33ea` | Paged gallery with retained image and thumbnail state, and reader focus after image viewing. |
@@ -325,7 +325,7 @@ Status: Open
 | `09db21b`, `58103a1` | `BookshelfView` and `BookshelfViewModel` already support grid/list layouts, shelf context actions, manual ordering and a shared selection across shelves, verified by `BookshelfHomeTest`. Android keeps named empty shelves available as destinations. |
 | `37603b3`, `1e6d318`, `98c14cf` | These change iPhone Duo collection offset, snapshot and edge effects. Android uses Compose shelf state and its own system bar handling. |
 | `941c6fd` | `BookCover3D` already scales artwork, binding and shadow as a unit. The iOS pixel and material adjustments are platform-specific. |
-| `ad4e277`, `ef35cbc`, `d2fb850`, `2f38030` | `BookRepository`, `BookshelfHomeContent` and `SyncStorage` handle cloud-only reading state, dated completion, Completed membership and EPUB removal guards. The Reading filter and grid/list completion badge are covered. The spine badge and reversed sorting remain in slice 5. |
+| `ad4e277`, `ef35cbc`, `d2fb850`, `2f38030` | `BookRepository`, `BookshelfHomeContent` and `SyncStorage` handle cloud-only reading state, dated completion, Completed membership and EPUB removal guards. `bookshelfSections` excludes marked-read books from Reading, and `BookGridCell` already shows the iOS grid completion badge. iOS `BookRow` displays progress and uses its checkmark for selection. |
 | `ffe77b1`, `961bcfe`, `cc24553` | `EpubBookParser` already handles SVG covers and XHTML fallback spines, and native manifest/NCX parsing tolerates leading whitespace. `ReaderWebViewStateHolder` and `ReaderPageIndex` identify chapter positions by index, which avoids the iOS snapshot URL mismatch. |
 | `71d204d`, `e64cc90`, `83f0ca5` | `GoogleDriveSyncManager` builds book facts in private download scratch space and `BookRepository.saveProcessedBookInfo` resolves the bookmark by character count. `EpubBookParser` rejects incomplete cached facts. The normal book deletion path prepares its sync record and `BookStatisticsStore` can read missing metadata. |
 | `5851b83` | `BookContextMenu` offers Download for available cloud EPUBs. Android opens Sasayaki matching from a loaded Reader, so cloud-only shelf rows cannot launch the match flow. |
