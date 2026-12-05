@@ -3,6 +3,7 @@ package moe.antimony.hoshi.features.bookshelf
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookShelf
+import moe.antimony.hoshi.epub.BookSortOption
 import moe.antimony.hoshi.features.sync.syncKey
 
 internal const val CustomShelvesCollapseKey = "__custom_shelves__"
@@ -27,7 +28,7 @@ internal fun bookshelfHomeContent(
     progressById: Map<String, Double>,
     pendingOrder: List<String>?,
     showCompleted: Boolean,
-    sortByCompletionDate: Boolean = true,
+    sortOption: BookSortOption = BookSortOption.Recent,
     pendingBookOrders: Map<BookShelf, List<String>?> = emptyMap(),
     visibleSeries: List<BookSeriesGroup> = emptyList(),
 ): BookshelfHomeContent {
@@ -44,7 +45,9 @@ internal fun bookshelfHomeContent(
     val sectionsByShelf = sections.filter { it.shelfName != null }.associateBy { it.shelfName }
     val completed = if (showCompleted) {
         val finished = books.filter { it.metadata.completed?.value != null || isBookCompleted(progressById[it.metadata.id] ?: 0.0) }
-        if (sortByCompletionDate) finished.sortedByDescending { it.metadata.completed?.value?.takeUnless { date -> date == 0L } } else finished
+        if (sortOption == BookSortOption.Recent) {
+            finished.sortedByDescending { it.metadata.completed?.value?.takeUnless { date -> date == 0L } }
+        } else finished
     } else {
         emptyList()
     }
@@ -60,7 +63,11 @@ internal fun bookshelfHomeContent(
             val pending = pendingBookOrders[shelf]
             BookshelfHomeShelf(shelf, if (pending == null) section else section.copy(books = section.books.inShelfBookOrder(pending)))
         },
-        series = visibleSeries,
+        series = if (sortOption == BookSortOption.Recent) {
+            // The catalog is already in name order, which the stable sort preserves for ties.
+            visibleSeries.map { group -> group to group.books.maxOfOrNull { it.metadata.lastAccess } }
+                .sortedByDescending { it.second }.map { it.first }
+        } else visibleSeries,
         completed = completed.takeIf { it.isNotEmpty() }?.let {
             BookshelfSectionModel("Completed", it, titleRes = R.string.bookshelf_section_completed, isCollapsible = true)
         },

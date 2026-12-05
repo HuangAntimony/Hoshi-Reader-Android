@@ -3,7 +3,6 @@ package moe.antimony.hoshi.features.bookshelf
 import moe.antimony.hoshi.features.sync.syncKey
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
-import moe.antimony.hoshi.epub.BookSortOption
 import androidx.compose.runtime.produceState
 import android.content.Intent
 import android.net.Uri
@@ -1053,7 +1052,7 @@ internal fun BooksTab(
             pendingBookOrders = state.pendingBookOrders,
             visibleSeries = visibleSeries,
             showCompleted = state.showCompleted,
-            sortByCompletionDate = state.sortOption == BookSortOption.Recent,
+            sortOption = state.sortOption,
         )
     }
     var openSectionKey by rememberSaveable { mutableStateOf<String?>(null) }

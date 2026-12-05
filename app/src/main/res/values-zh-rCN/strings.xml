@@ -178,7 +178,7 @@
     <string name="bookshelf_section_unshelved">未归类</string>
     <string name="bookshelf_section_google_drive" comment="Bookshelf remote section label, intentionally matching the Google Drive sync provider name.">Google Drive</string>
     <string name="bookshelf_selected_count_format">已选 %1$d 本</string>
-    <string name="bookshelf_sort_books">排序书籍</string>
+    <string name="bookshelf_sort_books">排序</string>
     <string name="bookshelf_sorting_by">排序方式...</string>
     <string name="bookshelf_sort_recent">最近阅读 ↓</string>
     <string name="bookshelf_sort_title">标题升序</string>

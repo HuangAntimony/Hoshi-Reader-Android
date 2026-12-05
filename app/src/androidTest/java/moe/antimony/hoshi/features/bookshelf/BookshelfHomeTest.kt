@@ -1414,6 +1414,54 @@ class BookshelfHomeTest {
     }
 
     @Test
+    fun seriesCardsFollowTheLibrarySortAndLatestVolumeAccess() {
+        fun volume(id: String, title: String, lastAccess: Double): BookEntry =
+            testBook(id, title).let { it.copy(metadata = it.metadata.copy(lastAccess = lastAccess)) }
+        val alpha = volume("a", "Alpha volume", 20.0)
+        val zetaFirst = volume("z1", "Zeta volume 1", 10.0)
+        val zetaImported = volume("z2", "Zeta volume 2", 30.0)
+        val books = listOf(alpha, zetaFirst, zetaImported)
+        val groups = listOf(
+            BookSeriesGroup("a", "Alpha series", listOf(alpha)),
+            BookSeriesGroup("z", "Zeta series", listOf(zetaFirst, zetaImported)),
+        )
+        var state by mutableStateOf(BookshelfUiState(
+            hasLoadedBooks = true,
+            bookEntries = books,
+            seriesCatalog = BookSeriesCatalog(
+                groups = groups,
+                byBookId = groups.flatMap { group ->
+                    group.books.map { it.metadata.id to BookSeriesInfo(group.name, null, group.key) }
+                }.toMap(),
+            ),
+            bookProgressById = mapOf("a" to 0.5, "z1" to 0.2),
+            shelfExpansionState = mapOf(SeriesCollapseKey to true),
+            sortOption = BookSortOption.Title,
+        ))
+        compose.setContent { HoshiReaderTheme {
+            Box(Modifier.requiredWidth(360.dp)) {
+                BookshelfFixture(state, onViewSettingsChange = { edit ->
+                    state = state.copy(sortOption = edit(state.viewSettings).sortOption)
+                })
+            }
+        } }
+        fun left(name: String): Float = compose.onNodeWithText(name).fetchSemanticsNode().boundsInRoot.left
+
+        assertTrue(left("Alpha series") < left("Zeta series"))
+        chooseHomeAction(R.string.bookshelf_tool_view)
+        compose.onNodeWithText(text(R.string.bookshelf_sort_recent)).performClick()
+        androidx.test.espresso.Espresso.pressBack()
+        assertTrue(left("Zeta series") < left("Alpha series"))
+
+        compose.runOnIdle {
+            val opened = alpha.copy(metadata = alpha.metadata.copy(lastAccess = 40.0))
+            val entries = listOf(opened, zetaFirst, zetaImported)
+            state = state.copy(bookEntries = entries, seriesCatalog = state.updatedSeriesCatalog("a", opened, entries))
+        }
+        assertTrue(left("Alpha series") < left("Zeta series"))
+    }
+
+    @Test
     fun seriesRenamingAndRestoringAreAvailableFromTheHomeCard() {
         val books = (1..2).map { testBook("river-$it", "川の旅 第${it}巻", "星野") }
         val group = resolveBookSeries(books).groups.single()
