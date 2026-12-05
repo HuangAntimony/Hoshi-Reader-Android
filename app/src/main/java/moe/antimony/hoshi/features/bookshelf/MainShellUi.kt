@@ -5,6 +5,7 @@ import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.BookSortOption
+import moe.antimony.hoshi.features.sync.syncKey
 
 enum class MainTab(@param:StringRes val labelRes: Int) {
     Books(R.string.main_tab_books),
@@ -19,9 +20,9 @@ enum class MainShellNavigationLayout {
 }
 
 enum class MainShellTextStyle {
+    BodyMedium,
     BodyLarge,
     TitleMedium,
-    TitleLarge,
 }
 
 enum class MainShellFontWeight {
@@ -104,12 +105,12 @@ data class MainShellLayoutSpec(
                 bookGridMaxColumns = 2,
                 bookGridSpacingDp = 16,
                 compactNavigationHeightDp = 64,
-                shelfTitleTextStyle = MainShellTextStyle.TitleLarge,
+                shelfTitleTextStyle = MainShellTextStyle.TitleMedium,
                 shelfTitleFontWeight = MainShellFontWeight.SemiBold,
-                shelfCountTextStyle = MainShellTextStyle.TitleMedium,
+                shelfCountTextStyle = MainShellTextStyle.BodyMedium,
                 shelfHeaderVerticalPaddingDp = 0,
                 bookGridTopPaddingDp = 0,
-                bookGridVerticalSpacingDp = 12,
+                bookGridVerticalSpacingDp = 6,
                 bookGridBottomPaddingDp = 0,
                 bookTitleTextStyle = MainShellTextStyle.BodyLarge,
                 bookTitleFontWeight = MainShellFontWeight.Normal,
@@ -118,16 +119,16 @@ data class MainShellLayoutSpec(
                 navigationLayout = MainShellNavigationLayout.NavigationRail,
                 pageHorizontalPaddingDp = 24,
                 contentMaxWidthDp = 640,
-                bookGridMinCellWidthDp = 176,
+                bookGridMinCellWidthDp = 148,
                 bookGridMaxColumns = 3,
                 bookGridSpacingDp = 20,
                 compactNavigationHeightDp = 64,
-                shelfTitleTextStyle = MainShellTextStyle.TitleLarge,
+                shelfTitleTextStyle = MainShellTextStyle.TitleMedium,
                 shelfTitleFontWeight = MainShellFontWeight.SemiBold,
-                shelfCountTextStyle = MainShellTextStyle.TitleMedium,
+                shelfCountTextStyle = MainShellTextStyle.BodyMedium,
                 shelfHeaderVerticalPaddingDp = 0,
                 bookGridTopPaddingDp = 0,
-                bookGridVerticalSpacingDp = 12,
+                bookGridVerticalSpacingDp = 6,
                 bookGridBottomPaddingDp = 0,
                 bookTitleTextStyle = MainShellTextStyle.BodyLarge,
                 bookTitleFontWeight = MainShellFontWeight.Normal,
@@ -140,12 +141,12 @@ data class MainShellLayoutSpec(
                 bookGridMaxColumns = 5,
                 bookGridSpacingDp = 24,
                 compactNavigationHeightDp = 64,
-                shelfTitleTextStyle = MainShellTextStyle.TitleLarge,
+                shelfTitleTextStyle = MainShellTextStyle.TitleMedium,
                 shelfTitleFontWeight = MainShellFontWeight.SemiBold,
-                shelfCountTextStyle = MainShellTextStyle.TitleMedium,
+                shelfCountTextStyle = MainShellTextStyle.BodyMedium,
                 shelfHeaderVerticalPaddingDp = 0,
                 bookGridTopPaddingDp = 0,
-                bookGridVerticalSpacingDp = 12,
+                bookGridVerticalSpacingDp = 6,
                 bookGridBottomPaddingDp = 0,
                 bookTitleTextStyle = MainShellTextStyle.BodyLarge,
                 bookTitleFontWeight = MainShellFontWeight.Normal,
@@ -186,11 +187,14 @@ data class BookshelfSectionModel(
     val shelfName: String? = null,
     val isReading: Boolean = false,
     val isCollapsible: Boolean = false,
+    val seriesKey: String? = null,
 ) {
     val layoutKey: String
         get() = when {
             isReading -> "__reading__"
             shelfName != null -> "shelf:$shelfName"
+            seriesKey != null -> "series:$seriesKey"
+            titleRes == R.string.bookshelf_section_completed -> "__completed__"
             else -> "unshelved"
         }
 
@@ -218,30 +222,39 @@ fun settingsGroups(): List<List<SettingsRowModel>> = listOf(
     ),
 )
 
+internal fun List<BookEntry>.sortedBooks(sortOption: BookSortOption, sortReversed: Boolean): List<BookEntry> {
+    val order: Comparator<BookEntry> = when (sortOption) {
+        BookSortOption.Recent -> compareByDescending { it.metadata.lastAccess }
+        BookSortOption.Title -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.displayTitle }
+    }
+    return sortedWith(if (sortReversed) order.reversed() else order)
+}
+
+internal fun List<BookEntry>.inShelfBookOrder(folders: List<String>?): List<BookEntry> {
+    if (folders.isNullOrEmpty()) return this
+    val ranks = folders.mapIndexed { index, folder -> folder.syncKey() to index }.toMap()
+    return sortedBy { ranks[it.root.name.syncKey()] ?: Int.MAX_VALUE }
+}
+
 fun bookshelfSections(
     entries: List<BookEntry>,
     shelves: List<BookShelf> = emptyList(),
     progressById: Map<String, Double> = emptyMap(),
     showReading: Boolean = false,
     sortOption: BookSortOption = BookSortOption.Recent,
+    sortReversed: Boolean = false,
 ): List<BookshelfSectionModel> {
     if (entries.isEmpty()) return emptyList()
 
     val entriesById = entries.associateBy { it.metadata.id }
     val sections = mutableListOf<BookshelfSectionModel>()
-    fun List<BookEntry>.sortedForShelf(): List<BookEntry> =
-        when (sortOption) {
-            BookSortOption.Recent -> sortedByDescending { it.metadata.lastAccess }
-            BookSortOption.Title -> sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.displayTitle })
-        }
-
     if (showReading) {
         val reading = entries
             .filter { entry ->
                 val progress = progressById[entry.metadata.id] ?: 0.0
-                progress > 0.0 && progress < 0.999
+                entry.metadata.completed?.value == null && progress > 0.0 && !isBookCompleted(progress)
             }
-            .sortedForShelf()
+            .sortedBooks(sortOption, sortReversed)
         if (reading.isNotEmpty()) {
             sections += BookshelfSectionModel(
                 title = "Reading",
@@ -254,9 +267,11 @@ fun bookshelfSections(
     }
 
     shelves.forEach { shelf ->
+        val sorted = shelf.bookIds.mapNotNull(entriesById::get).sortedBooks(sortOption, sortReversed)
+        val books = sorted.inShelfBookOrder(shelf.bookOrder?.value)
         sections += BookshelfSectionModel(
             title = shelf.name,
-            books = shelf.bookIds.mapNotNull(entriesById::get).sortedForShelf(),
+            books = books,
             shelfName = shelf.name,
             isCollapsible = true,
         )
@@ -265,7 +280,7 @@ fun bookshelfSections(
     val shelvedIds = shelves.flatMapTo(mutableSetOf()) { it.bookIds }
     val unshelved = entries
         .filterNot { it.metadata.id in shelvedIds }
-        .sortedForShelf()
+        .sortedBooks(sortOption, sortReversed)
     if (unshelved.isNotEmpty()) {
         sections += BookshelfSectionModel("Unshelved", unshelved, titleRes = R.string.bookshelf_section_unshelved)
     }
@@ -300,11 +315,9 @@ internal fun googleDriveSectionPresentation(
 fun isBookCompleted(progress: Double): Boolean =
     progress >= CompletedProgressThreshold
 
-fun bookshelfProgressText(progress: Double): String {
-    val percentage = if (isBookCompleted(progress)) {
-        100.0
-    } else {
-        progress.coerceIn(0.0, 1.0) * 100.0
-    }
-    return String.format(java.util.Locale.US, "%.1f%%", percentage)
+fun bookshelfProgressText(progress: Double, wholePercent: Boolean = false): String {
+    if (isBookCompleted(progress)) return if (wholePercent) "100%" else "100.0%"
+    val percentage = progress.coerceIn(0.0, 1.0) * 100.0
+    return if (wholePercent) "${Math.round(percentage).coerceAtMost(99)}%"
+    else String.format(java.util.Locale.US, "%.1f%%", percentage)
 }

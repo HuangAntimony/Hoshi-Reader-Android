@@ -4,8 +4,6 @@ import android.graphics.Bitmap
 import android.content.Context
 import android.net.Uri
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.collectAsState
@@ -14,12 +12,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -31,8 +31,10 @@ import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.settings.SettingsLoadState
 import moe.antimony.hoshi.features.settings.GroupCard
 import moe.antimony.hoshi.features.settings.SectionTitle
+import moe.antimony.hoshi.ui.ReorderableLazyColumn
 import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -86,6 +88,36 @@ class LocalAudioImportEntryDeviceTest {
         }
     }
 
+    @Test fun draggingLocalSourcesSavesOneOrderForTheActiveDatabase() {
+        val original = listOf("nhk16", "forvo")
+        val reordered = listOf("forvo", "nhk16")
+        val actions = Actions(isExternal = true, sourceOrder = original)
+        withSettings(actions) { model, _ ->
+            val list = compose.onNodeWithTag("local-audio-section")
+            val origin = list.fetchSemanticsNode().boundsInRoot.topLeft
+            val first = compose.onNodeWithText("nhk16")
+            val second = compose.onNodeWithText("forvo")
+            val start = first.fetchSemanticsNode().boundsInRoot.center - origin
+            val target = second.fetchSemanticsNode().boundsInRoot.center - origin
+            val handles = compose.onAllNodesWithContentDescription(context.getString(R.string.action_reorder), useUnmergedTree = true)
+            assertEquals(2, handles.fetchSemanticsNodes().size)
+
+            list.performTouchInput { down(start) }
+            compose.waitUntil(3_000) { handles.fetchSemanticsNodes().size == 1 }
+            compose.runOnIdle { assertTrue(actions.sourceOrderWrites.isEmpty()) }
+            list.performTouchInput {
+                moveTo(target)
+                up()
+            }
+            awaitIdle(model)
+            compose.runOnIdle {
+                assertEquals(listOf(SourceOrderWrite("fixture", original, reordered)), actions.sourceOrderWrites)
+                assertEquals(reordered, model.state.value.source.config?.sourceOrder)
+            }
+            assertTrue(second.fetchSemanticsNode().boundsInRoot.top < first.fetchSemanticsNode().boundsInRoot.top)
+        }
+    }
+
     private fun verifyRemoval(isExternal: Boolean) {
         withSettings(Actions(isExternal)) { model, selections ->
             assertNoImportEntry()
@@ -106,21 +138,25 @@ class LocalAudioImportEntryDeviceTest {
             compose.setContent {
                 val state by model.state.collectAsState()
                 HoshiReaderTheme(darkTheme = false, dynamicColor = false) {
-                    Column(
-                        Modifier.fillMaxWidth().testTag("local-audio-section")
-                            .background(MaterialTheme.colorScheme.background).padding(16.dp),
-                    ) {
-                        SectionTitle(context.getString(R.string.audio_local_audio))
-                        GroupCard {
-                            if (state.database is SettingsLoadState.Loaded) {
-                                LocalAudioDatabaseSettings(
-                                    database = state.databaseInfo, state = state,
-                                    onSelect = { selections++ }, onDelete = model::deleteDatabase,
-                                    onDeleteRetainedCopy = model::deleteRetainedPrivateDatabase,
-                                    onMoveSource = model::moveSource, onSourceEnabled = model::setSourceEnabled,
-                                )
+                    val sources = localAudioSourceGroup(state, model::setSourceOrder, model::setSourceEnabled)
+                    ReorderableLazyColumn(
+                        groups = listOfNotNull(sources),
+                        modifier = Modifier.background(MaterialTheme.colorScheme.background).padding(16.dp),
+                        listModifier = Modifier.testTag("local-audio-section"),
+                    ) { reorder ->
+                        item {
+                            SectionTitle(context.getString(R.string.audio_local_audio))
+                            GroupCard {
+                                if (state.database is SettingsLoadState.Loaded) {
+                                    LocalAudioDatabaseSettings(
+                                        database = state.databaseInfo, state = state,
+                                        onSelect = { selections++ }, onDelete = model::deleteDatabase,
+                                        onDeleteRetainedCopy = model::deleteRetainedPrivateDatabase,
+                                    )
+                                }
                             }
                         }
+                        if (sources != null) with(reorder) { reorderableItems(sources) }
                     }
                 }
             }
@@ -150,20 +186,36 @@ class LocalAudioImportEntryDeviceTest {
 
     private fun node(resource: Int, substring: Boolean = false) = compose.onNodeWithText(context.getString(resource), substring = substring)
 
-    private class Actions(isExternal: Boolean, hasDatabase: Boolean = true) : LocalAudioSettingsActions {
+    private data class SourceOrderWrite(val generation: String, val original: List<String>, val reordered: List<String>)
+
+    private class Actions(
+        isExternal: Boolean,
+        hasDatabase: Boolean = true,
+        sourceOrder: List<String> = listOf("nhk16"),
+    ) : LocalAudioSettingsActions {
         private var database: LocalAudioDatabaseInfo? = LocalAudioDatabaseInfo("android.db", 6218461184, isExternal, "fixture").takeIf { hasDatabase }
+        private var config = LocalAudioSourceConfig(sourceOrder = sourceOrder)
+        val sourceOrderWrites = mutableListOf<SourceOrderWrite>()
         var readFailure: IOException? = null
         override suspend fun databaseInfo() = database
         override suspend fun ensureSourceConfig(): LocalAudioSourceConfig {
             readFailure?.let { throw it }
-            return LocalAudioSourceConfig(sourceOrder = listOf("nhk16"))
+            return config
         }
         override suspend fun hasRetainedPrivateDatabase() = false
         override suspend fun deleteDatabase() { database = null }
         override suspend fun deleteRetainedPrivateDatabase() = error("No retained copy")
         override suspend fun importDatabase(uri: Uri, mode: LocalAudioImportMode, onProgress: (LocalAudioImportProgress) -> Unit) =
             error("No document picker in this fixture")
-        override suspend fun updateSourceOrder(sourceOrder: List<String>) = error("No source reordering in this fixture")
+        override suspend fun updateSourceOrder(
+            generation: String,
+            expectedOrder: List<String>,
+            sourceOrder: List<String>,
+        ): LocalAudioSourceConfig {
+            sourceOrderWrites += SourceOrderWrite(generation, expectedOrder, sourceOrder)
+            config = config.copy(sourceOrder = sourceOrder)
+            return config
+        }
         override suspend fun updateSourceEnabled(source: String, enabled: Boolean): LocalAudioSourceConfig =
             throw IOException("暂时无法保存设置。")
     }

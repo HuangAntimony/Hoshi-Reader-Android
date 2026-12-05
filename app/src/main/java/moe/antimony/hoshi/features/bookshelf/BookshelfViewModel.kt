@@ -1,6 +1,6 @@
 package moe.antimony.hoshi.features.bookshelf
 
-import moe.antimony.hoshi.features.sync.SyncFileType
+import moe.antimony.hoshi.features.sync.hasCurrentRemoteEpub
 import moe.antimony.hoshi.features.sync.syncKey
 import moe.antimony.hoshi.features.sync.SyncStorage
 import moe.antimony.hoshi.features.sync.SyncReloadScheduler
@@ -11,6 +11,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
+import moe.antimony.hoshi.di.DefaultDispatcher
+import moe.antimony.hoshi.epub.BookMetadata
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -22,8 +27,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.epub.SeriesLibrary
 import moe.antimony.hoshi.epub.BookEntry
+import moe.antimony.hoshi.epub.SavedShelfEdit
+import moe.antimony.hoshi.epub.BookEpubFile
+import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.LegacyBookMigrationProgress
 import moe.antimony.hoshi.epub.BookSortOption
 import moe.antimony.hoshi.features.sync.isTransientDriveNetworkFailure
@@ -45,34 +56,49 @@ internal data class PendingBookImport(
 )
 
 @HiltViewModel
-internal class BookshelfViewModel : ViewModel {
-    private val repository: BookshelfRepository
-    private val importGate: PendingImportGate<String>
-    private val injectedScope: CoroutineScope?
+internal class BookshelfViewModel private constructor(
+    private val repository: BookshelfRepository,
+    private val injectedScope: CoroutineScope?,
+    private val importGate: PendingImportGate<String>,
+    private val calculationContext: CoroutineContext,
+) : ViewModel() {
     private val workScope: CoroutineScope
         get() = injectedScope ?: viewModelScope
 
     @Inject
-    constructor(repository: BookshelfRepository, syncStorage: SyncStorage) : this(
+    constructor(
+        repository: BookshelfRepository,
+        syncStorage: SyncStorage,
+        @DefaultDispatcher calculationDispatcher: CoroutineDispatcher,
+    ) : this(
         repository = repository,
-        coroutineScope = null,
+        injectedScope = null,
         importGate = PendingImportGate(),
-        marker = Unit,
+        calculationContext = calculationDispatcher,
     ) {
         syncReload = SyncReloadScheduler(viewModelScope, { syncStorage.applyReaderState != null }, ::reloadBookEntries)
         viewModelScope.launch {
-            syncStorage.booksChanged.collect {
-                libraryRevision += 1
-                libraryReloadRequired = true
-                if (uiState.value.hasLoadedBooks) {
-                    if (importInProgress) reloadAfterImport = true else syncReload?.schedule()
+            syncStorage.bookshelfChanged.collect { requireLibraryRefresh() }
+        }
+        viewModelScope.launch {
+            syncStorage.downloadedBooks.collect { entry ->
+                if (entry.metadata.id !in downloads && (_uiState.value.hasLoadedBooks || libraryReloadRequired)) {
+                    refreshDownloadedBook(entry)
                 }
+            }
+        }
+        viewModelScope.launch {
+            syncStorage.shelfOrderChanged.collect {
+                if (importInProgress) reloadAfterImport = true
+                else if (uiState.value.hasLoadedBooks || libraryReloadRequired) launchBookshelfOperation { refreshShelfOrder() }
             }
         }
         viewModelScope.launch {
             syncStorage.records.collect { records ->
                 _uiState.update { state ->
-                    state.copy(canDeleteLocalBookIds = state.bookEntries.filter { it.metadata.epub != null && records.books[it.root.name.syncKey()]?.files?.get(SyncFileType.epub)?.value != null }.mapTo(mutableSetOf()) { it.metadata.id })
+                    state.copy(canDeleteLocalBookIds = state.bookEntries.filter {
+                        it.metadata.epub != null && !it.metadata.epubRemoved && records.books[it.root.name.syncKey()].hasCurrentRemoteEpub
+                    }.mapTo(mutableSetOf()) { it.metadata.id })
                 }
             }
         }
@@ -84,21 +110,10 @@ internal class BookshelfViewModel : ViewModel {
         importGate: PendingImportGate<String> = PendingImportGate(),
     ) : this(
         repository = repository,
-        coroutineScope = coroutineScope,
+        injectedScope = coroutineScope,
         importGate = importGate,
-        marker = Unit,
+        calculationContext = coroutineScope.coroutineContext.minusKey(Job),
     )
-
-    private constructor(
-        repository: BookshelfRepository,
-        coroutineScope: CoroutineScope?,
-        importGate: PendingImportGate<String>,
-        @Suppress("UNUSED_PARAMETER") marker: Unit,
-    ) : super() {
-        this.repository = repository
-        this.importGate = importGate
-        injectedScope = coroutineScope
-    }
 
     private val _uiState = MutableStateFlow(BookshelfUiState())
     val uiState: StateFlow<BookshelfUiState> = _uiState
@@ -110,15 +125,47 @@ internal class BookshelfViewModel : ViewModel {
     @Volatile private var importInProgress = false
     private var reloadAfterImport = false
     private var reloadGeneration = 0
+    private val editRefreshMutex = Mutex()
+    private val viewSettingsMutex = Mutex()
+    private var viewSettingsRevision = 0
     private var libraryRevision = 0
     private var libraryReloadRequired = false
     private var returningBook: BookEntry? = null
     private val returningBookLoads = mutableSetOf<Deferred<BookshelfBookSnapshot?>>()
     private val bookRefreshGenerations = mutableMapOf<String, Int>()
+    private val seriesWriteMutex = Mutex()
+    private var lastSeriesWrite: SeriesLibrary? = null
+    private var volumeEdits = emptyMap<String, SavedVolume>()
+
     private var remoteLoadGeneration = 0
     private var remoteLoadJob: Job? = null
     private val remoteImportsInFlight = mutableSetOf<String>()
     private val remoteDeletesInFlight = mutableSetOf<String>()
+
+    // Each confirmed write has its own identity, even when a user changes a volume back.
+    private class SavedVolume(val label: String?)
+
+    private fun BookEntry.withConcurrentVolumeEdit(
+        atReadStart: Map<String, SavedVolume>,
+        latest: Map<String, SavedVolume> = volumeEdits,
+    ): BookEntry {
+        val edit = latest[metadata.id]
+        return if (edit == null || edit === atReadStart[metadata.id] || edit.label == metadata.seriesVolumeOverride) this
+        else copy(metadata = metadata.copy(seriesVolumeOverride = edit.label))
+    }
+
+    private suspend fun updateReaderBookState(
+        stillCurrent: () -> Boolean = { true },
+        transform: (BookshelfUiState, Map<String, SavedVolume>) -> BookshelfUiState,
+    ) {
+        while (stillCurrent()) {
+            val state = _uiState.value
+            val volumes = volumeEdits
+            // A missing book or a changed title can regroup the library on reader open or return.
+            val updated = withContext(calculationContext) { transform(state, volumes) }
+            if (stillCurrent() && volumes === volumeEdits && _uiState.compareAndSet(state, updated)) return
+        }
+    }
 
     fun onBookshelfVisible() {
         val opened = returningBook
@@ -132,6 +179,7 @@ internal class BookshelfViewModel : ViewModel {
             val generation = ++reloadGeneration
             bookRefreshGenerations[id] = generation
             // Reader exit saves run in application scope. The repository joins them before reading.
+            val volumesAtStart = volumeEdits
             val load = workScope.async { repository.loadBook(opened) }
             returningBookLoads += load
             val snapshot = try {
@@ -142,25 +190,28 @@ internal class BookshelfViewModel : ViewModel {
             // Another book can open/return while this book is still saving.
             // Only a newer refresh of this book or a full load supersedes its snapshot.
             if (bookRefreshGenerations[id] != generation) return@launchBookshelfOperation
-            bookRefreshGenerations.remove(id)
             if (returningBook == opened) returningBook = null
-            _uiState.update { state ->
+            updateReaderBookState({ bookRefreshGenerations[id] == generation }) { state, volumes ->
+                val replacement = snapshot?.entry?.withConcurrentVolumeEdit(volumesAtStart, volumes)
                 val entries = state.bookEntries.mapNotNull { entry ->
-                    if (entry.metadata.id == id) snapshot?.entry else entry
-                }.sortedBooks(state.sortOption)
+                    if (entry.metadata.id == id) replacement else entry
+                }.sortedBooks(state.sortOption, state.sortReversed)
                 val progress = state.bookProgressById - id + (snapshot?.let { mapOf(id to it.readingState.progress) } ?: emptyMap())
                 val readingStates = state.bookReadingStateById - id + (snapshot?.let { mapOf(id to it.readingState) } ?: emptyMap())
                 val covers = state.coverSourcesById - id + (snapshot?.coverSource?.let { mapOf(id to it) } ?: emptyMap())
                 state.copy(
                     bookEntries = entries,
+                    seriesCatalog = state.updatedSeriesCatalog(id, replacement, entries),
                     bookProgressById = progress,
                     bookReadingStateById = readingStates,
                     coverSourcesById = covers,
                     selectedBookIds = if (snapshot == null) state.selectedBookIds - id else state.selectedBookIds,
-                    canDeleteLocalBookIds = if (snapshot?.entry?.metadata?.epub == null) state.canDeleteLocalBookIds - id else state.canDeleteLocalBookIds,
-                    sections = bookshelfSections(entries, state.shelves, progress, state.showReading, state.sortOption),
+                    canDeleteLocalBookIds = if (snapshot?.canDeleteLocalCopy == true) state.canDeleteLocalBookIds + id else state.canDeleteLocalBookIds - id,
+                    sections = bookshelfSections(entries, state.shelves, progress, state.showReading, state.sortOption, state.sortReversed),
                 )
             }
+            if (bookRefreshGenerations[id] != generation) return@launchBookshelfOperation
+            bookRefreshGenerations.remove(id)
             // Sync may have changed other books while Reader suppressed scheduled reloads.
             if (libraryReloadRequired) reloadBookEntriesSync()
         }
@@ -187,20 +238,11 @@ internal class BookshelfViewModel : ViewModel {
         }
     }
 
-    fun changeSort(sortOption: BookSortOption) {
-        launchBookshelfOperation {
-            repository.changeSort(sortOption)
-            _uiState.update {
-                it.copy(
-                    sortOption = sortOption,
-                    remoteBookEntries = it.remoteBookEntries.sortedRemoteBooks(sortOption),
-                )
-            }
-            reloadBookEntriesSync(sortOption)
-        }
-    }
-
     fun openBook(entry: BookEntry) {
+        if (entry.metadata.epubRemoved) {
+            _uiState.update { it.copy(errorMessage = UiText.Resource(R.string.bookshelf_epub_archived)) }
+            return
+        }
         if (openingBookId == entry.metadata.id) return
         openBookJob?.cancel()
         openingBookId = entry.metadata.id
@@ -210,18 +252,20 @@ internal class BookshelfViewModel : ViewModel {
             _uiState.update { it.copy(errorMessage = null) }
             try {
                 download?.await()?.getOrThrow()
-                val opened = repository.openBook(entry)
-                if (cloud) reloadBookEntriesSync()
-                returningBook = opened
+                val volumesAtStart = volumeEdits
+                val saved = repository.openBook(entry)
+                returningBook = saved.withConcurrentVolumeEdit(volumesAtStart)
                 // A load started before this write must not restore the old access time.
                 reloadGeneration += 1
-                bookRefreshGenerations.remove(opened.metadata.id)
-                _uiState.update { state ->
+                bookRefreshGenerations.remove(saved.metadata.id)
+                updateReaderBookState { state, volumes ->
+                    val opened = saved.withConcurrentVolumeEdit(volumesAtStart, volumes)
                     val entries = state.bookEntries.map { if (it.metadata.id == entry.metadata.id) opened else it }
-                        .sortedBooks(state.sortOption)
+                        .sortedBooks(state.sortOption, state.sortReversed)
                     state.copy(
                         bookEntries = entries,
-                        sections = bookshelfSections(entries, state.shelves, state.bookProgressById, state.showReading, state.sortOption),
+                        seriesCatalog = state.updatedSeriesCatalog(entry.metadata.id, opened, entries),
+                        sections = bookshelfSections(entries, state.shelves, state.bookProgressById, state.showReading, state.sortOption, state.sortReversed),
                         openReaderBookId = opened.metadata.id,
                         openReaderSkipSync = cloud,
                     )
@@ -253,7 +297,6 @@ internal class BookshelfViewModel : ViewModel {
                     _uiState.update { it.copy(errorMessage = UiText.Joined(failures.toList(), "\n\n")) }
                 }
             }
-            reloadBookEntriesSync()
         }
     }
 
@@ -262,11 +305,17 @@ internal class BookshelfViewModel : ViewModel {
         val download = workScope.async(start = CoroutineStart.LAZY) {
             _uiState.update { it.copy(remoteImportProgressById = it.remoteImportProgressById + (entry.metadata.id to 0.0)) }
             try {
-                runCatching {
+                val result = runCatching {
                     repository.downloadBook(entry) { progress ->
                         _uiState.update { it.copy(remoteImportProgressById = it.remoteImportProgressById + (entry.metadata.id to progress)) }
                     }
                 }
+                if (result.exceptionOrNull() !is CancellationException) {
+                    // A download that is ready to open need not wait for another edit's refresh.
+                    if (editRefreshMutex.isLocked) workScope.launch { refreshDownloadedBook(entry) }
+                    else refreshDownloadedBook(entry)
+                }
+                result
             } finally {
                 downloads -= entry.metadata.id
                 _uiState.update { it.copy(remoteImportProgressById = it.remoteImportProgressById - entry.metadata.id) }
@@ -283,17 +332,14 @@ internal class BookshelfViewModel : ViewModel {
         }
     }
 
-    fun importBooks(imports: List<BookImportItem>) {
-        val pendingImports = imports.map { import ->
-            PendingBookImport(
-                importKey = import.uri.toString(),
-                displayName = import.displayName,
-            ) {
-                repository.importBook(import.uri)
-            }
-        }
-        importBooks(pendingImports)
+    fun importBooks(imports: List<BookImportItem>, targetShelf: String?) {
+        importBooks(imports.map { pendingImport(it, targetShelf) })
     }
+
+    private fun pendingImport(item: BookImportItem, targetShelf: String?) =
+        PendingBookImport(item.uri.toString(), item.displayName) {
+            repository.importBook(item.uri, targetShelf)
+        }
 
     internal fun importBook(
         importKey: String,
@@ -313,17 +359,8 @@ internal class BookshelfViewModel : ViewModel {
         }
     }
 
-    fun importBookFolderItems(importsProvider: suspend () -> List<BookImportItem>) {
-        importBookFolder {
-            importsProvider().map { import ->
-                PendingBookImport(
-                    importKey = import.uri.toString(),
-                    displayName = import.displayName,
-                ) {
-                    repository.importBook(import.uri)
-                }
-            }
-        }
+    fun importBookFolderItems(targetShelf: String?, importsProvider: suspend () -> List<BookImportItem>) {
+        importBookFolder { importsProvider().map { pendingImport(it, targetShelf) } }
     }
 
     internal fun importBookFolder(importsProvider: suspend () -> List<PendingBookImport>) {
@@ -376,8 +413,8 @@ internal class BookshelfViewModel : ViewModel {
         if (imports.size == 1) {
             val import = imports.single()
             _uiState.update { it.copy(blockingProgressMessage = importProgressMessage(import.displayName)) }
-            import.importOperation()
             reloadAfterImport = true
+            import.importOperation()
             return
         }
         val failed = mutableListOf<UiText>()
@@ -413,11 +450,7 @@ internal class BookshelfViewModel : ViewModel {
 
     fun deleteBook(entry: BookEntry) {
         runLoading(errorPrefix = UiText.Resource(R.string.bookshelf_delete_failed)) {
-            try {
-                repository.deleteBook(entry)
-            } finally {
-                reloadBookEntriesSync()
-            }
+            deleteAndRefresh(listOf(entry)) { repository.deleteBook(entry) }
         }
     }
 
@@ -425,9 +458,12 @@ internal class BookshelfViewModel : ViewModel {
         runLoading(errorPrefix = UiText.Resource(R.string.bookshelf_delete_failed)) {
             try {
                 repository.deleteLocalBook(entry)
-            } finally {
-                reloadBookEntriesSync()
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                recoverLibraryAfterWriteFailure(error)
+                throw error
             }
+            refreshEditedBooks(listOf(entry))
         }
     }
 
@@ -502,7 +538,9 @@ internal class BookshelfViewModel : ViewModel {
             try {
                 repository.deleteRemoteBook(entry)
                 removeRemoteBook(entry.id)
-                reloadBookEntriesSync()
+                if (remoteLoadJob?.isActive == true) {
+                    reloadRemoteBookEntries(_uiState.value.bookEntries, suppressTransientNetworkErrors = true)
+                }
             } catch (error: Throwable) {
                 _uiState.update {
                     it.copy(
@@ -516,40 +554,64 @@ internal class BookshelfViewModel : ViewModel {
         }
     }
 
-    fun deleteSelectedBooks() {
-        val selectedEntries = _uiState.value.bookEntries.filter { it.metadata.id in _uiState.value.selectedBookIds }
+    fun deleteSelectedBooks(confirmedIds: Set<String> = _uiState.value.selectedBookIds) {
+        val state = _uiState.value
+        val selected = state.selectedBookIds.intersect(confirmedIds)
+        val selectedEntries = state.bookEntries.filter { it.metadata.id in selected }
         if (selectedEntries.isEmpty()) return
         runLoading(errorPrefix = UiText.Resource(R.string.bookshelf_delete_failed)) {
-            try {
-                repository.deleteBooks(selectedEntries)
-                clearSelection()
-            } finally {
-                reloadBookEntriesSync()
-            }
+            deleteAndRefresh(selectedEntries) { repository.deleteBooks(selectedEntries) }
+            clearSelection()
+        }
+    }
+
+    fun deleteSelectedLocalBooks(confirmedIds: Set<String>) {
+        val state = _uiState.value
+        val eligible = state.selectedBookIds.intersect(confirmedIds).intersect(state.canDeleteLocalBookIds)
+        runSelectedBookActions(state.bookEntries.filter { it.metadata.id in eligible }, recoverFileWrites = true) {
+            repository.deleteLocalBook(it)
+            null
         }
     }
 
     fun moveBook(entry: BookEntry, shelfName: String?) {
-        launchBookshelfOperation {
-            repository.moveBooks(setOf(entry.metadata.id), shelfName)
-            reloadBookEntriesSync()
-        }
+        launchBookshelfOperation { moveBooks(listOf(entry), shelfName) }
     }
 
     fun moveSelectedBooks(shelfName: String?) {
-        val selectedIds = _uiState.value.selectedBookIds
-        if (selectedIds.isEmpty()) return
+        val state = _uiState.value
+        val entries = state.bookEntries.filter { it.metadata.id in state.selectedBookIds }
+        if (entries.isEmpty()) return
         launchBookshelfOperation {
-            repository.moveBooks(selectedIds, shelfName)
-            clearSelection()
-            reloadBookEntriesSync()
+            if (moveBooks(entries, shelfName) && state.selectedBookIds == _uiState.value.selectedBookIds) clearSelection()
         }
+    }
+
+    private suspend fun moveBooks(entries: List<BookEntry>, shelfName: String?): Boolean {
+        val applied = try {
+            repository.moveBooks(entries, shelfName)
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            // A batch may have written some memberships before storage failed.
+            try {
+                reloadBookEntriesSync()
+            } catch (refreshError: Exception) {
+                if (refreshError is CancellationException) throw refreshError
+                if (refreshError !== error) error.addSuppressed(refreshError)
+            }
+            throw error
+        }
+        if (applied) refreshEditedBooks(entries, membershipChanged = true) else {
+            reloadBookEntriesSync()
+            _uiState.update { it.copy(errorMessage = UiText.Resource(R.string.bookshelf_update_failed)) }
+        }
+        return applied
     }
 
     fun createShelf(name: String) {
         launchBookshelfOperation {
-            repository.createShelf(name)
-            reloadBookEntriesSync()
+            saveShelfEdit { repository.createShelf(name) }
+            setShelfExpanded(CustomShelvesCollapseKey, true)
         }
     }
 
@@ -610,8 +672,7 @@ internal class BookshelfViewModel : ViewModel {
 
     fun deleteShelf(name: String) {
         launchBookshelfOperation {
-            repository.deleteShelf(name)
-            reloadBookEntriesSync()
+            saveShelfEdit { repository.deleteShelf(name) }
         }
     }
 
@@ -619,75 +680,266 @@ internal class BookshelfViewModel : ViewModel {
         val trimmedName = newName.trim().syncKey()
         if (trimmedName.isEmpty()) return
         launchBookshelfOperation {
-            repository.renameShelf(oldName, trimmedName)
-            reloadBookEntriesSync()
+            saveShelfEdit { repository.renameShelf(oldName, trimmedName) }
         }
     }
 
-    fun moveShelf(fromIndex: Int, toIndex: Int) {
+    fun reorderShelves(expectedOrder: List<String>, newOrder: List<String>) {
+        if (_uiState.value.pendingShelfOrder != null) return
+        _uiState.update { it.copy(pendingShelfOrder = newOrder) }
         launchBookshelfOperation {
-            repository.moveShelf(fromIndex, toIndex)
-            reloadBookEntriesSync()
+            try {
+                val applied = repository.reorderShelves(expectedOrder, newOrder)
+                if (applied) refreshShelfOrder() else reloadBookEntriesSync()
+                if (!applied) {
+                    _uiState.update { it.copy(errorMessage = UiText.Resource(R.string.bookshelf_update_failed)) }
+                }
+            } finally {
+                _uiState.update { it.copy(pendingShelfOrder = null) }
+            }
+        }
+    }
+
+    fun setShelfBookOrder(shelf: BookShelf, folders: List<String>?) {
+        if (shelf in _uiState.value.pendingBookOrders) return
+        _uiState.update { it.copy(pendingBookOrders = it.pendingBookOrders + (shelf to folders)) }
+        launchBookshelfOperation {
+            try {
+                val applied = repository.setShelfBookOrder(shelf, folders)
+                if (applied) refreshShelfOrder() else reloadBookEntriesSync()
+                if (!applied) _uiState.update { it.copy(errorMessage = UiText.Resource(R.string.bookshelf_order_changed)) }
+            } finally {
+                _uiState.update { it.copy(pendingBookOrders = it.pendingBookOrders - shelf) }
+            }
         }
     }
 
     fun markUnread(entry: BookEntry) {
         launchBookshelfOperation {
             repository.markUnread(entry)
-            reloadBookEntriesSync()
+            refreshEditedBooks(listOf(entry))
         }
     }
 
-    fun markRead(entry: BookEntry) {
+    suspend fun bookEpubFiles(entries: List<BookEntry>): Map<String, BookEpubFile> = repository.bookEpubFiles(entries)
+
+    private suspend fun saveCompletion(entry: BookEntry, date: Long, removeEpub: BookEpubFile?): UiText? {
+        if (entry.metadata.completed?.value == null) repository.markRead(entry, date)
+        else repository.updateCompletionDate(entry, date)
+        return if (removeEpub != null && !repository.removeBookEpub(entry, removeEpub)) {
+            UiText.Resource(R.string.bookshelf_epub_changed_format, entry.displayTitle)
+        } else null
+    }
+
+    fun markRead(entry: BookEntry, date: Long = System.currentTimeMillis(), removeEpub: BookEpubFile? = null) {
         launchBookshelfOperation {
-            repository.markRead(entry)
-            reloadBookEntriesSync()
+            val failure = try {
+                saveCompletion(entry, date, removeEpub)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                if (removeEpub == null) refreshEditedBooks(listOf(entry)) else recoverLibraryAfterWriteFailure(error)
+                throw error
+            }
+            refreshEditedBooks(listOf(entry))
+            if (failure != null) _uiState.update { it.copy(errorMessage = failure) }
+        }
+    }
+
+    internal fun markSelectedBooks(
+        action: BookshelfMarkAction,
+        date: Long = System.currentTimeMillis(),
+        confirmedIds: Set<String> = _uiState.value.selectedBookIds,
+        removeEpubFiles: Map<String, BookEpubFile> = emptyMap(),
+    ) {
+        val state = _uiState.value
+        val targets = state.markTargets(action).filter { it.metadata.id in confirmedIds }
+        runSelectedBookActions(targets, recoverFileWrites = action == BookshelfMarkAction.Read && removeEpubFiles.isNotEmpty()) { entry ->
+            when (action) {
+                BookshelfMarkAction.Read -> saveCompletion(entry, date, removeEpubFiles[entry.metadata.id])
+                BookshelfMarkAction.Unread -> {
+                    repository.markUnread(entry)
+                    null
+                }
+            }
+        }
+    }
+
+    private fun runSelectedBookActions(
+        targets: List<BookEntry>,
+        recoverFileWrites: Boolean = false,
+        apply: suspend (BookEntry) -> UiText?,
+    ) {
+        val state = _uiState.value
+        if (!state.isSelecting || state.isMarkingBooks || targets.isEmpty()) return
+        _uiState.update { it.copy(isMarkingBooks = true) }
+        syncReload?.cancel()
+        launchBookshelfOperation {
+            val failures = mutableListOf<UiText>()
+            var partialFileWrite = false
+            try {
+                for (entry in targets) {
+                    try {
+                        apply(entry)?.let(failures::add)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        partialFileWrite = recoverFileWrites
+                        failures += UiText.Literal(entry.displayTitle).withErrorDetails(error)
+                    }
+                }
+                try {
+                    if (partialFileWrite) {
+                        if (importInProgress) reloadAfterImport = true else reloadBookEntriesSync()
+                    } else refreshEditedBooks(targets)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    failures += UiText.Resource(R.string.bookshelf_update_failed).withErrorDetails(error)
+                }
+                if (failures.isEmpty()) {
+                    if (state.selectedBookIds == _uiState.value.selectedBookIds) clearSelection()
+                } else {
+                    _uiState.update { it.copy(errorMessage = UiText.Joined(failures, separator = "\n\n")) }
+                }
+            } finally {
+                _uiState.update { it.copy(isMarkingBooks = false) }
+                if (libraryReloadRequired) syncReload?.schedule()
+            }
+        }
+    }
+
+    private suspend fun updateSeriesLibrary(transform: (SeriesLibrary, BookSeriesCatalog) -> SeriesLibrary) {
+        seriesWriteMutex.withLock {
+            val state = _uiState.value
+            val saved = repository.updateSeriesLibrary { library ->
+                val catalog = if (library == state.seriesLibrary) state.seriesCatalog
+                    else resolveBookSeries(state.bookEntries, library, state.seriesCatalog)
+                transform(library, catalog)
+            }
+            lastSeriesWrite = saved
+            publishSeriesEdit(savedLibrary = saved)
+        }
+    }
+
+    fun renameSeries(key: String, name: String) {
+        val trimmed = name.trim().syncKey()
+        if (trimmed.isEmpty()) return
+        launchBookshelfOperation {
+            updateSeriesLibrary { library, catalog ->
+                val groups = catalog.groups
+                val group = groups.find { it.key == key } ?: return@updateSeriesLibrary library
+                if (groups.seriesNameTaken(group, trimmed)) return@updateSeriesLibrary library
+                val customName = trimmed.takeUnless { it == group.name.syncKey() }
+                if (customName == library.names[key]) return@updateSeriesLibrary library
+                val names = if (customName == null) library.names - key else library.names + (key to customName)
+                library.copy(series = library.series + (key to group.definition), names = names)
+            }
+        }
+    }
+
+    fun removeSeries(key: String) {
+        launchBookshelfOperation {
+            updateSeriesLibrary { library, catalog ->
+                val group = catalog.groups.find { it.key == key } ?: return@updateSeriesLibrary library
+                library.removeSeries(group)
+            }
+        }
+    }
+
+    fun assignSeries(bookIds: Set<String>, choice: SeriesChoice, finishSelection: Boolean = false) {
+        val keys = _uiState.value.bookEntries.filter { it.metadata.id in bookIds }.mapTo(mutableSetOf()) { it.metadata.seriesMembershipKey }
+        if (keys.isEmpty()) return
+        launchBookshelfOperation {
+            updateSeriesLibrary { library, catalog -> library.assignBooks(keys, choice, catalog) }
+            if (finishSelection && _uiState.value.selectedBookIds == bookIds) clearSelection()
+        }
+    }
+
+    fun setSeriesVolume(entry: BookEntry, volume: String?, onResult: (Boolean) -> Unit = {}) {
+        launchBookshelfOperation {
+            var published = false
+            try {
+                seriesWriteMutex.withLock {
+                    val saved = repository.setSeriesVolume(entry, volume) ?: return@withLock
+                    volumeEdits = volumeEdits + (saved.id to SavedVolume(saved.seriesVolumeOverride))
+                    publishSeriesEdit(savedBook = saved)
+                    published = true
+                }
+                if (!published) reloadBookEntriesSync()
+            } finally {
+                onResult(published)
+            }
+        }
+    }
+
+    private suspend fun publishSeriesEdit(savedLibrary: SeriesLibrary? = null, savedBook: BookMetadata? = null) {
+        while (true) {
+            val state = _uiState.value
+            val library = savedLibrary ?: state.seriesLibrary
+            val edited = savedBook?.let { saved ->
+                val current = state.bookEntries.find { it.metadata.id == saved.id } ?: return@let null
+                if (current.metadata.seriesVolumeOverride == saved.seriesVolumeOverride) null
+                else current.copy(metadata = current.metadata.copy(seriesVolumeOverride = saved.seriesVolumeOverride))
+            }
+            if (edited == null && library == state.seriesLibrary) return
+            fun List<BookEntry>.replaceEditedBook(): List<BookEntry> {
+                if (edited == null) return this
+                val index = indexOfFirst { it.metadata.id == edited.metadata.id }
+                return if (index < 0) this else toMutableList().also { it[index] = edited }
+            }
+            val entries = state.bookEntries.replaceEditedBook()
+            val catalog = withContext(calculationContext) { resolveBookSeries(entries, library, state.seriesCatalog) }
+            val latest = _uiState.value
+            // A reader return or import can publish newer books while inference runs.
+            if (latest.bookEntries !== state.bookEntries || latest.seriesLibrary !== state.seriesLibrary) continue
+            val sections = if (edited == null) latest.sections else latest.sections.map { section ->
+                val books = section.books.replaceEditedBook()
+                if (books === section.books) section else section.copy(books = books)
+            }
+            val updated = latest.copy(bookEntries = entries, seriesLibrary = library, seriesCatalog = catalog, sections = sections)
+            if (_uiState.compareAndSet(latest, updated)) return
         }
     }
 
     fun renameBook(entry: BookEntry, title: String) {
         launchBookshelfOperation {
             repository.renameBook(entry, title.trim().takeIf { it.isNotEmpty() })
-            reloadBookEntriesSync()
+            refreshEditedBooks(listOf(entry))
         }
     }
 
     fun setBookProfile(entry: BookEntry, profileId: String?) {
         launchBookshelfOperation {
             repository.setBookProfile(entry, profileId)
-            reloadBookEntriesSync()
+            refreshEditedBooks(listOf(entry))
         }
     }
 
-    fun changeShowReading(showReading: Boolean) {
+    fun updateViewSettings(transform: (BookshelfSettings) -> BookshelfSettings) {
         launchBookshelfOperation {
-            repository.changeShowReading(showReading)
-            _uiState.update {
-                it.copy(
-                    showReading = showReading,
-                    sections = bookshelfSections(
-                        entries = it.bookEntries,
-                        shelves = it.shelves,
-                        progressById = it.bookProgressById,
-                        showReading = showReading,
-                        sortOption = it.sortOption,
-                    ),
-                )
+            viewSettingsMutex.withLock {
+                val saved = repository.updateViewSettings(transform)
+                viewSettingsRevision++
+                _uiState.update { state ->
+                    val sortChanged = saved.sortOption != state.sortOption || saved.sortReversed != state.sortReversed
+                    val entries = if (sortChanged) state.bookEntries.sortedBooks(saved.sortOption, saved.sortReversed) else state.bookEntries
+                    val sections = if (sortChanged || saved.showReading != state.showReading) {
+                        bookshelfSections(entries, state.shelves, state.bookProgressById, showReading = saved.showReading, sortOption = saved.sortOption, sortReversed = saved.sortReversed)
+                    } else state.sections
+                    state.copy(
+                        bookEntries = entries,
+                        sections = sections,
+                        remoteBookEntries = if (sortChanged) state.remoteBookEntries.sortedRemoteBooks(saved.sortOption, saved.sortReversed) else state.remoteBookEntries,
+                        homeLayout = saved.homeLayout,
+                        sortOption = saved.sortOption,
+                        sortReversed = saved.sortReversed,
+                        coverMode = saved.coverMode,
+                        showReading = saved.showReading,
+                        showCompleted = saved.showCompleted,
+                        showSeries = saved.showSeries,
+                    )
+                }
             }
-        }
-    }
-
-    fun changeHideCollapsedShelfThumbnails(hide: Boolean) {
-        _uiState.update { it.copy(hideCollapsedShelfThumbnails = hide) }
-        launchBookshelfOperation {
-            repository.changeHideCollapsedShelfThumbnails(hide)
-        }
-    }
-
-    fun changeCoverMode(coverMode: BookshelfCoverMode) {
-        _uiState.update { it.copy(coverMode = coverMode) }
-        launchBookshelfOperation {
-            repository.changeCoverMode(coverMode)
         }
     }
 
@@ -708,6 +960,15 @@ internal class BookshelfViewModel : ViewModel {
                 state.selectedBookIds + id
             }
             state.copy(selectedBookIds = selected)
+        }
+    }
+
+    fun setShelfBooksSelected(books: List<BookEntry>, selected: Boolean) {
+        val ids = books.mapTo(mutableSetOf()) { it.metadata.id }
+        _uiState.update { state ->
+            if (!state.isSelecting) state else state.copy(
+                selectedBookIds = if (selected) state.selectedBookIds + ids else state.selectedBookIds - ids,
+            )
         }
     }
 
@@ -733,8 +994,8 @@ internal class BookshelfViewModel : ViewModel {
         if (_uiState.value.shelfCreationMoveStatus is ShelfCreationMoveStatus.Submitting) return
         _uiState.update { it.copy(shelfCreationMoveStatus = ShelfCreationMoveStatus.Submitting) }
         workScope.launch {
-            val updatedShelves = try {
-                repository.createShelfAndMoveBooks(trimmedName, bookIds)
+            val saved = try {
+                saveShelfEdit { repository.createShelfAndMoveBooks(trimmedName, bookIds) }
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 _uiState.update {
@@ -746,7 +1007,7 @@ internal class BookshelfViewModel : ViewModel {
                 }
                 return@launch
             }
-            if (updatedShelves == null) {
+            if (saved == null) {
                 _uiState.update {
                     it.copy(
                         shelfCreationMoveStatus = ShelfCreationMoveStatus.Failed(
@@ -758,17 +1019,9 @@ internal class BookshelfViewModel : ViewModel {
             }
             _uiState.update { state ->
                 state.copy(
-                    shelves = updatedShelves,
-                    sections = bookshelfSections(
-                        entries = state.bookEntries,
-                        shelves = updatedShelves,
-                        progressById = state.bookProgressById,
-                        showReading = state.showReading,
-                        sortOption = state.sortOption,
-                    ),
                     isSelecting = if (clearSelectionOnSuccess) false else state.isSelecting,
                     selectedBookIds = if (clearSelectionOnSuccess) emptySet() else state.selectedBookIds,
-                    shelfExpansionState = state.shelfExpansionState + ("shelf:$trimmedName" to true),
+                    shelfExpansionState = state.shelfExpansionState + (CustomShelvesCollapseKey to true),
                     shelfCreationMoveDialog = null,
                     shelfCreationMoveStatus = ShelfCreationMoveStatus.Succeeded(
                         shelfName = trimmedName,
@@ -819,7 +1072,7 @@ internal class BookshelfViewModel : ViewModel {
                     syncAudioBook = syncAudioBook,
                 )
                 if (result is SyncResult.Imported) {
-                    refreshBookProgress()
+                    refreshBookProgress(listOf(entry))
                 }
                 _uiState.update { it.copy(statusMessage = result.bookshelfMessage()) }
             },
@@ -859,34 +1112,57 @@ internal class BookshelfViewModel : ViewModel {
         bookRefreshGenerations.clear()
         val generation = ++reloadGeneration
         val revision = libraryRevision
+        val settingsRevision = viewSettingsRevision
         libraryReloadRequired = true
         remoteLoadGeneration += 1
         remoteLoadJob?.cancel()
+        val volumesAtStart = volumeEdits
+        val seriesAtStart = lastSeriesWrite
         val loaded = loadBookEntries(sortOption)
-        val result = loaded.copy(entries = loaded.entries.sortedBooks(loaded.settings.sortOption))
+        var result = loaded
+        while (generation == reloadGeneration) {
+            val volumes = volumeEdits
+            val library = lastSeriesWrite
+            if (volumes === volumesAtStart && library === seriesAtStart) break
+            result = withContext(calculationContext) {
+                val entries = if (volumes === volumesAtStart) loaded.entries else
+                    loaded.entries.map { it.withConcurrentVolumeEdit(volumesAtStart, volumes) }
+                val mergedLibrary = library.takeUnless { it === seriesAtStart } ?: loaded.seriesLibrary
+                loaded.copy(entries = entries, seriesLibrary = mergedLibrary, seriesCatalog = resolveBookSeries(entries, mergedLibrary, loaded.seriesCatalog))
+            }
+            if (volumes === volumeEdits && library === lastSeriesWrite) break
+        }
         if (generation != reloadGeneration) return
         libraryReloadRequired = revision != libraryRevision
         _uiState.update {
+            val settings = if (settingsRevision == viewSettingsRevision) result.settings else it.viewSettings
+            val entries = result.entries.sortedBooks(settings.sortOption, settings.sortReversed)
             val validSelectedIds = it.selectedBookIds.intersect(result.entries.mapTo(mutableSetOf()) { entry -> entry.metadata.id })
             it.copy(
-                bookEntries = result.entries,
+                bookEntries = entries,
+                seriesCatalog = result.seriesCatalog,
+                seriesLibrary = result.seriesLibrary,
                 canDeleteLocalBookIds = result.canDeleteLocalBookIds,
                 bookProgressById = result.progressById,
                 bookReadingStateById = result.readingStateById,
                 coverSourcesById = result.coverSourcesById,
                 shelves = result.shelves,
                 sections = bookshelfSections(
-                    entries = result.entries,
+                    entries = entries,
                     shelves = result.shelves,
                     progressById = result.progressById,
-                    showReading = result.settings.showReading,
-                    sortOption = result.settings.sortOption,
+                    showReading = settings.showReading,
+                    sortOption = settings.sortOption,
+                    sortReversed = settings.sortReversed,
                 ),
-                sortOption = result.settings.sortOption,
-                remoteBookEntries = it.remoteBookEntries.sortedRemoteBooks(result.settings.sortOption),
-                showReading = result.settings.showReading,
-                coverMode = result.settings.coverMode,
-                hideCollapsedShelfThumbnails = result.settings.hideCollapsedShelfThumbnails,
+                sortOption = settings.sortOption,
+                sortReversed = settings.sortReversed,
+                remoteBookEntries = it.remoteBookEntries.sortedRemoteBooks(settings.sortOption, settings.sortReversed),
+                showReading = settings.showReading,
+                coverMode = settings.coverMode,
+                homeLayout = settings.homeLayout,
+                showCompleted = settings.showCompleted,
+                showSeries = settings.showSeries,
                 selectedBookIds = validSelectedIds,
                 hasLoadedBooks = true,
                 // An already-running reload may finish after an import has started.
@@ -895,13 +1171,139 @@ internal class BookshelfViewModel : ViewModel {
             )
         }
         reloadRemoteBookEntries(result.entries, suppressTransientNetworkErrors = true)
+        if (libraryReloadRequired && !importInProgress && !_uiState.value.isMarkingBooks) syncReload?.schedule()
     }
 
     private suspend fun loadBookEntries(sortOption: BookSortOption): BookshelfLoadResult =
-        repository.loadBooks(sortOption, ::showLegacyBookMigrationProgress)
+        repository.loadBooks(sortOption, ::showLegacyBookMigrationProgress, _uiState.value::seriesForReload)
 
-    private suspend fun refreshBookProgress() {
-        val refreshedStatesById = repository.loadBookReadingStates(_uiState.value.bookEntries)
+    private suspend fun saveShelfEdit(save: suspend () -> SavedShelfEdit?): SavedShelfEdit? = editRefreshMutex.withLock {
+        val generation = reloadGeneration
+        val edit = try {
+            save()
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            recoverLibraryAfterWriteFailure(error)
+            throw error
+        } ?: return@withLock null
+
+        while (canPublishEdit(generation)) {
+            val state = _uiState.value
+            val updated = withContext(calculationContext) { state.withShelfEdit(edit) } ?: break
+            if (canPublishEdit(generation) && _uiState.compareAndSet(state, updated)) return@withLock edit
+        }
+        if (importInProgress) reloadAfterImport = true else reloadBookEntriesSync()
+        edit
+    }
+
+    private suspend fun recoverLibraryAfterWriteFailure(error: Exception) {
+        try {
+            if (importInProgress) reloadAfterImport = true else reloadBookEntriesSync()
+        } catch (refreshError: Exception) {
+            if (refreshError is CancellationException) throw refreshError
+            if (refreshError !== error) error.addSuppressed(refreshError)
+        }
+    }
+
+    private suspend fun deleteAndRefresh(books: List<BookEntry>, delete: suspend () -> Unit) = editRefreshMutex.withLock {
+        val generation = reloadGeneration
+        try {
+            delete()
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            recoverLibraryAfterWriteFailure(error)
+            throw error
+        }
+        val targets = books.associateBy { it.metadata.id }
+        while (canPublishEdit(generation)) {
+            val state = _uiState.value
+            if (state.bookEntries.count { targets[it.metadata.id]?.root == it.root } != targets.size) break
+            val updated = withContext(calculationContext) { state.withDeletedBooks(targets.keys) }
+            if (canPublishEdit(generation) && _uiState.compareAndSet(state, updated)) {
+                reloadRemoteBookEntries(updated.bookEntries, suppressTransientNetworkErrors = true)
+                return@withLock
+            }
+        }
+        if (importInProgress) reloadAfterImport = true else reloadBookEntriesSync()
+    }
+
+    private fun canPublishEdit(generation: Int) =
+        generation == reloadGeneration && _uiState.value.hasLoadedBooks && !libraryReloadRequired &&
+            !importInProgress && returningBookLoads.isEmpty()
+
+    private fun requireLibraryRefresh() {
+        libraryRevision += 1
+        libraryReloadRequired = true
+        if (importInProgress) reloadAfterImport = true
+        else if (_uiState.value.hasLoadedBooks && !_uiState.value.isMarkingBooks) syncReload?.schedule()
+    }
+
+    private suspend fun refreshDownloadedBook(entry: BookEntry) {
+        try {
+            refreshEditedBooks(listOf(entry), deferFullReload = true)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            requireLibraryRefresh()
+            _uiState.update { it.copy(errorMessage = UiText.Resource(R.string.bookshelf_update_failed).withErrorDetails(error)) }
+        }
+    }
+
+    private suspend fun refreshShelfOrder() = editRefreshMutex.withLock {
+        val generation = reloadGeneration
+        val order = repository.loadShelfOrdering()
+        val state = _uiState.value
+        val shelves = order.orderCurrentShelves(state.shelves)
+        if (shelves == null || !state.hasLoadedBooks || libraryReloadRequired || generation != reloadGeneration) {
+            if (importInProgress) reloadAfterImport = true else reloadBookEntriesSync()
+        } else if (shelves != state.shelves) {
+            _uiState.update { it.copy(shelves = shelves, sections = bookshelfSections(it.bookEntries, shelves, it.bookProgressById, it.showReading, it.sortOption, it.sortReversed)) }
+        }
+    }
+
+    private suspend fun refreshEditedBooks(
+        books: List<BookEntry>,
+        membershipChanged: Boolean = false,
+        deferFullReload: Boolean = false,
+    ) {
+        // A cloud open can be waiting on this download's targeted refresh.
+        if (!deferFullReload) openBookJob?.join()
+        editRefreshMutex.withLock {
+            if (applyBookSnapshots(books, membershipChanged)) return@withLock
+            // Another generation, a missing book or an unknown membership needs discovery.
+            if (deferFullReload) requireLibraryRefresh()
+            else if (importInProgress) reloadAfterImport = true
+            else reloadBookEntriesSync()
+        }
+    }
+
+    private suspend fun applyBookSnapshots(books: List<BookEntry>, membershipChanged: Boolean): Boolean {
+        val generation = reloadGeneration
+        if (!canPublishEdit(generation)) return false
+        val volumes = volumeEdits
+        val snapshots = mutableMapOf<String, BookshelfBookSnapshot>()
+        for (book in books) {
+            val snapshot = repository.loadBook(book) ?: break
+            snapshots[book.metadata.id] = snapshot
+        }
+        while (snapshots.size == books.size && canPublishEdit(generation)) {
+            val state = _uiState.value
+            if (state.bookEntries.count { snapshots[it.metadata.id]?.entry?.root == it.root } != snapshots.size) break
+            val latestVolumes = volumeEdits
+            val current = snapshots.mapValues { (_, snapshot) ->
+                snapshot.copy(entry = snapshot.entry.withConcurrentVolumeEdit(volumes, latestVolumes))
+            }
+            if (membershipChanged && current.values.any { snapshot ->
+                snapshot.entry.metadata.shelves.orEmpty().any { (name, membership) -> membership.value && state.shelves.none { it.name == name } }
+            }) break
+            val updated = withContext(calculationContext) { state.withEditedBooks(current, membershipChanged) }
+            if (canPublishEdit(generation) && latestVolumes === volumeEdits && _uiState.compareAndSet(state, updated)) return true
+        }
+        return false
+    }
+
+    private suspend fun refreshBookProgress(entries: List<BookEntry>) {
+        val refreshedStatesById = repository.loadBookReadingStates(entries)
         _uiState.update {
             val currentBookIds = it.bookEntries.mapTo(mutableSetOf()) { entry -> entry.metadata.id }
             val readingStateById = (it.bookReadingStateById + refreshedStatesById).filterKeys(currentBookIds::contains)
@@ -916,6 +1318,7 @@ internal class BookshelfViewModel : ViewModel {
                     progressById = progressById,
                     showReading = it.showReading,
                     sortOption = it.sortOption,
+                    sortReversed = it.sortReversed,
                 ),
             )
         }
@@ -948,7 +1351,7 @@ internal class BookshelfViewModel : ViewModel {
                 if (generation != remoteLoadGeneration) return@launch
                 _uiState.update {
                     it.copy(
-                        remoteBookEntries = remoteResult.remoteEntries.sortedRemoteBooks(it.sortOption),
+                        remoteBookEntries = remoteResult.remoteEntries.sortedRemoteBooks(it.sortOption, it.sortReversed),
                         remoteProgressById = remoteResult.remoteProgressById,
                         remoteCoverSourcesById = remoteResult.remoteCoverSourcesById,
                     )
@@ -1040,8 +1443,3 @@ private fun SyncResult.bookshelfMessage(): UiText? =
         is SyncResult.Synced -> UiText.Resource(R.string.bookshelf_already_synced_format, title)
         SyncResult.Skipped -> null
     }
-
-internal fun List<BookEntry>.sortedBooks(sortOption: BookSortOption): List<BookEntry> = when (sortOption) {
-    BookSortOption.Recent -> sortedByDescending { it.metadata.lastAccess }
-    BookSortOption.Title -> sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.displayTitle })
-}

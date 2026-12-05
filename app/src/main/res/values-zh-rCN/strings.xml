@@ -26,6 +26,7 @@
     <string name="action_increase">增加</string>
     <string name="action_copy">复制</string>
     <string name="action_clear">清除</string>
+    <string name="action_reorder">调整顺序</string>
     <string name="action_save">保存</string>
     <string name="action_edit">编辑</string>
     <string name="action_choose">选择</string>
@@ -149,25 +150,64 @@
     <string name="bookshelf_delete_remote_book">从 Google Drive 删除</string>
     <string name="bookshelf_delete_remote_book_title_format">从 Google Drive 删除“%1$s”？</string>
     <string name="bookshelf_delete_remote_book_confirmation">这会将远端 Google Drive 文件夹移入回收站。本地书籍不会被删除。</string>
+    <string name="bookshelf_completion_date">读完日期</string>
+    <string name="bookshelf_completion_unknown">日期未知</string>
+    <string name="bookshelf_remove_epub">移除 EPUB</string>
+    <string name="bookshelf_remove_epubs">移除 EPUB 文件</string>
+    <string name="bookshelf_remove_epub_hint">可释放本机 %1$s 空间，同步时也会从 Google Drive 移除 EPUB。封面和阅读记录会保留。</string>
+    <string name="bookshelf_epub_changed_format">《%1$s》的 EPUB 在移除前已发生变化。请检查后重试。</string>
+    <string name="bookshelf_epub_archived">EPUB 已移除。重新导入后即可阅读。</string>
+    <string name="bookshelf_archive_icon">EPUB 已归档</string>
     <string name="bookshelf_mark_read_title_format">将“%1$s”标记为已读？</string>
     <string name="bookshelf_title_label" comment="Text-field label for renaming a book, distinct from the sort option.">标题</string>
     <string name="bookshelf_section_reading">正在阅读</string>
+    <string name="bookshelf_section_completed">已读</string>
+    <string name="bookshelf_view_options">书库视图</string>
+    <string name="bookshelf_tool_select">多选</string>
+    <string name="bookshelf_tool_view">视图</string>
+    <string name="bookshelf_add_to_library">添加到书库</string>
+    <string name="bookshelf_move_earlier">前移一位</string>
+    <string name="bookshelf_move_later">后移一位</string>
+    <string name="bookshelf_order_reset">重置顺序</string>
+    <string name="bookshelf_order_reset_message">此书架中的书籍将按书库的排序设置显示。如果使用 Hoshi 同步，此更改也会应用到其他设备。</string>
+    <string name="bookshelf_order_changed">书架已更新，请按最新顺序重试。</string>
+    <string name="bookshelf_home_search">搜索书籍和书架</string>
+    <string name="bookshelf_home_search_empty">没有匹配的书籍或书架。</string>
+    <string name="search_close">关闭搜索</string>
+    <string name="bookshelf_search_retry">试试其他书名、作者或书架名。</string>
+    <string name="bookshelf_home_shelf_empty">这个书架还没有书籍。</string>
+    <string name="bookshelf_delete_shelf_preserves_books">此书架里的书籍会留在书库中。</string>
     <string name="bookshelf_section_unshelved">未归类</string>
     <string name="bookshelf_section_google_drive" comment="Bookshelf remote section label, intentionally matching the Google Drive sync provider name.">Google Drive</string>
-    <string name="bookshelf_selected_count_format">已选择 %1$d 本</string>
-    <string name="bookshelf_sort_books">排序书籍</string>
+    <string name="bookshelf_selected_count_format">已选 %1$d 本</string>
+    <string name="bookshelf_sort_books">排序</string>
     <string name="bookshelf_sorting_by">排序方式...</string>
-    <string name="bookshelf_sort_recent">最近</string>
-    <string name="bookshelf_sort_title" comment="Sort option label, intentionally matching the title text-field label.">标题</string>
-    <string name="bookshelf_select_books">选择书籍</string>
-    <string name="bookshelf_move_selected_books">移动所选书籍</string>
+    <string name="bookshelf_sort_recent">最近阅读</string>
+    <string name="bookshelf_sort_title" comment="Library sort criterion, distinct from the text field for renaming a book.">标题</string>
+    <string name="bookshelf_sort_reverse">反转顺序</string>
+    <string name="bookshelf_select_all">全选</string>
+    <string name="bookshelf_deselect_all">取消全选</string>
+    <string name="bookshelf_back_to_actions">返回书籍操作</string>
+    <string name="bookshelf_finish_selection">结束选择</string>
+    <string name="bookshelf_marking_books">正在更新书籍…</string>
+    <string name="bookshelf_bulk_unread_confirmation">这些书的阅读位置将重置，阅读统计也会清空。</string>
+    <plurals name="bookshelf_bulk_mark_read_title">
+        <item quantity="one">将 %1$d 本书标记为已读？</item>
+        <item quantity="other">将 %1$d 本书标记为已读？</item>
+    </plurals>
+    <plurals name="bookshelf_bulk_mark_unread_title">
+        <item quantity="one">将 %1$d 本书标记为未读？</item>
+        <item quantity="other">将 %1$d 本书标记为未读？</item>
+    </plurals>
+    <string name="bookshelf_home_layout">书籍显示方式</string>
+    <string name="bookshelf_home_layout_grid">网格</string>
+    <string name="bookshelf_home_layout_list">列表</string>
+    <string name="bookshelf_home_layout_spines">书脊</string>
+    <string name="bookshelf_completed_shelf">已读书架</string>
     <string name="bookshelf_new_shelf">新建书架…</string>
     <string name="bookshelf_create_shelf">新建书架</string>
     <string name="bookshelf_create_and_move">创建并移动</string>
     <string name="bookshelf_no_shelf" comment="Shelf picker empty value, intentionally matching generic none.">无</string>
-    <string name="bookshelf_delete_selected_books">删除所选书籍</string>
-    <string name="bookshelf_manage_shelves">管理书架</string>
-    <string name="bookshelf_hide_collapsed_shelf_thumbnails">折叠时隐藏缩略图</string>
     <string name="bookshelf_covers">封面</string>
     <string name="bookshelf_cover_mode_show">显示</string>
     <string name="bookshelf_cover_mode_blur">模糊</string>
@@ -180,15 +220,28 @@
     <string name="bookshelf_mark_unread">标记未读</string>
     <string name="bookshelf_mark_unread_title_format">将“%1$s”标记为未读？</string>
     <string name="bookshelf_mark_unread_confirmation">这会重置阅读位置，并清空这本书的所有阅读统计。</string>
-    <string name="bookshelf_export_epub">导出 EPUB</string>
     <string name="bookshelf_reading_shelf">正在阅读书架</string>
-    <string name="bookshelf_reading_shelf_description">显示已经开始但尚未读完的书籍。</string>
     <string name="bookshelf_shelves">书架</string>
-    <string name="bookshelf_no_shelves">没有书架</string>
-    <string name="bookshelf_move_shelf_up">上移书架</string>
-    <string name="bookshelf_move_shelf_down">下移书架</string>
+    <string name="bookshelf_remove_series">移除系列</string>
+    <string name="bookshelf_remove_series_title">移除「%1$s」？</string>
+    <string name="bookshelf_remove_series_message">系列内的书将设为「无系列」。书籍、所在书架和手动设置的卷号都会保留。</string>
+    <string name="bookshelf_rename_series">重命名系列</string>
+    <string name="bookshelf_restore_series_name">恢复原名</string>
+    <string name="bookshelf_series_shelf">系列书架</string>
+    <string name="bookshelf_section_series">系列</string>
+    <string name="bookshelf_series_detail_count" comment="Author or representative book title, followed by the series book count">%1$s · %2$s</string>
+    <string name="bookshelf_series_edit">编辑系列</string>
+    <string name="bookshelf_set_series">设置系列</string>
+    <string name="bookshelf_series_search_or_create">搜索或新建系列</string>
+    <string name="bookshelf_series_create_format">新建「%1$s」</string>
+    <string name="bookshelf_series_auto_recognize">自动识别系列</string>
+    <string name="bookshelf_series_none">无系列</string>
+    <string name="bookshelf_series_edit_volume">编辑卷号</string>
+    <string name="bookshelf_series_name">系列名称</string>
+    <string name="bookshelf_series_volume">卷号</string>
+    <string name="bookshelf_series_automatic">使用自动值</string>
+    <string name="bookshelf_series_inferred">自动值：%1$s</string>
     <string name="bookshelf_rename_shelf">重命名书架</string>
-    <string name="bookshelf_save_shelf_name">保存书架名称</string>
     <string name="bookshelf_delete_shelf">删除书架</string>
     <string name="bookshelf_shelf_name_exists">已存在同名书架。</string>
     <string name="bookshelf_create_shelf_failed">无法创建书架，请重试。</string>
@@ -196,12 +249,18 @@
     <string name="bookshelf_add_shelf">添加书架</string>
     <string name="bookshelf_empty_title">没有书籍</string>
     <string name="bookshelf_empty_message">使用 + 按钮导入 EPUB 开始阅读。</string>
-    <string name="bookshelf_selected">已选择</string>
-    <string name="bookshelf_not_selected">未选择</string>
     <string name="bookshelf_read">已读</string>
+    <plurals name="bookshelf_card_book_count">
+        <item quantity="one">%1$d 本书</item>
+        <item quantity="other">%1$d 本书</item>
+    </plurals>
     <plurals name="bookshelf_bulk_delete_title">
         <item quantity="one">删除 %1$d 本书？</item>
         <item quantity="other">删除 %1$d 本书？</item>
+    </plurals>
+    <plurals name="bookshelf_bulk_delete_local">
+        <item quantity="one">删除 %1$d 个本地副本</item>
+        <item quantity="other">删除 %1$d 个本地副本</item>
     </plurals>
     <plurals name="bookshelf_created_shelf_and_moved_books">
         <item quantity="one">已创建“%1$s”并移动 %2$d 本书。</item>
@@ -561,12 +620,9 @@
     <string name="audio_copying_android_db">正在复制 android.db</string>
     <string name="audio_validating_database">正在检查关联的数据库</string>
     <string name="audio_copied_size_format">%1$s / %2$s</string>
-    <string name="audio_move_source_up">上移来源</string>
-    <string name="audio_move_source_down">下移来源</string>
     <string name="audio_delete_source">删除来源</string>
     <string name="audio_local_source_order">本地数据库来源</string>
-    <string name="audio_move_local_source_up">上移本地音频来源</string>
-    <string name="audio_move_local_source_down">下移本地音频来源</string>
+    <string name="audio_source_order_save_failed">无法保存音频源顺序。</string>
     <string name="audio_local_source_save_failed">无法保存本地音频来源设置。</string>
     <string name="audio_local_database_read_failed">无法读取本地音频数据库。</string>
     <string name="audio_no_audio_found">未找到音频</string>

@@ -39,6 +39,7 @@ import moe.antimony.hoshi.features.reader.KanjiStrokeOrderFontInstaller
 import moe.antimony.hoshi.features.settings.SettingsLoadState
 import moe.antimony.hoshi.features.settings.settingsLoadStates
 import moe.antimony.hoshi.profiles.ProfileRepository
+import moe.antimony.hoshi.ui.ReorderableListGeometry
 import moe.antimony.hoshi.ui.UiText
 import moe.antimony.hoshi.ui.withErrorDetails
 
@@ -560,7 +561,7 @@ internal class DictionaryViewModel : ViewModel {
         val type = _uiState.value.selectedType
         _uiState.update { state ->
             val dictionaries = state.dictionaries[type].orEmpty()
-            val reordered = DictionaryDragReorder.previewOrder(dictionaries, fromIndex, toIndex)
+            val reordered = ReorderableListGeometry.previewOrder(dictionaries, fromIndex, toIndex)
             if (reordered == dictionaries) {
                 state
             } else {

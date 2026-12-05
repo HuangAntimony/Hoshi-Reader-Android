@@ -13,6 +13,8 @@ internal fun writeMinimalExtractedEpub(
     coverProperties: String? = "cover-image",
     firstChapterHtml: String = "<html><body><p>First</p></body></html>",
     secondChapterHtml: String = "<html><body><p>Second</p></body></html>",
+    additionalMetadata: String = "",
+    epubVersion: String = "3.0",
 ) {
     root.resolve("META-INF").mkdirs()
     root.resolve("META-INF/container.xml").writeText(
@@ -39,11 +41,12 @@ internal fun writeMinimalExtractedEpub(
     root.resolve("OPS/package.opf").writeText(
         """
         <?xml version="1.0" encoding="UTF-8"?>
-        <package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+        <package xmlns="http://www.idpf.org/2007/opf" version="$epubVersion">
           <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
               <dc:title>$title</dc:title>
               $languageElement
               $authorElement
+              $additionalMetadata
           </metadata>
           <manifest>
             <item id="chapter-1" href="text/chapter-1.xhtml" media-type="application/xhtml+xml"/>
@@ -60,10 +63,15 @@ internal fun writeMinimalExtractedEpub(
     )
 }
 
-internal fun writeMinimalEpubArchive(archive: File, title: String = "Sample Book") {
+internal fun writeMinimalEpubArchive(
+    archive: File,
+    title: String = "Sample Book",
+    author: String? = null,
+    additionalMetadata: String = "",
+) {
     val tempRoot = requireNotNull(archive.parentFile).resolve("${archive.nameWithoutExtension}-extracted")
     tempRoot.deleteRecursively()
-    writeMinimalExtractedEpub(tempRoot, title = title)
+    writeMinimalExtractedEpub(tempRoot, title = title, author = author, additionalMetadata = additionalMetadata)
     ZipOutputStream(archive.outputStream()).use { zip ->
         zip.putNextEntry(ZipEntry("mimetype"))
         zip.write("application/epub+zip".toByteArray())

@@ -8,6 +8,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -16,6 +17,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineScope
@@ -47,7 +49,11 @@ import org.junit.After
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.BuildConfig
 import moe.antimony.hoshi.epub.BookMetadata
+import moe.antimony.hoshi.epub.BookEntry
+import moe.antimony.hoshi.epub.BookInfo
 import moe.antimony.hoshi.epub.BookRepository
+import moe.antimony.hoshi.epub.Bookmark
+import moe.antimony.hoshi.epub.writeMinimalEpubArchive
 import moe.antimony.hoshi.epub.ReadingSession
 import moe.antimony.hoshi.epub.ReadingSessions
 import moe.antimony.hoshi.epub.ReadingStatistics
@@ -74,6 +80,26 @@ class GoogleDriveSyncManagerTest {
 
     @Before fun clearDiagnostics() { ErrorDiagnosticEvents.buffer.drain() }
     @After fun drainDiagnostics() { ErrorDiagnosticEvents.buffer.drain() }
+
+    @Test fun shelfOrderChangesMergeAndPublishIndependentlyOfShelfPositions() = runTest {
+        val f = fixture()
+        val desktop = SyncFormat.decode<SyncShelves>(javaClass.getResource("/sync/shelves.json")!!.readText())
+        f.remote.addState("shelves", ".shelves.json", SyncFormat.encode(desktop))
+        f.manager.sync()
+        runCurrent()
+        assertEquals(desktop.orders, f.books.loadShelfOrders())
+
+        assertTrue(f.books.setShelfBookOrder(f.books.loadShelves().single(), null))
+        assertTrue(f.store.state.shelvesPending)
+        f.manager.sync()
+        runCurrent()
+        val published = SyncFormat.decode<SyncShelves>(f.remote.entries.getValue("shelves").data)
+        assertEquals(desktop.shelves, published.shelves)
+        val reset = published.orders.getValue("Reading")
+        assertNull(reset.value)
+        assertTrue(reset.modified > desktop.orders.getValue("Reading").modified)
+        assertFalse(f.store.state.shelvesPending)
+    }
 
     private fun UiText?.details(): String = this?.resolve(
         { id, args -> when (id) {
@@ -357,7 +383,7 @@ class GoogleDriveSyncManagerTest {
         f.store.handleBookImport(f.books.loadMetadata(root)!!, root)
         f.manager.sync()
         runCurrent()
-        f.store.deleteLocalBook("book-a")
+        f.store.deleteLocalBook(BookEntry(root, f.books.loadMetadata(root)!!))
         f.manager.sync()
         val error = runCatching { f.manager.downloadBook(f.books.loadMetadata(root)!!) {} }.exceptionOrNull()!!
         assertTrue(error.isSyncAuthorizationRecovery())
@@ -406,7 +432,7 @@ class GoogleDriveSyncManagerTest {
         f.store.handleBookImport(f.books.loadMetadata(root)!!, root)
         f.manager.sync()
         runCurrent()
-        f.store.deleteLocalBook("book-a")
+        f.store.deleteLocalBook(BookEntry(root, f.books.loadMetadata(root)!!))
         f.manager.sync()
         val reader = async { runCatching { f.manager.downloadBook(f.books.loadMetadata(root)!!) {} } }
         started.await()
@@ -454,7 +480,7 @@ class GoogleDriveSyncManagerTest {
         f.store.handleBookImport(book, root)
         f.manager.sync()
         runCurrent()
-        f.store.deleteLocalBook("book-a")
+        f.store.deleteLocalBook(BookEntry(root, f.books.loadMetadata(root)!!))
         f.manager.sync()
         runCurrent()
         io.shouldHold = { f.manager.cache.verifyConnection }
@@ -616,6 +642,71 @@ class GoogleDriveSyncManagerTest {
         assertTrue(f.manager.state.value.attachPending)
         assertTrue(folder.resolve("local.epub").isFile)
         assertTrue(f.remote.writes.isEmpty())
+    }
+
+    @Test fun aLibraryWithOnlyAnEmptyShelfRequiresAttachBeforeMergingWithDrive() = runTest {
+        val f = fixture()
+        f.books.saveShelfList(mapOf("Device shelf" to Timestamped(10, 0)))
+        f.remote.addState("shelves", ".shelves.json", SyncFormat.encode(SyncShelves(
+            shelves = mapOf("Cloud shelf" to Timestamped(20, 0)),
+        )))
+
+        f.manager.sync()
+        runCurrent()
+
+        assertTrue(f.manager.state.value.attachPending)
+        assertTrue(f.manager.cache.root.isEmpty())
+        assertEquals(setOf("Device shelf"), f.store.loadShelves().shelves.keys)
+        assertTrue(f.remote.writes.isEmpty())
+    }
+
+    @Test fun promptFreeAttachDropsStaleShelfAndBookDeletionRecordsBeforeMerge() = runTest {
+        val f = fixture()
+        val shelf = "Cloud shelf"
+        f.books.saveShelfList(mapOf(shelf to Timestamped(40, null)))
+        f.books.sidecarDataSource.saveShelfOrders(temporary.root.resolve("Books"), mapOf(shelf to Timestamped(40, null)))
+        f.store.transaction {
+            f.store.prepareBook(f.store.bookDirectory("book-a", archived = true))
+            f.store.updateRecord("book-a") { it.copy(generation = 1, attached = true) }
+            f.store.save()
+        }
+        val shelves = SyncShelves(
+            shelves = mapOf(shelf to Timestamped(20, 0)),
+            orders = mapOf(shelf to Timestamped(20, listOf("book-a"))),
+        )
+        f.remote.addState("shelves", ".shelves.json", SyncFormat.encode(shelves))
+        f.remote.addState("a", "book-a.json", SyncFormat.encode(remoteBook))
+
+        f.manager.sync()
+        runCurrent()
+
+        assertFalse(f.manager.state.value.attachPending)
+        assertEquals("r", f.manager.cache.root)
+        assertEquals(shelves, f.store.loadShelves())
+        assertFalse(f.store.loadBook("book-a")!!.deleted)
+        assertFalse(SyncFormat.decode<SyncBook>(f.remote.entries.getValue("a").data).deleted)
+    }
+
+    @Test fun recheckingTheSameDriveRootRetainsPendingShelfDeletion() = runTest {
+        val f = fixture()
+        f.remote.addState("shelves", ".shelves.json", SyncFormat.encode(SyncShelves(
+            shelves = mapOf("Shelf" to Timestamped(20, 0)),
+            orders = mapOf("Shelf" to Timestamped(20, listOf("book-a"))),
+        )))
+        f.manager.sync()
+        runCurrent()
+        val deletion = SyncShelves(mapOf("Shelf" to Timestamped(40, null)), mapOf("Shelf" to Timestamped(40, null)))
+        f.books.saveShelfList(deletion.shelves)
+        f.books.sidecarDataSource.saveShelfOrders(temporary.root.resolve("Books"), deletion.orders)
+        f.store.setShelvesPending(true)
+
+        f.manager.clearCache()
+        f.manager.sync()
+        runCurrent()
+
+        assertEquals("r", f.manager.cache.root)
+        assertEquals(deletion, f.store.loadShelves())
+        assertEquals(deletion, SyncFormat.decode<SyncShelves>(f.remote.entries.getValue("shelves").data))
     }
 
     @Test fun canceledReauthorizationResumesSyncAndPreservesCancellation() = runTest {
@@ -1110,11 +1201,12 @@ class GoogleDriveSyncManagerTest {
         booksDispatcher: CoroutineDispatcher = dispatcher,
         managerIo: CoroutineDispatcher = dispatcher,
         storeDispatcher: CoroutineDispatcher = dispatcher,
+        filesDir: File = temporary.root,
+        remote: DriveService = DriveService(),
         beforeRequest: suspend () -> Unit = {},
     ): Fixture {
-        val remote = DriveService()
-        val books = BookRepository(temporary.root, booksDispatcher)
-        val store = SyncStorage(temporary.root, books, storeDispatcher)
+        val books = BookRepository(filesDir, booksDispatcher)
+        val store = SyncStorage(filesDir, books, storeDispatcher)
         val settings = SyncSettingsRepository(MemoryPreferences(), NoTtu, dispatcher)
         settings.update { it.copy(enabled = true) }
         val token = object : DriveAccessTokenProvider {
@@ -1125,7 +1217,7 @@ class GoogleDriveSyncManagerTest {
         }
         val client = GoogleDriveClient(token, { settings.settings.first().provider }, {}, dispatcher, remote::connection)
         val handler = GoogleDriveSyncHandler(client)
-        val manager = GoogleDriveSyncManager(store, handler, client, settings, books, temporary.root,
+        val manager = GoogleDriveSyncManager(store, handler, client, settings, books, filesDir,
             CoroutineScope(backgroundScope.coroutineContext + SupervisorJob(backgroundScope.coroutineContext[Job])), dispatcher, managerIo, { true }, {}, {}, transferFactory(client), { testScheduler.currentTime })
         return Fixture(remote, books, store, manager, settings, client)
     }
@@ -1553,6 +1645,70 @@ class GoogleDriveSyncManagerTest {
         assertTrue(f.manager.state.value.queue.isEmpty())
     }
 
+    @Test fun readerDownloadResolvesTheLatestBookmarkBeforeOpening() = downloadedBookInfo(reader = true)
+
+    @Test fun queuedDownloadResolvesTheLatestBookmarkWithoutOpening() = downloadedBookInfo(reader = false)
+
+    private fun downloadedBookInfo(reader: Boolean) = runTest {
+        val downloaded = CompletableDeferred<Unit>()
+        val publish = CompletableDeferred<Unit>()
+        val f = fixture(transferFactory = { client -> object : TestDriveFileTransfer(client) {
+            override suspend fun download(url: String, destination: java.io.File, size: Long?, progress: (DriveTransferUpdate) -> Unit) {
+                writeMinimalEpubArchive(destination)
+                downloaded.complete(Unit)
+                publish.await()
+            }
+        } })
+        f.addCloudPayload("book-a", SyncFileType.epub, "book.epub", "EPUB")
+        f.manager.sync()
+        runCurrent()
+        val root = f.store.bookDirectory("book-a")
+        val book = f.books.loadMetadata(root)!!
+        val task = async { if (reader) f.manager.downloadBook(book) {} else f.manager.downloadAll() }
+        downloaded.await()
+        val bookmark = Bookmark(0, 0.0, 8, 435.0)
+        f.books.sidecarDataSource.saveBookmark(root, bookmark)
+        publish.complete(Unit)
+        task.await()
+        runCurrent()
+
+        val info = f.books.loadBookInfo(root)!!
+        assertEquals(11, info.characterCount)
+        assertEquals(2, info.chapterInfo.size)
+        assertEquals(bookmark.copy(chapterIndex = 1, progress = 0.5), f.books.loadBookmark(root))
+        assertEquals(11, f.books.loadReadingState(root).totalCharacters)
+        assertTrue(f.manager.state.value.queue.isEmpty())
+    }
+
+    @Test fun staleDownloadCannotPublishIntoAReplacementBookWithTheSameFolder() = runTest {
+        val downloaded = CompletableDeferred<Unit>()
+        val publish = CompletableDeferred<Unit>()
+        val f = fixture(transferFactory = { client -> object : TestDriveFileTransfer(client) {
+            override suspend fun download(url: String, destination: java.io.File, size: Long?, progress: (DriveTransferUpdate) -> Unit) {
+                writeMinimalEpubArchive(destination)
+                downloaded.complete(Unit)
+                publish.await()
+            }
+        } })
+        f.addCloudPayload("book-a", SyncFileType.epub, "book.epub", "EPUB")
+        f.manager.sync()
+        runCurrent()
+        val root = f.store.bookDirectory("book-a")
+        val book = f.books.loadMetadata(root)!!
+        val task = async { runCatching { f.manager.downloadBook(book) {} } }
+        downloaded.await()
+        val replacement = book.copy(id = "replacement")
+        f.books.sidecarDataSource.saveMetadata(root, replacement)
+        val bookmark = Bookmark(3, 0.5, 8, 42.0)
+        f.books.sidecarDataSource.saveBookmark(root, bookmark)
+        publish.complete(Unit)
+        assertTrue(task.await().isFailure)
+        assertFalse(root.resolve("book.epub").exists())
+        assertNull(f.books.loadBookInfo(root))
+        assertEquals(bookmark, f.books.loadBookmark(root))
+        assertEquals(replacement, f.books.loadMetadata(root))
+    }
+
     @Test fun readerDownloadsStageInPrivateFilesAndCleanAbandonedParts() = runTest {
         val staging = temporary.newFolder(".drive-downloads")
         staging.resolve("payload-previous-process.part").writeText("Partial")
@@ -1777,12 +1933,14 @@ class GoogleDriveSyncManagerTest {
         assertNull(f.manager.state.value.progress)
         assertTrue(f.manager.state.value.queue.isEmpty())
         f.manager.sync()
-        f.store.deleteLocalBook("book-a")
+        f.store.deleteLocalBook(BookEntry(root, f.books.loadMetadata(root)!!))
         f.manager.sync()
         runCurrent()
         assertFalse(root.resolve("book-a.epub").exists())
+        val changedBook = async(start = CoroutineStart.UNDISPATCHED) { f.store.downloadedBooks.first() }
         f.manager.downloadBook(f.books.loadMetadata(root)!!) {}
         assertEquals("epub-content", root.resolve("book-a.epub").readText())
+        assertEquals("ID", changedBook.await().metadata.id)
         assertEquals(reference.modified, f.store.state.books.getValue("book-a").sources[SyncFileType.epub])
     }
 
@@ -1865,7 +2023,7 @@ class GoogleDriveSyncManagerTest {
         }
         f.manager.sync()
         runCurrent()
-        for (folder in folders) f.store.deleteLocalBook(folder)
+        for (root in roots) f.store.deleteLocalBook(BookEntry(root, f.books.loadMetadata(root)!!))
         f.manager.sync()
         runCurrent()
         assertEquals(3, f.manager.state.value.missingBooks)
@@ -1956,6 +2114,137 @@ class GoogleDriveSyncManagerTest {
         assertTrue(stateId in f.remote.entries)
         assertTrue(SyncFormat.decode<SyncBook>(f.remote.entries.getValue(stateId).data).deleted)
         assertTrue(f.store.state.books.getValue("book-a").cleanup.isEmpty())
+    }
+
+    @Test fun epubRemovalPublishesTombstoneAndCleansOnlyOldUnreferencedPayloads() = runTest {
+        val f = fixture()
+        val root = f.books.createBookDirectory("book-a")
+        val metadata = BookMetadata("ID", "Local", folder = "book-a", epub = "book-a.epub", lastAccess = 0.0, completed = Timestamped(1, 0))
+        f.books.saveMetadata(root, metadata)
+        root.resolve("book-a.epub").writeText("original")
+        root.resolve("sasayaki_match.json").writeText("{}")
+        f.store.handleBookImport(metadata, root)
+        repeat(2) { f.manager.sync(); runCurrent() }
+        val original = f.remote.entries.values.single { it.file.name == "book-a.epub" }.file
+        val matches = f.remote.entries.values.single { it.file.name.endsWith("sasayaki_match.json") }.file
+        val recent = original.copy(id = "recent", name = "other.epub", createdTime = java.time.Instant.now().toString())
+        f.remote.entries[recent.id] = DriveService.Entry(recent, "orphan")
+        f.store.removeBookEpub(BookEntry(root, metadata))
+        repeat(2) { f.manager.sync(); runCurrent() }
+
+        val stateFile = f.remote.entries.values.single { it.file.name == "book-a.json" }
+        val state = SyncFormat.decode<SyncBook>(stateFile.data)
+        assertFalse(state.deleted)
+        assertNull(state.files.getValue(SyncFileType.epub).value)
+        assertEquals(matches.name, state.files.getValue(SyncFileType.sasayaki).value)
+        assertTrue(original.id in f.remote.trashed)
+        assertTrue(matches.id in f.remote.entries)
+        assertTrue(recent.id in f.remote.entries)
+        assertTrue(1 in f.store.state.books.getValue("book-a").cleanup)
+    }
+
+    @Test fun aDeviceThatMissesTheRemovalDownloadsTheReplacementInsteadOfOpeningTheOldEpub() =
+        replacementOnAnotherDevice(alreadyMerged = false)
+
+    @Test fun aResumedReaderUpdatesAnOldEpubWhenAnEarlierBuildAlreadySavedTheNewReference() =
+        replacementOnAnotherDevice(alreadyMerged = true)
+
+    private fun replacementOnAnotherDevice(alreadyMerged: Boolean) = runTest {
+        val publisher = fixture(filesDir = temporary.newFolder("publisher"))
+        val reader = fixture(filesDir = temporary.newFolder("reader"), remote = publisher.remote)
+        val key = "book-a"
+        val root = publisher.books.createBookDirectory(key)
+        val metadata = BookMetadata("ID", "Book", folder = key, epub = "book-a.epub", lastAccess = 0.0, completed = Timestamped(1, 0))
+        root.resolve("book-a.epub").writeText("original bytes")
+        publisher.store.handleBookImport(metadata, root)
+        repeat(2) { publisher.manager.sync(); runCurrent() }
+        reader.manager.sync()
+        runCurrent()
+
+        val readerRoot = reader.store.bookDirectory(key)
+        val before = reader.manager.downloadBook(reader.books.loadMetadata(readerRoot)!!) {}
+        val oldEpub = readerRoot.resolve(checkNotNull(before.epub))
+        val firstRef = reader.store.state.books.getValue(key).files.getValue(SyncFileType.epub)
+        assertEquals("original bytes", oldEpub.readText())
+        val info = BookInfo(100, emptyMap())
+        reader.books.saveBookInfo(readerRoot, info)
+        val transcript = readerRoot.resolve("sasayaki_transcript.json").apply { writeText("transcript") }
+
+        assertTrue(publisher.store.removeBookEpub(BookEntry(root, metadata)))
+        repeat(2) { publisher.manager.sync(); runCurrent() }
+        assertNull(publisher.publishedEpub())
+        root.resolve("book-a.epub").writeText("replacement bytes")
+        publisher.store.handleBookImport(metadata, root)
+        repeat(2) { publisher.manager.sync(); runCurrent() }
+        val replacement = publisher.store.state.books.getValue(key)
+        assertEquals(reader.store.state.books.getValue(key).generation, replacement.generation)
+        assertEquals(firstRef, reader.store.state.books.getValue(key).files[SyncFileType.epub])
+
+        val opened = if (alreadyMerged) {
+            // An older build copied the reference into its journal but kept the old bytes.
+            reader.store.updateRecord(key) { it.copy(files = replacement.files) }
+            reader.store.save()
+            assertEquals("original bytes", oldEpub.readText())
+            reader.manager.prepareReaderEpub(BookEntry(readerRoot, before)).metadata
+        } else {
+            val stoppedReaders = mutableListOf<String>()
+            reader.manager.stopReader = { stoppedReaders += it }
+            reader.manager.sync()
+            runCurrent()
+
+            val stale = reader.books.loadMetadata(readerRoot)!!
+            assertNull(stale.epub)
+            assertFalse(stale.epubRemoved)
+            assertFalse(oldEpub.exists())
+            assertEquals(info, reader.books.loadBookInfo(readerRoot))
+            assertEquals("transcript", transcript.readText())
+            assertEquals(listOf(key), stoppedReaders)
+            reader.manager.downloadBook(stale) {}
+        }
+        assertEquals("replacement bytes", readerRoot.resolve(opened.epub!!).readText())
+        assertEquals(before.completed, opened.completed)
+        assertEquals(replacement.files[SyncFileType.epub]?.modified, reader.store.state.books.getValue(key).sources[SyncFileType.epub])
+    }
+
+    @Test fun disconnectKeepsRemovedEpubEntryAndDiscardsDownloadablePlaceholder() = runTest {
+        val f = fixture()
+        f.remote.addState("a", "book-a.json", SyncFormat.encode(remoteBook.copy(files = mapOf(SyncFileType.epub to Timestamped(20, null)))))
+        f.remote.addState("state-b", "book-b.json", SyncFormat.encode(remoteBook.copy(files = mapOf(SyncFileType.epub to Timestamped(20, "available.epub")))))
+        f.manager.sync()
+        runCurrent()
+        f.manager.resetConnection()
+        val archived = f.books.loadMetadata(f.store.bookDirectory("book-a"))!!
+        assertTrue(archived.epubRemoved)
+        assertFalse(f.store.bookDirectory("book-b").exists())
+        assertEquals(Timestamped<String?>(20, null), f.store.loadBook("book-a")!!.files[SyncFileType.epub])
+    }
+
+    @Test fun backupConnectionResetRecoversUnpublishedDesktopEpubRemovalsBeforeSync() = runTest {
+        val f = fixture()
+        val books = temporary.root.resolve("Books").apply { mkdirs() }
+        val keys = listOf("previously-uploaded", "never-uploaded")
+        for (key in keys) {
+            val root = books.resolve(key).apply { mkdirs() }
+            root.resolve("metadata.json").writeText("""{"id":"$key","title":"Title","folder":"$key","lastAccess":0,"completed":{"modified":10,"value":0}}""")
+            root.resolve("bookinfo.json").writeText("""{"characterCount":31,"chapterInfo":{}}""")
+            root.resolve("bookmark.json").writeText("""{"chapterIndex":0,"progress":1,"characterCount":31}""")
+        }
+        val records = keys.mapIndexed { index, key ->
+            val files = if (index == 0) """{"epub":{"modified":10,"value":"old.epub"}}""" else "{}"
+            """"$key":{"generation":1,"deleted":false,"files":$files,"sources":{"epub":20},"attached":true,"pending":true,"cleanup":[1]}"""
+        }
+        books.resolve(".sync.json").writeText("""{"books":{${records.joinToString(",")}},"shelvesPending":false}""")
+        f.manager.resetConnection(restoringBackup = true)
+        assertTrue(f.remote.requests.isEmpty())
+        for (key in keys) {
+            val root = books.resolve(key)
+            val metadata = f.books.loadMetadata(root)!!
+            assertTrue(metadata.epubRemoved)
+            assertEquals(0L, metadata.completed?.value)
+            assertEquals(31, f.books.loadBookInfo(root)?.characterCount)
+            assertEquals(31, f.books.loadBookmark(root)?.characterCount)
+            assertEquals(Timestamped<String?>(20, null), f.store.loadBook(key)!!.files[SyncFileType.epub])
+        }
     }
 
     @Test fun generationReplacementStopsReaderBeforeTakingLocalSnapshot() = runTest {
@@ -2082,8 +2371,8 @@ class GoogleDriveSyncManagerTest {
         val bookId = f.books.loadMetadata(roots.first())!!.id
         roots.forEachIndexed { index, root -> assertTrue(root.setLastModified(1_000_000L - index * 1000)) }
 
-        // Dispatches 1/2 read shelves and enumerate directories. Pause before either
-        // the first metadata read (3), or a later read after a snapshot was retained (4).
+        // The first two dispatches read shelves and enumerate directories. Pause
+        // after enumeration or after the batch checked for legacy payloads.
         val loading = async(CoroutineName("paused-book-load")) {
             if (lookup) listOfNotNull(f.books.loadBookEntry(bookId)) else f.books.loadBookEntries()
         }

@@ -25,6 +25,36 @@ class BookReadingStateTest {
         return root
     }
 
+    @Test fun bulkCountCacheMustTrackSidecarContentsAcrossColdLoads() = runBlocking {
+        val root = book()
+        val cacheFile = temporary.root.resolve("counts.json")
+        val sidecar = root.resolve("bookinfo.json")
+        suspend fun checkColdRead(expected: Int?) {
+            val cache = BookInfoCountCache(cacheFile)
+            val actual = repository.loadReadingState(root, cache)
+            assertEquals(repository.loadReadingState(root), actual)
+            assertEquals(expected, actual.totalCharacters)
+            cache.finish()
+        }
+        repository.saveMetadata(root, repository.loadMetadata(root)!!.copy(characterCount = 900))
+        repository.saveBookInfo(root, BookInfo(100, emptyMap()))
+        checkColdRead(100)
+        val cached = BookInfoCountCache(cacheFile)
+        assertEquals(100, cached.read(root.name, sidecar.readBytes()) { error("Unchanged BookInfo was decoded again") })
+        val stamp = sidecar.lastModified()
+        sidecar.writeText(sidecar.readText().replace("100", "200"))
+        assertTrue(sidecar.setLastModified(stamp))
+        checkColdRead(200)
+        cacheFile.writeText("{")
+        checkColdRead(200)
+        sidecar.writeText("""{"characterCount":200}""")
+        checkColdRead(900)
+        repository.saveBookInfo(root, BookInfo(0, emptyMap()))
+        checkColdRead(0)
+        assertTrue(sidecar.delete())
+        checkColdRead(900)
+    }
+
     @Test fun cachedBookInfoAllowsMarkReadWithoutALocalEpub() = runBlocking {
         val root = book()
         repository.saveBookInfo(root, BookInfo(200, mapOf("one" to BookInfo.ChapterInfo(3, 0, 100),
@@ -33,7 +63,8 @@ class BookReadingStateTest {
         repository.statisticsStore.applySessions(root, sessions)
 
         assertTrue(repository.loadReadingState(root).canMarkRead)
-        repository.markRead(root)
+        val completedDate = 1_700_000_000_000L
+        repository.markRead(root, completedDate)
 
         val bookmark = repository.loadBookmark(root)!!
         assertEquals(7, bookmark.chapterIndex)
@@ -41,18 +72,91 @@ class BookReadingStateTest {
         assertEquals(200, bookmark.characterCount)
         assertNotNull(bookmark.lastModified)
         assertEquals(sessions, repository.loadSessions(root))
-        assertEquals(BookReadingState(1.0, canMarkRead = true, canMarkUnread = true), repository.loadReadingState(root))
+        assertEquals(completedDate, repository.loadMetadata(root)!!.completed!!.value)
+        assertEquals(BookReadingState(1.0, canMarkRead = false, canMarkUnread = true, totalCharacters = 200), repository.loadReadingState(root))
     }
 
-    @Test fun markReadRequiresBookInfoEvenWhenAnEpubOrTotalCountExists() = runBlocking {
+    @Test fun markReadUsesThePublishedTotalBeforeBookInfoIsAvailable() = runBlocking {
         for (epub in listOf(null, "book.epub")) {
             val root = book(if (epub == null) "cloud" else "local", epub)
             repository.saveBookmark(root, Bookmark(0, 0.5, 100, 10.0))
-            val before = repository.loadBookmark(root)
-            assertEquals(BookReadingState(0.5, canMarkRead = false, canMarkUnread = true), repository.loadReadingState(root))
+            assertEquals(BookReadingState(0.5, canMarkRead = true, canMarkUnread = true, totalCharacters = 200), repository.loadReadingState(root))
             repository.markRead(root)
-            assertEquals(before, repository.loadBookmark(root))
+            val bookmark = repository.loadBookmark(root)!!
+            assertEquals(Bookmark(0, 1.0, 200, bookmark.lastModified), bookmark)
+            assertNotNull(bookmark.lastModified)
+            assertFalse(repository.loadReadingState(root).canMarkRead)
         }
+    }
+
+    @Test fun missingOrNonpositiveCloudCountsCannotCreateCompletion() = runBlocking {
+        for (count in listOf(null, 0, -1)) {
+            val root = book("count-$count")
+            repository.saveMetadata(root, repository.loadMetadata(root)!!.copy(characterCount = count))
+            assertFalse(repository.loadReadingState(root).canMarkRead)
+            repository.markRead(root)
+            assertNull(repository.loadBookmark(root))
+            assertNull(repository.loadMetadata(root)!!.completed)
+        }
+    }
+
+    @Test fun completionCanBeRecordedAtTheEndAndClearedWithoutProgressOrSessions() = runBlocking {
+        val root = book()
+        repository.saveBookmark(root, Bookmark(1, 1.0, 200, 20.0))
+        assertTrue(repository.loadReadingState(root).canMarkRead)
+        repository.markRead(root, 1_000L)
+        val completion = repository.loadMetadata(root)!!.completed!!
+        repository.markRead(root, 2_000L)
+        assertEquals(completion, repository.loadMetadata(root)!!.completed)
+        repository.saveBookmark(root, Bookmark(0, 0.0, 0))
+        assertTrue(repository.loadReadingState(root).canMarkUnread)
+        repository.markUnread(root)
+        val cleared = repository.loadMetadata(root)!!.completed!!
+        assertNull(cleared.value)
+        assertTrue(cleared.modified > completion.modified)
+        assertFalse(repository.loadReadingState(root).canMarkUnread)
+    }
+
+    @Test fun archivedEpubRejectsStaleReadAndUnreadActions() = runBlocking {
+        val root = book()
+        val metadata = repository.loadMetadata(root)!!.copy(epubRemoved = true)
+        repository.saveMetadata(root, metadata)
+        val bookmark = Bookmark(0, 0.5, 100, 42.0)
+        repository.saveBookmark(root, bookmark)
+        val state = repository.loadReadingState(root)
+        assertFalse(state.canMarkRead)
+        assertFalse(state.canMarkUnread)
+        repository.markRead(root)
+        repository.markUnread(root)
+        assertEquals(bookmark, repository.loadBookmark(root))
+        assertEquals(metadata, repository.loadMetadata(root))
+    }
+
+    @Test fun markingAnOldEntryLeavesItsReplacementUntouched() = runBlocking {
+        val root = book()
+        val current = repository.loadMetadata(root)!!
+        val bookmark = Bookmark(0, 0.5, 100, 42.0)
+        repository.saveBookmark(root, bookmark)
+        val stale = BookEntry(root, current.copy(id = "previous"))
+        repository.markRead(root, 1_000L, stale.metadata.id)
+        repository.markUnread(root, stale.metadata.id)
+        assertEquals(bookmark, repository.loadBookmark(root))
+        assertNull(repository.loadMetadata(root)!!.completed)
+        repository.markRead(root, 1_000L, current.id)
+        repository.updateCompletionDate(stale, 2_000L)
+        assertEquals(1_000L, repository.loadMetadata(root)!!.completed!!.value)
+    }
+
+    @Test fun failedBookmarkWriteDoesNotPublishACompletionDate() = runBlocking {
+        val root = book()
+        val metadata = repository.loadMetadata(root)
+        root.resolve("bookmark.json").mkdir()
+        val changes = mutableListOf<String>()
+        repository.onBookChange = { key, _ -> changes += key }
+
+        assertTrue(runCatching { repository.markRead(root) }.isFailure)
+        assertEquals(metadata, repository.loadMetadata(root))
+        assertTrue(changes.isEmpty())
     }
 
     @Test fun unreadActionRecognizesEachBookmarkCoordinateAndLiveStatistics() = runBlocking {
@@ -73,7 +177,8 @@ class BookReadingStateTest {
         val root = book()
         val sync = SyncStorage(temporary.root, repository, Dispatchers.IO)
         repository.saveBookInfo(root, BookInfo(200, mapOf("one" to BookInfo.ChapterInfo(0, 0, 200))))
-        repository.saveBookmark(root, Bookmark(0, 0.75, 150, 10.0))
+        // A bookmark previously synced from a device with a fast clock must also be reset.
+        repository.saveBookmark(root, Bookmark(0, 0.75, 150, repository.currentAppleReferenceDateSeconds() + 86_400))
         val session = ReadingSession(0, 10, 150, 5.0)
         val sessions = mapOf("A" to Timestamped<ReadingSession?>(1, session), "DELETED" to Timestamped<ReadingSession?>(2, null))
         repository.statisticsStore.applySessions(root, sessions)
@@ -90,7 +195,7 @@ class BookReadingStateTest {
         val bookmark = reloaded.loadBookmark(root)!!
         assertEquals(Bookmark(0, 0.0, 0, bookmark.lastModified), bookmark)
         assertTrue(bookmark.lastModified!! >= before)
-        assertEquals(BookReadingState(0.0, true, false), reloaded.loadReadingState(root))
+        assertEquals(BookReadingState(0.0, true, false, totalCharacters = 200), reloaded.loadReadingState(root))
         assertTrue(sync.state.books.getValue("book").pending)
         assertNull(reloaded.loadSessions(root).getValue("A").value)
         assertEquals(sessions.getValue("DELETED"), reloaded.loadSessions(root).getValue("DELETED"))
@@ -152,7 +257,7 @@ class BookReadingStateTest {
             repository.saveBookInfo(root, BookInfo(200, emptyMap()))
             root.resolve("statistics.json").writeText("broken statistics")
 
-            assertEquals(BookReadingState(canMarkRead = true), repository.loadReadingState(root))
+            assertEquals(BookReadingState(canMarkRead = true, totalCharacters = 200), repository.loadReadingState(root))
             assertEquals(1, ErrorDiagnosticEvents.buffer.drain().size)
             assertTrue(runCatching { repository.markUnread(root) }.isFailure)
             assertEquals("broken statistics", root.resolve("statistics.json").readText())

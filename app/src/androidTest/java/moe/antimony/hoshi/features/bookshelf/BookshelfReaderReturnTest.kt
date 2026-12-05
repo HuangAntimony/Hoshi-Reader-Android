@@ -27,6 +27,7 @@ import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookRepository
 import moe.antimony.hoshi.epub.BookSortOption
 import moe.antimony.hoshi.epub.Bookmark
+import moe.antimony.hoshi.epub.SeriesLibrary
 import moe.antimony.hoshi.epub.LegacyBookMigrationProgress
 import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
 import org.junit.Assert.*
@@ -64,9 +65,17 @@ class BookshelfReaderReturnTest {
             BookshelfRepository::class.java.classLoader, arrayOf(BookshelfRepository::class.java),
         ) { _, method, _ -> error("Unexpected fixture operation: ${method.name}") } as BookshelfRepository
         val repository = object : BookshelfRepository by unsupported {
-            override suspend fun loadBooks(sortOption: BookSortOption, onLegacyBookMigrationProgress: (LegacyBookMigrationProgress) -> Unit): BookshelfLoadResult {
+            override suspend fun loadBooks(
+                sortOption: BookSortOption,
+                onLegacyBookMigrationProgress: (LegacyBookMigrationProgress) -> Unit,
+                resolveSeries: (List<BookEntry>, SeriesLibrary) -> BookSeriesCatalog,
+            ): BookshelfLoadResult {
                 check(++loads == 1) { "Reader return must not reload all 600 books" }
-                return BookshelfLoadResult(entries, mapOf(opened.metadata.id to 0.1), emptyMap(), emptyList(), BookshelfSettings())
+                // Keep the numbered fixtures in Unshelved so we can observe their recent order.
+                return BookshelfLoadResult(
+                    entries, mapOf(opened.metadata.id to 0.1), emptyMap(), emptyList(),
+                    BookshelfSettings(showSeries = false), seriesCatalog = resolveSeries(entries, SeriesLibrary()),
+                )
             }
             override suspend fun loadRemoteBooks(localEntries: List<BookEntry>) = RemoteBookshelfLoadResult()
             override suspend fun openBook(entry: BookEntry): BookEntry = withContext(Dispatchers.IO) {

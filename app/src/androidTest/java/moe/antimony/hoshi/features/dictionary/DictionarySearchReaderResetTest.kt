@@ -169,7 +169,7 @@ class DictionarySearchReaderResetTest {
             composeRule.waitForIdle()
             composeRule.runOnIdle {
                 assertEquals("猫", renderedState.query)
-                session.clearForReader()
+                session.clearLookup()
                 popupScale.value = 1.5
             }
             composeRule.waitForIdle()

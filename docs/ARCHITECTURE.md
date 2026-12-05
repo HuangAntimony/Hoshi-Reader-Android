@@ -20,6 +20,7 @@ Names without an extension are searchable types, not necessarily filenames.
 | Settings writes, concurrent edits | `features/reader/ReaderSettings.kt`, `features/sasayaki/SasayakiSettings.kt`, `features/tts/TtsRepository.kt` | Field transformations, persistence transactions and profile write targets |
 | Profiles, content language | `profiles/ProfileRepository.kt`, `profiles/ProfileActivationService.kt` | Profile metadata, activation and effective language |
 | Theme, E-ink, app surfaces | `features/display/`, `ui/theme/HoshiSurfaceRoles.kt`, `webview/HoshiWebView.kt` | Global display policy, native containers and WebView theme integration |
+| Manual list ordering | `ui/ReorderableLazyList.kt` | Long-press and handle gestures, insertion preview and edge scrolling for dictionary rows, audio source rows, shelf cards and books |
 | Books, import, sidecars | `epub/BookRepository.kt`, `epub/BookStorage.kt`, `importing/` | SAF input, packed EPUB storage and iOS-compatible sidecar I/O |
 | EPUB parsing, search text, counts | `epub/EpubBookParser.kt`, `epub/ReaderTextFilter.kt`, `app/src/main/rust/hoshiepub/` (repo root) | Rust/UniFFI parser boundary and Kotlin reader models |
 | Bookshelf, covers | `features/bookshelf/`, `BookCoverThumbnailStore` | Shelf UI/repository and persistent cover derivatives |
@@ -129,10 +130,14 @@ Names without an extension are searchable types, not necessarily filenames.
   and historical diagnostics retain their original text.
 - New/replacement icons use Material Icons, Material vector assets or established
   brand assets.
-- Accessibility-only work (TalkBack, screen-reader semantics, announcements and
-  focus/traversal adaptations) requires an explicit user request.
-  Existing accessibility-only code may be removed after checking ordinary input
-  and UI behavior are unaffected.
+- `ReorderableLazyColumn` and `ReorderableLazyGrid` share drag input and the lifted
+  item independently of lazy item composition. Each group supplies unique stable
+  keys and consecutive items. Grid spans follow their keyed items through the preview order. Long
+  press claims only the body region supplied by the caller. Bookshelf supplies the
+  lifted shelf surface. Its `ShelfFocusMenu` keeps one stationary preview from
+  pickup through the menu, reserving space for the actions before revealing them.
+  The grid retains the original pointer to resume dragging. Only
+  release publishes a move, which the feature owner validates and persists.
 
 ### Errors and diagnostics
 
@@ -214,6 +219,11 @@ Validation guidance and failure injection methods are in
   Book discovery rechecks each directory and completes its legacy metadata/EPUB
   migration under the same storage lock; an earlier directory snapshot must not
   recreate or return a book that has since been deleted.
+  EPUB parsing prefers the first creator tagged `aut` through an EPUB 2 role attribute
+  or an EPUB 3 role refinement and falls back to the first creator. Discovery uses
+  the same rule to backfill missing authors from local EPUBs. Metadata records a completed
+  check even when the EPUB has no creator; cloud-only entries wait for a local file.
+  This local check survives same-generation sync and does not advance the shared title timestamp.
   Directory ordering snapshots modification times before sorting; comparators
   must not reread timestamps that concurrent sidecar writes can change.
 - Bookshelf loading reuses the migrated `BookEntry` snapshot for shelf membership
@@ -224,26 +234,117 @@ Validation guidance and failure injection methods are in
   so the next sync reapplies its state even when the remote version is cached.
   Sync directory lookup checks the normalized exact path first, enumerating the
   library only for legacy Unicode-equivalent names that need fallback resolution.
+- `resolveBookSeries` builds the catalog from the full in-memory library snapshot.
+  `TitleSeriesGrouping` finds recurring text across display titles and `GroupVolumeDiscovery` resolves volumes
+  using the books in each series. Explicit series membership and volume labels take precedence. The home series cards and spine
+  bookmarks read the same catalog. Enabling Series Shelf in Library view exposes series groups
+  in the overview and search and excludes their members from Unshelved. Series membership is
+  independent of custom shelf membership and order. `SeriesLibrary` in `Bookshelf/series.json`
+  owns series definitions, display names and explicit book assignments. Recognition ignores spacing
+  between Japanese name characters in the author field and retains existing saved series keys.
+  Manually created series have their own ID. Batch assignment updates the library atomically.
+  An absent assignment enables recognition and an empty ID explicitly excludes the book from series.
+  The picker, cards and search use the same nonempty catalog groups. Removing a series clears
+  its definition and name and sets its current members and archived explicit assignments to no series.
+  Reassigning the last member of a manual series retires its ID when no archived assignment still uses it.
+  The per-book volume override remains in
+  local metadata (null for automatic, empty for no label). Archive and restore preserve the book’s
+  membership key and volume override. Android book backups include the series library alongside the books.
+  These fields are local to Android. Series edits publish the committed volume or series library to
+  the loaded bookshelf. A full load resolves series on the calculation dispatcher alongside sidecar reads
+  and publishes both together. Unchanged recognition inputs reuse the previous catalog with refreshed
+  book entries, independently of library sort order. Overlapping
+  shelf loads and reader returns preserve edits committed since their snapshots began.
 - Shelf identity uses NFC (`syncKey`): trim new name input, then use the canonical
   name for duplicate checks, creation, rename, move targets and published UI state.
   Existing identity lookups normalize without trimming stored names.
   `BookRepository.saveShelves` rejects canonical-name collisions before sidecar
   writes, preserving shelf order and book memberships when validation fails.
+  `BookRepository.reorderShelves` checks the displayed order under the storage
+  lock and updates shelf indexes without rewriting book memberships. Moves between existing shelves
+  validate the destination and all selected book identities before updating their memberships.
+  Structural shelf edits reuse one locked membership snapshot for validation and persistence.
+  Book order within each custom shelf lives in `Books/shelf_orders.json` and syncs
+  via `SyncShelves.orders`. Each shelf owns a timestamped list of normalized book
+  folder keys. Reset publishes a timestamped null. A drop checks the membership
+  and order version under the storage lock before saving. Library sort direction
+  applies to unranked members and series cards. Saved shelf ranks stay first in
+  their stored order, and series members keep their volume order.
+- `BookshelfHomeContent` projects the loaded library into the overview and shelf
+  details, including empty custom shelves and the pending order after a drop.
+  A detail that loses its last book returns to the overview. Empty named shelves
+  remain available to open and import into.
+  The home grid uses the ViewModel's shelf expansion state, with Reading expanded
+  in a new ViewModel until the user collapses it. Collapsed Shelves and Series
+  use the same compact row of stacked covers. Only the overview has a search entry,
+  which scrolls with its content. Activating it
+  pins the shared `HoshiSearchField` above the content and searches across the library.
+  A blank query keeps the current library view. `BookshelfHomeContent.searchResults` groups matches by
+  membership for the current book layout. `BookshelfSpines.kt` packs rows by available width
+  in the same lazy grid. `BookshelfSpineGestures` tracks a horizontal scrub across rows against
+  the visible resting spine positions. The grid handles vertical scrolling. In a custom shelf,
+  the same slot keeps its cover pulled through a stationary hold and the book menu.
+  Movement past touch slop transfers the spine to the shared reorderable grid. The shelf owns
+  pull progress by book ID so a returning cover can keep moving through pickup and landing. Local thickness
+  uses the total from the existing reading-state load and remote thickness uses TTU book-data metadata.
+  Spine colors use the cover fingerprint to reuse a sampled paper color from Coil's disk cache
+  across launches. A cache miss samples the thumbnail on demand.
+  For books without artwork, grid and list covers and pulled spine previews share the title/author
+  renderer and use the same book-ID-based palette as the spine, with the theme palette in E-ink or Hide mode.
+  Search owns its grid position from activation,
+  including while the query is blank. The results viewport follows the keyboard insets,
+  and the library FABs stay anchored to the page. Returning from a search result shelf restores
+  the query and result position. Closing search reveals the entry on the overview.
+  Selection belongs to the Books ViewModel across home, shelf details and search.
+  Filtering changes the displayed books. Bulk actions use the full set of selected IDs.
+  Selecting a whole shelf updates only its members. The unfiltered overview supports
+  dragging entire shelves outside selection mode. Custom shelf details use one keyed grid item per book in every layout.
+  Each spine spans its measured thickness so the preview and saved order use the same row packing. A drop immediately projects the
+  pending order for that shelf version until the stored order is published. Successful local
+  reorders schedule sync and notify Books to reread the two order tables.
+  Local shelf creation, removal, rename and creation with a move publish the saved
+  shelf list and changed memberships together. Storage schedules sync without a
+  second Books invalidation for these edits. Shelf order and membership tombstone
+  writes stay under the storage lock. A stale snapshot, a failed write that may
+  have partially applied, or external shelf changes still trigger full discovery.
+  The view sheet reads the current library settings. Each control updates its field
+  through `BookshelfSettingsRepository` in tap order. In-flight library loads
+  preserve view settings committed since the load began.
 - `BookshelfViewModel` owns import progress from folder scanning through the final
-  shelf load. Background reloads cannot clear or replace that progress; local/sync
+  shelf load. File and folder pickers retain the originating shelf across Activity
+  recreation. New EPUBs record that membership with their initial metadata;
+  duplicate local files keep their existing membership. Background reloads cannot clear or replace that progress; local/sync
   notifications during import are coalesced into the final refresh, with changes
   arriving during that load refreshed afterward. Cloud transfers continue normally.
   A final shelf-load failure is reported as a shelf refresh error independently
   of per-book import results.
 - Bookshelf progress and read/unread capabilities come from `BookRepository`'s
-  persisted reading state, including cached bookinfo on cloud placeholders.
+  persisted reading state, including cached bookinfo or a positive character count
+  on cloud placeholders. During full discovery, a disposable count index under the
+  app cache reuses a validated BookInfo count only when the current file bytes match its SHA-256.
+  Missing or changed files follow the normal reading-state rules. Local metadata and Hoshi sync share the timestamped
+  `completed` field. Its value is a Unix millisecond date, zero for an unknown
+  date, or null to clear completion. Older records may omit the field. Reader,
+  archive and sync writes preserve the newest completion edit independently of
+  the bookmark. Editing a date alone leaves the bookmark in place.
   Corrupt statistics leave other shelf state available with diagnostics; resets
   fail without replacing unreadable statistics. Read/unread actions join the
   reader route's registered pending saves before acquiring the storage lock.
   Mark Unread resets the bookmark and tombstones live/coalesced archived sessions
   through `BookStatisticsStore` under the shared storage lock; once writes begin,
   both sidecars finish across caller cancellation. Shelf reloads and progress
-  refreshes publish updated action availability together with progress.
+  refreshes publish updated action availability together with progress. After local metadata,
+  reading-status or membership edits, Books reads snapshots for the affected books and updates
+  its loaded entries, series and sections together. Missing or replaced books and overlapping
+  discovery fall back to a full refresh. A single TTU progress import reads that book’s state.
+  On-demand EPUB downloads refresh the affected book, including its cover, reading
+  state and local-copy actions. Opening a downloaded book defers any pending full
+  reconciliation until the Books view can apply it without holding up Reader.
+  Deleting known books updates membership, progress, selection and series together
+  after storage verifies their identities and archives them. Local copy removal and
+  EPUB archival refresh the affected entries. Statistics still receive file
+  invalidations, and uncertain deletions, partial writes and external changes keep
+  full discovery. Trashing a TTU listing updates the remote list only.
   Opening updates cached recency immediately. Returning refreshes only that
   book's metadata, reading state and cover after joining registered Reader saves;
   return results are versioned per book, so opening another book does not discard
@@ -261,6 +362,15 @@ Validation guidance and failure injection methods are in
   boundary and queues completed segments through the reader's serialized saves.
   Pending segments remain in totals and save snapshots until store readback
   confirms their values or deletions; late readback must not drop unsaved segments.
+- Removing a completed book’s EPUB retains the live library record and its reading
+  sidecars. `SyncStorage` owns the removal intent, EPUB and transcript cleanup,
+  retained cover and sync file tombstone. The tombstone distinguishes this state
+  from an ordinary downloadable placeholder. Reimport supplies a new file version.
+  Completion confirmation snapshots each local EPUB version along with its size.
+  `SyncStorage` rechecks that version under the storage lock before recording the
+  removal intent. Local-only deletion rechecks the book identity, EPUB path and
+  published version. It clears the source stamp before switching to cloud-only
+  metadata and unlinking the local file so the remote copy remains downloadable.
 - Sidecars preserve iOS contracts. Bookmark dates use the Apple reference epoch;
   sync/session timestamps use Unix milliseconds. Provider conversion belongs
   at the sync boundary. JSON uses Kotlin Serialization or Moshi. Compatibility
@@ -294,6 +404,8 @@ Validation guidance and failure injection methods are in
   reclaims only abandoned generated files, preserving active/retained references.
   Candidate URLs carry a binding generation so stale popups cannot read a newly
   selected database. External bindings restored without URI grants need reselection.
+  Reordering local sources checks the displayed order and binding generation
+  under the repository lock before saving.
   The source scan records which sources have no non-NULL readings among supported
   audio entries. The repository persists that set with the binding and fills it
   on first lookup for older bindings. Only those sources can rank a spelling-only
@@ -646,8 +758,9 @@ and copying an asset snapshot creates independent template caches.
   uploads and note creation. Optional synchronization runs after release.
 - `DictionarySearchSession` retains search/popup navigation history across tabs.
   Successful book opening resets it before book-profile activation; failed opening
-  leaves it. Clearing the Dictionary input preserves displayed lookup content and
-  popup navigation; it does not reset the search session. Dictionary and external
+  leaves it. The shared search field’s inner clear action refocuses the input and preserves
+  lookup content and popup navigation. Closing search resets the session, dismisses the
+  keyboard and reveals the stored lookup history. Dictionary and external
   lookup retain tappable source text even when a successful query has no matches.
 - Ordinary Dictionary/Process Text queries ensure the existing native session is
   ready; dictionary mutations rebuild it and profile identity changes invalidate it.
@@ -680,7 +793,9 @@ and copying an asset snapshot creates independent template caches.
 | Hoshi metadata failures | `GoogleDriveClient` retries replay-safe Hoshi metadata requests after I/O failures with at most four exponential backoffs (1/2/4/8 seconds plus jitter), releasing the HTTP slot before waiting. Ambiguous POST creates are reconciled by the next sync pass, never blindly replayed. Exhausted metadata and payload network failures stay on the affected book/pass and preserve pending state/cursors without cancelling healthy payloads; authentication failures stop the transfer run, as do explicit stop/reset and format failures. TTU and payload retry policies are separate. |
 | Hoshi automatic retries | `GoogleDriveSyncManager.requestSync` gates new automatic requests through `DriveSyncRetry`; the first fresh network or native authorization-recovery failure per admitted request advances a monotonic deadline from 30 seconds exponentially to one hour. State checks, in-flight transfers and publication continue without consulting that deadline, so healthy uploaded references publish immediately. Failed book checks rejoin later state passes; failed payloads are not replayed within the same file pass. Manual requests and recovered network capabilities release the deadline immediately; successful idle completion resets outage history. Automatic diagnostics retain the first network failure and first authorization-recovery transition separately per outage. WorkManager owns persistent background retries and shares diagnostic suppression. |
 | Hoshi reconnection | `GoogleDriveSyncManager.reauthorize` stops transport and persists root verification before accepting credentials, blocking lifecycle restarts until acceptance finishes. Before consuming an old cursor or starting payloads, verify the new authorization's root: the same root retains generations, file references and cloud placeholders; a different root follows the existing reset/attach flow. Priority reader downloads require a completed state pass and verified connection too; a superseded check cancels that download before looking up old references. Native recovery stays persisted until the manager saves a successful root check; entry points reconstruct verification from that auth marker before requesting tokens, including after process death. Recovery failures stop queued and priority payloads; same-root silent recovery needs no attach choice. Verification survives process death, offline failures and cache clearing. |
+| Hoshi first attachment | Live named shelves count as local data even without books. A new association checks the Drive format and prompts before merging two libraries with data. If no choice is needed, clear stale deletion records before binding. Same-root verification keeps pending edits. Deleting an unattached book with sync disabled keeps live reading sessions and completion data. |
 | Hoshi file transport | `GoogleDriveFileTransfer` owns cancellable OkHttp payload I/O and resumable uploads; metadata and TTU stay on `GoogleDriveClient`. Socket and response I/O retain `DrivePayloadNetworkIOException` classification through credential redaction; upload source and download destination failures remain local errors. `GoogleDriveSyncManager` stages downloads under `files/.drive-downloads/` (excluded from Android backup and device transfer), removes abandoned parts before the first transfer of a process, and atomically moves validated downloads into the book directory with regular app ownership. `DriveUploadSessions` atomically persists local-only session capabilities in `noBackupFilesDir`, never diagnostics or backups. Resume queries the server offset; completed responses survive until local file references are saved. Payload requests start at 4 MiB and adapt from confirmed bytes / full request duration toward 30 seconds, aligned to 256 KiB within 256 KiB–8 MiB; network failures reduce the next chunk. Source versions, connection resets and removed books invalidate sessions. |
+| Hoshi EPUB downloads | A newer published EPUB in the same generation invalidates the previous published local copy even when the device misses the removal record. The state merge joins book work and stops the active reader before removing that copy. Bookshelf opens and resumed Reader routes check the stored file version before opening and download a known newer reference if needed. The manager parses the staged file outside the book storage lock. Publication validates the book identity, generation and file reference, writes chapter counts and translates the latest character bookmark to a chapter position while preserving its timestamp. Queued downloads and reader opens use this path. |
 | Hoshi transfer queue | `BookTransferScheduler` shares the configured 1–8 book slots across uploads, queued downloads and priority reader downloads; the default is 8 and saved choices take precedence. Reductions drain existing work. `SyncTransferTracker` accepts identity-checked byte callbacks, uses a monotonic clock, and the manager publishes every 500 ms only while active. UI progress and effective speed are per file: useful progress since this attempt’s starting offset / elapsed payload time, including confirmation and retry waits, excluding preparation and duplicate retransmitted bytes. In-flight progress is provisional and can roll back on recovery; 60 seconds without payload or acknowledgement progress yields zero. `SyncQueueAccounting` combines each file pass’s completed payloads with planned sizes and live bytes by file version, deduplicating priority downloads against queued work. Archive covers with reading sessions contribute while waiting through a read-only session check. Queue planning rechecks file-task ownership after storage reads and starts a new pass if the previous owner drained. Each direction sums active effective rates and estimates remaining time as soon as total bytes and a positive rate are known and work can proceed. Interrupted rows retain confirmed upload offsets or received download bytes in memory, outside aggregate progress, until retry, invalidation or stop/reset. A failed priority EPUB download retains its error on the interrupted payload for display, independent of background retry state and reader diagnostics. Sync settings and the grouped queue share this state. The manager exposes ownership of the state pass separately from overall sync activity. The settings entry and empty queue distinguish checking (including state publication) from other sync work. When transfers are present their progress stays visible, and an empty queue only claims completion after a successful state check and idle sync. |
 | Authentication | Hoshi uses native Google authorization or browser PKCE; TTU keeps device-code auth. Native `hasResolution` preserves the connected flag as `RecoveryRequired`, allowing automatic and manual retries plus explicit recovery/sign-out actions; only explicit sign-out/provider replacement clears that native link. Browser tokens stay under `noBackupFilesDir`; credentials and token bodies must not enter diagnostics. `NativeDriveAuthorization` preserves SDK error codes/causes and safe consent, token-presence, Play Services and network flags when authorization fails or requires resolution; HTTP 401 token invalidation is recorded without its token. Never dump authorization results, Intents, accounts or scope contents. Build configuration is in VALIDATION. |
 | Reader sync | Flush pending local saves before reconciliation; suppress write-back during remote restore. `SyncStorage` reports audiobook changes against the persisted position/delay/rate under the storage lock; local snapshot echoes and timestamp-only updates must not seek live playback. Reader highlights refresh only when visible records change; reading back local snapshots or timestamps must not overwrite pending highlight edits in the UI. Remote deletion/replacement closes the reader after statistics/audio cleanup. |

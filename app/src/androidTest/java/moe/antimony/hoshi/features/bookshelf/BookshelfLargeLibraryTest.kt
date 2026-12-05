@@ -1,5 +1,6 @@
 package moe.antimony.hoshi.features.bookshelf
 
+import android.os.FileObserver
 import android.os.SystemClock
 import android.util.Log
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -7,6 +8,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +29,7 @@ import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookInfo
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookReadingState
+import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.BookRepository
 import moe.antimony.hoshi.epub.BookStatisticsStore
 import moe.antimony.hoshi.epub.BookStorageLock
@@ -142,11 +146,58 @@ class BookshelfLargeLibraryTest {
         }
     }
 
-    private fun generateBooks(files: File) {
+    @Test fun movingOneOfAThousandBooksSkipsOtherMetadataButADropChecksForNewMembers() = runBlocking(Dispatchers.IO) {
+        val cache = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+        val fixture = File(cache, "shelf-move-${UUID.randomUUID()}").apply { check(mkdir()) }
+        try {
+            generateBooks(fixture, 1000)
+            val repo = BookRepository(fixture)
+            val entries = repo.loadBookEntries()
+            assertEquals(1000, entries.size)
+            val moving = entries.first()
+            val other = entries.last()
+            repo.saveShelves(listOf(BookShelf("A", emptyList()), BookShelf("B", emptyList())))
+            val barrier = other.root.resolve("observer-barrier").apply { writeText("ok") }
+            val opened = LinkedBlockingQueue<String>()
+            @Suppress("DEPRECATION")
+            val observer = object : FileObserver(other.root.path, FileObserver.OPEN) {
+                override fun onEvent(event: Int, path: String?) {
+                    if (path != null) opened.offer(path)
+                }
+            }
+            fun observedMetadataOpens(): Int {
+                barrier.readText()
+                var count = 0
+                while (true) {
+                    when (checkNotNull(opened.poll(5, TimeUnit.SECONDS)) { "Missing filesystem observer barrier" }) {
+                        barrier.name -> return count
+                        "metadata.json" -> count++
+                    }
+                }
+            }
+            observer.startWatching()
+            try {
+                assertTrue(repo.moveBooksToShelf(listOf(moving), "B"))
+                assertEquals(0, observedMetadataOpens())
+                val draft = BookShelf("B", listOf(moving.metadata.id))
+                assertTrue(repo.moveBooksToShelf(listOf(other), "B"))
+                assertTrue(observedMetadataOpens() > 0)
+                assertFalse(repo.setShelfBookOrder(draft, listOf(moving.root.name)))
+                assertTrue(observedMetadataOpens() > 0)
+                assertEquals(setOf(moving.metadata.id, other.metadata.id), repo.loadShelves().single { it.name == "B" }.bookIds.toSet())
+            } finally {
+                observer.stopWatching()
+            }
+        } finally {
+            assertTrue(fixture.deleteRecursively())
+        }
+    }
+
+    private fun generateBooks(files: File, count: Int = BookCount) {
         val json = Json { encodeDefaults = true }
         val sessionsSerializer = MapSerializer(String.serializer(), Timestamped.serializer(ReadingSession.serializer().nullable))
         val info = BookInfo(1_000, mapOf("chapter.xhtml" to BookInfo.ChapterInfo(0, 0, 1_000)))
-        repeat(BookCount) { index ->
+        repeat(count) { index ->
             val folder = "fixture-book-${index.toString().padStart(4, '0')}"
             val root = files.resolve("Books/$folder").apply { check(mkdirs()) }
             val metadata = BookMetadata(

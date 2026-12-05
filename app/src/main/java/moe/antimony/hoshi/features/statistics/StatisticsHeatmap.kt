@@ -37,6 +37,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -57,10 +58,11 @@ internal fun StatisticsHeatmap(
     onInitiallyScrolled: () -> Unit,
 ) {
     val dayByDate = remember(heatmap.days) { heatmap.days.associateBy { it.date } }
-    val gridStart = statisticsStartOfWeek(heatmap.windowRange.start)
+    val locale = LocalLocale.current.platformLocale
+    val gridStart = statisticsStartOfWeek(heatmap.windowRange.start, locale)
     val weekCount = ChronoUnit.WEEKS.between(gridStart, heatmap.windowRange.end).toInt() + 1
     val currentOnInitiallyScrolled by rememberUpdatedState(onInitiallyScrolled)
-    LaunchedEffect(initiallyScrolled, heatmap.windowRange) {
+    LaunchedEffect(initiallyScrolled, gridStart, heatmap.windowRange.end) {
         if (!initiallyScrolled) {
             snapshotFlow { scrollState.layoutInfo.viewportSize.width }.first { it > 0 }
             scrollState.scrollToItem(weekCount - 1)
@@ -74,14 +76,14 @@ internal fun StatisticsHeatmap(
     val textMeasurer = rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
     val pattern = stringResource(R.string.statistics_heatmap_month_year_pattern)
-    val formatter = remember(pattern) { DateTimeFormatter.ofPattern(pattern) }
+    val formatter = remember(pattern, locale) { DateTimeFormatter.ofPattern(pattern, locale) }
     Column {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Column(
                 modifier = Modifier.padding(top = HeatmapMonthLabelHeight + HeatmapInset),
                 verticalArrangement = Arrangement.spacedBy(HeatmapSpacing),
             ) {
-                statisticsWeekdayLabels().forEachIndexed { index, label ->
+                statisticsWeekdayLabels(gridStart.dayOfWeek).forEachIndexed { index, label ->
                     Box(
                         Modifier.widthIn(min = HeatmapCellSize).height(HeatmapCellSize),
                         contentAlignment = Alignment.Center,

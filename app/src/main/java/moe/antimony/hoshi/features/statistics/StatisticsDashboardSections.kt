@@ -550,10 +550,8 @@ internal fun dailyTargetText(settings: StatisticsTargetSettings): String =
     }
 
 @Composable
-internal fun statisticsWeekdayLabels(): List<String> {
-    val firstDay = java.time.temporal.WeekFields.of(java.util.Locale.getDefault()).firstDayOfWeek.value
-    return (0..6).map { statisticsWeekdayLabel((firstDay - 1 + it) % 7 + 1) }
-}
+internal fun statisticsWeekdayLabels(firstDay: java.time.DayOfWeek): List<String> =
+    (0..6).map { statisticsWeekdayLabel(firstDay.plus(it.toLong()).value) }
 
 @Composable
 private fun statisticsWeekdayLabel(dayOfWeekValue: Int): String = stringResource(

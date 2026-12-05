@@ -1,5 +1,6 @@
 package moe.antimony.hoshi.features.bookshelf
 
+import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -18,21 +19,33 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.maxBitmapSize
+import coil3.size.Precision
+import coil3.size.Scale
+import coil3.size.Size
 import moe.antimony.hoshi.ui.theme.LocalHoshiDarkTheme
+import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 
 internal data class BookCoverArtwork(
     val coverSource: BookCoverSource?,
@@ -59,74 +72,139 @@ internal fun coverFallbackHash(title: String): ULong =
 
 @Composable
 internal fun BookCoverCard(
+    bookId: String,
     title: String,
     author: String?,
     coverSource: BookCoverSource?,
     coverMode: BookshelfCoverMode,
     modifier: Modifier = Modifier,
-) {
-    val outerShape = RoundedCornerShape(7.dp)
-    val innerShape = RoundedCornerShape(6.dp)
-    val coverContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
-    val coverBorderColor = if (LocalHoshiDarkTheme.current) {
-        Color.White.copy(alpha = 0.18f)
-    } else {
-        Color.Black.copy(alpha = 0.06f)
-    }
-    val artwork = resolveBookCoverArtwork(coverMode, Build.VERSION.SDK_INT, coverSource)
+    neutralFallback: Boolean = false,
+    threeDimensional: Boolean = true,
+    bitmapLimit: Size? = null,
+    dimmed: Boolean = false,
+) = SizedBookCoverCard(
+    bookId, title, author, coverSource, coverMode,
+    modifier.fillMaxWidth().aspectRatio(BookCoverAspectRatio),
+    neutralFallback, threeDimensional, bitmapLimit, dimmed,
+)
 
-    Box(
-        modifier = Modifier
-            .then(modifier)
-            .fillMaxWidth()
-            .aspectRatio(BookCoverAspectRatio)
-            .clip(outerShape)
-            .background(coverContainerColor)
-            .border(BorderStroke(1.dp, coverBorderColor), outerShape)
-            .padding(3.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        BookCoverFallback(
-            title = title,
-            author = author,
-            modifier = Modifier.fillMaxSize().clip(innerShape),
-        )
-        artwork.coverSource?.let { source ->
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val imageModifier = if (artwork.blur) {
-                    Modifier.blur(
-                        radius = maxWidth * CoverBlurRadiusFraction,
-                        edgeTreatment = BlurredEdgeTreatment(innerShape),
-                    )
-                } else {
-                    Modifier
-                }
-                AsyncImage(
-                    model = source,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = imageModifier.fillMaxSize().clip(innerShape),
-                )
-            }
+@Composable
+internal fun SizedBookCoverCard(
+    bookId: String,
+    title: String,
+    author: String?,
+    coverSource: BookCoverSource?,
+    coverMode: BookshelfCoverMode,
+    modifier: Modifier,
+    neutralFallback: Boolean = false,
+    threeDimensional: Boolean = true,
+    bitmapLimit: Size? = null,
+    dimmed: Boolean = false,
+) {
+    val eInk = LocalHoshiEInkMode.current
+    val finish = if (threeDimensional) {
+        if (eInk) Modifier else Modifier.bookCover3D()
+    } else {
+        val shape = RoundedCornerShape(7.dp)
+        val border = if (LocalHoshiDarkTheme.current) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.06f)
+        Modifier.clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f))
+            .border(BorderStroke(1.dp, border), shape)
+            .padding(3.dp)
+            .clip(RoundedCornerShape(6.dp))
+    }
+    BookCoverFace(
+        title, author, coverSource, coverMode, modifier.then(finish).dimBookCover(dimmed),
+        fallbackColors = fallbackSpineColors(bookId, coverMode, eInk),
+        useGradientForHiddenCover = !neutralFallback && !eInk,
+        bitmapLimit = bitmapLimit,
+    )
+}
+
+internal fun Modifier.dimBookCover(dimmed: Boolean): Modifier = if (dimmed) drawWithContent {
+    drawContent()
+    drawRect(Color.Black.copy(alpha = 0.3f))
+} else this
+
+@Composable
+internal fun BookCoverFace(
+    title: String,
+    author: String?,
+    coverSource: BookCoverSource?,
+    coverMode: BookshelfCoverMode,
+    modifier: Modifier,
+    fallbackColors: SpineColors,
+    useGradientForHiddenCover: Boolean = false,
+    bitmapLimit: Size? = null,
+) {
+    val artwork = resolveBookCoverArtwork(coverMode, Build.VERSION.SDK_INT, coverSource)
+    val surface = modifier.background(MaterialTheme.colorScheme.surfaceContainer)
+    val source = artwork.coverSource
+    if (source == null) {
+        Box(surface, contentAlignment = Alignment.Center) {
+            BookCoverFallback(title, author, if (coverSource != null && useGradientForHiddenCover) null else fallbackColors)
+        }
+        return
+    }
+    val model = if (bitmapLimit == null) source else {
+        val context = LocalContext.current
+        remember(context, source, bitmapLimit) {
+            limitedCoverRequest(context, source, bitmapLimit)
         }
     }
+    var loadFailed by remember(model, artwork.blur) { mutableStateOf(false) }
+    val image: @Composable (Modifier) -> Unit = { imageModifier ->
+        AsyncImage(
+            model = model,
+            contentDescription = if (loadFailed) null else title,
+            contentScale = ContentScale.Crop,
+            onError = { loadFailed = true },
+            modifier = imageModifier,
+        )
+    }
+    when {
+        loadFailed -> Box(surface, contentAlignment = Alignment.Center) {
+            BookCoverFallback(title, author, fallbackColors)
+        }
+        artwork.blur -> BoxWithConstraints(surface) {
+            image(Modifier.fillMaxSize().blur(maxWidth * CoverBlurRadiusFraction, BlurredEdgeTreatment.Rectangle))
+        }
+        else -> image(surface)
+    }
 }
+
+internal fun limitedCoverRequest(context: Context, source: BookCoverSource, limit: Size): ImageRequest =
+    ImageRequest.Builder(context)
+        .data(source)
+        // Fit the portrait inside the bitmap limit. Filling a square makes Coil reject that
+        // portrait on the next memory-cache lookup. The view still crops it to the cover face.
+        .scale(Scale.FIT)
+        .precision(Precision.INEXACT)
+        .maxBitmapSize(limit)
+        .memoryCacheKeyExtra("hoshi:bitmapLimit", limit.toString())
+        .build()
 
 @Composable
 private fun BookCoverFallback(
     title: String,
     author: String?,
-    modifier: Modifier = Modifier,
+    colors: SpineColors?,
 ) {
-    val hash = coverFallbackHash(title)
-    val hue = (hash % 3_600uL).toFloat() / 10f
-    val gradient = Brush.linearGradient(
-        listOf(
-            Color.hsv(hue, saturation = 0.42f, value = 0.6f),
-            Color.hsv((hue + 21.6f) % 360f, saturation = 0.58f, value = 0.366f),
-        ),
-    )
-    BoxWithConstraints(modifier.background(gradient)) {
+    val coverTextColor = colors?.lettering ?: Color.White
+    val background = if (colors != null) {
+        Modifier.background(colors.paper)
+    } else {
+        val hue = (coverFallbackHash(title) % 3_600uL).toFloat() / 10f
+        Modifier.background(
+            Brush.linearGradient(
+                listOf(
+                    Color.hsv(hue, saturation = 0.42f, value = 0.6f),
+                    Color.hsv((hue + 21.6f) % 360f, saturation = 0.58f, value = 0.366f),
+                ),
+            ),
+        )
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().then(background)) {
         val scale = maxWidth.value / 150f
         Column(
             modifier = Modifier
@@ -141,7 +219,7 @@ private fun BookCoverFallback(
         ) {
             Text(
                 text = title,
-                color = Color.White,
+                color = coverTextColor,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
                 autoSize = TextAutoSize.StepBased(
@@ -160,7 +238,7 @@ private fun BookCoverFallback(
             author?.takeIf { it.isNotBlank() }?.let { value ->
                 Text(
                     text = value,
-                    color = Color.White.copy(alpha = 0.75f),
+                    color = coverTextColor.copy(alpha = 0.75f),
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
                     autoSize = TextAutoSize.StepBased(
@@ -176,7 +254,7 @@ private fun BookCoverFallback(
     }
 }
 
-private const val BookCoverAspectRatio = 0.709f
+internal const val BookCoverAspectRatio = 0.709f
 private const val CoverBlurRadiusFraction = 0.05f
 private const val FnvOffsetBasis = 0xcbf29ce484222325uL
 private const val FnvPrime = 0x100000001b3uL

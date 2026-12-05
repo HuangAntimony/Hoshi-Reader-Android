@@ -44,6 +44,9 @@ data class AudioSettings(
     val enabledAudioSourceUrls: List<String>
         get() = audioSources.filter { it.isEnabled }.map { it.url }
 
+    internal val onlineSources: List<AudioSource>
+        get() = audioSources.filterNot { it.isBuiltInLocalAudioSource }
+
     fun withLocalAudioEnabled(enabled: Boolean): AudioSettings {
         val withoutLocal = audioSources.filterNot { it.isBuiltInLocalAudioSource }
         return copy(
@@ -65,6 +68,17 @@ data class AudioSettings(
         if (source.url.isBlank() || source.name.isBlank()) return this
         if (audioSources.any { it.url == source.url }) return this
         return copy(audioSources = audioSources + source)
+    }
+
+    internal fun withReorderedOnlineSources(expectedOrder: List<String>, requestedOrder: List<String>): AudioSettings {
+        val latestSources = onlineSources.associateBy { it.url }
+        if (latestSources.keys.toList() != expectedOrder ||
+            requestedOrder.size != expectedOrder.size || requestedOrder.toSet() != latestSources.keys ||
+            requestedOrder == expectedOrder
+        ) return this
+
+        val localSources = audioSources.filter { it.isBuiltInLocalAudioSource }
+        return copy(audioSources = localSources + requestedOrder.map(latestSources::getValue))
     }
 
     companion object {

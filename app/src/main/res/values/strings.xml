@@ -26,6 +26,7 @@
     <string name="action_increase">Increase</string>
     <string name="action_copy">Copy</string>
     <string name="action_clear">Clear</string>
+    <string name="action_reorder">Reorder</string>
     <string name="action_save">Save</string>
     <string name="action_edit">Edit</string>
     <string name="action_choose">Choose</string>
@@ -151,25 +152,64 @@
     <string name="bookshelf_delete_remote_book">Delete from Google Drive</string>
     <string name="bookshelf_delete_remote_book_title_format">Delete \"%1$s\" from Google Drive?</string>
     <string name="bookshelf_delete_remote_book_confirmation">This moves the remote Google Drive folder to trash. Local books are not deleted.</string>
+    <string name="bookshelf_completion_date">Completion date</string>
+    <string name="bookshelf_completion_unknown">Date unknown</string>
+    <string name="bookshelf_remove_epub">Remove EPUB</string>
+    <string name="bookshelf_remove_epubs">Remove EPUBs</string>
+    <string name="bookshelf_remove_epub_hint">Frees %1$s on this device and removes the EPUB from Google Drive when synced. Your cover and reading history are kept.</string>
+    <string name="bookshelf_epub_changed_format">The EPUB for “%1$s” changed before removal. Check the book and try again.</string>
+    <string name="bookshelf_epub_archived">The EPUB was removed. Reimport it to read this book.</string>
+    <string name="bookshelf_archive_icon">Archived EPUB</string>
     <string name="bookshelf_mark_read_title_format">Mark \"%1$s\" as read?</string>
     <string name="bookshelf_title_label" comment="Text-field label for renaming a book, distinct from the sort option.">Title</string>
     <string name="bookshelf_section_reading">Reading</string>
+    <string name="bookshelf_section_completed">Completed</string>
+    <string name="bookshelf_view_options">Library view</string>
+    <string name="bookshelf_tool_select">Select</string>
+    <string name="bookshelf_tool_view">View</string>
+    <string name="bookshelf_add_to_library">Add to library</string>
+    <string name="bookshelf_move_earlier">Move earlier</string>
+    <string name="bookshelf_move_later">Move later</string>
+    <string name="bookshelf_order_reset">Reset order</string>
+    <string name="bookshelf_order_reset_message">Books on this shelf will follow the library sort setting. If you use Hoshi Sync, the change also applies to your other devices.</string>
+    <string name="bookshelf_order_changed">This shelf changed. Try again with the updated order.</string>
+    <string name="bookshelf_home_search">Search books and shelves</string>
+    <string name="bookshelf_home_search_empty">No matching books or shelves.</string>
+    <string name="search_close">Close search</string>
+    <string name="bookshelf_search_retry">Try another title, author, or shelf name.</string>
+    <string name="bookshelf_home_shelf_empty">This shelf is empty.</string>
+    <string name="bookshelf_delete_shelf_preserves_books">Books on this shelf will stay in your library.</string>
     <string name="bookshelf_section_unshelved">Unshelved</string>
     <string name="bookshelf_section_google_drive" comment="Bookshelf remote section label, intentionally matching the Google Drive sync provider name.">Google Drive</string>
-    <string name="bookshelf_selected_count_format">%1$d Selected</string>
-    <string name="bookshelf_sort_books">Sort books</string>
+    <string name="bookshelf_selected_count_format">%1$d selected</string>
+    <string name="bookshelf_sort_books">Sort by</string>
     <string name="bookshelf_sorting_by">Sorting by...</string>
     <string name="bookshelf_sort_recent">Recent</string>
-    <string name="bookshelf_sort_title" comment="Sort option label, intentionally matching the title text-field label.">Title</string>
-    <string name="bookshelf_select_books">Select books</string>
-    <string name="bookshelf_move_selected_books">Move selected books</string>
+    <string name="bookshelf_sort_title" comment="Library sort criterion, distinct from the text field for renaming a book.">Title</string>
+    <string name="bookshelf_sort_reverse">Reverse order</string>
+    <string name="bookshelf_select_all">Select all</string>
+    <string name="bookshelf_deselect_all">Deselect all</string>
+    <string name="bookshelf_back_to_actions">Back to book actions</string>
+    <string name="bookshelf_finish_selection">Finish selection</string>
+    <string name="bookshelf_marking_books">Updating books…</string>
+    <string name="bookshelf_bulk_unread_confirmation">This resets the reading position and clears reading statistics for each affected book.</string>
+    <plurals name="bookshelf_bulk_mark_read_title">
+        <item quantity="one">Mark %1$d book as read?</item>
+        <item quantity="other">Mark %1$d books as read?</item>
+    </plurals>
+    <plurals name="bookshelf_bulk_mark_unread_title">
+        <item quantity="one">Mark %1$d book as unread?</item>
+        <item quantity="other">Mark %1$d books as unread?</item>
+    </plurals>
+    <string name="bookshelf_home_layout">Book layout</string>
+    <string name="bookshelf_home_layout_grid">Grid</string>
+    <string name="bookshelf_home_layout_list">List</string>
+    <string name="bookshelf_home_layout_spines">Spines</string>
+    <string name="bookshelf_completed_shelf">Completed Shelf</string>
     <string name="bookshelf_new_shelf">New shelf…</string>
     <string name="bookshelf_create_shelf">New Shelf</string>
     <string name="bookshelf_create_and_move">Create and Move</string>
     <string name="bookshelf_no_shelf" comment="Shelf picker empty value, intentionally matching generic none.">None</string>
-    <string name="bookshelf_delete_selected_books">Delete selected books</string>
-    <string name="bookshelf_manage_shelves">Manage Shelves</string>
-    <string name="bookshelf_hide_collapsed_shelf_thumbnails">Hide thumbnails when collapsed</string>
     <string name="bookshelf_covers">Covers</string>
     <string name="bookshelf_cover_mode_show">Show</string>
     <string name="bookshelf_cover_mode_blur">Blur</string>
@@ -182,15 +222,28 @@
     <string name="bookshelf_mark_unread">Mark Unread</string>
     <string name="bookshelf_mark_unread_title_format">Mark \"%1$s\" as unread?</string>
     <string name="bookshelf_mark_unread_confirmation">This will reset the reading position and clear all reading statistics for this book.</string>
-    <string name="bookshelf_export_epub">Export EPUB</string>
     <string name="bookshelf_reading_shelf">Reading Shelf</string>
-    <string name="bookshelf_reading_shelf_description">Shows books you\'ve started but not finished.</string>
     <string name="bookshelf_shelves">Shelves</string>
-    <string name="bookshelf_no_shelves">No shelves</string>
-    <string name="bookshelf_move_shelf_up">Move shelf up</string>
-    <string name="bookshelf_move_shelf_down">Move shelf down</string>
+    <string name="bookshelf_remove_series">Remove series</string>
+    <string name="bookshelf_remove_series_title">Remove “%1$s”?</string>
+    <string name="bookshelf_remove_series_message">Its books will be set to “No series”. Your books stay on their shelves and keep any volume numbers you set.</string>
+    <string name="bookshelf_rename_series">Rename series</string>
+    <string name="bookshelf_restore_series_name">Restore original name</string>
+    <string name="bookshelf_series_shelf">Series Shelf</string>
+    <string name="bookshelf_section_series">Series</string>
+    <string name="bookshelf_series_detail_count" comment="Author or representative book title, followed by the series book count">%1$s · %2$s</string>
+    <string name="bookshelf_series_edit">Edit series</string>
+    <string name="bookshelf_set_series">Set series</string>
+    <string name="bookshelf_series_search_or_create">Find or create a series</string>
+    <string name="bookshelf_series_create_format">Create “%1$s”</string>
+    <string name="bookshelf_series_auto_recognize">Detect series automatically</string>
+    <string name="bookshelf_series_none">No series</string>
+    <string name="bookshelf_series_edit_volume">Edit volume</string>
+    <string name="bookshelf_series_name">Series name</string>
+    <string name="bookshelf_series_volume">Volume</string>
+    <string name="bookshelf_series_automatic">Use automatic value</string>
+    <string name="bookshelf_series_inferred">Automatic value: %1$s</string>
     <string name="bookshelf_rename_shelf">Rename shelf</string>
-    <string name="bookshelf_save_shelf_name">Save shelf name</string>
     <string name="bookshelf_delete_shelf">Delete shelf</string>
     <string name="bookshelf_shelf_name_exists">A shelf with this name already exists.</string>
     <string name="bookshelf_create_shelf_failed">Failed to create the shelf. Try again.</string>
@@ -198,12 +251,18 @@
     <string name="bookshelf_add_shelf">Add shelf</string>
     <string name="bookshelf_empty_title">No Books</string>
     <string name="bookshelf_empty_message">Import an EPUB using the + button to start reading.</string>
-    <string name="bookshelf_selected">Selected</string>
-    <string name="bookshelf_not_selected">Not selected</string>
     <string name="bookshelf_read">Read</string>
+    <plurals name="bookshelf_card_book_count">
+        <item quantity="one">%1$d book</item>
+        <item quantity="other">%1$d books</item>
+    </plurals>
     <plurals name="bookshelf_bulk_delete_title">
         <item quantity="one">Delete %1$d book?</item>
         <item quantity="other">Delete %1$d books?</item>
+    </plurals>
+    <plurals name="bookshelf_bulk_delete_local">
+        <item quantity="one">Delete %1$d local copy</item>
+        <item quantity="other">Delete %1$d local copies</item>
     </plurals>
     <plurals name="bookshelf_created_shelf_and_moved_books">
         <item quantity="one">Created “%1$s” and moved %2$d book.</item>
@@ -563,12 +622,9 @@
     <string name="audio_copying_android_db">Copying android.db</string>
     <string name="audio_validating_database">Checking linked database</string>
     <string name="audio_copied_size_format">%1$s of %2$s</string>
-    <string name="audio_move_source_up">Move source up</string>
-    <string name="audio_move_source_down">Move source down</string>
     <string name="audio_delete_source">Delete source</string>
     <string name="audio_local_source_order">Local database sources</string>
-    <string name="audio_move_local_source_up">Move local audio source up</string>
-    <string name="audio_move_local_source_down">Move local audio source down</string>
+    <string name="audio_source_order_save_failed">Could not save the audio source order.</string>
     <string name="audio_local_source_save_failed">Unable to save local audio source settings.</string>
     <string name="audio_local_database_read_failed">Unable to read the local audio database.</string>
     <string name="audio_no_audio_found">No audio found</string>

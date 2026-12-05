@@ -27,7 +27,7 @@ internal class DictionarySearchSession {
     var resetSearch: (() -> Unit)? = null
     internal val resetVersion = mutableIntStateOf(0)
 
-    fun clearForReader() {
+    fun clearLookup() {
         resetSearch?.invoke()
         rootAtTop.value = true
         childHistories.value = emptyMap()

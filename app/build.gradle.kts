@@ -69,8 +69,9 @@ val hostLibExtension = when {
 android {
     namespace = "moe.antimony.hoshi"
     ndkVersion = "29.0.14206865"
+    buildToolsVersion = "37.0.0"
     compileSdk {
-        version = release(36) {
+        version = release(37) {
             minorApiLevel = 1
         }
     }

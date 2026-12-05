@@ -4,6 +4,7 @@ import kotlinx.coroutines.runBlocking
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookInfo
 import moe.antimony.hoshi.epub.BookMetadata
+import moe.antimony.hoshi.epub.BookRepository
 import moe.antimony.hoshi.epub.Bookmark
 import moe.antimony.hoshi.epub.EpubBook
 import moe.antimony.hoshi.epub.EpubChapter
@@ -35,45 +36,56 @@ class ReaderRouteStateHolderTest {
 
     @Test
     fun loadReadyParsesBookUpdatesSidecarsAndRestoresBookmark() = runBlocking {
-        val root = Files.createTempDirectory("hoshi-reader-route-book").toFile()
+        val repository = BookRepository(Files.createTempDirectory("hoshi-reader-route-book").toFile())
+        val root = repository.createBookDirectory("book-a")
         root.resolve("cover.jpg").writeText("cover")
-        val parsedBook = readerBook(title = "Parsed Title", coverHref = "cover.jpg")
+        val parsedBook = readerBook(title = "Parsed Title", coverHref = "cover.jpg").copy(language = "ja")
         val bookmark = Bookmark(chapterIndex = 0, progress = 0.5, characterCount = 4, lastModified = 10.0)
-        val repository = FakeReaderRouteBookRepository(
-            entry = BookEntry(
-                root = root,
-                metadata = BookMetadata(
-                    id = "book-a",
-                    title = "Old Title",
-                    cover = null,
-                    folder = "book-a",
-                    lastAccess = 1.0,
-                ),
-            ),
-            bookmark = bookmark,
-            now = 42.0,
-        )
+        val id = java.util.UUID.randomUUID().toString()
+        val metadata = BookMetadata(id, "Old Title", cover = "Books/book-a/cover.jpg", folder = root.name, lastAccess = 1.0)
+        repository.saveMetadata(root, metadata)
+        repository.saveBookmark(root, bookmark)
         val stateHolder = ReaderRouteStateHolder(repository, FakeReaderRouteEpubParser(parsedBook))
 
-        val state = stateHolder.load("book-a")
+        val state = stateHolder.load(id)
 
         assertTrue(state is ReaderRouteLoadState.Ready)
         state as ReaderRouteLoadState.Ready
-        assertEquals(root, state.bookRoot)
+        assertEquals(root.canonicalFile, state.bookRoot.canonicalFile)
         assertEquals(parsedBook.copy(title = "Old Title"), state.book)
-        assertEquals(root.resolve("cover.jpg"), state.bookCoverFile)
+        assertEquals(root.resolve("cover.jpg").canonicalFile, state.bookCoverFile?.canonicalFile)
         assertEquals(bookmark.copy(progress = 0.4), state.bookmark)
-        assertEquals(
-            BookMetadata(
-                id = "book-a",
-                title = "Old Title",
-                cover = "Books/${root.name}/cover.jpg",
-                folder = root.name,
-                lastAccess = 42.0,
-            ),
-            repository.savedMetadata,
-        )
-        assertEquals(parsedBook.bookInfo, repository.savedBookInfo)
+        assertTrue(state.entry.metadata.lastAccess > metadata.lastAccess)
+        assertEquals(metadata.copy(lastAccess = state.entry.metadata.lastAccess, bookLanguage = "ja"), repository.loadMetadata(root))
+        assertEquals(parsedBook.bookInfo, repository.loadBookInfo(root))
+    }
+
+    @Test
+    fun resumedRoutePreparesTheCurrentEpubBeforeParsing() = runBlocking {
+        val files = Files.createTempDirectory("hoshi-resumed-epub").toFile()
+        try {
+            val repository = BookRepository(files)
+            val root = repository.createBookDirectory("book")
+            val stored = BookMetadata(java.util.UUID.randomUUID().toString(), "Title", folder = root.name, lastAccess = 0.0, epub = "old.epub")
+            repository.saveMetadata(root, stored)
+            val replacement = stored.copy(epub = "new.epub")
+            val parser = object : ReaderRouteEpubParser {
+                override fun parse(root: File, cachedBookInfo: BookInfo?): EpubBook {
+                    assertEquals("new bytes", root.resolve("new.epub").readText())
+                    return readerBook()
+                }
+            }
+
+            val state = ReaderRouteStateHolder(repository, parser).load(stored.id, prepareEpub = { entry ->
+                root.resolve("new.epub").writeText("new bytes")
+                repository.saveMetadata(root, replacement)
+                entry.copy(metadata = replacement)
+            }) as ReaderRouteLoadState.Ready
+
+            assertEquals("new.epub", state.entry.metadata.epub)
+        } finally {
+            files.deleteRecursively()
+        }
     }
 
     @Test
@@ -134,7 +146,10 @@ class ReaderRouteStateHolderTest {
 
     @Test
     fun rebuiltBookInfoRestoresFromCharacterCountAndPreservesTimestamp() = runBlocking {
-        val root = File("book-a")
+        val repository = BookRepository(Files.createTempDirectory("hoshi-rebuilt-info").toFile())
+        val root = repository.createBookDirectory("book-a")
+        val id = java.util.UUID.randomUUID().toString()
+        repository.saveMetadata(root, BookMetadata(id, "Book", folder = root.name, lastAccess = 0.0))
         val original = readerBook()
         val updated = original.copy(
             chapters = listOf(EpubChapter("image", "front.xhtml", "application/xhtml+xml", "<html><body/></html>")) + original.chapters,
@@ -144,17 +159,46 @@ class ReaderRouteStateHolderTest {
             )),
         )
         val bookmark = Bookmark(0, 0.8, 4, 123.0)
-        val repository = FakeReaderRouteBookRepository(
-            entry = BookEntry(root, BookMetadata("book-a", "Book", null, "book-a", 0.0)),
-            bookInfo = original.bookInfo,
-            bookmark = bookmark,
-        )
+        repository.saveBookInfo(root, original.bookInfo)
+        repository.saveBookmark(root, bookmark)
         val parser = object : ReaderRouteEpubParser {
             override fun parse(root: File, cachedBookInfo: BookInfo?): EpubBook = updated
         }
-        val state = ReaderRouteStateHolder(repository, parser).load("book-a") as ReaderRouteLoadState.Ready
+        val state = ReaderRouteStateHolder(repository, parser).load(id) as ReaderRouteLoadState.Ready
         assertEquals(bookmark.copy(chapterIndex = 1, progress = 0.4), state.bookmark)
-        assertEquals(updated.bookInfo, repository.savedBookInfo)
+        assertEquals(updated.bookInfo, repository.loadBookInfo(root))
+    }
+
+    @Test
+    fun removalDuringParsingPreventsRecencyFactsAndCoverWrites() = runBlocking {
+        val repository = BookRepository(Files.createTempDirectory("hoshi-reader-removed").toFile())
+        val root = repository.createBookDirectory("book")
+        val metadata = BookMetadata(java.util.UUID.randomUUID().toString(), "Book", folder = root.name, lastAccess = 1.0, epub = "book.epub")
+        repository.saveMetadata(root, metadata)
+        val removed = metadata.copy(epub = null, epubRemoved = true)
+        val parser = object : ReaderRouteEpubParser {
+            override fun parse(root: File, cachedBookInfo: BookInfo?): EpubBook {
+                runBlocking { repository.sidecarDataSource.saveMetadata(root, removed) }
+                return readerBook()
+            }
+        }
+
+        assertTrue(ReaderRouteStateHolder(repository, parser).load(metadata.id) is ReaderRouteLoadState.Error)
+        assertEquals(removed, repository.loadMetadata(root))
+        assertEquals(null, repository.loadBookInfo(root))
+    }
+
+    @Test
+    fun removalDuringOpeningSyncPreventsReadyState() = runBlocking {
+        val repository = BookRepository(Files.createTempDirectory("hoshi-reader-sync-removed").toFile())
+        val root = repository.createBookDirectory("book")
+        val metadata = BookMetadata(java.util.UUID.randomUUID().toString(), "Book", folder = root.name, lastAccess = 1.0, epub = "book.epub")
+        repository.saveMetadata(root, metadata)
+        val result = ReaderRouteStateHolder(repository, FakeReaderRouteEpubParser(readerBook())).load(metadata.id) { entry ->
+            repository.sidecarDataSource.saveMetadata(root, entry.metadata.copy(epub = null, epubRemoved = true))
+        }
+        assertTrue(result is ReaderRouteLoadState.Error)
+        assertTrue(repository.loadMetadata(root)!!.epubRemoved)
     }
 
     @Test
@@ -221,8 +265,6 @@ class ReaderRouteStateHolderTest {
         private val bookInfo: BookInfo? = null,
         private val now: Double = 1.0,
     ) : ReaderRouteBookRepository {
-        var savedMetadata: BookMetadata? = null
-            private set
         var savedBookInfo: BookInfo? = null
             private set
         var savedBookmark: Bookmark? = null
@@ -230,16 +272,9 @@ class ReaderRouteStateHolderTest {
         var savedStatistics: ReadingSessions? = null
             private set
 
-        override suspend fun loadBookEntry(bookId: String): BookEntry? = entry?.let { it.copy(metadata = savedMetadata ?: it.metadata) }
+        override suspend fun loadBookEntry(bookId: String): BookEntry? = entry
 
-        override suspend fun restoreCoverIfNeeded(bookRoot: File, parsedBook: EpubBook) {
-            val metadata = savedMetadata ?: entry?.metadata ?: return
-            savedMetadata = metadata.copy(cover = metadata.cover ?: parsedBook.coverHref?.let { "Books/${bookRoot.name}/${File(it).name}" })
-        }
-
-        override suspend fun saveMetadata(bookRoot: File, metadata: BookMetadata) {
-            savedMetadata = metadata
-        }
+        override suspend fun updateOpenedMetadata(entry: BookEntry, parsedBook: EpubBook) = entry
 
         override suspend fun loadBookmark(bookRoot: File): Bookmark? = savedBookmark ?: bookmark
 
@@ -255,8 +290,8 @@ class ReaderRouteStateHolderTest {
 
         override suspend fun loadReaderBookInfo(bookRoot: File): BookInfo? = bookInfo
 
-        override suspend fun saveBookInfo(bookRoot: File, bookInfo: BookInfo) {
-            savedBookInfo = bookInfo
+        override suspend fun saveProcessedBookInfo(entry: BookEntry, info: BookInfo) {
+            savedBookInfo = info
         }
 
         override fun currentAppleReferenceDateSeconds(): Double = now

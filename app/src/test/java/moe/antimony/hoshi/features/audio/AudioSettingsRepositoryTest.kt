@@ -82,6 +82,38 @@ class AudioSettingsRepositoryTest {
     }
 
     @Test
+    fun reorderUsesLatestSourcesAndKeepsLocalSourceFirst() = runBlocking {
+        repository().use { repository ->
+            val originalOrder = repository.settings.first().audioSources.map { it.url }
+            repository.update {
+                it.withLocalAudioEnabled(true)
+                    .withAudioSourceEnabled(BuiltInAudioSource.Jisho.settingsSource(), false)
+                    .copy(enableAutoplay = true)
+            }
+
+            repository.update { it.withReorderedOnlineSources(originalOrder, originalOrder.reversed()) }
+
+            val saved = repository.settings.first()
+            assertEquals(listOf("Local", "Jisho", "LanguagePod101", "JapanesePod101"), saved.audioSources.map { it.name })
+            assertFalse(saved.audioSources.first { it.name == "Jisho" }.isEnabled)
+            assertTrue(saved.enableAutoplay)
+        }
+    }
+
+    @Test
+    fun reorderRejectsDraftWhenOnlineSourceOrderChangedInTheMeantime() = runBlocking {
+        repository().use { repository ->
+            val originalOrder = repository.settings.first().audioSources.map { it.url }
+            val newerOrder = listOf(originalOrder[1], originalOrder[0], originalOrder[2])
+            repository.update { it.withReorderedOnlineSources(originalOrder, newerOrder) }
+
+            repository.update { it.withReorderedOnlineSources(originalOrder, originalOrder.reversed()) }
+
+            assertEquals(listOf("LanguagePod101", "JapanesePod101", "Jisho"), repository.settings.first().audioSources.map { it.name })
+        }
+    }
+
+    @Test
     fun invalidPlaybackModeFallsBackToInterruptInDataStoreContract() {
         assertEquals(AudioPlaybackMode.Interrupt, AudioPlaybackMode.fromRawValue("unknown"))
         assertEquals(AudioPlaybackMode.Interrupt, AudioPlaybackMode.fromRawValue(null))

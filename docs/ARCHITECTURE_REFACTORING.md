@@ -10,6 +10,12 @@ Each slice preserves current behavior except for changes required by the task.
 
 ## High priority
 
+### Limit bookshelf refreshes to the books and shelves that changed
+
+Re-entering an already loaded Books tab can trigger a full local load and remote listing.
+Before skipping it, distinguish ordinary tab changes from backup/restore, library changes made
+outside Books, and a change of sync account or provider.
+
 ### Reduce Compose business orchestration
 
 `features/backup/BackupSettingsView.kt` coordinates backup/restore and sync from

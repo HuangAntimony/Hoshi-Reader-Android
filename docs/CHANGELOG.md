@@ -7,6 +7,13 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Added
 
+- Choose **Grid**, **List**, or **Spines** in **Library view**, and swipe across spines to preview covers.
+- Browse automatically grouped **Series** that follow your library sort, with recognized volume numbers shown on book spines.
+- Edit a book’s series or volume, assign several books to a series at once, and rename or remove series while keeping their books.
+- Long-press and drag books to reorder them within a custom shelf, with Hoshi Drive sync and a **Reset order** action.
+- Set or edit completion dates for local books and cloud books with a known length, with a **Date unknown** option.
+- Remove EPUBs from your device and Hoshi Drive when marking books as read or editing a completion date, while keeping covers and reading history.
+- Delete local copies of several books at once when their EPUBs are available on Hoshi Drive.
 - Boost or reduce playback volume for individual audiobooks. ([#181](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/181))
 
 ### Changed
@@ -14,9 +21,24 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - In continuous mode, you can scroll and select text across chapters, and the page stays still when you swipe past either end of the book. ([#110](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/110), [#185](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/185))
 - Drag a slider to set the font size or page margins, or use + and − to adjust them one step at a time.
 - When you tap a word in the reader, the first dictionary definition appears while the rest of the entry loads, and tapping another word while the popup is open switches to it sooner.
+- Search the whole library from the Books home and see matches grouped by shelf in your chosen layout.
+- Select books across shelves and search results, then use **⋯** to move, mark, or delete them together.
+- Import files or folders directly into a custom shelf with **+**, or create a destination shelf from **Move**.
+- **Library view** settings apply immediately, with options to reverse automatic sorting or hide the **Series** and **Completed** sections.
+- **Reading** starts expanded, **Completed** expands in place, and collapsed shelf and series sections show cover previews.
+- The library uses tighter rows, stacked covers for shelves and series, and three grid columns on more mid-sized screens.
+- E-ink mode uses flat covers and outlined spine progress bars.
+- Clear the Dictionary query to type again while keeping the definition, or close search to return to lookup history.
+- Long-press and drag shelves, dictionaries, or word audio sources to reorder them, and swipe a dictionary to reveal **Delete**.
 
 ### Fixed
 
+- Hoshi Drive setup recognizes empty shelves as library data and protects a newly connected library from old local deletion records during automatic setup.
+- Saved shelf edits, book downloads, and book or local-copy deletions update the library in place.
+- EPUB imports prefer creators tagged as authors, and older local books recover missing authors where possible.
+- Android sync preserves completion dates recorded on other devices.
+- Hoshi Drive downloads restore your reading position in the corresponding chapter.
+- After an EPUB is removed and reimported on another device, Android opens the replacement even if it missed the removal.
 - The previous and next buttons on Bluetooth headsets and car controls now follow your audiobook **Skip Action** setting. ([#186](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/186))
 - About now shows a dialog when a manual update check fails and no longer repeats old preview download errors when you return.
 - With **Split into short clauses** enabled, text-to-speech also splits at ellipses and long dashes.

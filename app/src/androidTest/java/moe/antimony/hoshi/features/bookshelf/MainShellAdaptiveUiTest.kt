@@ -10,11 +10,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import moe.antimony.hoshi.R
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -26,6 +33,29 @@ class MainShellAdaptiveUiTest {
     val composeRule = createComposeRule()
 
     @Test
+    fun booksTitleIsCenteredAndBothFabMenusShareTheBottomEdge() {
+        composeRule.setContent { MaterialTheme { BookshelfFixture(BookshelfUiState(hasLoadedBooks = true)) } }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val title = composeRule.onNodeWithText(context.getString(R.string.main_tab_books)).fetchSemanticsNode().boundsInRoot
+        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        assertEquals(root.center.x, title.center.x, 1f)
+        val more = composeRule.onNodeWithContentDescription(context.getString(R.string.action_more))
+        val add = composeRule.onNodeWithContentDescription(context.getString(R.string.bookshelf_add_to_library))
+        assertTrue(add.fetchSemanticsNode().boundsInRoot.center.y > root.center.y)
+        val toolsBounds = more.fetchSemanticsNode().boundsInRoot
+        val addBounds = add.fetchSemanticsNode().boundsInRoot
+        assertEquals(addBounds.center.y, toolsBounds.center.y, 1f)
+        assertTrue(toolsBounds.right < addBounds.left)
+        val actions = listOf(R.string.bookshelf_tool_select, R.string.bookshelf_tool_view)
+        for (action in actions) {
+            composeRule.onNodeWithContentDescription(context.getString(action)).assertDoesNotExist()
+            composeRule.onNodeWithText(context.getString(action)).assertDoesNotExist()
+        }
+        more.performClick()
+        for (action in actions) composeRule.onNodeWithText(context.getString(action)).assertIsDisplayed()
+    }
+
+    @Test
     fun compactWindowUsesBottomNavigationAndReservesBottomSpace() {
         setShellContent(widthDp = 360, heightDp = 780)
 
@@ -35,10 +65,10 @@ class MainShellAdaptiveUiTest {
         val contentBounds = composeRule.onNodeWithTag(ContentTag).getUnclippedBoundsInRoot()
         val navigationBounds = composeRule.onNodeWithTag(CompactNavigationBarTag).getUnclippedBoundsInRoot()
 
-        assertTrue((rootBounds.bottom - contentBounds.bottom).value >= 72f)
+        assertEquals(navigationBounds.top.value, contentBounds.bottom.value, 0.5f)
         assertTrue(
             "navigationBounds=$navigationBounds rootBounds=$rootBounds contentBounds=$contentBounds",
-            navigationBounds.height >= 72f,
+            navigationBounds.height >= MainShellLayoutSpec.forWidthDp(360).compactNavigationHeightDp,
         )
         assertTrue(
             "navigationBounds=$navigationBounds rootBounds=$rootBounds contentBounds=$contentBounds",
@@ -54,7 +84,8 @@ class MainShellAdaptiveUiTest {
 
         val contentBounds = composeRule.onNodeWithTag(ContentTag).getUnclippedBoundsInRoot()
 
-        assertTrue(contentBounds.left > 0.dp)
+        val rootBounds = composeRule.onNodeWithTag(RootTag).getUnclippedBoundsInRoot()
+        assertTrue(contentBounds.left > rootBounds.left)
     }
 
     @Test
@@ -76,10 +107,11 @@ class MainShellAdaptiveUiTest {
         }
 
         val rootBounds = composeRule.onNodeWithTag(RootTag).getUnclippedBoundsInRoot()
-        val firstRowBounds = composeRule.onNodeWithText("Dictionaries").getUnclippedBoundsInRoot()
-        val lastRowBounds = composeRule.onNodeWithText("About").getUnclippedBoundsInRoot()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val firstRowBounds = composeRule.onNodeWithText(context.getString(R.string.settings_dictionaries)).getUnclippedBoundsInRoot()
+        val lastRowBounds = composeRule.onNodeWithText(context.getString(R.string.settings_about)).getUnclippedBoundsInRoot()
 
-        assertTrue(firstRowBounds.top > 0.dp)
+        assertTrue(firstRowBounds.top > rootBounds.top)
         assertTrue(lastRowBounds.bottom <= rootBounds.bottom)
         assertTrue(firstRowBounds.width < rootBounds.width)
     }

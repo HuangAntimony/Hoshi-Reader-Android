@@ -51,16 +51,3 @@ internal data class DictionaryUiState(
             !isImporting &&
             !isUpdating
 }
-
-internal data class DictionaryListLayout(
-    val dictionaryStartGlobalIndex: Int,
-    val showErrorDialog: Boolean,
-) {
-    companion object {
-        fun from(errorMessage: UiText?): DictionaryListLayout =
-            DictionaryListLayout(
-                dictionaryStartGlobalIndex = 1,
-                showErrorDialog = errorMessage != null,
-            )
-    }
-}

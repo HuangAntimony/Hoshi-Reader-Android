@@ -3,6 +3,7 @@ package moe.antimony.hoshi.features.statistics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.PaddingValues
@@ -100,9 +101,10 @@ private fun DistributionRow(row: BookDistributionRow, onClick: () -> Unit) {
         DistributionCover(row = row)
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (row.isArchived) {
+                if (row.isArchived || row.epubRemoved) {
                     Icon(
-                        Icons.Outlined.Delete, contentDescription = null,
+                        if (row.isArchived) Icons.Outlined.Delete else Icons.Outlined.Inventory2,
+                        contentDescription = if (row.epubRemoved) stringResource(R.string.bookshelf_archive_icon) else null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp),
                     )
                 }

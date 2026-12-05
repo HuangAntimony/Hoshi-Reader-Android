@@ -2,6 +2,7 @@ package moe.antimony.hoshi.features.bookshelf
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.core.DataStore
@@ -29,9 +30,12 @@ class BookshelfSettingsRepositoryTest {
             val settings = repository.settings.first()
 
             assertEquals(BookSortOption.Recent, settings.sortOption)
+            assertFalse(settings.sortReversed)
             assertFalse(settings.showReading)
-            assertFalse(settings.hideCollapsedShelfThumbnails)
             assertEquals(BookshelfCoverMode.Show, settings.coverMode)
+            assertEquals(BookshelfHomeLayout.Grid, settings.homeLayout)
+            assertTrue(settings.showCompleted)
+            assertTrue(settings.showSeries)
         }
     }
 
@@ -68,7 +72,7 @@ class BookshelfSettingsRepositoryTest {
     }
 
     @Test
-    fun restoresCollapsedThumbnailPreferenceAndPreservesItAcrossOtherUpdates() = runBlocking {
+    fun restoresViewPreferencesAndPreservesThemAcrossOtherUpdates() = runBlocking {
         val file = tempFolder.newFile("restored-settings.preferences_pb")
         val firstJob = Job()
         val firstStore = PreferenceDataStoreFactory.create(
@@ -76,7 +80,10 @@ class BookshelfSettingsRepositoryTest {
             produceFile = { file },
         )
         try {
-            BookshelfSettingsRepository(firstStore).update { it.copy(hideCollapsedShelfThumbnails = true) }
+            firstStore.edit { it[booleanPreferencesKey("bookshelfHideCollapsedShelfThumbnails")] = true }
+            BookshelfSettingsRepository(firstStore).update {
+                it.copy(homeLayout = BookshelfHomeLayout.List, showCompleted = false, showSeries = false, sortReversed = true)
+            }
         } finally {
             firstJob.cancel()
             firstJob.join()
@@ -88,15 +95,20 @@ class BookshelfSettingsRepositoryTest {
         )
         try {
             val restored = BookshelfSettingsRepository(secondStore)
-            assertTrue(restored.settings.first().hideCollapsedShelfThumbnails)
+            val initial = restored.settings.first()
+            assertEquals(
+                BookshelfSettings(homeLayout = BookshelfHomeLayout.List, showCompleted = false, showSeries = false, sortReversed = true),
+                initial,
+            )
             restored.update { it.copy(sortOption = BookSortOption.Title, showReading = true, coverMode = BookshelfCoverMode.Hide) }
-            assertTrue(restored.settings.first().hideCollapsedShelfThumbnails)
-            restored.update { it.copy(hideCollapsedShelfThumbnails = false) }
             val settings = restored.settings.first()
-            assertFalse(settings.hideCollapsedShelfThumbnails)
             assertEquals(BookSortOption.Title, settings.sortOption)
+            assertTrue(settings.sortReversed)
             assertTrue(settings.showReading)
             assertEquals(BookshelfCoverMode.Hide, settings.coverMode)
+            assertEquals(BookshelfHomeLayout.List, settings.homeLayout)
+            assertFalse(settings.showCompleted)
+            assertFalse(settings.showSeries)
         } finally {
             secondJob.cancel()
             secondJob.join()

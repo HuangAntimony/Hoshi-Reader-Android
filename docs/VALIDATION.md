@@ -54,6 +54,9 @@ and [android-ci.yml](../.github/workflows/android-ci.yml).
 - Reserve `connectedDebugAndroidTest`, `connectedAndroidTest`, `installDebugAndroidTest`
   and other reinstall or cleanup tasks for authorized disposable devices. Build
   APKs separately, install with `adb install -r`, and stop on an app ID or signature mismatch.
+- After testing app changes on a device with Hoshi Debug installed, rebuild the
+  standard debug APK from the final revision and update the existing installation.
+  Verify the installed build even when benchmarks ran in a separate package.
 - Review setup and teardown and run only the intended class or method. Use scratch
   stores, media and test credentials. Use DocumentsUI or an authorized `content://`
   URI for SAF imports, with copies of samples under Downloads if needed.
@@ -112,10 +115,15 @@ regression. Follow the [renderer restrictions](ARCHITECTURE.md#prohibited-narrat
 ## Performance baseline and diagnosis
 
 Capture a baseline before editing. Repeat the same fixture and device conditions,
-including thermal state, build type, cache warmth, book position, viewport, font,
-layout and playback state. Save raw samples with build SHA, WebView version and
-start/end markers. Keep traces and recordings outside Git. Collect comparison
-timings without intrusive tracing and use separate traces for attribution.
+including thermal state, build type, ART compilation mode, cache warmth, book
+position, viewport, font, layout and playback state. Save raw samples with the
+installed build SHA, WebView version and start/end markers. Keep traces and
+recordings outside Git. Collect comparison timings without intrusive tracing
+and use separate traces for attribution.
+For bookshelf scrolling, confirm the intended section and its first visible cards
+before resetting the frame counters. Check the last visible cards after sampling
+to catch gestures that cross into another section. Recording the gestures can add
+RenderThread buffer waits to the measured frames.
 
 For Reader opening, time tap → WebView target → restore → visible paint separately.
 Inspect source frame timestamps for variable-frame-rate recordings, since fixed-rate

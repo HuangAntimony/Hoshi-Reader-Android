@@ -105,13 +105,13 @@ internal class LocalAudioSettingsViewModel internal constructor(
         }
     }
 
-    fun moveSource(source: String, offset: Int) {
-        val order = state.value.source.config?.sourceOrder?.toMutableList() ?: return
-        val from = order.indexOf(source)
-        val to = from + offset
-        if (from !in order.indices || to !in order.indices) return
-        order.add(to, order.removeAt(from))
-        saveSources { actions.updateSourceOrder(order) }
+    fun setSourceOrder(generation: String, expectedOrder: List<String>, sourceOrder: List<String>) {
+        val current = state.value
+        val config = current.source.config ?: return
+        if (current.databaseInfo?.generation != generation || config.sourceOrder != expectedOrder) return
+        saveSources(optimisticSource = config.copy(sourceOrder = sourceOrder)) {
+            actions.updateSourceOrder(generation, expectedOrder, sourceOrder)
+        }
     }
 
     fun setSourceEnabled(source: String, enabled: Boolean) {
@@ -119,11 +119,23 @@ internal class LocalAudioSettingsViewModel internal constructor(
         saveSources { actions.updateSourceEnabled(source, enabled) }
     }
 
-    private fun saveSources(save: suspend () -> LocalAudioSourceConfig) {
-        if (state.value.isBusy) return
-        mutate(R.string.audio_local_source_save_failed) {
+    private fun saveSources(
+        optimisticSource: LocalAudioSourceConfig? = null,
+        save: suspend () -> LocalAudioSourceConfig?,
+    ) {
+        val current = state.value
+        if (current.isBusy) return
+        mutate(R.string.audio_local_source_save_failed, optimisticSource = optimisticSource) {
             val result = runCatching { save() }
-            mutableState.update { it.copy(source = it.source.withSaveResult(result)) }
+            (result.exceptionOrNull() as? CancellationException)?.let { cancelled ->
+                mutableState.update { it.copy(source = current.source) }
+                throw cancelled
+            }
+            if (result.isSuccess && result.getOrNull() == null) {
+                loadDatabase()
+            } else {
+                mutableState.update { it.copy(source = current.source.withSaveResult(result.map { checkNotNull(it) })) }
+            }
         }
     }
 
@@ -170,11 +182,13 @@ internal class LocalAudioSettingsViewModel internal constructor(
     private fun mutate(
         @StringRes errorResource: Int,
         importMode: LocalAudioImportMode? = null,
+        optimisticSource: LocalAudioSourceConfig? = null,
         block: suspend () -> Unit,
     ) {
         if (state.value.isMutating) return
         mutableState.update {
             it.copy(
+                source = optimisticSource?.let { config -> it.source.copy(config = config) } ?: it.source,
                 isMutating = true,
                 operationError = null,
                 importMode = importMode,
@@ -208,7 +222,7 @@ internal interface LocalAudioSettingsActions {
         onProgress: (LocalAudioImportProgress) -> Unit,
     ): LocalAudioDatabaseInfo
     suspend fun deleteDatabase()
-    suspend fun updateSourceOrder(sourceOrder: List<String>): LocalAudioSourceConfig
+    suspend fun updateSourceOrder(generation: String, expectedOrder: List<String>, sourceOrder: List<String>): LocalAudioSourceConfig?
     suspend fun updateSourceEnabled(source: String, enabled: Boolean): LocalAudioSourceConfig
     suspend fun hasRetainedPrivateDatabase(): Boolean
     suspend fun deleteRetainedPrivateDatabase()
@@ -223,7 +237,8 @@ private class RepositorySettingsActions(private val repository: LocalAudioReposi
         onProgress: (LocalAudioImportProgress) -> Unit,
     ) = repository.importDatabase(uri, mode, onProgress)
     override suspend fun deleteDatabase() = repository.deleteDatabase()
-    override suspend fun updateSourceOrder(sourceOrder: List<String>) = repository.updateSourceOrder(sourceOrder)
+    override suspend fun updateSourceOrder(generation: String, expectedOrder: List<String>, sourceOrder: List<String>) =
+        repository.updateSourceOrder(generation, expectedOrder, sourceOrder)
     override suspend fun updateSourceEnabled(source: String, enabled: Boolean) = repository.updateSourceEnabled(source, enabled)
     override suspend fun hasRetainedPrivateDatabase() = repository.hasRetainedPrivateDatabase()
     override suspend fun deleteRetainedPrivateDatabase() = repository.deleteRetainedPrivateDatabase()

@@ -3,8 +3,10 @@ package moe.antimony.hoshi.features.bookshelf
 import moe.antimony.hoshi.features.sync.syncKey
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
+import androidx.compose.runtime.produceState
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -12,56 +14,77 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridScope
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.SelectableDropdownMenuItem
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
-import androidx.compose.material.icons.automirrored.rounded.Sort
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Done
-import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
@@ -84,17 +107,16 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -104,11 +126,23 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import moe.antimony.hoshi.ui.HoshiSearchButton
+import moe.antimony.hoshi.ui.HoshiSearchField
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.drop
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -116,6 +150,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -129,6 +166,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
@@ -137,10 +175,10 @@ import moe.antimony.hoshi.LocalHoshiUiDependencies
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.content.ContentLanguageProfile
 import moe.antimony.hoshi.epub.BookEntry
+import moe.antimony.hoshi.epub.BookEpubFile
 import moe.antimony.hoshi.epub.BookRepository
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.BookReadingState
-import moe.antimony.hoshi.epub.BookSortOption
 import moe.antimony.hoshi.features.reader.ReaderSettings
 import moe.antimony.hoshi.features.sync.DriveAuthStatus
 import moe.antimony.hoshi.features.sync.SyncDirection
@@ -155,11 +193,14 @@ import moe.antimony.hoshi.profiles.ProfileState
 import moe.antimony.hoshi.importing.importDisplayName
 import moe.antimony.hoshi.ui.HoshiBlockingProgressOverlay
 import moe.antimony.hoshi.ui.ErrorDetailsText
+import moe.antimony.hoshi.ui.ReorderHoldMenuPhase
+import moe.antimony.hoshi.ui.ReorderableGroup
+import moe.antimony.hoshi.ui.ReorderableLazyGrid
+import moe.antimony.hoshi.ui.ReorderableListGeometry
 import moe.antimony.hoshi.ui.UiText
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
 import moe.antimony.hoshi.ui.hoshiSingleLineTextFieldLineLimits
-import moe.antimony.hoshi.ui.rememberSyncedTextFieldState
 import moe.antimony.hoshi.ui.replaceTextAndSelectStart
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 
@@ -188,23 +229,29 @@ fun BookshelfView(
     val booksViewModel: BookshelfViewModel = hiltViewModel()
     val uiState by booksViewModel.uiState.collectAsStateWithLifecycle()
     val profileState by appContainer.profileRepository.state.collectAsStateWithLifecycle()
-    var sortMenuExpanded by remember { mutableStateOf(false) }
     var contextMenuTarget by remember { mutableStateOf<BookContextMenuTarget?>(null) }
     var remoteContextMenuTarget by remember { mutableStateOf<RemoteBookContextMenuTarget?>(null) }
     var deleteCandidate by remember { mutableStateOf<BookEntry?>(null) }
     var remoteDeleteCandidate by remember { mutableStateOf<RemoteBookEntry?>(null) }
     var exportCandidate by remember { mutableStateOf<BookEntry?>(null) }
-    var markReadCandidate by remember { mutableStateOf<BookEntry?>(null) }
+    var completionIds by rememberSaveable { mutableStateOf<List<String>?>(null) }
+    var completingSelection by rememberSaveable { mutableStateOf(false) }
     var markUnreadCandidate by remember { mutableStateOf<BookEntry?>(null) }
+    var seriesCandidateId by rememberSaveable { mutableStateOf<String?>(null) }
     var renameCandidate by remember { mutableStateOf<BookEntry?>(null) }
     val folderScanner = remember(context) { SafImportDirectoryScanner(context.contentResolver) }
     val renameTextState = rememberTextFieldState()
     val renameScrollState = rememberScrollState()
-    var showBulkDeleteConfirmation by remember { mutableStateOf(false) }
-    var showShelfManagement by remember { mutableStateOf(false) }
+    var bulkDeleteIds by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
+    var showCreateShelf by rememberSaveable { mutableStateOf(false) }
+    var renameShelfCandidate by remember { mutableStateOf<BookShelf?>(null) }
+    var deleteShelfCandidate by remember { mutableStateOf<BookShelf?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
+    var importShelf by rememberSaveable { mutableStateOf<String?>(null) }
     val importer = rememberLauncherForActivityResult(MultipleFileImportContent()) { uris: List<Uri> ->
+        val targetShelf = importShelf
+        importShelf = null
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         val imports = uris.map { uri ->
             runCatching {
@@ -218,12 +265,14 @@ fun BookshelfView(
                 displayName = context.contentResolver.importDisplayName(uri),
             )
         }
-        booksViewModel.importBooks(imports)
+        booksViewModel.importBooks(imports, targetShelf)
     }
 
     val folderImporter = rememberLauncherForActivityResult(DirectoryImportContent()) { uri: Uri? ->
+        val targetShelf = importShelf
+        importShelf = null
         if (uri == null) return@rememberLauncherForActivityResult
-        booksViewModel.importBookFolderItems {
+        booksViewModel.importBookFolderItems(targetShelf) {
             withContext(Dispatchers.IO) {
                 folderScanner.scan(uri, ImportFileType.Epub).map { file ->
                     BookImportItem(
@@ -242,11 +291,13 @@ fun BookshelfView(
         booksViewModel.exportBook(candidate, uri)
     }
 
-    fun launchBookImporter() {
+    fun launchBookImporter(shelfName: String?) {
+        importShelf = shelfName
         importer.launch(ImportFileType.Epub.mimeTypes)
     }
 
-    fun launchBookFolderImporter() {
+    fun launchBookFolderImporter(shelfName: String?) {
+        importShelf = shelfName
         folderImporter.launch(Unit)
     }
 
@@ -297,46 +348,36 @@ fun BookshelfView(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
     BooksTab(
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier,
+        snackbarHostState = snackbarHostState,
         layoutSpec = layoutSpec,
-        bookEntries = uiState.bookEntries,
-        remoteBookEntries = uiState.remoteBookEntries,
-        sections = uiState.sections,
-        bookProgressById = uiState.bookProgressById,
-        bookReadingStateById = uiState.bookReadingStateById,
-        remoteProgressById = uiState.remoteProgressById,
-        remoteImportProgressById = uiState.remoteImportProgressById,
-        remoteBusyBookIds = uiState.remoteBusyBookIds,
-        coverSourcesById = uiState.coverSourcesById,
-        remoteCoverSourcesById = uiState.remoteCoverSourcesById,
-        coverMode = uiState.coverMode,
-        hideCollapsedShelfThumbnails = uiState.hideCollapsedShelfThumbnails,
-        sortOption = uiState.sortOption,
-        hasLoadedBooks = uiState.hasLoadedBooks,
-        isLoading = uiState.isLoading,
-        blockingProgressMessage = uiState.blockingProgressMessage,
-        shelves = uiState.shelves,
-        isSelecting = uiState.isSelecting,
-        selectedBookIds = uiState.selectedBookIds,
-        shelfExpansionState = uiState.shelfExpansionState,
-        sortMenuExpanded = sortMenuExpanded,
-        onSortMenuExpandedChange = { sortMenuExpanded = it },
-        onSortChange = {
-            sortMenuExpanded = false
-            booksViewModel.changeSort(it)
-        },
+        state = uiState,
+        onViewSettingsChange = booksViewModel::updateViewSettings,
         onStartSelecting = booksViewModel::startSelecting,
         onClearSelection = booksViewModel::clearSelection,
         onToggleSelectedBook = booksViewModel::toggleSelectedBook,
+        onSetShelfBooksSelected = booksViewModel::setShelfBooksSelected,
+        onMarkSelectedBooks = { action ->
+            if (action == BookshelfMarkAction.Read) {
+                completingSelection = true
+                completionIds = ArrayList(uiState.markTargets(action).map { it.metadata.id })
+            } else booksViewModel.markSelectedBooks(action)
+        },
         onShelfExpandedChange = booksViewModel::setShelfExpanded,
         onMoveSelectedBooks = booksViewModel::moveSelectedBooks,
+        onSetSelectedSeries = { ids, choice -> booksViewModel.assignSeries(ids, choice, finishSelection = true) },
         onCreateShelfForSelectedBooks = {
             booksViewModel.beginShelfCreationMoveForSelectedBooks()
         },
-        onDeleteSelectedBooks = { showBulkDeleteConfirmation = true },
-        onManageShelves = { showShelfManagement = true },
+        onDeleteSelectedBooks = { bulkDeleteIds = ArrayList(uiState.selectedBookIds) },
+        onCreateShelf = { showCreateShelf = true },
+        onRenameShelf = { renameShelfCandidate = it },
+        onRenameSeries = booksViewModel::renameSeries,
+        onRemoveSeries = booksViewModel::removeSeries,
+        onDeleteShelf = { deleteShelfCandidate = it },
+        onReorderShelves = booksViewModel::reorderShelves,
+        onSetShelfBookOrder = booksViewModel::setShelfBookOrder,
         onImportFiles = ::launchBookImporter,
         onImportFolder = ::launchBookFolderImporter,
         onOpenBook = booksViewModel::openBook,
@@ -358,17 +399,18 @@ fun BookshelfView(
             exportCandidate = entry
             epubExporter.launch("${entry.displayTitle.sanitizeExportFileName()}.epub")
         },
-        onMarkReadCandidate = { markReadCandidate = it },
+        onMarkReadCandidate = {
+            completingSelection = false
+            completionIds = arrayListOf(it.metadata.id)
+        },
         onMarkUnreadCandidate = { markUnreadCandidate = it },
+        onEditSeries = { seriesCandidateId = it.metadata.id },
         onRenameCandidate = {
             renameCandidate = it
             renameTextState.replaceTextAndSelectStart(it.displayTitle)
         },
         onMoveBook = booksViewModel::moveBook,
-        onCreateShelfForBook = { entry ->
-            contextMenuTarget = null
-            booksViewModel.beginShelfCreationMoveForBook(entry)
-        },
+        onCreateShelfForBook = booksViewModel::beginShelfCreationMoveForBook,
         profileState = profileState,
         onSetBookProfile = booksViewModel::setBookProfile,
         syncSettings = syncSettings,
@@ -384,13 +426,6 @@ fun BookshelfView(
         },
         onDownloadBook = { booksViewModel.downloadBooks(listOf(it)) },
     )
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(16.dp),
-        )
-    }
 
     uiState.statusMessage?.let { message ->
         AlertDialog(
@@ -475,26 +510,28 @@ fun BookshelfView(
         )
     }
 
-    markReadCandidate?.let { candidate ->
-        AlertDialog(
-            onDismissRequest = { markReadCandidate = null },
-            title = { Text(stringResource(R.string.bookshelf_mark_read_title_format, candidate.displayTitle)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        booksViewModel.markRead(candidate)
-                        markReadCandidate = null
-                    },
-                ) {
-                    Text(stringResource(R.string.action_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { markReadCandidate = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
-        )
+    completionIds?.let { ids ->
+        val confirmedIds = remember(ids) { ids.toSet() }
+        val targets = remember(uiState.bookEntries, confirmedIds) {
+            uiState.bookEntries.filter { it.metadata.id in confirmedIds }
+        }
+        if (targets.isNotEmpty()) {
+            val single = targets.singleOrNull()
+            val sizedTargets by produceState<Pair<List<BookEntry>, Map<String, BookEpubFile>>?>(null, targets) {
+                value = targets to booksViewModel.bookEpubFiles(targets)
+            }
+            val files = sizedTargets?.takeIf { it.first == targets }?.second.orEmpty()
+            val epubSize = files.values.takeIf { it.isNotEmpty() }?.sumOf { it.size }
+            CompletionDateDialog(targets, epubSize, onDismiss = { completionIds = null }, removalFiles = files.values.toSet()) { date, remove ->
+                completionIds = null
+                val removeFiles = if (remove) files else emptyMap()
+                if (completingSelection) booksViewModel.markSelectedBooks(BookshelfMarkAction.Read, date, confirmedIds,
+                    removeEpubFiles = removeFiles)
+                else if (single != null) booksViewModel.markRead(single, date, removeFiles[single.metadata.id])
+            }
+        } else if (uiState.hasLoadedBooks) {
+            LaunchedEffect(ids) { completionIds = null }
+        }
     }
 
     markUnreadCandidate?.let { candidate ->
@@ -506,6 +543,17 @@ fun BookshelfView(
             },
             onDismiss = { markUnreadCandidate = null },
         )
+    }
+
+    seriesCandidateId?.let { id ->
+        uiState.bookEntries.firstOrNull { it.metadata.id == id }?.let { entry ->
+            BookSeriesEditDialog(
+                entry, uiState.seriesCatalog, uiState.seriesLibrary,
+                onSetSeries = { choice -> booksViewModel.assignSeries(setOf(id), choice) },
+                onSaveVolume = { volume, done -> booksViewModel.setSeriesVolume(entry, volume, done) },
+                onDismiss = { seriesCandidateId = null },
+            )
+        }
     }
 
     renameCandidate?.let { candidate ->
@@ -544,50 +592,88 @@ fun BookshelfView(
         )
     }
 
-    if (showBulkDeleteConfirmation) {
+    bulkDeleteIds?.let { ids ->
+        val confirmedIds = uiState.selectedBookIds.intersect(ids.toSet())
+        val driveSync = syncSettings.enabled && syncSettings.provider == SyncProvider.Gdrive
+        val localIds = confirmedIds.intersect(uiState.canDeleteLocalBookIds)
+        if (confirmedIds.isEmpty()) {
+            if (uiState.hasLoadedBooks) LaunchedEffect(ids) { bulkDeleteIds = null }
+            return@let
+        }
         AlertDialog(
-            onDismissRequest = { showBulkDeleteConfirmation = false },
+            onDismissRequest = { bulkDeleteIds = null },
             title = {
                 Text(
                     pluralStringResource(
                         R.plurals.bookshelf_bulk_delete_title,
-                        uiState.selectedBookIds.size,
-                        uiState.selectedBookIds.size,
+                        confirmedIds.size,
+                        confirmedIds.size,
                     ),
                 )
             },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        booksViewModel.deleteSelectedBooks()
-                        showBulkDeleteConfirmation = false
-                    },
-                ) {
-                    Text(stringResource(R.string.action_delete))
+                Column(Modifier.fillMaxWidth()) {
+                    if (driveSync && localIds.isNotEmpty()) {
+                        TextButton(onClick = {
+                            booksViewModel.deleteSelectedLocalBooks(localIds)
+                            bulkDeleteIds = null
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (localIds.size == confirmedIds.size) stringResource(R.string.sync_delete_local)
+                                else pluralStringResource(R.plurals.bookshelf_bulk_delete_local, localIds.size, localIds.size))
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            booksViewModel.deleteSelectedBooks(confirmedIds)
+                            bulkDeleteIds = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) {
+                        Text(stringResource(if (driveSync) R.string.sync_delete_everywhere else R.string.action_delete))
+                    }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showBulkDeleteConfirmation = false }) {
+                TextButton(onClick = { bulkDeleteIds = null }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },
         )
     }
 
-    if (showShelfManagement) {
-        ShelfManagementDialog(
+    if (showCreateShelf) {
+        BookshelfShelfNameDialog(
             shelves = uiState.shelves,
-            showReading = uiState.showReading,
-            coverMode = uiState.coverMode,
-            hideCollapsedShelfThumbnails = uiState.hideCollapsedShelfThumbnails,
-            onShowReadingChange = booksViewModel::changeShowReading,
-            onCoverModeChange = booksViewModel::changeCoverMode,
-            onHideCollapsedShelfThumbnailsChange = booksViewModel::changeHideCollapsedShelfThumbnails,
-            onCreateShelf = booksViewModel::createShelf,
-            onDeleteShelf = booksViewModel::deleteShelf,
-            onRenameShelf = booksViewModel::renameShelf,
-            onMoveShelf = booksViewModel::moveShelf,
-            onDismiss = { showShelfManagement = false },
+            shelf = null,
+            onSave = { name ->
+                booksViewModel.createShelf(name)
+                showCreateShelf = false
+            },
+            onDismiss = { showCreateShelf = false },
+        )
+    }
+    renameShelfCandidate?.let { shelf ->
+        BookshelfShelfNameDialog(
+            shelves = uiState.shelves,
+            shelf = shelf,
+            onSave = { name ->
+                if (name != shelf.name.syncKey()) booksViewModel.renameShelf(shelf.name, name)
+                renameShelfCandidate = null
+            },
+            onDismiss = { renameShelfCandidate = null },
+        )
+    }
+    deleteShelfCandidate?.let { shelf ->
+        BookshelfGroupRemovalDialog(
+            title = stringResource(R.string.bookshelf_delete_book_title_format, shelf.name),
+            message = stringResource(R.string.bookshelf_delete_shelf_preserves_books),
+            confirmLabel = R.string.action_delete,
+            onConfirm = {
+                booksViewModel.deleteShelf(shelf.name)
+                deleteShelfCandidate = null
+            },
+            onDismiss = { deleteShelfCandidate = null },
         )
     }
 
@@ -641,7 +727,8 @@ internal fun HoshiMainShell(
                     content(
                         Modifier
                             .fillMaxSize()
-                            .padding(innerPadding),
+                            .padding(innerPadding)
+                            .consumeWindowInsets(innerPadding),
                         layoutSpec,
                     )
                 }
@@ -678,7 +765,6 @@ internal fun HoshiMainShell(
 }
 
 internal const val CompactNavigationBarTag = "compact-navigation-bar"
-internal const val ShelfManagementShelfListTag = "shelf-management-shelf-list"
 
 @Composable
 private fun HoshiCompactBottomNavigation(
@@ -740,7 +826,7 @@ private fun MainShellTextStyle.toTextStyle(): TextStyle =
     when (this) {
         MainShellTextStyle.BodyLarge -> MaterialTheme.typography.bodyLarge
         MainShellTextStyle.TitleMedium -> MaterialTheme.typography.titleMedium
-        MainShellTextStyle.TitleLarge -> MaterialTheme.typography.titleLarge
+        MainShellTextStyle.BodyMedium -> MaterialTheme.typography.bodyMedium
     }
 
 private fun MainShellFontWeight.toFontWeight(): FontWeight =
@@ -809,7 +895,6 @@ private fun LazyGridScope.googleDriveSection(
     remoteBusyBookIds: Set<String>,
     remoteCoverSourcesById: Map<String, BookCoverSource>,
     coverMode: BookshelfCoverMode,
-    hideCollapsedShelfThumbnails: Boolean,
     layoutSpec: MainShellLayoutSpec,
     contentWidthDp: Int,
     fileTaskBlocked: Boolean,
@@ -820,9 +905,16 @@ private fun LazyGridScope.googleDriveSection(
     onDeleteRemoteCandidate: (RemoteBookEntry) -> Unit,
     remoteContextMenuTarget: RemoteBookContextMenuTarget?,
     onRemoteContextMenuTargetChange: (RemoteBookContextMenuTarget?) -> Unit,
+    itemSpan: Int,
+    spineShelf: SpineShelfDimensions?,
+    spineGestures: BookshelfSpineGestures,
+    listLayout: Boolean,
+    forceExpanded: Boolean,
 ) {
     if (remoteBookEntries.isEmpty()) return
-    val presentation = googleDriveSectionPresentation(shelfExpansionState, isSelecting)
+    val presentation = googleDriveSectionPresentation(shelfExpansionState, isSelecting).let {
+        if (forceExpanded) it.copy(isExpanded = true, isCollapsible = false) else it
+    }
     item(
         key = "header:google-drive",
         contentType = "sectionHeader",
@@ -832,19 +924,43 @@ private fun LazyGridScope.googleDriveSection(
             title = stringResource(R.string.bookshelf_section_google_drive),
             count = remoteBookEntries.size,
             layoutSpec = layoutSpec,
-            isCollapsible = presentation.isCollapsible,
+            showChevron = presentation.isCollapsible,
             isExpanded = presentation.isExpanded,
-            enabled = presentation.allowsHitTesting && !fileTaskBlocked,
-            onToggle = {
-                onShelfExpandedChange(GoogleDriveSectionCollapseKey, !presentation.isExpanded)
-            },
-            modifier = Modifier.alpha(presentation.alpha),
+            modifier = Modifier.alpha(presentation.alpha).then(
+                if (presentation.isCollapsible) Modifier.clickable(enabled = presentation.allowsHitTesting && !fileTaskBlocked) {
+                    onShelfExpandedChange(GoogleDriveSectionCollapseKey, !presentation.isExpanded)
+                } else Modifier,
+            ),
         )
     }
-    if (presentation.isExpanded) {
+    if (spineShelf != null) {
+        spineRows(
+            gestures = spineGestures,
+            sectionKey = GoogleDriveSectionCollapseKey,
+            books = remoteBookEntries, firstRowOnly = !presentation.isExpanded,
+            characterCount = { it.characterCount },
+            shelf = spineShelf, menuBookId = remoteContextMenuTarget?.remoteBookId,
+            id = { it.id },
+            describe = { entry ->
+                SpineBook(
+                    title = entry.title, author = null, cover = remoteCoverSourcesById[entry.id],
+                    progress = remoteProgressById[entry.id] ?: 0.0, cloudOnly = true,
+                    downloadProgress = remoteImportProgressById[entry.id], busy = presentation.isExpanded && entry.id in remoteBusyBookIds,
+                )
+            },
+            coverMode = coverMode, enabled = presentation.allowsHitTesting && !fileTaskBlocked,
+            onClick = if (presentation.isExpanded) onImportRemoteBook else ({ onShelfExpandedChange(GoogleDriveSectionCollapseKey, true) }),
+            onLongClick = if (presentation.isExpanded) ({ onRemoteContextMenuTargetChange(remoteBookContextMenuTarget(it)) }) else null,
+            menu = { entry ->
+                if (presentation.isExpanded) RemoteBookContextMenu(entry, isRemoteBookContextMenuExpanded(remoteContextMenuTarget, entry),
+                    onDismiss = { onRemoteContextMenuTargetChange(null) }, onDeleteCandidate = onDeleteRemoteCandidate)
+            },
+        )
+    } else if (presentation.isExpanded) {
         items(
             items = remoteBookEntries,
             key = { "google-drive:${it.id}" },
+            span = { GridItemSpan(itemSpan) },
             contentType = { "remoteBook" },
         ) { entry ->
             Box {
@@ -855,6 +971,7 @@ private fun LazyGridScope.googleDriveSection(
                     coverSource = remoteCoverSourcesById[entry.id],
                     coverMode = coverMode,
                     layoutSpec = layoutSpec,
+                    listLayout = listLayout,
                     enabled = presentation.allowsHitTesting && !fileTaskBlocked && entry.id !in remoteBusyBookIds,
                     onImport = { onImportRemoteBook(entry) },
                     onOpenContextMenu = { onRemoteContextMenuTargetChange(remoteBookContextMenuTarget(entry)) },
@@ -868,7 +985,7 @@ private fun LazyGridScope.googleDriveSection(
                 )
             }
         }
-    } else if (!hideCollapsedShelfThumbnails) {
+    } else {
         item(
             key = "preview:google-drive",
             contentType = "collapsedPreview",
@@ -888,6 +1005,7 @@ private fun LazyGridScope.googleDriveSection(
                     .take(layoutSpec.collapsedShelfPreviewColumns(contentWidthDp))
                     .forEach { entry ->
                         BookCoverCard(
+                            bookId = entry.id,
                             title = entry.title,
                             author = null,
                             coverSource = remoteCoverSourcesById[entry.id],
@@ -900,43 +1018,31 @@ private fun LazyGridScope.googleDriveSection(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-@OptIn(ExperimentalMaterial3Api::class)
 internal fun BooksTab(
     layoutSpec: MainShellLayoutSpec,
-    bookEntries: List<BookEntry>,
-    remoteBookEntries: List<RemoteBookEntry>,
-    sections: List<BookshelfSectionModel>,
-    bookProgressById: Map<String, Double>,
-    bookReadingStateById: Map<String, BookReadingState>,
-    remoteProgressById: Map<String, Double>,
-    remoteImportProgressById: Map<String, Double>,
-    remoteBusyBookIds: Set<String>,
-    coverSourcesById: Map<String, BookCoverSource>,
-    remoteCoverSourcesById: Map<String, BookCoverSource>,
-    coverMode: BookshelfCoverMode,
-    hideCollapsedShelfThumbnails: Boolean,
-    sortOption: BookSortOption,
-    hasLoadedBooks: Boolean,
-    isLoading: Boolean,
-    blockingProgressMessage: UiText?,
-    shelves: List<BookShelf>,
-    isSelecting: Boolean,
-    selectedBookIds: Set<String>,
-    shelfExpansionState: Map<String, Boolean>,
-    sortMenuExpanded: Boolean,
-    onSortMenuExpandedChange: (Boolean) -> Unit,
-    onSortChange: (BookSortOption) -> Unit,
+    state: BookshelfUiState,
+    onViewSettingsChange: ((BookshelfSettings) -> BookshelfSettings) -> Unit,
     onStartSelecting: () -> Unit,
     onClearSelection: () -> Unit,
     onToggleSelectedBook: (BookEntry) -> Unit,
+    onSetShelfBooksSelected: (List<BookEntry>, Boolean) -> Unit,
+    onMarkSelectedBooks: (BookshelfMarkAction) -> Unit,
     onShelfExpandedChange: (String, Boolean) -> Unit,
     onMoveSelectedBooks: (String?) -> Unit,
+    onSetSelectedSeries: (Set<String>, SeriesChoice) -> Unit,
     onCreateShelfForSelectedBooks: () -> Unit,
     onDeleteSelectedBooks: () -> Unit,
-    onManageShelves: () -> Unit,
-    onImportFiles: () -> Unit,
-    onImportFolder: () -> Unit,
+    onCreateShelf: () -> Unit,
+    onRenameShelf: (BookShelf) -> Unit,
+    onRenameSeries: (String, String) -> Unit,
+    onRemoveSeries: (String) -> Unit,
+    onDeleteShelf: (BookShelf) -> Unit,
+    onReorderShelves: (List<String>, List<String>) -> Unit,
+    onSetShelfBookOrder: (BookShelf, List<String>?) -> Unit,
+    onImportFiles: (String?) -> Unit,
+    onImportFolder: (String?) -> Unit,
     onOpenBook: (BookEntry) -> Unit,
     onRefreshRemoteBooks: () -> Unit,
     onImportRemoteBook: (RemoteBookEntry) -> Unit,
@@ -950,6 +1056,7 @@ internal fun BooksTab(
     onMarkReadCandidate: (BookEntry) -> Unit,
     onMarkUnreadCandidate: (BookEntry) -> Unit,
     onRenameCandidate: (BookEntry) -> Unit,
+    onEditSeries: (BookEntry) -> Unit,
     onMoveBook: (BookEntry, String?) -> Unit,
     onCreateShelfForBook: (BookEntry) -> Unit,
     profileState: ProfileState,
@@ -958,455 +1065,806 @@ internal fun BooksTab(
     driveAuthStatus: DriveAuthStatus?,
     onSyncBook: (BookEntry, SyncDirection?) -> Unit,
     onDownloadBook: (BookEntry) -> Unit,
+    snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
 ) {
-    val fileTaskBlocked = blockingProgressMessage != null
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = hoshiSurfaces.page,
-        contentColor = MaterialTheme.colorScheme.onBackground,
-        contentWindowInsets = WindowInsets(0.dp, 0.dp, 0.dp, 0.dp),
-        topBar = {
-            BooksTopAppBar(
-                layoutSpec = layoutSpec,
-                sortMenuExpanded = sortMenuExpanded,
-                sortOption = sortOption,
-                onSortMenuExpandedChange = onSortMenuExpandedChange,
-                onSortChange = onSortChange,
-                shelves = shelves,
-                isSelecting = isSelecting,
-                selectedCount = selectedBookIds.size,
-                enabled = !fileTaskBlocked,
-                onStartSelecting = onStartSelecting,
-                onClearSelection = onClearSelection,
-                onMoveSelectedBooks = onMoveSelectedBooks,
-                onCreateShelfForSelectedBooks = onCreateShelfForSelectedBooks,
-                onDeleteSelectedBooks = onDeleteSelectedBooks,
-                onManageShelves = onManageShelves,
-                onImportFiles = onImportFiles,
-                onImportFolder = onImportFolder,
-            )
-        },
-    ) { innerPadding ->
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
-            val contentWidthDp = layoutSpec.constrainedContentWidthDp(maxWidth.value.toInt())
-            val bookContentAlignment = if (layoutSpec.navigationLayout == MainShellNavigationLayout.NavigationRail) {
-                Alignment.TopStart
-            } else {
-                Alignment.TopCenter
-            }
-            val contentModifier = Modifier
-                .align(bookContentAlignment)
-                .widthIn(max = layoutSpec.contentMaxWidthDp.dp)
-                .fillMaxWidth()
+    val visibleSeries = if (state.showSeries) state.seriesCatalog.groups else emptyList()
+    val home = remember(state.shelves, state.sections, state.bookEntries, state.bookProgressById, state.pendingShelfOrder,
+        state.pendingBookOrders, state.showCompleted, state.sortOption, state.sortReversed, visibleSeries) {
+        bookshelfHomeContent(
+            shelves = state.shelves,
+            sections = state.sections,
+            books = state.bookEntries,
+            progressById = state.bookProgressById,
+            pendingOrder = state.pendingShelfOrder,
+            pendingBookOrders = state.pendingBookOrders,
+            visibleSeries = visibleSeries,
+            showCompleted = state.showCompleted,
+            sortOption = state.sortOption,
+            sortReversed = state.sortReversed,
+        )
+    }
+    var openSectionKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val query = rememberTextFieldState()
+    var expandedMenu by rememberSaveable { mutableStateOf<BookshelfFabMenu?>(null) }
+    var assigningSeriesBookIds by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
+    var showViewSettings by rememberSaveable { mutableStateOf(false) }
+    var searchActive by rememberSaveable { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val atHome = openSectionKey == null
+    val searchVisible = atHome && searchActive
+    val showSearchEntry = atHome && !searchActive
+    val term = if (searchVisible) query.text.toString().trim() else ""
+    val openedShelf = openSectionKey?.let { key -> home.shelves.firstOrNull { it.section.layoutKey == key } }
+    val openedSection = remember(openSectionKey, openedShelf, home.series) {
+        openedShelf?.section ?: openSectionKey?.let { key ->
+            home.series.find { "series:${it.key}" == key }?.section()
+        }
+    }
+    var openedSectionHadBooks by rememberSaveable(openSectionKey) { mutableStateOf(false) }
+    var removeSeriesKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var renameSeriesKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var resetOrderShelf by remember(openSectionKey) { mutableStateOf<BookShelf?>(null) }
+    val emptyLibrary = state.bookEntries.isEmpty() && state.remoteBookEntries.isEmpty() && home.shelves.isEmpty()
+    val fileTaskBlocked = state.blockingProgressMessage != null || state.isMarkingBooks
+    val homeGridState = rememberLazyGridState()
+    val searchGridState = rememberLazyGridState()
 
-            when {
-                isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+    fun openSearch() {
+        expandedMenu = null
+        query.clearText()
+        searchGridState.requestScrollToItem(0)
+        searchActive = true
+    }
+
+    fun closeSearch() {
+        expandedMenu = null
+        searchActive = false
+        keyboard?.hide()
+        focusManager.clearFocus()
+        query.clearText()
+    }
+
+    fun openShelf(key: String) {
+        focusManager.clearFocus()
+        if (searchActive) keyboard?.hide()
+        openSectionKey = key
+    }
+    val openedSectionHasBooks = openedSection?.books?.isNotEmpty()
+    LaunchedEffect(openSectionKey, openedSectionHasBooks, state.hasLoadedBooks) {
+        if (!state.hasLoadedBooks || atHome) return@LaunchedEffect
+        if (openedSectionHasBooks == null || (openedSectionHadBooks && !openedSectionHasBooks)) {
+            expandedMenu = null
+            openSectionKey = null
+        } else if (openedSectionHasBooks) {
+            openedSectionHadBooks = true
+        }
+    }
+    BackHandler(enabled = searchVisible || state.isSelecting || openedSection != null || expandedMenu != null) {
+        when {
+            state.isMarkingBooks -> Unit
+            expandedMenu != null -> expandedMenu = null
+            searchVisible -> closeSearch()
+            openedSection != null -> openSectionKey = null
+            else -> onClearSelection()
+        }
+    }
+
+    val listLayout = state.homeLayout == BookshelfHomeLayout.List
+    val shelfNamesByBook = remember(state.shelves) {
+        buildMap {
+            state.shelves.forEach { shelf ->
+                shelf.bookIds.forEach { id -> putIfAbsent(id, shelf.name) }
+            }
+        }
+    }
+
+    MaterialExpressiveTheme(
+        colorScheme = MaterialTheme.colorScheme,
+        motionScheme = if (LocalHoshiEInkMode.current) BookshelfInkMotion else MotionScheme.expressive(),
+        shapes = bookshelfHomeShapes,
+        typography = MaterialTheme.typography,
+    ) {
+        LaunchedEffect(query, searchGridState) {
+            snapshotFlow { query.text.toString().trim() }.drop(1).collect { searchGridState.requestScrollToItem(0) }
+        }
+        val libraryContent: @Composable (PaddingValues, Boolean, LazyGridState) -> Unit = { innerPadding, searching, gridState ->
+            val detail = if (searching) null else openedSection
+            var shelfMenu by remember { mutableStateOf<BookshelfHomeShelfMenu?>(null) }
+            LaunchedEffect(home.shelves) {
+                if (home.shelves.none { it.section.layoutKey == shelfMenu?.key }) shelfMenu = null
+            }
+            var dragging by remember { mutableStateOf(false) }
+            var heldBookId by remember(detail?.layoutKey, state.homeLayout) { mutableStateOf<String?>(null) }
+            BoxWithConstraints(Modifier.fillMaxSize().padding(innerPadding)) {
+                val searchImePadding = if (searchVisible) Modifier.imePadding() else Modifier
+                val searchKeyboardVisible = searchVisible && WindowInsets.isImeVisible
+                val contentWidthDp = layoutSpec.constrainedContentWidthDp(maxWidth.value.toInt())
+                val bookContentAlignment = if (layoutSpec.navigationLayout == MainShellNavigationLayout.NavigationRail) {
+                    Alignment.TopStart
+                } else {
+                    Alignment.TopCenter
                 }
-                !hasLoadedBooks -> Box(Modifier.fillMaxSize())
-                hasLoadedBooks && bookEntries.isEmpty() && remoteBookEntries.isEmpty() -> EmptyBooksView(
-                    enabled = !fileTaskBlocked,
-                    onImport = onImportFiles,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .widthIn(max = layoutSpec.contentMaxWidthDp.dp)
-                        .fillMaxWidth()
-                        .padding(horizontal = layoutSpec.pageHorizontalPaddingDp.dp),
-                )
-                else -> {
-                    val pullRefreshState = rememberPullToRefreshState()
-                    val pullRefreshEnabled = shouldEnableBookshelfPullRefresh(
-                        syncSettings = syncSettings,
-                        authStatus = driveAuthStatus,
-                        hasLoadedBooks = hasLoadedBooks,
-                        isSelecting = isSelecting,
-                        fileTaskBlocked = fileTaskBlocked,
+                val contentModifier = Modifier
+                    .align(bookContentAlignment)
+                    .widthIn(max = layoutSpec.contentMaxWidthDp.dp)
+                    .fillMaxWidth()
+                when {
+                    state.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                    !state.hasLoadedBooks -> Unit
+                    emptyLibrary && !searching -> EmptyBooksView(
+                        enabled = !fileTaskBlocked,
+                        onImport = { onImportFiles(null) },
+                        modifier = contentModifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = layoutSpec.pageHorizontalPaddingDp.dp),
                     )
-                    Box(modifier = contentModifier.fillMaxHeight()) {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(layoutSpec.bookGridColumns(contentWidthDp)),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .pullToRefresh(
-                                isRefreshing = false,
-                                state = pullRefreshState,
-                                enabled = pullRefreshEnabled,
-                                onRefresh = onRefreshRemoteBooks,
-                            ),
-                        contentPadding = PaddingValues(
-                            start = layoutSpec.pageHorizontalPaddingDp.dp,
-                            end = layoutSpec.pageHorizontalPaddingDp.dp,
-                            top = layoutSpec.bookGridTopPaddingDp.dp,
-                            bottom = layoutSpec.bookGridBottomPaddingDp.dp,
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy(layoutSpec.bookGridSpacingDp.dp),
-                        verticalArrangement = Arrangement.spacedBy(layoutSpec.bookGridVerticalSpacingDp.dp),
-                    ) {
-                        val visibleSections = sections.filter { it.books.isNotEmpty() }
-                        val googleDriveIndex = googleDriveSectionInsertionIndex(visibleSections)
-                        visibleSections.forEachIndexed { sectionIndex, section ->
-                            if (sectionIndex == googleDriveIndex) {
-                                googleDriveSection(
-                                    remoteBookEntries = remoteBookEntries,
-                                    remoteProgressById = remoteProgressById,
-                                    remoteImportProgressById = remoteImportProgressById,
-                                    remoteBusyBookIds = remoteBusyBookIds,
-                                    remoteCoverSourcesById = remoteCoverSourcesById,
-                                    hideCollapsedShelfThumbnails = hideCollapsedShelfThumbnails,
-                                    coverMode = coverMode,
-                                    layoutSpec = layoutSpec,
-                                    contentWidthDp = contentWidthDp,
-                                    fileTaskBlocked = fileTaskBlocked,
-                                    isSelecting = isSelecting,
-                                    shelfExpansionState = shelfExpansionState,
-                                    onShelfExpandedChange = onShelfExpandedChange,
-                                    onImportRemoteBook = onImportRemoteBook,
-                                    onDeleteRemoteCandidate = onDeleteRemoteCandidate,
-                                    remoteContextMenuTarget = remoteContextMenuTarget,
-                                    onRemoteContextMenuTargetChange = onRemoteContextMenuTargetChange,
-                                )
-                            }
-                            val collapseKey = section.collapseKey
-                            val isExpanded = if (!section.isCollapsible) {
-                                true
-                            } else {
-                                collapseKey?.let { key -> shelfExpansionState[key] ?: section.isReading } ?: true
-                            }
-                            item(
-                                key = "header:${section.layoutKey}",
-                                contentType = "sectionHeader",
-                                span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) },
-                            ) {
-                                BookshelfSectionHeader(
-                                    title = section.titleRes?.let { stringResource(it) } ?: section.title,
-                                    count = section.books.size,
-                                    layoutSpec = layoutSpec,
-                                    isCollapsible = section.isCollapsible,
-                                    isExpanded = isExpanded,
-                                    onToggle = {
-                                        collapseKey?.let { key ->
-                                            onShelfExpandedChange(key, !isExpanded)
-                                        }
-                                    },
-                                )
-                            }
-                            if (isExpanded) {
-                                items(
-                                    items = section.books,
-                                    key = { "${section.layoutKey}:${it.metadata.id}" },
-                                    contentType = { "book" },
-                                ) { entry ->
-                                    Box {
-                                        BookGridCell(
-                                            entry = entry,
-                                            progress = bookProgressById[entry.metadata.id] ?: 0.0,
-                                            downloadProgress = remoteImportProgressById[entry.metadata.id],
-                                            coverSource = coverSourcesById[entry.metadata.id],
-                                            coverMode = coverMode,
-                                            layoutSpec = layoutSpec,
-                                            isSelecting = isSelecting,
-                                            isSelected = entry.metadata.id in selectedBookIds,
-                                            enabled = !fileTaskBlocked,
-                                            onOpen = { onOpenBook(entry) },
-                                            onToggleSelected = { onToggleSelectedBook(entry) },
-                                            onLongPress = {
-                                                if (!isSelecting) {
-                                                    onContextMenuTargetChange(bookContextMenuTarget(section, entry))
-                                                }
-                                            },
-                                        )
-                                        BookContextMenu(
-                                            entry = entry,
-                                            readingState = bookReadingStateById[entry.metadata.id] ?: BookReadingState(),
-                                            shelves = shelves,
-                                            currentShelfName = section.shelfName,
-                                            hideMove = section.isReading,
-                                            expanded = isBookContextMenuExpanded(contextMenuTarget, section, entry),
-                                            onDismiss = { onContextMenuTargetChange(null) },
-                                            onMoveBook = onMoveBook,
-                                            onCreateShelfForBook = onCreateShelfForBook,
-                                            onMarkReadCandidate = onMarkReadCandidate,
-                                            onMarkUnreadCandidate = onMarkUnreadCandidate,
-                                            onRenameCandidate = onRenameCandidate,
-                                            onDeleteCandidate = onDeleteCandidate,
-                                            onExportCandidate = onExportCandidate,
-                                            profileState = profileState,
-                                            onSetBookProfile = onSetBookProfile,
-                                            syncSettings = syncSettings,
-                                            onSyncBook = onSyncBook,
-                                            onDownloadBook = onDownloadBook,
-                                        )
+                    else -> {
+                        val searchResults = remember(searching, home.shelves, home.series, state.bookEntries, shelfNamesByBook, term) {
+                            if (searching) home.searchResults(state.bookEntries, shelfNamesByBook, term) else null
+                        }
+                        val visibleRemoteBooks = remember(state.remoteBookEntries, term) {
+                            if (searching) state.remoteBookEntries.filter { it.title.contains(term, ignoreCase = true) } else state.remoteBookEntries
+                        }
+                        val visibleShelfCards = searchResults?.shelfMatches ?: home.shelves
+                        val pullRefreshState = rememberPullToRefreshState()
+                        val pullRefreshEnabled = detail == null && !searchVisible && shouldEnableBookshelfPullRefresh(
+                            syncSettings = syncSettings,
+                            authStatus = driveAuthStatus,
+                            hasLoadedBooks = state.hasLoadedBooks,
+                            isSelecting = state.isSelecting,
+                            fileTaskBlocked = fileTaskBlocked,
+                        )
+                        val spineGestures = remember(gridState, detail?.layoutKey) { BookshelfSpineGestures() }
+                        val spineShelf = if (state.homeLayout == BookshelfHomeLayout.Spines) {
+                            val width = (contentWidthDp - layoutSpec.pageHorizontalPaddingDp * 2).coerceAtLeast(1)
+                            val titleSize = with(LocalDensity.current) { SpineTitleSize.toDp() }
+                            remember(width, titleSize) { SpineShelfDimensions(width, titleSize) }
+                        } else null
+                        val bookColumns = layoutSpec.bookGridColumns(contentWidthDp)
+                        val shelfColumns = if (contentWidthDp < 310) 1 else if (contentWidthDp >= 680) 3 else 2
+                        val gridColumns = bookColumns * shelfColumns
+                        val bookSpan = if (listLayout) gridColumns else shelfColumns
+                        val shelfWidth = (contentWidthDp - layoutSpec.pageHorizontalPaddingDp * 2 -
+                            (shelfColumns - 1) * layoutSpec.bookGridSpacingDp) / shelfColumns
+                        val shelvesExpanded = searching || (state.shelfExpansionState[CustomShelvesCollapseKey] ?: true)
+                        val seriesExpanded = state.shelfExpansionState[SeriesCollapseKey] == true
+                        val coverHeight = shelfCoverHeight(shelfWidth.dp)
+                        val shelfKeysAreUnique = home.shelves.distinctBy { it.shelf.name.syncKey() }.size == home.shelves.size
+                        val canReorderShelves = detail == null && !searchVisible && !state.isSelecting && shelvesExpanded &&
+                            state.pendingShelfOrder == null && !fileTaskBlocked && shelfKeysAreUnique
+                        fun moveShelf(from: Int, to: Int) {
+                            val order = home.shelves.map { it.shelf.name.syncKey() }
+                            onReorderShelves(order, ReorderableListGeometry.previewOrder(order, from, to))
+                        }
+                        val shelfGroup = ReorderableGroup(
+                            id = "bookshelf-home",
+                            items = if (detail == null && shelvesExpanded) visibleShelfCards else emptyList(),
+                            itemKey = { it.section.layoutKey },
+                            enabled = canReorderShelves,
+                            verticalPadding = 0.dp,
+                            itemShape = MaterialTheme.shapes.large,
+                            liftedSurface = { content -> LiftedShelfPreview(content) },
+                            onMove = ::moveShelf,
+                            showLiftedItemInEInk = false,
+                            onDragStarted = { shelfMenu = null },
+                            onHoldMenu = { card, phase ->
+                                val shelfKey = card.section.layoutKey
+                                when (phase) {
+                                    ReorderHoldMenuPhase.Lifted, ReorderHoldMenuPhase.Held -> shelfMenu = BookshelfHomeShelfMenu(shelfKey, phase)
+                                    ReorderHoldMenuPhase.Released -> {
+                                        if (shelfMenu?.key == shelfKey) shelfMenu = BookshelfHomeShelfMenu(shelfKey)
+                                    }
+                                    ReorderHoldMenuPhase.Dismissed -> {
+                                        if (shelfMenu?.key == shelfKey) shelfMenu = null
                                     }
                                 }
-                            } else if (!hideCollapsedShelfThumbnails) {
-                                item(
-                                    key = "preview:${section.layoutKey}",
-                                    contentType = "collapsedPreview",
-                                    span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) },
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable(enabled = !fileTaskBlocked) {
-                                                collapseKey?.let { key ->
-                                                    onShelfExpandedChange(key, true)
-                                                }
-                                            },
+                            },
+                        ) { card, _, longPress, lifted, _ ->
+                            val shelfKey = card.section.layoutKey
+                            val menu = shelfMenu?.takeIf { !lifted && it.key == shelfKey }
+                            val moveIndex = if (menu != null && LocalHoshiEInkMode.current && canReorderShelves)
+                                home.shelves.indexOf(card) else -1
+                            BookshelfHomeShelfCard(
+                                shelf = card.shelf,
+                                bookCount = card.section.books.size,
+                                coverHeight = coverHeight,
+                                enabled = !fileTaskBlocked,
+                                lifted = lifted,
+                                canReorder = canReorderShelves,
+                                longPress = longPress,
+                                menu = menu,
+                                onMoveEarlier = if (moveIndex > 0) ({ moveShelf(moveIndex, moveIndex - 1) }) else null,
+                                onMoveLater = if (moveIndex in 0 until home.shelves.lastIndex) ({ moveShelf(moveIndex, moveIndex + 1) }) else null,
+                                onOpen = {
+                                    shelfMenu = null
+                                    openShelf(shelfKey)
+                                },
+                                onShowMenu = if (state.isSelecting) null else ({ shelfMenu = BookshelfHomeShelfMenu(shelfKey) }),
+                                onDismissMenu = { if (shelfMenu?.key == shelfKey) shelfMenu = null },
+                                onRename = { onRenameShelf(card.shelf) },
+                                onDelete = { onDeleteShelf(card.shelf) },
+                                cover = { modifier ->
+                                    ShelfCoverStack(card.section.books, state.coverSourcesById, state.coverMode, compact = false, modifier = modifier)
+                                },
+                            )
+                        }
+                        @Composable
+                        fun BookMenu(section: BookshelfSectionModel, entry: BookEntry) {
+                            val id = entry.metadata.id
+                            val expanded = isBookContextMenuExpanded(contextMenuTarget, section, entry)
+                            if (spineShelf != null) {
+                                var opened by remember(section.layoutKey, id) { mutableStateOf(false) }
+                                if (!opened) {
+                                    if (!expanded) return
+                                    // Leave the popup mounted after its first open so its exit transition can finish.
+                                    SideEffect { opened = true }
+                                }
+                            }
+                            BookContextMenu(
+                                entry = entry,
+                                readingState = state.bookReadingStateById[id] ?: BookReadingState(),
+                                shelves = state.shelves,
+                                currentShelfName = section.shelfName ?: shelfNamesByBook[id],
+                                hideMove = section.isReading,
+                                expanded = expanded,
+                                focusable = heldBookId == null,
+                                onDismiss = { onContextMenuTargetChange(null) },
+                                onMoveBook = onMoveBook,
+                                onCreateShelfForBook = onCreateShelfForBook,
+                                onMarkReadCandidate = onMarkReadCandidate,
+                                onMarkUnreadCandidate = onMarkUnreadCandidate,
+                                onRenameCandidate = onRenameCandidate,
+                                onEditSeries = onEditSeries,
+                                onDeleteCandidate = onDeleteCandidate,
+                                onExportCandidate = onExportCandidate,
+                                profileState = profileState,
+                                onSetBookProfile = onSetBookProfile,
+                                syncSettings = syncSettings,
+                                onSyncBook = onSyncBook,
+                                onDownloadBook = onDownloadBook,
+                            )
+                        }
+
+                        fun describeSpine(entry: BookEntry): SpineBook {
+                            val id = entry.metadata.id
+                            return SpineBook(
+                                title = entry.displayTitle, author = entry.metadata.author, cover = state.coverSourcesById[id],
+                                progress = state.bookProgressById[id] ?: 0.0, cloudOnly = entry.metadata.epub == null,
+                                archived = entry.metadata.epubRemoved, downloadProgress = state.remoteImportProgressById[id],
+                                selected = if (state.isSelecting) id in state.selectedBookIds else null,
+                                volumeLabel = state.seriesCatalog.byBookId[id]?.volumeLabel,
+                            )
+                        }
+
+                        fun characters(entry: BookEntry) = state.bookReadingStateById[entry.metadata.id]?.totalCharacters ?: entry.metadata.characterCount
+
+                        @Composable
+                        fun BookCell(entry: BookEntry, modifier: Modifier, lifted: Boolean, showMenu: (() -> Unit)?) {
+                            val id = entry.metadata.id
+                            BookGridCell(
+                                entry = entry,
+                                progress = state.bookProgressById[id] ?: 0.0,
+                                downloadProgress = state.remoteImportProgressById[id],
+                                coverSource = state.coverSourcesById[id],
+                                coverMode = state.coverMode,
+                                neutralFallback = detail == null || listLayout,
+                                layoutSpec = layoutSpec,
+                                listLayout = listLayout,
+                                isSelecting = state.isSelecting,
+                                isSelected = id in state.selectedBookIds,
+                                enabled = !fileTaskBlocked && !lifted,
+                                onOpen = { onOpenBook(entry) },
+                                onToggleSelected = { onToggleSelectedBook(entry) },
+                                onLongPress = showMenu,
+                                bookModifier = modifier,
+                            )
+                        }
+
+                        // A custom shelf has only books. Give each spine its own keyed grid item
+                        // so Compose can place and animate it across rows when the preview changes.
+                        val spineGrid = spineShelf?.takeIf { openedShelf != null && detail?.books?.isNotEmpty() == true }
+                        val spinePulls = if (spineGrid != null) key(spineGestures) {
+                            rememberShelfSpinePulls(LocalHoshiEInkMode.current) {
+                                heldBookId ?: contextMenuTarget?.bookId ?: spineGestures.revealedBookId
+                            }
+                        } else null
+                        val spineSlots = remember(detail?.books, spineGrid, state.bookReadingStateById) {
+                            if (detail == null || spineGrid == null) emptyMap()
+                            else packSpineRows(detail.books, spineGrid, false, ::characters).flatten().associateBy { it.entry.metadata.id }
+                        }
+                        val canReorderBooks = openedShelf != null && openedShelf.shelf !in state.pendingBookOrders &&
+                            detail != null && detail.books.size > 1 && !state.isSelecting && !fileTaskBlocked
+                        val bookGroup = if (detail != null && openedShelf != null) shelfBookGroup(
+                            shelf = openedShelf.shelf, section = detail, layout = state.homeLayout, enabled = canReorderBooks,
+                            frontBookId = { heldBookId ?: contextMenuTarget?.bookId ?: spineGestures.frontBookId },
+                            onHold = { entry, phase ->
+                                heldBookId = when (phase) {
+                                    ReorderHoldMenuPhase.Lifted, ReorderHoldMenuPhase.Held -> entry.metadata.id
+                                    else -> null
+                                }
+                                onContextMenuTargetChange(when (phase) {
+                                    ReorderHoldMenuPhase.Held, ReorderHoldMenuPhase.Released -> bookContextMenuTarget(detail, entry)
+                                    else -> null
+                                })
+                            },
+                            onSave = onSetShelfBookOrder,
+                        ) { entry, modifier, lifted ->
+                            val showMenu: (() -> Unit)? = if (canReorderBooks || state.isSelecting || lifted) null else
+                                ({ onContextMenuTargetChange(bookContextMenuTarget(detail, entry)) })
+                            Box {
+                                if (spineGrid == null) BookCell(entry, modifier, lifted, showMenu)
+                                else {
+                                    val id = entry.metadata.id
+                                    val slot = spineSlots.getValue(id)
+                                    val pull by remember(id, spinePulls) { derivedStateOf { spinePulls?.invoke(id) } }
+                                    ShelfSpineItem(
+                                        describeSpine(entry), id, spineGrid, slot.widthDp, slot.startDp, spineGestures,
+                                        heldBookId ?: contextMenuTarget?.bookId, state.coverMode, !fileTaskBlocked && !lifted,
+                                        onClick = { if (state.isSelecting) onToggleSelectedBook(entry) else onOpenBook(entry) },
+                                        onLongClick = showMenu, modifier = modifier, sharedPull = pull,
+                                    ) {}
+                                }
+                                if (!lifted) BookMenu(detail, entry)
+                            }
+                        } else null
+
+                        fun LazyGridScope.bookItems(section: BookshelfSectionModel, firstSpineRowOnly: Boolean = false) {
+                            val showMenu: (BookEntry) -> Unit = { onContextMenuTargetChange(bookContextMenuTarget(section, it)) }
+                            if (spineShelf != null) {
+                                spineRows(
+                                    gestures = spineGestures, sectionKey = section.layoutKey,
+                                    books = section.books, firstRowOnly = firstSpineRowOnly, characterCount = ::characters,
+                                    shelf = spineShelf, menuBookId = contextMenuTarget?.takeIf { it.sectionKey == section.layoutKey }?.bookId,
+                                    id = { it.metadata.id }, describe = ::describeSpine, coverMode = state.coverMode,
+                                    enabled = !fileTaskBlocked, onClick = if (state.isSelecting) onToggleSelectedBook else onOpenBook,
+                                    onLongClick = showMenu, menu = { BookMenu(section, it) },
+                                )
+                            } else items(
+                                items = section.books, key = { "${section.layoutKey}:${it.metadata.id}" },
+                                span = { GridItemSpan(bookSpan) }, contentType = { "book" },
+                            ) { entry ->
+                                Box {
+                                    BookCell(entry, Modifier, false) { showMenu(entry) }
+                                    BookMenu(section, entry)
+                                }
+                            }
+                        }
+
+                        fun LazyGridScope.expandableBookSection(section: BookshelfSectionModel) {
+                            val expanded = state.shelfExpansionState[section.layoutKey] ?: section.isReading
+                            homeSectionHeader(section, layoutSpec, expanded, enabled = !fileTaskBlocked) {
+                                onShelfExpandedChange(section.layoutKey, !expanded)
+                            }
+                            if (expanded) {
+                                bookItems(section)
+                            } else if (section.isReading && spineShelf != null) {
+                                bookItems(section, firstSpineRowOnly = true)
+                            } else if (section.isReading) {
+                                item(key = "preview:reading", span = { GridItemSpan(maxLineSpan) }) {
+                                    val previewWidth = layoutSpec.collapsedShelfPreviewCoverWidthDp(contentWidthDp).dp
+                                    LazyRow(
+                                        contentPadding = PaddingValues(vertical = 4.dp),
                                         horizontalArrangement = Arrangement.spacedBy(CollapsedShelfCoverSpacingDp.dp),
                                     ) {
-                                        val collapsedCoverWidthDp =
-                                            layoutSpec.collapsedShelfPreviewCoverWidthDp(contentWidthDp)
-                                        section.books.take(layoutSpec.collapsedShelfPreviewColumns(contentWidthDp)).forEach { entry ->
+                                        items(section.books, key = { it.metadata.id }) { entry ->
                                             BookCoverCard(
+                                                bookId = entry.metadata.id,
                                                 title = entry.displayTitle,
                                                 author = entry.metadata.author,
-                                                coverSource = coverSourcesById[entry.metadata.id],
-                                                coverMode = coverMode,
-                                                modifier = Modifier.width(collapsedCoverWidthDp.dp),
+                                                coverSource = state.coverSourcesById[entry.metadata.id],
+                                                coverMode = state.coverMode,
+                                                modifier = Modifier.width(previewWidth).clickable(enabled = !fileTaskBlocked) {
+                                                    onShelfExpandedChange(section.layoutKey, true)
+                                                },
+                                                neutralFallback = true,
                                             )
                                         }
                                     }
                                 }
                             }
                         }
-                        if (googleDriveIndex == visibleSections.size) {
-                            googleDriveSection(
-                                remoteBookEntries = remoteBookEntries,
-                                remoteProgressById = remoteProgressById,
-                                remoteImportProgressById = remoteImportProgressById,
-                                remoteBusyBookIds = remoteBusyBookIds,
-                                remoteCoverSourcesById = remoteCoverSourcesById,
-                                hideCollapsedShelfThumbnails = hideCollapsedShelfThumbnails,
-                                coverMode = coverMode,
-                                layoutSpec = layoutSpec,
-                                contentWidthDp = contentWidthDp,
-                                fileTaskBlocked = fileTaskBlocked,
-                                isSelecting = isSelecting,
-                                shelfExpansionState = shelfExpansionState,
-                                onShelfExpandedChange = onShelfExpandedChange,
-                                onImportRemoteBook = onImportRemoteBook,
-                                onDeleteRemoteCandidate = onDeleteRemoteCandidate,
-                                remoteContextMenuTarget = remoteContextMenuTarget,
-                                onRemoteContextMenuTargetChange = onRemoteContextMenuTargetChange,
-                            )
+
+                        Box(contentModifier.fillMaxHeight().then(searchImePadding)) {
+                            ReorderableLazyGrid(
+                                groups = listOfNotNull(shelfGroup, bookGroup),
+                                onDraggingChange = { dragging = it },
+                                columns = spineGrid?.let { SpineGridCells(it.rowWidthDp) } ?: GridCells.Fixed(gridColumns),
+                                gridState = gridState,
+                                gridModifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag(if (searching) BookshelfSearchListTag else BookshelfHomeGridTag)
+                                    .then(if (spineGrid != null) Modifier.spineLedges(gridState, layoutSpec.pageHorizontalPaddingDp.dp) else Modifier)
+                                    .then(if (spineShelf != null && !fileTaskBlocked) spineGestures.modifier else Modifier)
+                                    .pullToRefresh(
+                                        isRefreshing = false,
+                                        state = pullRefreshState,
+                                        enabled = pullRefreshEnabled,
+                                        onRefresh = onRefreshRemoteBooks,
+                                    ),
+                                contentPadding = PaddingValues(
+                                    start = layoutSpec.pageHorizontalPaddingDp.dp,
+                                    end = layoutSpec.pageHorizontalPaddingDp.dp,
+                                    // The first spine row needs room for a pulled cover above its slot.
+                                    top = if (spineGrid != null) 16.dp + spineGrid.bookHeight * 0.08f else 8.dp,
+                                    bottom = if (searchKeyboardVisible) 20.dp else 104.dp,
+                                ),
+                                horizontalArrangement = if (spineGrid != null) Arrangement.Start else Arrangement.spacedBy(layoutSpec.bookGridSpacingDp.dp),
+                                verticalArrangement = Arrangement.spacedBy(layoutSpec.bookGridVerticalSpacingDp.dp +
+                                    (spineGrid?.let { it.bookHeight * 0.08f + ShelfFoot } ?: 0.dp)),
+                            ) { reorder ->
+                                if (showSearchEntry) {
+                                    item(key = "library-search", span = { GridItemSpan(maxLineSpan) }) {
+                                        HoshiSearchButton(
+                                            placeholder = stringResource(R.string.bookshelf_home_search),
+                                            onOpen = {
+                                                gridState.requestScrollToItem(0)
+                                                openSearch()
+                                            },
+                                            enabled = !fileTaskBlocked,
+                                        )
+                                    }
+                                }
+                                if (detail == null && !searching) {
+                                    home.reading?.let { expandableBookSection(it) }
+                                }
+                                if (detail == null && visibleShelfCards.isNotEmpty()) {
+                                    item(key = "header:custom-shelves", span = { GridItemSpan(maxLineSpan) }) {
+                                        BookshelfSectionHeader(
+                                            title = stringResource(R.string.bookshelf_shelves),
+                                            count = visibleShelfCards.size,
+                                            layoutSpec = layoutSpec,
+                                            showChevron = !searching,
+                                            isExpanded = shelvesExpanded,
+                                            modifier = if (searching) Modifier else Modifier.clickable(enabled = !fileTaskBlocked) {
+                                                onShelfExpandedChange(CustomShelvesCollapseKey, !shelvesExpanded)
+                                            },
+                                        )
+                                    }
+                                    with(reorder) { reorderableItems(shelfGroup, span = { GridItemSpan(bookColumns) }) }
+                                    if (!shelvesExpanded) {
+                                        collapsedShelfPreview(
+                                            sectionKey = CustomShelvesCollapseKey,
+                                            label = R.string.bookshelf_shelves,
+                                            shelves = visibleShelfCards,
+                                            shelfKey = { it.section.layoutKey },
+                                            books = { it.section.books },
+                                            layoutSpec = layoutSpec,
+                                            contentWidthDp = contentWidthDp,
+                                            coverSources = state.coverSourcesById,
+                                            coverMode = state.coverMode,
+                                            enabled = !fileTaskBlocked,
+                                            onExpand = { onShelfExpandedChange(CustomShelvesCollapseKey, true) },
+                                        )
+                                    }
+                                }
+                                if (detail == null) {
+                                    seriesShelfSection(
+                                        groups = searchResults?.seriesMatches ?: home.series,
+                                        expanded = searching || seriesExpanded,
+                                        enabled = !fileTaskBlocked,
+                                        layoutSpec = layoutSpec,
+                                        contentWidthDp = contentWidthDp,
+                                        span = bookColumns,
+                                        coverHeight = coverHeight,
+                                        coverSources = state.coverSourcesById,
+                                        coverMode = state.coverMode,
+                                        onToggle = if (searching) null else ({ onShelfExpandedChange(SeriesCollapseKey, !seriesExpanded) }),
+                                        onOpen = { group -> openShelf("series:${group.key}") },
+                                        onRename = if (state.isSelecting) null else ({ group -> renameSeriesKey = group.key }),
+                                        onRemove = { group -> removeSeriesKey = group.key },
+                                    )
+                                    if (!searching) home.completed?.let { expandableBookSection(it) }
+                                    googleDriveSection(
+                                        remoteBookEntries = visibleRemoteBooks,
+                                        remoteProgressById = state.remoteProgressById,
+                                        remoteImportProgressById = state.remoteImportProgressById,
+                                        remoteBusyBookIds = state.remoteBusyBookIds,
+                                        remoteCoverSourcesById = state.remoteCoverSourcesById,
+                                        coverMode = state.coverMode,
+                                        layoutSpec = layoutSpec,
+                                        contentWidthDp = contentWidthDp,
+                                        fileTaskBlocked = fileTaskBlocked,
+                                        isSelecting = state.isSelecting,
+                                        shelfExpansionState = state.shelfExpansionState,
+                                        onShelfExpandedChange = onShelfExpandedChange,
+                                        onImportRemoteBook = onImportRemoteBook,
+                                        onDeleteRemoteCandidate = onDeleteRemoteCandidate,
+                                        remoteContextMenuTarget = remoteContextMenuTarget,
+                                        onRemoteContextMenuTargetChange = onRemoteContextMenuTargetChange,
+                                        itemSpan = bookSpan,
+                                        spineShelf = spineShelf,
+                                        spineGestures = spineGestures,
+                                        listLayout = listLayout,
+                                        forceExpanded = searching,
+                                    )
+                                }
+                                searchResults?.groups?.forEach { section ->
+                                    item(key = "header:${section.layoutKey}", span = { GridItemSpan(maxLineSpan) }) {
+                                        BookshelfSearchHeading(
+                                            section = section, enabled = !fileTaskBlocked,
+                                            layoutSpec = layoutSpec,
+                                            allowShelfMenu = !state.isSelecting,
+                                            onOpen = { openShelf(section.layoutKey) },
+                                            onRename = { state.shelves.find { it.name == section.shelfName }?.let(onRenameShelf) },
+                                            onDelete = { state.shelves.find { it.name == section.shelfName }?.let(onDeleteShelf) },
+                                        )
+                                    }
+                                    bookItems(section)
+                                }
+                                val booksSection = if (searching) null else detail ?: home.unshelved
+                                if (booksSection != null && booksSection.books.isNotEmpty()) {
+                                    if (detail == null) {
+                                        homeSectionHeader(booksSection, layoutSpec)
+                                    }
+                                    if (bookGroup == null) bookItems(booksSection)
+                                    else with(reorder) {
+                                        reorderableItems(bookGroup) { entry -> GridItemSpan(spineSlots[entry.metadata.id]?.widthDp ?: bookSpan) }
+                                    }
+                                } else if (detail != null) {
+                                    item(key = "shelf-empty", span = { GridItemSpan(maxLineSpan) }) {
+                                        BookshelfHomeMessage(R.string.bookshelf_home_shelf_empty)
+                                    }
+                                }
+                                if (searching && visibleShelfCards.isEmpty() &&
+                                    searchResults?.groups.isNullOrEmpty() && searchResults?.seriesMatches.isNullOrEmpty() && visibleRemoteBooks.isEmpty()
+                                ) {
+                                    item(key = "search-empty", span = { GridItemSpan(maxLineSpan) }) {
+                                        BookshelfSearchEmpty()
+                                    }
+                                }
+                            }
+                            if (pullRefreshEnabled) {
+                                PullToRefreshDefaults.Indicator(
+                                    modifier = Modifier.align(Alignment.TopCenter),
+                                    isRefreshing = false,
+                                    state = pullRefreshState,
+                                )
+                            }
                         }
                     }
-                    if (pullRefreshEnabled) {
-                        PullToRefreshDefaults.Indicator(
-                            modifier = Modifier.align(Alignment.TopCenter),
-                            isRefreshing = false,
-                            state = pullRefreshState,
-                        )
-                    }
-                    }
+                }
+                if (!state.isSelecting && !fileTaskBlocked && !dragging) {
+                    BookshelfHomeControls(
+                        expandedMenu = expandedMenu,
+                        onMenuChange = { expandedMenu = it },
+                        hasLoadedBooks = state.hasLoadedBooks,
+                        onView = { showViewSettings = true },
+                        onSelect = onStartSelecting,
+                        onResetOrder = openedShelf?.shelf?.takeIf { it.bookOrder?.value != null && it !in state.pendingBookOrders }?.let { shelf ->
+                            { resetOrderShelf = shelf }
+                        },
+                        onImportFiles = { onImportFiles(openedSection?.shelfName) },
+                        onImportFolder = { onImportFolder(openedSection?.shelfName) },
+                        onCreateShelf = onCreateShelf.takeIf { openedSection == null },
+                    )
+                }
+                if (state.isSelecting && !fileTaskBlocked) {
+                    BookshelfSelectionControls(
+                        state = state,
+                        canMoveTo = { name -> state.selectedBookIds.any { shelfNamesByBook[it] != name } },
+                        onFinish = onClearSelection,
+                        onMove = onMoveSelectedBooks,
+                        onSetSeries = { assigningSeriesBookIds = ArrayList(state.selectedBookIds) },
+                        onCreateShelf = onCreateShelfForSelectedBooks,
+                        onMark = onMarkSelectedBooks,
+                        onDelete = onDeleteSelectedBooks,
+                    )
+                }
+                SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter).then(searchImePadding).padding(
+                    start = 16.dp, end = 16.dp, bottom = if (searchKeyboardVisible) 16.dp else 96.dp,
+                ))
+                val progressMessage = state.blockingProgressMessage?.asString()
+                    ?: if (state.isMarkingBooks) stringResource(R.string.bookshelf_marking_books) else null
+                progressMessage?.let { message ->
+                    HoshiBlockingProgressOverlay(message = message, modifier = Modifier.fillMaxSize())
                 }
             }
-            blockingProgressMessage?.let { message ->
-                HoshiBlockingProgressOverlay(
-                    message = message.asString(),
-                    modifier = Modifier.fillMaxSize(),
-                )
+        }
+
+        Scaffold(
+            modifier = modifier.fillMaxSize(),
+            containerColor = hoshiSurfaces.page,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+            contentWindowInsets = WindowInsets(0.dp, 0.dp, 0.dp, 0.dp),
+            topBar = {
+                Column {
+                    if (!searchVisible) {
+                        BookshelfTopBar(
+                            shelf = openedSection, selecting = state.isSelecting, selectedIds = state.selectedBookIds,
+                            enabled = !fileTaskBlocked, onBack = { openSectionKey = null }, onSetSelected = onSetShelfBooksSelected,
+                        )
+                    }
+                    if (searchVisible) {
+                        val focus = remember { FocusRequester() }
+                        HoshiSearchField(
+                            state = query,
+                            placeholder = stringResource(R.string.bookshelf_home_search),
+                            onSubmit = { keyboard?.hide() },
+                            onClear = query::clearText,
+                            onClose = ::closeSearch,
+                            enabled = !fileTaskBlocked,
+                            modifier = Modifier.windowInsetsPadding(TopAppBarDefaults.windowInsets)
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                            inputModifier = Modifier.focusRequester(focus),
+                        )
+                        LaunchedEffect(Unit) {
+                            focus.requestFocus()
+                            keyboard?.show()
+                        }
+                    } else if (showSearchEntry && (state.isLoading || !state.hasLoadedBooks || emptyLibrary)) {
+                        HoshiSearchButton(
+                            placeholder = stringResource(R.string.bookshelf_home_search),
+                            enabled = !fileTaskBlocked,
+                            onOpen = ::openSearch,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            },
+        ) { innerPadding ->
+            if (searchVisible) {
+                libraryContent(innerPadding, term.isNotEmpty(), searchGridState)
+            } else if (atHome) {
+                libraryContent(innerPadding, false, homeGridState)
+            } else key(openSectionKey) {
+                libraryContent(innerPadding, false, rememberLazyGridState())
             }
         }
+        assigningSeriesBookIds?.let { ids ->
+            val targets = remember(ids) { ids.toSet() }
+            val choice = remember(targets, state.seriesLibrary, state.bookEntries) {
+                state.bookEntries.filter { it.metadata.id in targets }
+                    .map(state.seriesLibrary::seriesChoiceFor).distinct().singleOrNull()
+            }
+            SeriesPickerDialog(
+                catalog = state.seriesCatalog, current = choice,
+                onChoose = { selected ->
+                    assigningSeriesBookIds = null
+                    onSetSelectedSeries(targets, selected)
+                },
+                onDismiss = { assigningSeriesBookIds = null },
+            )
+        }
+        removeSeriesKey?.let { key ->
+            val group = home.series.find { it.key == key }
+            if (group != null) BookshelfGroupRemovalDialog(
+                title = stringResource(R.string.bookshelf_remove_series_title, group.displayName),
+                message = stringResource(R.string.bookshelf_remove_series_message),
+                confirmLabel = R.string.bookshelf_remove_series,
+                onConfirm = {
+                    removeSeriesKey = null
+                    onRemoveSeries(key)
+                },
+                onDismiss = { removeSeriesKey = null },
+            )
+        }
+        renameSeriesKey?.let { key ->
+            val group = home.series.find { it.key == key }
+            if (group != null) BookshelfNameDialog(
+                initialName = group.displayName,
+                titleRes = R.string.bookshelf_rename_series,
+                labelRes = R.string.bookshelf_series_name,
+                isDuplicate = { name -> home.series.seriesNameTaken(group, name) },
+                resetName = group.name.takeIf { it != group.displayName },
+                onSave = { name ->
+                    onRenameSeries(key, name)
+                    renameSeriesKey = null
+                },
+                onDismiss = { renameSeriesKey = null },
+            )
+        }
+        resetOrderShelf?.let { shelf ->
+            AlertDialog(
+                onDismissRequest = { resetOrderShelf = null },
+                title = { Text(stringResource(R.string.bookshelf_order_reset)) },
+                text = { Text(stringResource(R.string.bookshelf_order_reset_message)) },
+                confirmButton = { TextButton(onClick = {
+                    resetOrderShelf = null
+                    onSetShelfBookOrder(shelf, null)
+                }) { Text(stringResource(R.string.action_confirm)) } },
+                dismissButton = { TextButton(onClick = { resetOrderShelf = null }) { Text(stringResource(R.string.action_cancel)) } },
+            )
+        }
+        if (showViewSettings && state.hasLoadedBooks) {
+            BookshelfViewSheet(
+                settings = state.viewSettings,
+                onDismiss = { showViewSettings = false },
+                onSettingsChange = onViewSettingsChange,
+            )
+        }
+    }
+}
+
+private fun LazyGridScope.homeSectionHeader(
+    section: BookshelfSectionModel,
+    layoutSpec: MainShellLayoutSpec,
+    expanded: Boolean = false,
+    enabled: Boolean = true,
+    onToggle: (() -> Unit)? = null,
+) {
+    item(
+        key = "header:${section.layoutKey}",
+        contentType = "sectionHeader",
+        span = { GridItemSpan(maxLineSpan) },
+    ) {
+        BookshelfSectionHeader(
+            title = section.titleRes?.let { stringResource(it) } ?: section.title,
+            count = section.books.size,
+            layoutSpec = layoutSpec,
+            showChevron = onToggle != null,
+            isExpanded = expanded,
+            modifier = if (onToggle == null) Modifier else Modifier.clickable(enabled = enabled, onClick = onToggle),
+        )
     }
 }
 
 @Composable
-@OptIn(ExperimentalMaterial3Api::class)
-private fun BooksTopAppBar(
-    layoutSpec: MainShellLayoutSpec,
-    sortMenuExpanded: Boolean,
-    sortOption: BookSortOption,
-    onSortMenuExpandedChange: (Boolean) -> Unit,
-    onSortChange: (BookSortOption) -> Unit,
-    shelves: List<BookShelf>,
-    isSelecting: Boolean,
-    selectedCount: Int,
-    enabled: Boolean,
-    onStartSelecting: () -> Unit,
-    onClearSelection: () -> Unit,
-    onMoveSelectedBooks: (String?) -> Unit,
-    onCreateShelfForSelectedBooks: () -> Unit,
-    onDeleteSelectedBooks: () -> Unit,
-    onManageShelves: () -> Unit,
-    onImportFiles: () -> Unit,
-    onImportFolder: () -> Unit,
-) {
-    var moveMenuExpanded by remember { mutableStateOf(false) }
-    var importMenuExpanded by remember { mutableStateOf(false) }
-    CenterAlignedTopAppBar(
-        title = {
-            Text(
-                text = if (isSelecting) {
-                    stringResource(R.string.bookshelf_selected_count_format, selectedCount)
-                } else {
-                    stringResource(R.string.main_tab_books)
-                },
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-            )
-        },
-        navigationIcon = {
-            if (isSelecting) {
-                TextButton(onClick = onClearSelection, enabled = enabled) {
-                    Text(stringResource(R.string.action_done), fontWeight = FontWeight.SemiBold)
-                }
-            } else {
-                Row {
-                    Box {
-                        IconButton(
-                            onClick = { onSortMenuExpandedChange(true) },
-                            enabled = enabled,
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Sort,
-                                contentDescription = stringResource(R.string.bookshelf_sort_books),
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = sortMenuExpanded,
-                            onDismissRequest = { onSortMenuExpandedChange(false) },
-                        ) {
-                            SortMenuHeader(text = stringResource(R.string.bookshelf_sorting_by))
-                            HorizontalDivider()
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.bookshelf_sort_recent)) },
-                                trailingIcon = selectedSortIcon(BookSortOption.Recent, sortOption),
-                                onClick = { onSortChange(BookSortOption.Recent) },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.bookshelf_sort_title)) },
-                                trailingIcon = selectedSortIcon(BookSortOption.Title, sortOption),
-                                onClick = { onSortChange(BookSortOption.Title) },
-                            )
-                        }
-                    }
-                    IconButton(onClick = onStartSelecting, enabled = enabled) {
-                        Icon(
-                            imageVector = Icons.Rounded.Done,
-                            contentDescription = stringResource(R.string.bookshelf_select_books),
-                        )
-                    }
-                }
-            }
-        },
-        actions = {
-            if (isSelecting) {
-                Box {
-                    IconButton(
-                        onClick = { moveMenuExpanded = true },
-                        enabled = enabled && selectedCount > 0,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.FolderOpen,
-                            contentDescription = stringResource(R.string.bookshelf_move_selected_books),
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = moveMenuExpanded,
-                        onDismissRequest = { moveMenuExpanded = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.bookshelf_new_shelf)) },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.Add, contentDescription = null)
-                            },
-                            onClick = {
-                                moveMenuExpanded = false
-                                onCreateShelfForSelectedBooks()
-                            },
-                        )
-                        HorizontalDivider()
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.bookshelf_no_shelf)) },
-                            onClick = {
-                                moveMenuExpanded = false
-                                onMoveSelectedBooks(null)
-                            },
-                        )
-                        shelves.forEach { shelf ->
-                            DropdownMenuItem(
-                                text = { Text(shelf.name) },
-                                onClick = {
-                                    moveMenuExpanded = false
-                                    onMoveSelectedBooks(shelf.name)
-                                },
-                            )
-                        }
-                    }
-                }
-                IconButton(
-                    onClick = onDeleteSelectedBooks,
-                    enabled = enabled && selectedCount > 0,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Delete,
-                        contentDescription = stringResource(R.string.bookshelf_delete_selected_books),
-                    )
-                }
-            } else {
-                IconButton(onClick = onManageShelves, enabled = enabled) {
-                    Icon(
-                        imageVector = Icons.Rounded.FolderOpen,
-                        contentDescription = stringResource(R.string.bookshelf_manage_shelves),
-                    )
-                }
-                Box {
-                    IconButton(onClick = { importMenuExpanded = true }, enabled = enabled) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = stringResource(R.string.bookshelf_import_epub),
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = importMenuExpanded,
-                        onDismissRequest = { importMenuExpanded = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.bookshelf_import_files)) },
-                            onClick = {
-                                importMenuExpanded = false
-                                onImportFiles()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.bookshelf_import_folder)) },
-                            onClick = {
-                                importMenuExpanded = false
-                                onImportFolder()
-                            },
-                        )
-                    }
-                }
-            }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = hoshiSurfaces.page,
-            scrolledContainerColor = hoshiSurfaces.page,
-        ),
+private fun BookshelfHomeMessage(@androidx.annotation.StringRes message: Int) {
+    Text(
+        stringResource(message),
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(vertical = 28.dp),
     )
 }
 
-private fun selectedSortIcon(
-    option: BookSortOption,
-    selectedOption: BookSortOption,
-): (@Composable () -> Unit)? =
-    if (option == selectedOption) {
-        {
-            Icon(
-                imageVector = Icons.Rounded.Done,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+internal const val BookshelfHomeGridTag = "bookshelf-home-grid"
+
+private val bookshelfHomeShapes = Shapes(
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(30.dp),
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BookshelfTopBar(
+    shelf: BookshelfSectionModel?,
+    selecting: Boolean,
+    selectedIds: Set<String>,
+    enabled: Boolean,
+    onBack: () -> Unit,
+    onSetSelected: (List<BookEntry>, Boolean) -> Unit,
+) {
+    CenterAlignedTopAppBar(
+        title = {
+            val title = if (selecting) stringResource(R.string.bookshelf_selected_count_format, selectedIds.size)
+                else shelf?.title ?: stringResource(R.string.main_tab_books)
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-        }
-    } else {
-        null
-    }
+        },
+        navigationIcon = {
+            if (shelf != null) IconButton(onClick = onBack, enabled = enabled) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back))
+            }
+        },
+        actions = {
+            if (shelf != null) {
+                if (selecting) {
+                    val books = shelf.books
+                    val allSelected = books.isNotEmpty() && books.all { it.metadata.id in selectedIds }
+                    TextButton(onClick = { onSetSelected(books, !allSelected) }, enabled = enabled && books.isNotEmpty()) {
+                        Text(stringResource(if (allSelected) R.string.bookshelf_deselect_all else R.string.bookshelf_select_all))
+                    }
+                } else {
+                    // Balance the back button so even an ellipsized shelf name stays centered.
+                    Spacer(Modifier.width(48.dp))
+                }
+            }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = hoshiSurfaces.page),
+    )
+}
 
 @Composable
 private fun SortMenuHeader(text: String) {
@@ -1421,21 +1879,19 @@ private fun SortMenuHeader(text: String) {
 }
 
 @Composable
-private fun BookshelfSectionHeader(
+internal fun BookshelfSectionHeader(
     title: String,
     count: Int,
     layoutSpec: MainShellLayoutSpec,
-    isCollapsible: Boolean = false,
-    isExpanded: Boolean = true,
-    enabled: Boolean = true,
-    onToggle: () -> Unit = {},
+    showChevron: Boolean,
+    isExpanded: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val textLayout = bookshelfHeaderTextLayout()
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(enabled = isCollapsible && enabled, onClick = onToggle)
+            .semantics { heading() }
             .padding(vertical = layoutSpec.shelfHeaderVerticalPaddingDp.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1443,12 +1899,13 @@ private fun BookshelfSectionHeader(
             text = title,
             modifier = if (textLayout.titleUsesRemainingWidth) Modifier.weight(1f, fill = false) else Modifier,
             style = layoutSpec.shelfTitleTextStyle.toTextStyle(),
+            fontSize = 18.sp,
             fontWeight = layoutSpec.shelfTitleFontWeight.toFontWeight(),
             color = MaterialTheme.colorScheme.onBackground,
             maxLines = textLayout.titleMaxLines,
             overflow = textLayout.titleOverflow.toTextOverflow(),
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(8.dp))
         Text(
             text = count.toString(),
             style = layoutSpec.shelfCountTextStyle.toTextStyle(),
@@ -1456,12 +1913,12 @@ private fun BookshelfSectionHeader(
             maxLines = textLayout.countMaxLines,
             softWrap = textLayout.countSoftWrap,
         )
-        if (isCollapsible) {
-            Spacer(Modifier.width(8.dp))
+        if (showChevron) {
+            Spacer(Modifier.width(4.dp))
             ChevronRightGlyph(
                 MaterialTheme.colorScheme.onBackground,
                 Modifier
-                    .size(20.dp)
+                    .size(18.dp)
                     .rotate(if (isExpanded) 90f else 0f),
             )
         }
@@ -1475,54 +1932,37 @@ private fun BookGridCell(
     downloadProgress: Double?,
     coverSource: BookCoverSource?,
     coverMode: BookshelfCoverMode,
+    neutralFallback: Boolean,
     layoutSpec: MainShellLayoutSpec,
+    listLayout: Boolean,
     isSelecting: Boolean,
     isSelected: Boolean,
     enabled: Boolean,
     onOpen: () -> Unit,
     onToggleSelected: () -> Unit,
-    onLongPress: () -> Unit,
+    onLongPress: (() -> Unit)?,
+    bookModifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = Modifier.combinedClickable(
-            enabled = enabled,
-            onClick = {
-                if (isSelecting) {
-                    onToggleSelected()
-                } else {
-                    onOpen()
-                }
-            },
-            onLongClick = onLongPress,
-        ),
-    ) {
-        Box {
+    BookshelfBookCell(
+        listLayout = listLayout,
+        progress = progress,
+        selected = if (isSelecting) isSelected else null,
+        modifier = if (isSelecting) {
+            Modifier.toggleable(value = isSelected, enabled = enabled, role = Role.Checkbox, onValueChange = { onToggleSelected() })
+        } else {
+            bookModifier.combinedClickable(enabled = enabled, onClick = onOpen, onLongClick = onLongPress)
+        },
+        cover = {
             BookCoverCard(
+                bookId = entry.metadata.id,
                 title = entry.displayTitle,
                 author = entry.metadata.author,
                 coverSource = coverSource,
                 coverMode = coverMode,
+                neutralFallback = neutralFallback,
+                dimmed = isSelecting && !isSelected,
             )
-            if (isSelecting) {
-                Icon(
-                    imageVector = if (isSelected) {
-                        Icons.Rounded.CheckCircle
-                    } else {
-                        Icons.Rounded.RadioButtonUnchecked
-                    },
-                    contentDescription = if (isSelected) {
-                        stringResource(R.string.bookshelf_selected)
-                    } else {
-                        stringResource(R.string.bookshelf_not_selected)
-                    },
-                    tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp)
-                        .background(hoshiSurfaces.page, RoundedCornerShape(100))
-                        .size(28.dp),
-                )
-            } else if (isBookCompleted(progress)) {
+            if (!listLayout && !isSelecting && (entry.metadata.completed?.value != null || isBookCompleted(progress))) {
                 Icon(
                     imageVector = Icons.Rounded.CheckCircle,
                     contentDescription = stringResource(R.string.bookshelf_read),
@@ -1534,42 +1974,29 @@ private fun BookGridCell(
                         .size(28.dp),
                 )
             }
-        }
-        Spacer(Modifier.height(6.dp))
-        ReadingProgressPill(
-            progress = progress,
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = buildAnnotatedString {
-                if (entry.metadata.epub == null) {
-                    appendInlineContent("cloud")
-                    append(" ")
-                }
-                append(entry.displayTitle)
-            },
-            inlineContent = mapOf(
-                "cloud" to InlineTextContent(
-                    Placeholder(1.em, 1.em, PlaceholderVerticalAlign.TextCenter),
-                ) {
-                    Icon(
-                        Icons.Rounded.CloudDownload,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                },
-            ),
-            style = layoutSpec.bookTitleTextStyle.toTextStyle(),
-            fontWeight = layoutSpec.bookTitleFontWeight.toFontWeight(),
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = if (downloadProgress == null) 2 else 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        downloadProgress?.let { value ->
-            LinearProgressIndicator(progress = { value.toFloat() }, modifier = Modifier.fillMaxWidth())
-        }
-    }
+        },
+        summary = {
+            BookshelfBookTitle(
+                title = entry.displayTitle,
+                cloudOnly = entry.metadata.epub == null, archived = entry.metadata.epubRemoved,
+                layoutSpec = layoutSpec,
+                maxLines = if (downloadProgress == null) 2 else 1,
+            )
+            if (listLayout && !entry.metadata.author.isNullOrBlank()) {
+                val surfaces = hoshiSurfaces
+                Text(
+                    text = entry.metadata.author,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = lerp(surfaces.muted, surfaces.outline, 0.7f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            downloadProgress?.let { value ->
+                LinearProgressIndicator(progress = { value.toFloat() }, modifier = Modifier.fillMaxWidth())
+            }
+        },
+    )
 }
 
 @Composable
@@ -1580,43 +2007,140 @@ private fun RemoteBookGridCell(
     coverSource: BookCoverSource?,
     coverMode: BookshelfCoverMode,
     layoutSpec: MainShellLayoutSpec,
+    listLayout: Boolean,
     enabled: Boolean,
     onImport: () -> Unit,
     onOpenContextMenu: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
+    BookshelfBookCell(
+        listLayout = listLayout,
+        progress = progress,
         modifier = modifier.combinedClickable(
             enabled = enabled,
             onClick = onImport,
             onLongClick = onOpenContextMenu,
         ),
-    ) {
-        BookCoverCard(
-            title = entry.title,
-            author = null,
-            coverSource = coverSource,
-            coverMode = coverMode,
-        )
-        Spacer(Modifier.height(6.dp))
-        ReadingProgressPill(progress = progress)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = entry.title,
-            style = layoutSpec.bookTitleTextStyle.toTextStyle(),
-            fontWeight = layoutSpec.bookTitleFontWeight.toFontWeight(),
-            color = if (enabled) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        downloadProgress?.let { value ->
-            Spacer(Modifier.height(4.dp))
-            LinearProgressIndicator(
-                progress = { value.coerceIn(0.0, 1.0).toFloat() },
-                modifier = Modifier.fillMaxWidth(),
+        cover = {
+            BookCoverCard(
+                bookId = entry.id,
+                title = entry.title,
+                author = null,
+                coverSource = coverSource,
+                coverMode = coverMode,
+                neutralFallback = listLayout,
             )
+        },
+        summary = {
+            BookshelfBookTitle(
+                title = entry.title,
+                cloudOnly = listLayout,
+                layoutSpec = layoutSpec,
+                color = if (enabled) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            downloadProgress?.let { value ->
+                Spacer(Modifier.height(4.dp))
+                LinearProgressIndicator(
+                    progress = { value.coerceIn(0.0, 1.0).toFloat() },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun BookshelfBookTitle(
+    title: String,
+    cloudOnly: Boolean,
+    layoutSpec: MainShellLayoutSpec,
+    maxLines: Int = 2,
+    archived: Boolean = false,
+    color: Color = MaterialTheme.colorScheme.onBackground,
+) {
+    val archivedLabel = stringResource(R.string.bookshelf_archive_icon)
+    Text(
+        text = buildAnnotatedString {
+            if (cloudOnly) {
+                appendInlineContent("availability", if (archived) archivedLabel else "☁")
+                append(" ")
+            }
+            append(title)
+        },
+        inlineContent = mapOf(
+            "availability" to InlineTextContent(Placeholder(1.em, 1.em, PlaceholderVerticalAlign.TextCenter)) {
+                Icon(if (archived) Icons.Rounded.Inventory2 else Icons.Rounded.CloudDownload, contentDescription = null, tint = color, modifier = Modifier.fillMaxSize())
+            },
+        ),
+        style = layoutSpec.bookTitleTextStyle.toTextStyle().bookshelfItemTitle(),
+        fontWeight = layoutSpec.bookTitleFontWeight.toFontWeight(),
+        color = color,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun BookshelfBookCell(
+    listLayout: Boolean,
+    progress: Double,
+    modifier: Modifier,
+    selected: Boolean? = null,
+    cover: @Composable BoxScope.() -> Unit,
+    summary: @Composable () -> Unit,
+) {
+    if (listLayout) {
+        val coverWidth = 44.dp
+        val spacing = 12.dp
+        Column(modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing),
+            ) {
+                Box(Modifier.width(coverWidth), content = cover)
+                Column(Modifier.weight(1f).padding(vertical = 2.dp)) { summary() }
+                if (selected != null) {
+                    BookSelectionIcon(selected, Modifier.size(24.dp))
+                } else {
+                    Text(
+                        text = bookshelfProgressText(progress, wholePercent = true),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = hoshiSurfaces.muted,
+                        maxLines = 1,
+                    )
+                }
+            }
+            HorizontalDivider(Modifier.padding(start = coverWidth + spacing), color = hoshiSurfaces.divider)
+        }
+    } else {
+        Column(modifier) {
+            Box {
+                cover()
+                if (selected != null) {
+                    BookSelectionIcon(
+                        selected,
+                        Modifier.align(Alignment.TopEnd).padding(8.dp)
+                            .background(hoshiSurfaces.page, RoundedCornerShape(100)).size(28.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            ReadingProgressPill(progress)
+            Spacer(Modifier.height(4.dp))
+            summary()
         }
     }
+}
+
+@Composable
+internal fun BookSelectionIcon(selected: Boolean, modifier: Modifier) {
+    Icon(
+        imageVector = if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+        contentDescription = null,
+        tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+        modifier = modifier.testTag("book-selection-indicator"),
+    )
 }
 
 @Composable
@@ -1653,12 +2177,14 @@ private fun ReadingProgressPill(progress: Double, modifier: Modifier = Modifier)
         Spacer(Modifier.width(8.dp))
         Text(
             text = bookshelfProgressText(progress),
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelSmall,
             color = progressTextColor,
             fontWeight = FontWeight.Bold,
         )
     }
 }
+
+private enum class BookSubmenu { Move, Profile, Mark, Sync }
 
 @Composable
 internal fun BookContextMenu(
@@ -1668,12 +2194,14 @@ internal fun BookContextMenu(
     currentShelfName: String?,
     hideMove: Boolean,
     expanded: Boolean,
+    focusable: Boolean = true,
     onDismiss: () -> Unit,
     onMoveBook: (BookEntry, String?) -> Unit,
     onCreateShelfForBook: (BookEntry) -> Unit,
     onMarkReadCandidate: (BookEntry) -> Unit,
     onMarkUnreadCandidate: (BookEntry) -> Unit,
     onRenameCandidate: (BookEntry) -> Unit,
+    onEditSeries: (BookEntry) -> Unit,
     onDeleteCandidate: (BookEntry) -> Unit,
     onExportCandidate: (BookEntry) -> Unit,
     profileState: ProfileState,
@@ -1682,171 +2210,77 @@ internal fun BookContextMenu(
     onSyncBook: (BookEntry, SyncDirection?) -> Unit,
     onDownloadBook: (BookEntry) -> Unit,
 ) {
-    var moveMenuExpanded by remember { mutableStateOf(false) }
-    var syncMenuExpanded by remember { mutableStateOf(false) }
-    var profileMenuExpanded by remember { mutableStateOf(false) }
-    var markMenuExpanded by remember { mutableStateOf(false) }
-    LaunchedEffect(expanded, hideMove) {
-        if (!expanded || hideMove) {
-            moveMenuExpanded = false
-        }
-        if (!expanded) {
-            syncMenuExpanded = false
-            profileMenuExpanded = false
-            markMenuExpanded = false
-        }
+    var submenu by remember(entry.metadata.id, expanded, hideMove) { mutableStateOf<BookSubmenu?>(null) }
+    fun dismiss() {
+        submenu = null
+        onDismiss()
     }
-    DropdownMenu(
-        expanded = expanded && !moveMenuExpanded && !syncMenuExpanded && !profileMenuExpanded && !markMenuExpanded,
+    val next = Icons.AutoMirrored.Rounded.KeyboardArrowRight
+    DropdownMenuPopup(
+        expanded = expanded && submenu != BookSubmenu.Sync,
+        properties = PopupProperties(focusable = focusable),
         onDismissRequest = onDismiss,
+        modifier = Modifier.verticalScroll(rememberScrollState()).padding(BookMenuShadowGutter),
     ) {
-        if (syncSettings.enabled && (syncSettings.provider == SyncProvider.Ttu || entry.metadata.epub == null)) {
-            if (syncSettings.provider == SyncProvider.Ttu && syncSettings.mode == SyncMode.Manual) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.bookshelf_sync)) },
-                    trailingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.ChevronRight,
-                            contentDescription = null,
-                        )
-                    },
-                    onClick = { syncMenuExpanded = true },
-                )
-            } else if (syncSettings.provider == SyncProvider.Ttu) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.bookshelf_sync)) },
-                    onClick = {
-                        onSyncBook(entry, null)
-                        onDismiss()
-                    },
-                )
+        BookActionGroup(contentModifier = Modifier.alpha(if (submenu == null) 1f else 0.55f)) {
+            if (syncSettings.enabled && syncSettings.provider == SyncProvider.Ttu) {
+                if (syncSettings.mode == SyncMode.Manual) {
+                    BookActionItem(R.string.bookshelf_sync, Icons.Rounded.Sync, next) { submenu = BookSubmenu.Sync }
+                } else {
+                    BookActionItem(R.string.bookshelf_sync, Icons.Rounded.Sync) { onSyncBook(entry, null); onDismiss() }
+                }
             }
-            if (syncSettings.provider == SyncProvider.Gdrive && entry.metadata.epub == null) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.action_download)) },
-                    onClick = {
-                        onDownloadBook(entry)
-                        onDismiss()
-                    },
-                )
+            if (syncSettings.enabled && syncSettings.provider == SyncProvider.Gdrive && entry.metadata.epub == null && !entry.metadata.epubRemoved) {
+                BookActionItem(R.string.action_download, Icons.Rounded.CloudDownload) { onDownloadBook(entry); onDismiss() }
             }
-            HorizontalDivider()
-        }
-        if (!hideMove) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.bookshelf_move)) },
-                trailingIcon = {
-                    Icon(
-                        imageVector = Icons.Rounded.ChevronRight,
-                        contentDescription = null,
+            if (!hideMove) {
+                BookSubmenuItem(
+                    R.string.bookshelf_move, Icons.Rounded.FolderOpen, submenu == BookSubmenu.Move,
+                    onOpen = { submenu = BookSubmenu.Move }, onBack = { submenu = null },
+                ) {
+                    MoveDestinationItems(
+                        shelves = shelves, canMoveTo = { it != currentShelfName },
+                        onMove = { onMoveBook(entry, it); dismiss() },
+                        onCreateShelf = { dismiss(); onCreateShelfForBook(entry) },
                     )
-                },
-                onClick = { moveMenuExpanded = true },
-            )
-            HorizontalDivider()
-        }
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.bookshelf_profile)) },
-            trailingIcon = {
-                Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
-                    contentDescription = null,
-                )
-            },
-            onClick = { profileMenuExpanded = true },
-        )
-        HorizontalDivider()
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.action_rename)) },
-            onClick = {
-                onRenameCandidate(entry)
-                onDismiss()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.bookshelf_mark)) },
-            trailingIcon = {
-                Icon(Icons.Rounded.ChevronRight, contentDescription = null)
-            },
-            onClick = { markMenuExpanded = true },
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.bookshelf_export_epub)) },
-            enabled = entry.metadata.epub != null,
-            onClick = {
+                }
+            }
+            BookSubmenuItem(
+                R.string.bookshelf_profile, Icons.Rounded.Person, submenu == BookSubmenu.Profile,
+                onOpen = { submenu = BookSubmenu.Profile }, onBack = { submenu = null },
+            ) {
+                ProfileDestinationItems(entry, profileState) { id -> onSetBookProfile(entry, id); dismiss() }
+            }
+            BookSubmenuItem(
+                R.string.bookshelf_mark, Icons.Rounded.TaskAlt, submenu == BookSubmenu.Mark,
+                onOpen = { submenu = BookSubmenu.Mark }, onBack = { submenu = null },
+            ) {
+                ReadingStateActions(readingState.canMarkRead, readingState.canMarkUnread, editDate = entry.metadata.completed?.value != null) { action ->
+                    when (action) {
+                        BookshelfMarkAction.Read -> onMarkReadCandidate(entry)
+                        BookshelfMarkAction.Unread -> onMarkUnreadCandidate(entry)
+                    }
+                    dismiss()
+                }
+            }
+            BookActionItem(R.string.bookshelf_series_edit, Icons.Rounded.CollectionsBookmark) { onEditSeries(entry); onDismiss() }
+            BookActionItem(R.string.action_rename, Icons.Rounded.Edit) { onRenameCandidate(entry); onDismiss() }
+            BookActionItem(R.string.action_export, Icons.Rounded.Share, enabled = entry.metadata.epub != null) {
                 onExportCandidate(entry)
                 onDismiss()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.action_delete)) },
-            onClick = {
+            }
+            BookActionItem(R.string.action_delete, Icons.Rounded.Delete, contentColor = MaterialTheme.colorScheme.error) {
                 onDeleteCandidate(entry)
                 onDismiss()
-            },
-        )
+            }
+        }
     }
-    MoveDestinationMenu(
-        entry = entry,
-        shelves = shelves,
-        currentShelfName = currentShelfName,
-        expanded = expanded && moveMenuExpanded,
-        onDismiss = onDismiss,
-        onMoveBook = onMoveBook,
-        onCreateShelfForBook = onCreateShelfForBook,
-    )
-    ProfileDestinationMenu(
-        entry = entry,
-        profileState = profileState,
-        expanded = expanded && profileMenuExpanded,
-        onDismiss = onDismiss,
-        onSetBookProfile = onSetBookProfile,
-    )
     SyncDirectionMenu(
         entry = entry,
-        expanded = expanded && syncMenuExpanded,
-        onDismiss = onDismiss,
+        expanded = expanded && submenu == BookSubmenu.Sync,
+        onDismiss = ::dismiss,
         onSyncBook = onSyncBook,
     )
-    ReadingStateMenu(
-        entry = entry,
-        readingState = readingState,
-        expanded = expanded && markMenuExpanded,
-        onDismiss = onDismiss,
-        onMarkReadCandidate = onMarkReadCandidate,
-        onMarkUnreadCandidate = onMarkUnreadCandidate,
-    )
-}
-
-@Composable
-private fun ReadingStateMenu(
-    entry: BookEntry,
-    readingState: BookReadingState,
-    expanded: Boolean,
-    onDismiss: () -> Unit,
-    onMarkReadCandidate: (BookEntry) -> Unit,
-    onMarkUnreadCandidate: (BookEntry) -> Unit,
-) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        SortMenuHeader(text = stringResource(R.string.bookshelf_mark))
-        HorizontalDivider()
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.bookshelf_read)) },
-            enabled = readingState.canMarkRead,
-            onClick = {
-                onMarkReadCandidate(entry)
-                onDismiss()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.bookshelf_unread)) },
-            enabled = readingState.canMarkUnread,
-            onClick = {
-                onMarkUnreadCandidate(entry)
-                onDismiss()
-            },
-        )
-    }
 }
 
 @Composable
@@ -1901,115 +2335,32 @@ private fun SyncDirectionMenu(
 }
 
 @Composable
-private fun MoveDestinationMenu(
-    entry: BookEntry,
-    shelves: List<BookShelf>,
-    currentShelfName: String?,
-    expanded: Boolean,
-    onDismiss: () -> Unit,
-    onMoveBook: (BookEntry, String?) -> Unit,
-    onCreateShelfForBook: (BookEntry) -> Unit,
-) {
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-    ) {
-        SortMenuHeader(text = stringResource(R.string.bookshelf_move))
-        HorizontalDivider()
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.bookshelf_new_shelf)) },
-            leadingIcon = {
-                Icon(Icons.Rounded.Add, contentDescription = null)
-            },
-            onClick = {
-                onCreateShelfForBook(entry)
-                onDismiss()
-            },
+private fun ProfileDestinationItems(entry: BookEntry, profileState: ProfileState, onSelect: (String?) -> Unit) {
+    val selectedId = selectedBookProfileId(entry.metadata.profileId, profileState)
+    val automaticProfile = profileState.automaticBookProfile(entry.metadata.bookLanguage)
+    @Composable
+    fun option(id: String?, label: String, detail: String) {
+        SelectableDropdownMenuItem(
+            selected = id == selectedId,
+            onClick = { onSelect(id) },
+            text = { Text(label) },
+            supportingText = { Text(detail, style = MaterialTheme.typography.bodySmall, color = hoshiSurfaces.muted) },
+            leadingIcon = { Icon(Icons.Rounded.Person, null) },
+            selectedLeadingIcon = { Icon(Icons.Rounded.Check, null) },
+            shapes = MenuDefaults.itemShapes(),
+            colors = MenuDefaults.selectableItemColors(
+                containerColor = Color.Transparent,
+                selectedContainerColor = Color.Transparent,
+                selectedTextColor = hoshiSurfaces.content,
+                selectedLeadingIconColor = hoshiSurfaces.content,
+            ),
         )
-        HorizontalDivider()
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.bookshelf_no_shelf)) },
-            enabled = currentShelfName != null,
-            onClick = {
-                onMoveBook(entry, null)
-                onDismiss()
-            },
-        )
-        shelves.forEach { shelf ->
-            DropdownMenuItem(
-                text = { Text(shelf.name) },
-                enabled = shelf.name != currentShelfName,
-                onClick = {
-                    onMoveBook(entry, shelf.name)
-                    onDismiss()
-                },
-            )
-        }
     }
-}
-
-@Composable
-private fun ProfileDestinationMenu(
-    entry: BookEntry,
-    profileState: ProfileState,
-    expanded: Boolean,
-    onDismiss: () -> Unit,
-    onSetBookProfile: (BookEntry, String?) -> Unit,
-) {
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-    ) {
-        SortMenuHeader(text = stringResource(R.string.bookshelf_profile))
-        HorizontalDivider()
-        val automaticProfile = profileState.automaticBookProfile(entry.metadata.bookLanguage)
-        val selectedProfileId = selectedBookProfileId(entry.metadata.profileId, profileState)
-        DropdownMenuItem(
-            text = {
-                Column {
-                    Text(stringResource(R.string.bookshelf_profile_automatic))
-                    Text(
-                        text = stringResource(R.string.bookshelf_profile_automatic_uses_format, automaticProfile.name),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            },
-            leadingIcon = {
-                if (selectedProfileId == null) {
-                    Icon(Icons.Rounded.CheckCircle, contentDescription = null)
-                }
-            },
-            onClick = {
-                onSetBookProfile(entry, null)
-                onDismiss()
-            },
-        )
-        profileState.profiles.forEach { profile ->
-            val language = ContentLanguageProfile.fromDictionaryLanguageId(profile.dictionaryLanguageId)
-                ?: ContentLanguageProfile.Default
-            DropdownMenuItem(
-                text = {
-                    Column {
-                        Text(profile.name)
-                        Text(
-                            text = stringResource(language.displayNameRes),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
-                leadingIcon = {
-                    if (selectedProfileId == profile.id) {
-                        Icon(Icons.Rounded.CheckCircle, contentDescription = null)
-                    }
-                },
-                onClick = {
-                    onSetBookProfile(entry, profile.id)
-                    onDismiss()
-                },
-            )
-        }
+    option(null, stringResource(R.string.bookshelf_profile_automatic),
+        stringResource(R.string.bookshelf_profile_automatic_uses_format, automaticProfile.name))
+    profileState.profiles.forEach { profile ->
+        val language = ContentLanguageProfile.fromDictionaryLanguageId(profile.dictionaryLanguageId) ?: ContentLanguageProfile.Default
+        option(profile.id, profile.name, stringResource(language.displayNameRes))
     }
 }
 
@@ -2018,289 +2369,7 @@ internal fun selectedBookProfileId(
     profileState: ProfileState,
 ): String? = bookProfileId?.takeIf { profileState.profileById(it) != null }
 
-@Composable
-internal fun ShelfManagementDialog(
-    shelves: List<BookShelf>,
-    showReading: Boolean,
-    coverMode: BookshelfCoverMode,
-    hideCollapsedShelfThumbnails: Boolean,
-    onShowReadingChange: (Boolean) -> Unit,
-    onCoverModeChange: (BookshelfCoverMode) -> Unit,
-    onHideCollapsedShelfThumbnailsChange: (Boolean) -> Unit,
-    onCreateShelf: (String) -> Unit,
-    onDeleteShelf: (String) -> Unit,
-    onRenameShelf: (String, String) -> Unit,
-    onMoveShelf: (Int, Int) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var newShelfName by remember { mutableStateOf("") }
-    val newShelfNameScrollState = rememberScrollState()
-    val newShelfNameState = rememberSyncedTextFieldState(
-        value = newShelfName,
-        onValueChange = { newShelfName = it },
-        scrollState = newShelfNameScrollState,
-    )
-    val trimmedName = newShelfName.trim().syncKey()
-    val shelfNames = remember(shelves) { shelves.mapTo(mutableSetOf()) { it.name.syncKey() } }
-    val isDuplicateName = trimmedName in shelfNames
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.bookshelf_manage_shelves)) },
-        text = {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag(ShelfManagementShelfListTag),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item(key = "cover-mode") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(stringResource(R.string.bookshelf_covers), style = MaterialTheme.typography.bodyLarge)
-                        Spacer(Modifier.weight(1f))
-                        SingleChoiceSegmentedButtonRow(
-                            modifier = Modifier.width(180.dp),
-                        ) {
-                            BookshelfCoverMode.entries.forEachIndexed { index, mode ->
-                                SegmentedButton(
-                                    selected = coverMode == mode,
-                                    onClick = { onCoverModeChange(mode) },
-                                    shape = SegmentedButtonDefaults.itemShape(index, BookshelfCoverMode.entries.size),
-                                    icon = {},
-                                ) {
-                                    Text(
-                                        when (mode) {
-                                            BookshelfCoverMode.Show -> stringResource(R.string.bookshelf_cover_mode_show)
-                                            BookshelfCoverMode.Blur -> stringResource(R.string.bookshelf_cover_mode_blur)
-                                            BookshelfCoverMode.Hide -> stringResource(R.string.bookshelf_cover_mode_hide)
-                                        },
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                item(key = "hide-collapsed-shelf-thumbnails") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            stringResource(R.string.bookshelf_hide_collapsed_shelf_thumbnails),
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                        Switch(
-                            checked = hideCollapsedShelfThumbnails,
-                            onCheckedChange = onHideCollapsedShelfThumbnailsChange,
-                        )
-                    }
-                }
-                item(key = "reading-shelf") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(stringResource(R.string.bookshelf_reading_shelf), style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                stringResource(R.string.bookshelf_reading_shelf_description),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
-                            checked = showReading,
-                            onCheckedChange = onShowReadingChange,
-                        )
-                    }
-                }
-                item(key = "reading-shelf-divider") {
-                    HorizontalDivider()
-                }
-                item(key = "shelves-heading") {
-                    Text(stringResource(R.string.bookshelf_shelves), style = MaterialTheme.typography.titleMedium)
-                }
-                if (shelves.isEmpty()) {
-                    item(key = "empty-shelves") {
-                        Text(
-                            stringResource(R.string.bookshelf_no_shelves),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                } else {
-                    itemsIndexed(
-                        items = shelves,
-                        key = { _, shelf -> shelf.name },
-                    ) { index, shelf ->
-                        ShelfManagementShelfRow(
-                            shelf = shelf,
-                            index = index,
-                            lastIndex = shelves.lastIndex,
-                            shelfNames = shelfNames,
-                            onDeleteShelf = onDeleteShelf,
-                            onRenameShelf = onRenameShelf,
-                            onMoveShelf = onMoveShelf,
-                        )
-                    }
-                }
-                item(key = "new-shelf") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        OutlinedTextField(
-                            state = newShelfNameState,
-                            label = { Text(stringResource(R.string.bookshelf_shelf_name)) },
-                            lineLimits = hoshiSingleLineTextFieldLineLimits(),
-                            scrollState = newShelfNameScrollState,
-                            isError = isDuplicateName,
-                            supportingText = if (isDuplicateName) {
-                                { Text(stringResource(R.string.bookshelf_shelf_name_exists)) }
-                            } else null,
-                            colors = hoshiOutlinedTextFieldColors(),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconButton(
-                            onClick = {
-                                onCreateShelf(trimmedName)
-                                newShelfName = ""
-                            },
-                            enabled = trimmedName.isNotEmpty() && !isDuplicateName,
-                        ) {
-                            Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.bookshelf_add_shelf))
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_done))
-            }
-        },
-    )
-}
-
-@Composable
-private fun ShelfManagementShelfRow(
-    shelf: BookShelf,
-    index: Int,
-    lastIndex: Int,
-    shelfNames: Set<String>,
-    onDeleteShelf: (String) -> Unit,
-    onRenameShelf: (String, String) -> Unit,
-    onMoveShelf: (Int, Int) -> Unit,
-) {
-    var isRenaming by remember(shelf.name) { mutableStateOf(false) }
-    var draftName by remember(shelf.name) { mutableStateOf(shelf.name) }
-    if (isRenaming) {
-        val draftScrollState = rememberScrollState()
-        val draftNameState = rememberSyncedTextFieldState(
-            value = draftName,
-            onValueChange = { draftName = it },
-            scrollState = draftScrollState,
-        )
-        val trimmedName = draftName.trim().syncKey()
-        val isDuplicateName = trimmedName != shelf.name.syncKey() && trimmedName in shelfNames
-        val canSaveName = trimmedName.isNotEmpty() && !isDuplicateName
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Top,
-        ) {
-            Column(Modifier.weight(1f)) {
-                OutlinedTextField(
-                    state = draftNameState,
-                    label = { Text(stringResource(R.string.bookshelf_shelf_name)) },
-                    lineLimits = hoshiSingleLineTextFieldLineLimits(),
-                    scrollState = draftScrollState,
-                    colors = hoshiOutlinedTextFieldColors(),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    isError = isDuplicateName,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (isDuplicateName) {
-                    Text(
-                        text = stringResource(R.string.bookshelf_shelf_name_exists),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
-            IconButton(
-                onClick = {
-                    if (trimmedName != shelf.name.syncKey()) {
-                        onRenameShelf(shelf.name, trimmedName)
-                    }
-                    isRenaming = false
-                },
-                enabled = canSaveName,
-            ) {
-                Icon(Icons.Rounded.Done, contentDescription = stringResource(R.string.bookshelf_save_shelf_name))
-            }
-        }
-    } else {
-        var menuExpanded by remember { mutableStateOf(false) }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = shelf.name,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Box {
-                IconButton(onClick = { menuExpanded = true }) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.action_more))
-                }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.bookshelf_rename_shelf)) },
-                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
-                        onClick = {
-                            draftName = shelf.name
-                            isRenaming = true
-                            menuExpanded = false
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.bookshelf_move_shelf_up)) },
-                        leadingIcon = { Icon(Icons.Rounded.ArrowUpward, contentDescription = null) },
-                        enabled = index > 0,
-                        onClick = {
-                            onMoveShelf(index, index - 1)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.bookshelf_move_shelf_down)) },
-                        leadingIcon = { Icon(Icons.Rounded.ArrowDownward, contentDescription = null) },
-                        enabled = index < lastIndex,
-                        onClick = {
-                            onMoveShelf(index, index + 1)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.bookshelf_delete_shelf)) },
-                        leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
-                        onClick = {
-                            onDeleteShelf(shelf.name)
-                            menuExpanded = false
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
+private data class ShelfManagementMenu(val shelfName: String, val held: Boolean = false)
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)

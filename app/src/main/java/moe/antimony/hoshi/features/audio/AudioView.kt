@@ -10,18 +10,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -33,10 +31,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,11 +48,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import moe.antimony.hoshi.LocalHoshiUiDependencies
 import moe.antimony.hoshi.R
@@ -68,11 +70,19 @@ import moe.antimony.hoshi.importing.OpenDocumentContent
 import moe.antimony.hoshi.ui.ErrorDetailsText
 import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.HoshiBlockingProgressOverlay
+import moe.antimony.hoshi.ui.ReorderDragHandle
+import moe.antimony.hoshi.ui.ReorderableGroup
+import moe.antimony.hoshi.ui.ReorderableLazyColumn
+import moe.antimony.hoshi.ui.ReorderableListGeometry
 import moe.antimony.hoshi.ui.UiText
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.hoshiSingleLineTextFieldLineLimits
 import moe.antimony.hoshi.ui.hoshiTextFieldCursorBrush
 import moe.antimony.hoshi.ui.rememberSyncedTextFieldState
+import moe.antimony.hoshi.ui.reorderableItemShape
+import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
+import moe.antimony.hoshi.ui.theme.hoshiSurfaces
+import moe.antimony.hoshi.ui.withErrorDetails
 import moe.antimony.hoshi.ui.HoshiButton as Button
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -92,6 +102,8 @@ fun AudioSettingsView(
     var nameInput by remember { mutableStateOf("") }
     var urlInput by remember { mutableStateOf("") }
     var showImportOptions by rememberSaveable { mutableStateOf(false) }
+    var pendingOnlineOrder by remember { mutableStateOf<OnlineSourceOrderChange?>(null) }
+    var onlineOrderError by remember { mutableStateOf<UiText?>(null) }
     val copyPicker = rememberLauncherForActivityResult(FileImportContent()) { uri ->
         uri?.let { localAudio.importDatabase(it, LocalAudioImportMode.Copy) }
     }
@@ -99,18 +111,10 @@ fun AudioSettingsView(
         uri?.let { localAudio.importDatabase(it, LocalAudioImportMode.Link) }
     }
 
-    fun save(next: AudioSettings) {
+    fun save(transform: (AudioSettings) -> AudioSettings) {
         scope.launch {
-            audioSettingsRepository.update { next }
+            audioSettingsRepository.update(transform)
         }
-    }
-
-    fun moveSource(settings: AudioSettings, from: Int, to: Int) {
-        val sources = settings.audioSources.toMutableList()
-        if (from !in sources.indices || to !in sources.indices) return
-        val source = sources.removeAt(from)
-        sources.add(to, source)
-        save(settings.copy(audioSources = sources))
     }
 
     val colorScheme = MaterialTheme.colorScheme
@@ -121,153 +125,222 @@ fun AudioSettingsView(
         onRetry = settingsLoader.retry,
         modifier = modifier,
     ) { innerPadding, loadedSettings ->
+        val storedOrder = loadedSettings.onlineSources.map { it.url }
+        val pendingOrder = pendingOnlineOrder?.takeIf { it.original == storedOrder }
+        val onlineSources = if (pendingOrder == null) loadedSettings.onlineSources else {
+            loadedSettings.withReorderedOnlineSources(pendingOrder.original, pendingOrder.requested).onlineSources
+        }
+        LaunchedEffect(storedOrder) {
+            if (pendingOnlineOrder?.original != storedOrder) pendingOnlineOrder = null
+        }
+        val onlineGroup = ReorderableGroup(
+            id = "online-audio-sources",
+            items = onlineSources,
+            itemKey = { it.url },
+            enabled = pendingOrder == null && localState.importMode == null,
+            rowHeight = AudioSourceRowHeight,
+            verticalPadding = AudioSourceRowPadding,
+            onMove = { from, to ->
+                val change = OnlineSourceOrderChange(storedOrder, ReorderableListGeometry.previewOrder(storedOrder, from, to))
+                pendingOnlineOrder = change
+                onlineOrderError = null
+                scope.launch {
+                    try {
+                        var accepted = false
+                        audioSettingsRepository.update { current ->
+                            val reordered = current.withReorderedOnlineSources(change.original, change.requested)
+                            accepted = reordered !== current
+                            reordered
+                        }
+                        if (!accepted && pendingOnlineOrder === change) pendingOnlineOrder = null
+                    } catch (cancelled: CancellationException) {
+                        if (pendingOnlineOrder === change) pendingOnlineOrder = null
+                        throw cancelled
+                    } catch (error: Exception) {
+                        if (pendingOnlineOrder === change) pendingOnlineOrder = null
+                        onlineOrderError = UiText.Resource(R.string.audio_source_order_save_failed).withErrorDetails(error)
+                    }
+                }
+            },
+        ) { source, handle, longPress, lifted, reordering ->
+            AudioSourceRow(
+                title = audioSourceName(source),
+                supportingText = source.url.takeUnless { source.isDefault },
+                enabled = source.isEnabled,
+                controlsEnabled = !reordering,
+                reorderable = onlineSources.size > 1,
+                handle = handle,
+                longPress = longPress,
+                lifted = lifted,
+                onEnabledChange = { enabled -> save { it.withAudioSourceEnabled(source, enabled) } },
+                onDelete = if (source.isDefault) null else {
+                    {
+                        save { current ->
+                            current.copy(audioSources = current.audioSources.filterNot {
+                                it.url == source.url && !it.isDefault && !it.isBuiltInLocalAudioSource
+                            })
+                        }
+                    }
+                },
+            )
+        }
+        val localGroup = if (loadedSettings.enableLocalAudio) {
+            localAudioSourceGroup(localState, localAudio::setSourceOrder, localAudio::setSourceEnabled)
+        } else null
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            LazyColumn(
+            ReorderableLazyColumn(
+                groups = listOfNotNull(onlineGroup, localGroup),
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 16.dp),
                 contentPadding = PaddingValues(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
+            ) { reorder ->
                 item {
                     SectionTitle(stringResource(R.string.audio_sources))
-                    GroupCard {
-                        loadedSettings.audioSources.forEachIndexed { index, source ->
+                    loadedSettings.audioSources.firstOrNull { it.isBuiltInLocalAudioSource }?.let { source ->
+                        Box(Modifier.padding(vertical = AudioSourceRowPadding)) {
                             AudioSourceRow(
-                                source = source,
-                                canDelete = !source.isDefault && !source.isBuiltInLocalAudioSource,
-                                canMoveUp = index > 0,
-                                canMoveDown = index < loadedSettings.audioSources.lastIndex,
+                                title = audioSourceName(source),
+                                enabled = source.isEnabled,
                                 onEnabledChange = { enabled ->
-                                    save(loadedSettings.withAudioSourceEnabled(source, enabled))
+                                    save { it.withAudioSourceEnabled(source, enabled) }
                                 },
-                                onDelete = {
-                                    save(loadedSettings.copy(audioSources = loadedSettings.audioSources.filterIndexed { sourceIndex, _ -> sourceIndex != index }))
-                                },
-                                onMoveUp = { moveSource(loadedSettings, index, index - 1) },
-                                onMoveDown = { moveSource(loadedSettings, index, index + 1) },
                             )
-                            if (index < loadedSettings.audioSources.lastIndex) GroupDivider()
                         }
                     }
+                    onlineOrderError?.let { AudioSettingsError(it) }
                 }
+                with(reorder) { reorderableItems(onlineGroup) }
                 item {
-                    SectionTitle(stringResource(R.string.audio_add_source))
-                    GroupCard {
-                        TextInputRow(label = stringResource(R.string.audio_name), value = nameInput, onValueChange = { nameInput = it })
-                        GroupDivider()
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(modifier = Modifier.weight(1f)) {
-                                TextInputRowContent(
-                                    label = stringResource(R.string.audio_url),
-                                    value = urlInput,
-                                    onValueChange = { urlInput = it },
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    save(loadedSettings.addSource(AudioSource(name = nameInput.trim(), url = urlInput.trim())))
-                                    nameInput = ""
-                                    urlInput = ""
-                                },
-                                enabled = nameInput.isNotBlank() && urlInput.isNotBlank(),
+                    Column(Modifier.padding(top = 18.dp)) {
+                        SectionTitle(stringResource(R.string.audio_add_source))
+                        GroupCard {
+                            TextInputRow(label = stringResource(R.string.audio_name), value = nameInput, onValueChange = { nameInput = it })
+                            GroupDivider()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.audio_add_source))
+                                Box(modifier = Modifier.weight(1f)) {
+                                    TextInputRowContent(
+                                        label = stringResource(R.string.audio_url),
+                                        value = urlInput,
+                                        onValueChange = { urlInput = it },
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        val source = AudioSource(name = nameInput.trim(), url = urlInput.trim())
+                                        save { it.addSource(source) }
+                                        nameInput = ""
+                                        urlInput = ""
+                                    },
+                                    enabled = nameInput.isNotBlank() && urlInput.isNotBlank(),
+                                ) {
+                                    Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.audio_add_source))
+                                }
                             }
                         }
+                        Text(
+                            text = stringResource(R.string.audio_yomitan_json_supported),
+                            color = colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(start = 16.dp, top = 8.dp),
+                        )
                     }
-                    Text(
-                        text = stringResource(R.string.audio_yomitan_json_supported),
-                        color = colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(start = 16.dp, top = 8.dp),
-                    )
                 }
                 item {
-                    GroupCard {
-                        ListItem(
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            headlineContent = { Text(stringResource(R.string.audio_auto_play_on_lookup)) },
-                            trailingContent = {
-                                Switch(
-                                    checked = loadedSettings.enableAutoplay,
-                                    onCheckedChange = { save(loadedSettings.copy(enableAutoplay = it)) },
-                                )
-                            },
-                        )
-                        GroupDivider()
-                        ListItem(
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            headlineContent = { Text(stringResource(R.string.audio_background_audio)) },
-                            supportingContent = {
-                                SingleChoiceSegmentedButtonRow(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 8.dp),
-                                ) {
-                                    AudioPlaybackMode.entries.forEachIndexed { index, mode ->
-                                        SegmentedButton(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(58.dp),
-                                            selected = loadedSettings.playbackMode == mode,
-                                            onClick = { save(loadedSettings.copy(playbackMode = mode)) },
-                                            shape = SegmentedButtonDefaults.itemShape(index, AudioPlaybackMode.entries.size),
-                                            icon = {},
-                                        ) {
-                                            Text(stringResource(mode.labelRes))
+                    Box(Modifier.padding(top = 18.dp)) {
+                        GroupCard {
+                            ListItem(
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                headlineContent = { Text(stringResource(R.string.audio_auto_play_on_lookup)) },
+                                trailingContent = {
+                                    Switch(
+                                        checked = loadedSettings.enableAutoplay,
+                                        onCheckedChange = { enabled -> save { it.copy(enableAutoplay = enabled) } },
+                                    )
+                                },
+                            )
+                            GroupDivider()
+                            ListItem(
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                headlineContent = { Text(stringResource(R.string.audio_background_audio)) },
+                                supportingContent = {
+                                    SingleChoiceSegmentedButtonRow(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 8.dp),
+                                    ) {
+                                        AudioPlaybackMode.entries.forEachIndexed { index, mode ->
+                                            SegmentedButton(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(58.dp),
+                                                selected = loadedSettings.playbackMode == mode,
+                                                onClick = { save { it.copy(playbackMode = mode) } },
+                                                shape = SegmentedButtonDefaults.itemShape(index, AudioPlaybackMode.entries.size),
+                                                icon = {},
+                                            ) {
+                                                Text(stringResource(mode.labelRes))
+                                            }
                                         }
                                     }
-                                }
-                            },
-                        )
+                                },
+                            )
+                        }
                     }
                 }
                 item {
-                    SectionTitle(stringResource(R.string.audio_local_audio))
-                    GroupCard {
-                        ListItem(
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            headlineContent = { Text(stringResource(R.string.action_enable)) },
-                            trailingContent = {
-                                Switch(
-                                    checked = loadedSettings.enableLocalAudio,
-                                    onCheckedChange = { save(loadedSettings.withLocalAudioEnabled(it)) },
-                                )
-                            },
-                        )
-                        if (loadedSettings.enableLocalAudio) {
-                            localState.operationError?.let { error ->
+                    Column(Modifier.padding(top = 18.dp)) {
+                        SectionTitle(stringResource(R.string.audio_local_audio))
+                        GroupCard {
+                            ListItem(
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                headlineContent = { Text(stringResource(R.string.action_enable)) },
+                                trailingContent = {
+                                    Switch(
+                                        checked = loadedSettings.enableLocalAudio,
+                                        onCheckedChange = { enabled -> save { it.withLocalAudioEnabled(enabled) } },
+                                    )
+                                },
+                            )
+                            if (loadedSettings.enableLocalAudio) {
+                                localState.operationError?.let { error ->
+                                    GroupDivider()
+                                    AudioSettingsError(error)
+                                }
                                 GroupDivider()
-                                LocalAudioError(error)
-                            }
-                            GroupDivider()
-                            SettingsContent(
-                                state = localState.database,
-                                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                onRetry = localAudio::refresh,
-                            ) { database ->
-                                LocalAudioDatabaseSettings(
-                                    database = database,
-                                    state = localState,
-                                    onSelect = { showImportOptions = true },
-                                    onDelete = localAudio::deleteDatabase,
-                                    onDeleteRetainedCopy = localAudio::deleteRetainedPrivateDatabase,
-                                    onMoveSource = localAudio::moveSource,
-                                    onSourceEnabled = localAudio::setSourceEnabled,
-                                )
+                                SettingsContent(
+                                    state = localState.database,
+                                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                    onRetry = localAudio::refresh,
+                                ) { database ->
+                                    LocalAudioDatabaseSettings(
+                                        database = database,
+                                        state = localState,
+                                        onSelect = { showImportOptions = true },
+                                        onDelete = localAudio::deleteDatabase,
+                                        onDeleteRetainedCopy = localAudio::deleteRetainedPrivateDatabase,
+                                    )
+                                }
                             }
                         }
                     }
+                }
+                if (localGroup != null) {
+                    item {
+                        Box(Modifier.padding(top = 12.dp)) {
+                            SectionTitle(stringResource(R.string.audio_local_source_order))
+                        }
+                    }
+                    with(reorder) { reorderableItems(localGroup) }
                 }
             }
             localState.importMode?.let { mode ->
@@ -335,8 +408,6 @@ internal fun LocalAudioDatabaseSettings(
     onSelect: () -> Unit,
     onDelete: () -> Unit,
     onDeleteRetainedCopy: () -> Unit,
-    onMoveSource: (String, Int) -> Unit,
-    onSourceEnabled: (String, Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val availableDatabase = database?.takeUnless { it.isExternal && state.readError != null }
@@ -371,7 +442,7 @@ internal fun LocalAudioDatabaseSettings(
     }
     listOfNotNull(state.readError, state.source.errorMessage).forEach { error ->
         GroupDivider()
-        LocalAudioError(error)
+        AudioSettingsError(error)
     }
     if (state.hasRetainedPrivateDatabase) {
         GroupDivider()
@@ -386,110 +457,100 @@ internal fun LocalAudioDatabaseSettings(
             },
         )
     }
-    state.source.config?.takeIf { it.sourceOrder.isNotEmpty() }?.let { config ->
-        val sources = config.sourceOrder
-        GroupDivider()
-        ListItem(
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            headlineContent = { Text(stringResource(R.string.audio_local_source_order)) },
-            supportingContent = {
-                Column {
-                    sources.forEachIndexed { index, source ->
-                        LocalAudioSourceOrderRow(
-                            source = source,
-                            enabled = source !in config.disabledSources,
-                            controlsEnabled = !state.isBusy,
-                            canMoveUp = index > 0,
-                            canMoveDown = index < sources.lastIndex,
-                            onEnabledChange = { onSourceEnabled(source, it) },
-                            onMoveUp = { onMoveSource(source, -1) },
-                            onMoveDown = { onMoveSource(source, 1) },
-                        )
-                    }
-                }
-            },
-        )
-    }
 }
 
 @Composable
-private fun LocalAudioError(error: UiText) {
+private fun AudioSettingsError(error: UiText) {
     ErrorDetailsText(error.asString(), modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+}
+
+internal fun localAudioSourceGroup(
+    state: LocalAudioSettingsState,
+    onReorderSources: (generation: String, expectedOrder: List<String>, sourceOrder: List<String>) -> Unit,
+    onSourceEnabled: (String, Boolean) -> Unit,
+): ReorderableGroup<String>? {
+    val database = state.databaseInfo ?: return null
+    val config = state.source.config?.takeIf { it.sourceOrder.isNotEmpty() } ?: return null
+    return ReorderableGroup(
+        id = "local-audio-sources:${database.generation}",
+        items = config.sourceOrder,
+        itemKey = { it },
+        enabled = !state.isBusy,
+        rowHeight = AudioSourceRowHeight,
+        verticalPadding = AudioSourceRowPadding,
+        onMove = { from, to ->
+            val order = ReorderableListGeometry.previewOrder(config.sourceOrder, from, to)
+            onReorderSources(database.generation, config.sourceOrder, order)
+        },
+    ) { source, handle, longPress, lifted, reordering ->
+        AudioSourceRow(
+            title = source,
+            enabled = source !in config.disabledSources,
+            controlsEnabled = !state.isBusy && !reordering,
+            reorderable = config.sourceOrder.size > 1,
+            handle = handle,
+            longPress = longPress,
+            lifted = lifted,
+            onEnabledChange = { enabled -> onSourceEnabled(source, enabled) },
+        )
+    }
 }
 
 @Composable
 private fun AudioSourceRow(
-    source: AudioSource,
-    canDelete: Boolean,
-    canMoveUp: Boolean,
-    canMoveDown: Boolean,
-    onEnabledChange: (Boolean) -> Unit,
-    onDelete: () -> Unit,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
-) {
-    ListItem(
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        headlineContent = { Text(audioSourceName(source), maxLines = 1) },
-        supportingContent = {
-            if (!source.isDefault && !source.isBuiltInLocalAudioSource) {
-                Text(source.url, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        },
-        trailingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onMoveUp, enabled = canMoveUp) {
-                    Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(R.string.audio_move_source_up))
-                }
-                IconButton(onClick = onMoveDown, enabled = canMoveDown) {
-                    Icon(Icons.Rounded.ArrowDownward, contentDescription = stringResource(R.string.audio_move_source_down))
-                }
-                if (canDelete) {
-                    IconButton(onClick = onDelete) {
-                        Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.audio_delete_source))
-                    }
-                }
-                Switch(checked = source.isEnabled, onCheckedChange = onEnabledChange)
-            }
-        },
-    )
-}
-
-@Composable
-private fun LocalAudioSourceOrderRow(
-    source: String,
+    title: String,
     enabled: Boolean,
-    controlsEnabled: Boolean,
-    canMoveUp: Boolean,
-    canMoveDown: Boolean,
     onEnabledChange: (Boolean) -> Unit,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
+    supportingText: String? = null,
+    onDelete: (() -> Unit)? = null,
+    controlsEnabled: Boolean = true,
+    reorderable: Boolean = false,
+    handle: Modifier = Modifier,
+    longPress: Modifier = Modifier,
+    lifted: Boolean = false,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Surface(
+        shape = reorderableItemShape,
+        color = if (lifted) Color.Transparent else hoshiSurfaces.group,
+        border = if (lifted) null else hoshiContainerBorder(),
     ) {
-        Text(
-            text = source,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-        )
-        IconButton(onClick = onMoveUp, enabled = controlsEnabled && canMoveUp) {
-            Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(R.string.audio_move_local_source_up))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(AudioSourceRowHeight)
+                .padding(start = if (reorderable) 0.dp else 16.dp, end = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (reorderable) ReorderDragHandle(stringResource(R.string.action_reorder), handle, lifted)
+            Column(
+                modifier = Modifier.weight(1f).fillMaxHeight().then(longPress),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (supportingText != null) {
+                    Text(
+                        text = supportingText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (onDelete != null) {
+                IconButton(onClick = onDelete, enabled = controlsEnabled) {
+                    Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.audio_delete_source))
+                }
+            }
+            Switch(checked = enabled, onCheckedChange = onEnabledChange, enabled = controlsEnabled)
         }
-        IconButton(onClick = onMoveDown, enabled = controlsEnabled && canMoveDown) {
-            Icon(Icons.Rounded.ArrowDownward, contentDescription = stringResource(R.string.audio_move_local_source_down))
-        }
-        Switch(
-            checked = enabled,
-            onCheckedChange = onEnabledChange,
-            enabled = controlsEnabled,
-        )
     }
 }
+
+private data class OnlineSourceOrderChange(val original: List<String>, val requested: List<String>)
+
+private val AudioSourceRowHeight = 72.dp
+private val AudioSourceRowPadding = 4.dp
 
 @Composable
 private fun TextInputRow(label: String, value: String, onValueChange: (String) -> Unit) {

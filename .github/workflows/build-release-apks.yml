@@ -47,6 +47,7 @@ jobs:
       build_id: ${{ steps.checkout_info.outputs.build_id }}
       built_at: ${{ steps.assets.outputs.built_at }}
     env:
+      BUILD_TOOLS_VERSION: "37.0.0"
       CMAKE_VERSION: "3.31.6"
       NDK_VERSION: "29.0.14206865"
       HOSHI_GOOGLE_CLIENT_ID_RELEASE: ${{ secrets.HOSHI_GOOGLE_CLIENT_ID_RELEASE }}
@@ -98,8 +99,8 @@ jobs:
         run: |
           set -euo pipefail
           sdkmanager \
-            "platforms;android-36.1" \
-            "build-tools;36.0.0" \
+            "platforms;android-37.1" \
+            "build-tools;${BUILD_TOOLS_VERSION}" \
             "cmake;${CMAKE_VERSION}" \
             "ndk;${NDK_VERSION}"
           ndk_home="${ANDROID_HOME}/ndk/${NDK_VERSION}"
@@ -148,7 +149,7 @@ jobs:
           COMMIT_SHA: ${{ steps.checkout_info.outputs.commit_sha }}
         run: |
           set -euo pipefail
-          build_tools="${ANDROID_HOME}/build-tools/36.0.0"
+          build_tools="${ANDROID_HOME}/build-tools/${BUILD_TOOLS_VERSION}"
           version_args=()
           if [[ -n "$VERSION_NAME" || -n "$VERSION_CODE" ]]; then
             [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]

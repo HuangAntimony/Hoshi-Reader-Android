@@ -50,8 +50,8 @@ jobs:
         run: |
           set -euo pipefail
           sdkmanager \
-            "platforms;android-36.1" \
-            "build-tools;36.0.0" \
+            "platforms;android-37.1" \
+            "build-tools;37.0.0" \
             "cmake;${CMAKE_VERSION}" \
             "ndk;${NDK_VERSION}"
           ndk_home="${ANDROID_HOME}/ndk/${NDK_VERSION}"

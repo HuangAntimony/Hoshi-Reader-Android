@@ -32,17 +32,43 @@ class BookStatisticsStoreTest {
         val store = repository.statisticsStore
         val active = repository.createBookDirectory("book")
         repository.saveMetadata(active, BookMetadata("active", "Book", folder = "book", lastAccess = 0.0))
+        repository.setSeriesVolume(BookEntry(active, repository.loadMetadata(active)!!), "")
+        repository.updateSeriesLibrary { it.copy(assignments = mapOf("active" to "manual:series")) }
         val archive = files.resolve("Books/statistics_archive/book").apply { mkdirs() }
         repository.saveMetadata(archive, BookMetadata("archived", "Book", folder = "book", lastAccess = 0.0))
         store.applySessions(active, mapOf("same" to Timestamped(10, ReadingSession(0, 1, 20))))
         store.applySessions(archive, mapOf("same" to Timestamped(10, ReadingSession(0, 1, 10))))
         repository.deleteBook(active)
         assertEquals(20, store.loadSessions(archive).getValue("same").value!!.charactersRead)
+        val archivedBook = requireNotNull(repository.loadMetadata(archive))
+        assertNotEquals("active", archivedBook.id)
+        assertEquals("active", archivedBook.seriesMembershipKey)
         val restored = repository.createBookDirectory("book")
+        repository.saveMetadata(restored, BookMetadata("reimported", "Book", folder = "book", lastAccess = 0.0))
         store.applySessions(restored, mapOf("same" to Timestamped(10, ReadingSession(0, 1, 30))))
         store.restore("book")
         assertEquals(30, store.loadSessions(restored).getValue("same").value!!.charactersRead)
+        val restoredBook = requireNotNull(repository.loadMetadata(restored))
+        assertEquals("reimported", restoredBook.id)
+        assertEquals("manual:series", repository.loadSeriesLibrary().assignments[restoredBook.seriesMembershipKey])
+        assertEquals("", restoredBook.seriesVolumeOverride)
         assertFalse(archive.exists())
+    }
+
+    @Test fun coalescingAnArchivePreservesAnActiveBooksExplicitNoSeriesChoice() = runBlocking {
+        val files = temporary.newFolder()
+        val repository = BookRepository(files)
+        val root = repository.createBookDirectory("book")
+        val active = BookMetadata("active", "Book", folder = "book", lastAccess = 0.0)
+        repository.saveMetadata(root, active)
+        val archive = files.resolve("Books/statistics_archive/book").apply { mkdirs() }
+        repository.saveMetadata(archive, active.copy(id = "archived"))
+        repository.updateSeriesLibrary { it.copy(assignments = mapOf("active" to "", "archived" to "manual:older")) }
+
+        repository.statisticsStore.restore("book")
+
+        val result = requireNotNull(repository.loadMetadata(root))
+        assertEquals("", repository.loadSeriesLibrary().assignments[result.seriesMembershipKey])
     }
 
     @Test fun failedRestoreKeepsArchiveAndExistingActiveFile() = runBlocking {

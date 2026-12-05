@@ -11,6 +11,8 @@ import moe.antimony.hoshi.epub.EpubArchiveExtractor
 import moe.antimony.hoshi.epub.EpubBookParser
 import moe.antimony.hoshi.epub.ReadingStatistics
 import moe.antimony.hoshi.epub.SasayakiPlaybackData
+import moe.antimony.hoshi.epub.SeriesLibrary
+import moe.antimony.hoshi.epub.StoredSeries
 import moe.antimony.hoshi.epub.writeMinimalExtractedEpub
 import moe.antimony.hoshi.profiles.ProfileRepository
 import org.junit.Assert.assertEquals
@@ -32,6 +34,63 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 class HoshiBackupRepositoryTest {
+    @Test
+    fun bookBackupRoundTripsSeriesWithoutReservingAnyBookName() = runBlocking {
+        val source = Files.createTempDirectory("hoshi-series-backup").toFile()
+        val target = Files.createTempDirectory("hoshi-series-restore").toFile()
+        try {
+            val repository = BookRepository(source)
+            val names = listOf("Bookshelf", ".hoshi", "series_library.json", "bookshelf_series.json")
+            for (name in names) {
+                val folder = repository.createBookDirectoryForImportedTitle(name)
+                repository.saveMetadata(folder, BookMetadata(name, title = name, lastAccess = 0.0))
+            }
+            val series = SeriesLibrary(series = mapOf("manual:first" to StoredSeries("First")),
+                assignments = mapOf("Bookshelf" to "manual:first", ".hoshi" to ""))
+            repository.updateSeriesLibrary { series }
+
+            val output = ByteArrayOutputStream()
+            HoshiBackupRepository(source).exportBooks(output)
+            HoshiBackupRepository(target).restoreBooks(ByteArrayInputStream(output.toByteArray()))
+
+            val restored = BookRepository(target)
+            for (name in names) assertEquals(name, restored.loadMetadata(target.resolve("Books/$name"))?.title)
+            assertEquals(series, restored.loadSeriesLibrary())
+            restored.deleteBook(target.resolve("Books/.hoshi"))
+            assertEquals(series, restored.loadSeriesLibrary())
+        } finally {
+            source.deleteRecursively()
+            target.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun invalidOrDuplicateSeriesRecordsLeaveExistingLibraryIntact() = runBlocking {
+        val files = Files.createTempDirectory("hoshi-invalid-series-restore").toFile()
+        try {
+            val books = BookRepository(files)
+            val book = books.createBookDirectory("original")
+            books.saveMetadata(book, BookMetadata("id", title = "Original", lastAccess = 0.0))
+            val library = SeriesLibrary(assignments = mapOf("id" to ""))
+            books.updateSeriesLibrary { library }
+            for (records in listOf(listOf("broken json"), listOf("{}", "{}"))) {
+                val bytes = ByteArrayOutputStream()
+                ZipOutputStream(bytes).use { zip ->
+                    records.forEachIndexed { index, payload ->
+                        zip.putNextEntry(ZipEntry("series-$index.json").apply { comment = "moe.antimony.hoshi.bookshelf.series.v1" })
+                        zip.write(payload.toByteArray())
+                        zip.closeEntry()
+                    }
+                }
+                assertTrue(runCatching { HoshiBackupRepository(files).restoreBooks(bytes.toByteArray().inputStream()) }.isFailure)
+                assertEquals(library, books.loadSeriesLibrary())
+                assertEquals("Original", books.loadMetadata(book)?.title)
+            }
+        } finally {
+            files.deleteRecursively()
+        }
+    }
+
     @Test
     fun archivedStatisticsRoundTripThroughFullBooksBackup() = runBlocking {
         val source = Files.createTempDirectory("hoshi-statistics-archive-backup").toFile()
@@ -109,14 +168,17 @@ class HoshiBackupRepositoryTest {
             file.parentFile?.mkdirs()
             file.writeText("""{"id":"old"}""")
         }
+        BookRepository(filesDir).updateSeriesLibrary { it.copy(assignments = mapOf("old" to "")) }
         val archive = zipBytes(
             "shelves.json" to """[{"name":"Restored","bookIds":["new"]}]""".toByteArray(),
+            "series_names.json" to """{"inferred":"Legacy alias"}""".toByteArray(),
             "new/metadata.json" to """{"id":"new"}""".toByteArray(),
         )
 
         HoshiBackupRepository(filesDir).restoreBooks(ByteArrayInputStream(archive))
 
         assertFalse(booksDir.resolve("old/metadata.json").exists())
+        assertEquals(SeriesLibrary(names = mapOf("inferred" to "Legacy alias")), BookRepository(filesDir).loadSeriesLibrary())
         assertEquals("""[{"name":"Restored","bookIds":["new"]}]""", booksDir.resolve("shelves.json").readText())
         assertEquals("""{"id":"new"}""", booksDir.resolve("new/metadata.json").readText())
     }

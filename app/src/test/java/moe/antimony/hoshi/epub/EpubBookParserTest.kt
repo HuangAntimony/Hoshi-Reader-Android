@@ -127,13 +127,56 @@ class EpubBookParserTest {
     }
 
     @Test
-    fun parsesAndTrimsFirstPackageAuthor() {
+    fun fallsBackToFirstCreatorWhenNoCreatorIsTaggedAsAuthor() {
         val root = tempFolder.newFolder("authored-book")
-        writeMinimalExtractedEpub(root, author = "  Jane Doe  ")
+        writeMinimalExtractedEpub(
+            root,
+            author = "  Jane Doe  ",
+            additionalMetadata = """
+                <dc:creator>Second creator</dc:creator>
+                <dc:contributor id="editor">Contributor</dc:contributor>
+                <meta refines="#editor" property="role" scheme="marc:relators">aut</meta>
+            """.trimIndent(),
+        )
 
         val book = parser().parse(root)
 
         assertEquals("Jane Doe", book.author)
+    }
+
+    @Test
+    fun prefersTaggedAuthorOverEarlierIllustratorInEpub2() {
+        val root = tempFolder.newFolder("epub2-author")
+        writeMinimalExtractedEpub(
+            root,
+            coverProperties = null,
+            additionalMetadata = """
+                <dc:creator xmlns:opf="http://www.idpf.org/2007/opf" opf:role="ill">Illustrator</dc:creator>
+                <dc:creator xmlns:opf="http://www.idpf.org/2007/opf" opf:role="aut">Author</dc:creator>
+            """.trimIndent(),
+            epubVersion = "2.0",
+        )
+
+        assertEquals("Author", parser().parse(root).author)
+    }
+
+    @Test
+    fun usesFirstCreatorWithAnyAuthorRoleInEpub3() {
+        val root = tempFolder.newFolder("epub3-author")
+        writeMinimalExtractedEpub(
+            root,
+            additionalMetadata = """
+                <dc:creator id="illustrator">Illustrator</dc:creator>
+                <dc:creator id="first-author">First author</dc:creator>
+                <dc:creator id="second-author">Second author</dc:creator>
+                <meta refines="#illustrator" property="role" scheme="marc:relators">ill</meta>
+                <meta refines="#second-author" property="role" scheme="marc:relators">aut</meta>
+                <meta refines="#first-author" property="role" scheme="marc:relators">ill</meta>
+                <meta refines="#first-author" property="role" scheme="marc:relators">aut</meta>
+            """.trimIndent(),
+        )
+
+        assertEquals("First author", parser().parse(root).author)
     }
 
     @Test

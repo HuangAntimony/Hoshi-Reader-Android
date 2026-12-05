@@ -323,6 +323,41 @@ class BookCoverThumbnailStoreTest {
     }
 
     @Test
+    fun cacheInventoryIsReusedUntilWritesExhaustTheMeasuredSpace() = runBlocking {
+        var scans = 0
+        val cache = object : File(temporaryFolder.newFolder("cache").path) {
+            override fun listFiles(): Array<File>? {
+                scans++
+                return super.listFiles()
+            }
+        }
+        val oldest = cache.resolve("old.webp").apply {
+            writeText("older")
+            setLastModified(1_000)
+        }
+        val store = store(
+            encoder = BookCoverThumbnailEncoder { source, output, _ ->
+                source.copyTo(output)
+                true
+            },
+            maxDiskBytes = 16,
+            cacheDirectory = cache,
+        )
+        suspend fun generate(name: String): File =
+            requireNotNull(store.thumbnail(sourceFile(name, "book").toBookCoverSource(), 256))
+
+        val first = generate("first.jpg")
+        val second = generate("second.jpg")
+        assertEquals(1, scans)
+        assertTrue(oldest.exists())
+
+        val third = generate("third.jpg")
+        assertEquals(2, scans)
+        assertFalse(oldest.exists())
+        assertTrue(listOf(first, second, third).all(File::exists))
+    }
+
+    @Test
     fun memoryCacheKeyKeepsThumbnailBucketsIndependent() {
         val source = BookCoverSource(path = "/cover.jpg", cacheKey = "fingerprint")
 
@@ -345,9 +380,10 @@ class BookCoverThumbnailStoreTest {
         elapsedRealtimeMillis: () -> Long = { 0L },
         transientRetryDelayMillis: Long = 30_000L,
         inputStreamProvider: (File) -> java.io.InputStream = File::inputStream,
+        cacheDirectory: File = temporaryFolder.root.resolve("thumbnails"),
     ): BookCoverThumbnailStore =
         BookCoverThumbnailStore(
-            cacheDirectory = temporaryFolder.root.resolve("thumbnails"),
+            cacheDirectory = cacheDirectory,
             encoder = encoder,
             ioDispatcher = Dispatchers.IO,
             maxDiskBytes = maxDiskBytes,

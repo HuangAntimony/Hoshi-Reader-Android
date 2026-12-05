@@ -211,6 +211,25 @@ class BookRepositoryDataSourceTest {
     }
 
     @Test
+    fun scopedImportsPersistMembershipAndKeepBooksWhenTheDestinationDisappears() = runBlocking {
+        val repository = BookRepository(Files.createTempDirectory("hoshi-import-shelf").toFile())
+        val root = repository.createBookDirectory("Book")
+        val metadata = BookMetadata("book", "Book", folder = root.name, lastAccess = 1.0)
+        repository.saveMetadata(root, metadata)
+        repository.saveShelves(listOf(BookShelf("Old", listOf("book")), BookShelf("Café", emptyList())))
+        assertTrue(repository.saveImportedMetadata(root, metadata, "Cafe\u0301"))
+        val expected = listOf(BookShelf("Old", emptyList()), BookShelf("Café", listOf("book")))
+        assertEquals(expected, repository.loadShelves())
+
+        val other = repository.createBookDirectory("Other")
+        val otherBook = metadata.copy(id = "other", folder = other.name)
+        assertFalse(repository.saveImportedMetadata(other, otherBook, "Removed"))
+        assertEquals(otherBook, repository.loadMetadata(other))
+        assertTrue(repository.saveImportedMetadata(root, metadata, null))
+        assertEquals(expected, repository.loadShelves())
+    }
+
+    @Test
     fun deletingBookRemovesItFromAllShelves() = runBlocking {
         val repository = BookRepository(Files.createTempDirectory("hoshi-book-shelves-delete").toFile())
         val keep = repository.createBookDirectory("keep")

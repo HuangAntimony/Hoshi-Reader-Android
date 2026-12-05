@@ -5,19 +5,40 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import java.nio.file.attribute.FileTime
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.BookEntry
+import moe.antimony.hoshi.epub.BookEpubFile
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookReadingState
+import moe.antimony.hoshi.epub.SeriesLibrary
+import moe.antimony.hoshi.features.sync.SyncProvider
+import moe.antimony.hoshi.features.sync.Timestamped
 import moe.antimony.hoshi.features.sync.SyncSettings
+import moe.antimony.hoshi.profiles.HoshiProfile
 import moe.antimony.hoshi.profiles.ProfileState
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -35,11 +56,19 @@ class BookReadActionsTest {
     private var unreadCandidate by mutableStateOf<BookEntry?>(null)
     private var confirmed = 0
     private var markedRead = 0
+    private val moved = mutableListOf<String?>()
+    private val assigned = mutableListOf<String?>()
+    private var exported = 0
 
     @Test fun menuUsesStoredCapabilitiesForLocalAndCloudBooks() {
         setContent()
         assertMainMenu()
-        compose.onNodeWithText(context.getString(R.string.bookshelf_mark)).performClick()
+        val mark = compose.onNodeWithText(context.getString(R.string.bookshelf_mark))
+        mark.performClick()
+        compose.onNodeWithText(context.getString(R.string.bookshelf_read)).assertIsDisplayed()
+        androidx.test.espresso.Espresso.pressBack()
+        assertMainMenu()
+        mark.performClick()
         val cases = listOf(
             null to BookReadingState(0.0, true, false),
             "book.epub" to BookReadingState(0.5, false, true),
@@ -59,6 +88,175 @@ class BookReadActionsTest {
         assertMainMenu()
     }
 
+    @Test fun singleSeriesEditorShowsTheAliasAndSavesVolumeIndependently() {
+        entry = entry.copy(metadata = entry.metadata.copy(title = "作品 第1巻", author = "著者", seriesVolumeOverride = "9"))
+        val second = BookEntry(File("second"), BookMetadata("second", "作品 第2巻", lastAccess = 0.0, author = "著者"))
+        val original = resolveBookSeries(listOf(entry, second))
+        val key = original.groups.single().key
+        var library by mutableStateOf(SeriesLibrary(names = mapOf(key to "B"))
+            .assignBooks(setOf(entry.metadata.seriesMembershipKey), SeriesChoice.Existing(key), original))
+        val seriesWrites = mutableListOf<SeriesChoice>()
+        val volumeWrites = mutableListOf<String?>()
+        lateinit var finishVolumeWrite: (Boolean) -> Unit
+        compose.setContent {
+            val books = listOf(entry, second)
+            val catalog = resolveBookSeries(books, library)
+            MaterialTheme {
+                BookSeriesEditDialog(entry, catalog, library, onSetSeries = { choice ->
+                    seriesWrites += choice
+                    library = library.assignBooks(setOf(entry.metadata.seriesMembershipKey), choice, catalog)
+                }, onSaveVolume = { volume, done ->
+                    finishVolumeWrite = { success ->
+                        if (success) {
+                            volumeWrites += volume
+                            entry = entry.copy(metadata = entry.metadata.copy(seriesVolumeOverride = volume))
+                        }
+                        done(success)
+                    }
+                }, onDismiss = {})
+            }
+        }
+        val volume = compose.onNodeWithText(context.getString(R.string.bookshelf_series_volume))
+        val save = compose.onNodeWithText(context.getString(R.string.action_save))
+        compose.onNodeWithText("B").assertIsDisplayed()
+        volume.performClick()
+        volume.performTextClearance()
+        compose.onNodeWithText(context.getString(R.string.action_cancel)).performClick()
+        compose.onNodeWithText("9").assertIsDisplayed()
+        volume.performClick()
+        volume.performTextReplacement("12")
+        save.performClick()
+        save.assertIsNotEnabled()
+        compose.runOnIdle { finishVolumeWrite(false) }
+        save.assertIsEnabled()
+        compose.onNodeWithText("12").assertIsDisplayed()
+        save.performClick()
+        compose.runOnIdle { finishVolumeWrite(true) }
+        compose.onNodeWithText("12").assertIsDisplayed()
+        volume.performClick()
+        volume.performTextClearance()
+        save.performClick()
+        compose.runOnIdle { finishVolumeWrite(true) }
+        compose.onNodeWithText(context.getString(R.string.none)).assertIsDisplayed()
+        compose.onNodeWithText("B").performClick()
+        compose.onNodeWithText("B").assertIsSelected()
+        compose.onNodeWithText(context.getString(R.string.bookshelf_series_auto_recognize)).performClick()
+        compose.runOnIdle {
+            assertEquals(listOf("12", ""), volumeWrites)
+            assertEquals(listOf(SeriesChoice.Automatic), seriesWrites)
+        }
+        compose.onNodeWithText(context.getString(R.string.bookshelf_series_inferred, "B")).assertIsDisplayed()
+        volume.performClick()
+        compose.onNodeWithText(context.getString(R.string.bookshelf_series_automatic)).performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("1").fetchSemanticsNodes().isNotEmpty() }
+        save.performClick()
+        compose.runOnIdle { finishVolumeWrite(true) }
+        compose.onNodeWithText(context.getString(R.string.bookshelf_series_inferred, "1")).assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf("12", "", null), volumeWrites) }
+    }
+
+    @Test fun mixedSelectionCanPickEitherNamesakeOrExplicitlyCreateANewSeries() {
+        val occupied = BookSeriesGroup("source", "Original", listOf(entry), "Author One", displayName = "B")
+        val namesake = BookSeriesGroup("${ManualSeriesKeyPrefix}other", "Original Two", listOf(entry), "Author Two", displayName = "B")
+        val catalog = BookSeriesCatalog(groups = listOf(occupied, namesake))
+        val choices = mutableListOf<SeriesChoice>()
+        compose.setContent {
+            MaterialTheme {
+                SeriesPickerDialog(catalog, current = null, onChoose = { choices += it }, onDismiss = {})
+            }
+        }
+        val auto = compose.onNodeWithText(context.getString(R.string.bookshelf_series_auto_recognize))
+        val none = compose.onNodeWithText(context.getString(R.string.bookshelf_series_none))
+        auto.assertIsNotSelected().performClick()
+        none.assertIsNotSelected().performClick()
+        val search = compose.onNodeWithText(context.getString(R.string.bookshelf_series_search_or_create))
+        search.performTextReplacement("ｂ")
+        compose.onNodeWithText(context.getString(R.string.bookshelf_series_create_format, "ｂ")).assertDoesNotExist()
+        for (author in listOf("Author One", "Author Two")) {
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(author))
+            compose.onNode(hasText("B") and hasText(author)).performClick()
+        }
+        search.performTextReplacement(" New Series ")
+        compose.onNodeWithText(context.getString(R.string.bookshelf_series_create_format, "New Series")).performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(SeriesChoice.Automatic, SeriesChoice.None, SeriesChoice.Existing(occupied.key),
+                SeriesChoice.Existing(namesake.key), SeriesChoice.New("New Series")), choices)
+        }
+    }
+
+    @Test fun completionDialogCanRecordUnknownDateAndOnlyRemovesEpubWhenChosen() {
+        entry = entry.copy(metadata = entry.metadata.copy(epub = "fixture.epub"))
+        var result: Pair<Long, Boolean>? = null
+        compose.setContent {
+            MaterialTheme {
+                CompletionDateDialog(listOf(entry), 12_000, onDismiss = {}) { date, remove -> result = date to remove }
+            }
+        }
+        compose.onNodeWithText(context.getString(R.string.bookshelf_completion_unknown)).performClick()
+        compose.onNodeWithText(context.getString(R.string.action_confirm)).performClick()
+        compose.runOnIdle { assertEquals(0L to false, result) }
+        compose.onNodeWithText(context.getString(R.string.bookshelf_remove_epub)).performClick()
+        compose.onNodeWithText(context.getString(R.string.action_confirm)).performClick()
+        compose.runOnIdle { assertEquals(0L to true, result) }
+    }
+
+    @Test fun calendarEditSavesTheChosenLocalDay() {
+        val day = LocalDate.of(2024, 3, 11)
+        val zone = ZoneId.systemDefault()
+        entry = entry.copy(metadata = entry.metadata.copy(
+            completed = Timestamped(10, day.atTime(15, 0).atZone(zone).toInstant().toEpochMilli()),
+        ))
+        var confirmed: Long? = null
+        compose.setContent {
+            MaterialTheme {
+                CompletionDateDialog(listOf(entry), null, onDismiss = {}) { date, _ -> confirmed = date }
+            }
+        }
+        val confirm = context.getString(R.string.action_confirm)
+        compose.onNodeWithText(day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG))).performClick()
+        // The calendar exposes a localized full date to accessibility services.
+        compose.onNode(hasText("12", substring = true) or hasContentDescription("12", substring = true)).performClick()
+        compose.onNodeWithText(confirm).performClick()
+        compose.onNodeWithText(confirm).performClick()
+        compose.runOnIdle { assertEquals(day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(), confirmed) }
+    }
+
+    @Test fun completionDialogCanRemoveEpubsWhenSomeOfTheBooksAreCloudOnly() {
+        val local = entry.copy(metadata = entry.metadata.copy(epub = "fixture.epub"))
+        val cloud = entry.copy(metadata = entry.metadata.copy(id = "cloud", epub = null))
+        var file by mutableStateOf(BookEpubFile(File("fixture.epub"), 12_000, FileTime.fromMillis(1), null))
+        var removesEpubs: Boolean? = null
+        compose.setContent {
+            MaterialTheme {
+                CompletionDateDialog(listOf(local, cloud), file.size, onDismiss = {}, removalFiles = setOf(file)) { _, remove ->
+                    removesEpubs = remove
+                }
+            }
+        }
+        val confirm = compose.onNodeWithText(context.getString(R.string.action_confirm))
+        confirm.performClick()
+        compose.runOnIdle { assertEquals(false, removesEpubs) }
+        val remove = compose.onNodeWithText(context.getString(R.string.bookshelf_remove_epubs))
+        remove.performClick()
+        compose.runOnIdle { file = file.copy(modified = FileTime.fromMillis(2)) }
+        confirm.performClick()
+        compose.runOnIdle { assertEquals(false, removesEpubs) }
+        remove.performClick()
+        confirm.performClick()
+        compose.runOnIdle { assertEquals(true, removesEpubs) }
+    }
+
+    @Test fun archivedBookCanEditCompletionDateButCannotDownloadOrResetHistory() {
+        entry = entry.copy(metadata = entry.metadata.copy(epubRemoved = true,
+            completed = Timestamped(10, 0)))
+        setContent(SyncSettings(enabled = true, provider = SyncProvider.Gdrive))
+        compose.onNodeWithText(context.getString(R.string.action_download)).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.bookshelf_mark)).performClick()
+        compose.onNodeWithText(context.getString(R.string.bookshelf_unread)).assertIsNotEnabled()
+        compose.onNodeWithText(context.getString(R.string.bookshelf_completion_date)).assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(1, markedRead) }
+    }
+
     @Test fun unreadRequiresConfirmationAndCancelDoesNotReset() {
         readingState = BookReadingState(0.5, true, true)
         setContent()
@@ -76,23 +274,54 @@ class BookReadActionsTest {
         compose.runOnIdle { assertEquals(1, confirmed) }
     }
 
+    @Test fun moveAndProfileReturnToTheirParentOrApplyTheSelectedDestination() {
+        setContent()
+        val move = compose.onNodeWithText(context.getString(R.string.bookshelf_move))
+        val profile = compose.onNodeWithText(context.getString(R.string.bookshelf_profile))
+        val export = compose.onNodeWithText(context.getString(R.string.action_export))
+        export.assertIsNotEnabled()
+        move.performClick()
+        compose.onNodeWithText("Shelf 1").assertIsNotEnabled()
+        compose.onNodeWithText("Shelf 25").performScrollTo().assertIsDisplayed()
+        androidx.test.espresso.Espresso.pressBack()
+        export.assertIsDisplayed()
+        move.performClick()
+        compose.onNodeWithText("Shelf 25").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(listOf("Shelf 25"), moved); expanded = true }
+        profile.performClick()
+        compose.onNodeWithText(context.getString(R.string.bookshelf_profile_automatic)).assertIsSelected()
+        compose.onNodeWithText("Study English").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf("en"), assigned)
+            entry = entry.copy(metadata = entry.metadata.copy(profileId = "en", epub = "fixture.epub"))
+            expanded = true
+        }
+        profile.performClick()
+        compose.onNodeWithText("Study English").assertIsSelected()
+        compose.onNodeWithText(context.getString(R.string.bookshelf_profile_automatic)).performClick()
+        compose.runOnIdle { assertEquals(listOf("en", null), assigned); expanded = true }
+        export.performClick()
+        compose.runOnIdle { assertEquals(1, exported) }
+    }
+
     private fun assertMainMenu() {
         compose.onNodeWithText(context.getString(R.string.bookshelf_mark)).assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.bookshelf_read)).assertDoesNotExist()
         compose.onNodeWithText(context.getString(R.string.bookshelf_unread)).assertDoesNotExist()
     }
 
-    private fun setContent() {
+    private fun setContent(syncSettings: SyncSettings = SyncSettings()) {
         compose.setContent {
             MaterialTheme {
                 BookContextMenu(
-                    entry = entry, readingState = readingState, shelves = emptyList(), currentShelfName = null,
+                    entry = entry, readingState = readingState, shelves = (1..25).map { BookShelf("Shelf $it", emptyList()) }, currentShelfName = "Shelf 1",
                     hideMove = false, expanded = expanded, onDismiss = { expanded = false },
-                    onMoveBook = { _, _ -> }, onCreateShelfForBook = {}, onMarkReadCandidate = { markedRead++ },
-                    onMarkUnreadCandidate = { unreadCandidate = it }, onRenameCandidate = {},
-                    onDeleteCandidate = {}, onExportCandidate = {},
-                    profileState = ProfileState(emptyList(), "fixture", "fixture", null, emptyMap()),
-                    onSetBookProfile = { _, _ -> }, syncSettings = SyncSettings(), onSyncBook = { _, _ -> }, onDownloadBook = {},
+                    onMoveBook = { _, name -> moved += name }, onCreateShelfForBook = {}, onMarkReadCandidate = { markedRead++ },
+                    onMarkUnreadCandidate = { unreadCandidate = it }, onRenameCandidate = {}, onEditSeries = {},
+                    onDeleteCandidate = {}, onExportCandidate = { exported++ },
+                    profileState = ProfileState(listOf(HoshiProfile("ja", "Japanese profile", "ja"), HoshiProfile("en", "Study English", "en")),
+                        "ja", "ja", null, emptyMap()),
+                    onSetBookProfile = { _, id -> assigned += id }, syncSettings = syncSettings, onSyncBook = { _, _ -> }, onDownloadBook = {},
                 )
                 unreadCandidate?.let {
                     MarkUnreadConfirmationDialog(it, onConfirm = { confirmed++; unreadCandidate = null },

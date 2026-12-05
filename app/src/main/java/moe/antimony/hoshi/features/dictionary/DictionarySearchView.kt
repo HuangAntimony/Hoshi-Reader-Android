@@ -7,30 +7,18 @@ import android.annotation.SuppressLint
 import android.view.MotionEvent
 import android.webkit.WebView
 import moe.antimony.hoshi.ui.theme.HoshiWebView
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Cancel
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -96,10 +84,10 @@ import moe.antimony.hoshi.features.reader.ReaderPopupHistoryCounts
 import moe.antimony.hoshi.features.reader.ReaderSettings
 import moe.antimony.hoshi.features.reader.androidPixelsToCssPixels
 import moe.antimony.hoshi.features.reader.readerLookupPopupIframeUrl
+import moe.antimony.hoshi.ui.HoshiSearchButton
+import moe.antimony.hoshi.ui.HoshiSearchField
 import moe.antimony.hoshi.ui.hoshiContentKeyboardOptions
 import moe.antimony.hoshi.ui.asString
-import moe.antimony.hoshi.ui.hoshiSingleLineTextFieldLineLimits
-import moe.antimony.hoshi.ui.hoshiTextFieldCursorBrush
 import moe.antimony.hoshi.ui.rememberSyncedTextFieldState
 import moe.antimony.hoshi.webview.applyHoshiWebViewSecurityDefaults
 import org.json.JSONObject.quote
@@ -623,6 +611,7 @@ internal fun DictionarySearchView(
             .background(hoshiSurfaces.page)
             .onSizeChanged { viewportSize = it },
     ) {
+        val browsingHistory = suppressAutomaticFocus && uiState.showLookupHistory
         DictionaryLookupHistoryContent(
             searchState = uiState,
             historyState = historyState,
@@ -638,7 +627,20 @@ internal fun DictionarySearchView(
             onDelete = searchViewModel::deleteHistory,
             onClear = searchViewModel::clearHistory,
             onRetry = searchViewModel::retryHistoryLoad,
-            modifier = Modifier.fillMaxSize().padding(top = searchBarBottomDp.dp),
+            modifier = Modifier.fillMaxSize().then(
+                if (browsingHistory) Modifier.statusBarsPadding() else Modifier.padding(top = searchBarBottomDp.dp),
+            ),
+            searchEntry = if (browsingHistory) ({
+                HoshiSearchButton(
+                    compact = true,
+                    placeholder = stringResource(R.string.dictionary_search_placeholder),
+                    onOpen = {
+                        suppressAutomaticFocus = false
+                        requestSearchFocus()
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }) else null,
         )
         when {
             uiState.hasLookupContent -> {
@@ -712,26 +714,34 @@ internal fun DictionarySearchView(
                 modifier = Modifier.align(Alignment.TopCenter),
             )
         }
-        DictionarySearchTopBar(
-            query = uiState.query,
-            isSearching = uiState.isSearching,
-            onQueryChange = searchViewModel::updateQuery,
-            onClear = ::clearQueryAndFocus,
-            onSubmit = runLookup,
-            focusRequestKey = if (!isActive || suppressAutomaticFocus) {
-                null
-            } else {
-                focusRequestKey to localFocusRequestKey
-            },
-            contentLanguageProfile = rootContentLanguageProfile,
-            onBottomChanged = { bottomPx ->
-                searchBarBottomDp = with(density) { bottomPx.toDp().value.toDouble() }
-            },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .background(hoshiSurfaces.page),
-        )
+        if (!browsingHistory) {
+            DictionarySearchTopBar(
+                query = uiState.query,
+                onQueryChange = searchViewModel::updateQuery,
+                onClear = ::clearQueryAndFocus,
+                onClose = {
+                    suppressAutomaticFocus = true
+                    focusManager.clearFocus(force = true)
+                    keyboardController?.hide()
+                    pullDistancePx = 0f
+                    session.clearLookup()
+                },
+                onSubmit = runLookup,
+                focusRequestKey = if (!isActive || suppressAutomaticFocus) {
+                    null
+                } else {
+                    focusRequestKey to localFocusRequestKey
+                },
+                contentLanguageProfile = rootContentLanguageProfile,
+                onBottomChanged = { bottomPx ->
+                    searchBarBottomDp = with(density) { bottomPx.toDp().value.toDouble() }
+                },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .background(hoshiSurfaces.page),
+            )
+        }
     }
 }
 
@@ -932,127 +942,50 @@ private fun Modifier.observeDictionaryHistorySwipe(
 @Composable
 private fun DictionarySearchTopBar(
     query: String,
-    isSearching: Boolean,
     onQueryChange: (String) -> Unit,
     onClear: () -> Unit,
+    onClose: () -> Unit,
     onSubmit: () -> Unit,
     focusRequestKey: Any?,
     contentLanguageProfile: ContentLanguageProfile,
     onBottomChanged: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .statusBarsPadding()
-            .onGloballyPositioned { coordinates ->
-                onBottomChanged((coordinates.positionInRoot().y + coordinates.size.height).roundToInt())
-            },
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-        ) {
-            DictionarySearchBar(
-                query = query,
-                isSearching = isSearching,
-                onQueryChange = onQueryChange,
-                onClear = onClear,
-                onSubmit = onSubmit,
-                focusRequestKey = focusRequestKey,
-                contentLanguageProfile = contentLanguageProfile,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    }
-}
-
-@Composable
-private fun DictionarySearchBar(
-    query: String,
-    isSearching: Boolean,
-    onQueryChange: (String) -> Unit,
-    onClear: () -> Unit,
-    onSubmit: () -> Unit,
-    focusRequestKey: Any?,
-    contentLanguageProfile: ContentLanguageProfile,
-    modifier: Modifier = Modifier,
-) {
     val focusRequester = remember { FocusRequester() }
-    val keyboardController = LocalSoftwareKeyboardController.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val scrollState = rememberScrollState()
+    val field = rememberSyncedTextFieldState(query, onQueryChange, scrollState)
 
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = hoshiContainerBorder(),
-        shadowElevation = 0.dp,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .padding(start = 16.dp, end = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SearchGlyph(modifier = Modifier.size(20.dp))
-            Box(modifier = Modifier.weight(1f)) {
-                val fieldForegroundColor = MaterialTheme.colorScheme.onSurface
-                val fieldScrollState = rememberScrollState()
-                val fieldState = rememberSyncedTextFieldState(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    scrollState = fieldScrollState,
-                )
-                LaunchedEffect(focusRequestKey, fieldState) {
-                    if (focusRequestKey == null) return@LaunchedEffect
-                    focusRequester.requestFocus()
-                    fieldState.selectAllText()
-                    keyboardController?.show()
-                }
-                if (query.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.dictionary_search_placeholder),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                }
-                BasicTextField(
-                    state = fieldState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focusRequester)
-                        .onPreviewKeyEvent { event ->
-                            if (event.type == KeyEventType.KeyUp && event.key == Key.Enter) {
-                                onSubmit()
-                                true
-                            } else {
-                                false
-                            }
-                        },
-                    enabled = !isSearching,
-                    lineLimits = hoshiSingleLineTextFieldLineLimits(),
-                    scrollState = fieldScrollState,
-                    textStyle = dictionarySearchTextStyle(
-                        baseStyle = MaterialTheme.typography.titleMedium,
-                        color = fieldForegroundColor,
-                        contentLanguageProfile = contentLanguageProfile,
-                    ),
-                    cursorBrush = hoshiTextFieldCursorBrush(fieldForegroundColor),
-                    keyboardOptions = hoshiContentKeyboardOptions(contentLanguageProfile, imeAction = ImeAction.Search),
-                    onKeyboardAction = { onSubmit() },
-                )
-            }
-            if (query.isNotEmpty()) {
-                IconButton(
-                    onClick = onClear,
-                    modifier = Modifier.size(34.dp),
-                ) {
-                    ClearGlyph(modifier = Modifier.size(24.dp))
-                }
-            }
+    HoshiSearchField(
+        state = field,
+        compact = true,
+        placeholder = stringResource(R.string.dictionary_search_placeholder),
+        onSubmit = onSubmit,
+        onClear = onClear,
+        onClose = onClose,
+        modifier = modifier.statusBarsPadding().onGloballyPositioned { coordinates ->
+            onBottomChanged((coordinates.positionInRoot().y + coordinates.size.height).roundToInt())
+        }.padding(horizontal = 16.dp, vertical = 4.dp),
+        inputModifier = Modifier.focusRequester(focusRequester)
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyUp && event.key == Key.Enter) {
+                    onSubmit()
+                    true
+                } else false
+            },
+        textStyle = dictionarySearchTextStyle(
+            baseStyle = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            contentLanguageProfile = contentLanguageProfile,
+        ),
+        keyboardOptions = hoshiContentKeyboardOptions(contentLanguageProfile, imeAction = ImeAction.Search),
+        scrollState = scrollState,
+    )
+    LaunchedEffect(focusRequestKey, field) {
+        if (focusRequestKey != null) {
+            focusRequester.requestFocus()
+            field.selectAllText()
+            keyboard?.show()
         }
     }
 }
@@ -1061,26 +994,6 @@ private fun TextFieldState.selectAllText() {
     edit {
         selection = TextRange(0, length)
     }
-}
-
-@Composable
-private fun SearchGlyph(modifier: Modifier = Modifier) {
-    Icon(
-        imageVector = Icons.Rounded.Search,
-        contentDescription = null,
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier,
-    )
-}
-
-@Composable
-private fun ClearGlyph(modifier: Modifier = Modifier) {
-    Icon(
-        imageVector = Icons.Rounded.Cancel,
-        contentDescription = stringResource(R.string.action_clear),
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier,
-    )
 }
 
 @Composable

@@ -81,9 +81,10 @@ class LocalAudioSettingsViewModelTest {
             runCurrent()
             val write = CompletableDeferred<LocalAudioSourceConfig>()
             actions.nextWrite = write
-            model.moveSource("forvo", -1)
+            model.setSourceOrder(linkedDatabase.generation, config.sourceOrder, listOf("forvo", "nhk16"))
             runCurrent()
             assertTrue(model.state.value.isBusy)
+            assertEquals(listOf("forvo", "nhk16"), model.state.value.source.config?.sourceOrder)
 
             model.deleteDatabase()
             write.completeExceptionally(IOException("Disk full"))
@@ -169,7 +170,7 @@ class LocalAudioSettingsViewModelTest {
             }
         }
 
-        override suspend fun updateSourceOrder(sourceOrder: List<String>) =
+        override suspend fun updateSourceOrder(generation: String, expectedOrder: List<String>, sourceOrder: List<String>) =
             nextWrite?.await() ?: config.copy(sourceOrder = sourceOrder)
 
         override suspend fun updateSourceEnabled(source: String, enabled: Boolean) =

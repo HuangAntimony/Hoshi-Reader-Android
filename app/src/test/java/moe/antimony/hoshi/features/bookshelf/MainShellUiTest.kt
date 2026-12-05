@@ -300,12 +300,12 @@ class MainShellUiTest {
     fun bookshelfHeaderUsesCompactMaterialTypography() {
         val spec = MainShellLayoutSpec.forWidthDp(360)
 
-        assertEquals(MainShellTextStyle.TitleLarge, spec.shelfTitleTextStyle)
+        assertEquals(MainShellTextStyle.TitleMedium, spec.shelfTitleTextStyle)
         assertEquals(MainShellFontWeight.SemiBold, spec.shelfTitleFontWeight)
-        assertEquals(MainShellTextStyle.TitleMedium, spec.shelfCountTextStyle)
+        assertEquals(MainShellTextStyle.BodyMedium, spec.shelfCountTextStyle)
         assertEquals(0, spec.shelfHeaderVerticalPaddingDp)
         assertEquals(0, spec.bookGridTopPaddingDp)
-        assertEquals(12, spec.bookGridVerticalSpacingDp)
+        assertEquals(6, spec.bookGridVerticalSpacingDp)
         assertEquals(0, spec.bookGridBottomPaddingDp)
         assertEquals(MainShellTextStyle.BodyLarge, spec.bookTitleTextStyle)
         assertEquals(MainShellFontWeight.Normal, spec.bookTitleFontWeight)
@@ -324,15 +324,16 @@ class MainShellUiTest {
 
     @Test
     fun mediumWindowsUseNavigationRailAndConstrainedBookGrid() {
-        val spec = MainShellLayoutSpec.forWidthDp(700)
+        val spec = MainShellLayoutSpec.forWidthDp(632)
 
         assertEquals(MainShellNavigationLayout.NavigationRail, spec.navigationLayout)
         assertEquals(640, spec.contentMaxWidthDp)
-        assertEquals(3, spec.bookGridColumns(contentWidthDp = 640))
+        assertEquals(3, spec.bookGridColumns(contentWidthDp = 552))
     }
 
     @Test
     fun expandedWindowsUseNavigationRailAndCapBookGridColumns() {
+        assertEquals(3, MainShellLayoutSpec.forWidthDp(840).bookGridColumns(contentWidthDp = 760))
         val spec = MainShellLayoutSpec.forWidthDp(1200)
 
         assertEquals(MainShellNavigationLayout.NavigationRail, spec.navigationLayout)
@@ -395,6 +396,9 @@ class MainShellUiTest {
         assertEquals("99.8%", bookshelfProgressText(progress = 0.998))
         assertEquals("100.0%", bookshelfProgressText(progress = 0.999))
         assertEquals("100.0%", bookshelfProgressText(progress = 1.0))
+        assertEquals("33%", bookshelfProgressText(0.326, wholePercent = true))
+        assertEquals("99%", bookshelfProgressText(0.998, wholePercent = true))
+        assertEquals("100%", bookshelfProgressText(0.999, wholePercent = true))
     }
 
     @Test

@@ -56,6 +56,7 @@ internal class AndroidStatisticsRepository @Inject constructor(
                     readingSeconds = statistic.readingTime,
                     folder = book.folder,
                     isArchived = book.isArchived,
+                    epubRemoved = book.metadata.epubRemoved,
                 )
             }
         }

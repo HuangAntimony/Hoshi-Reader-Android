@@ -105,6 +105,9 @@ data class SyncBook(
     @Required val highlights: Map<String, Timestamped<SyncHighlight?>> = emptyMap(),
     @Required val sessions: Map<String, Timestamped<ReadingSession?>> = emptyMap(),
     @Required val shelves: Map<String, Timestamped<Boolean>> = emptyMap(),
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val completed: Timestamped<Long?>? = null,
 ) {
     fun delete(): SyncBook = copy(
         deleted = true,
@@ -126,6 +129,7 @@ data class SyncBook(
                     bookmark = Timestamped.newest(first.bookmark, second.bookmark),
                     audiobook = Timestamped.newest(first.audiobook, second.audiobook),
                     highlights = mergeRecords(first.highlights, second.highlights),
+                    completed = Timestamped.newest(first.completed, second.completed),
                     shelves = Timestamped.merge(first.shelves, second.shelves),
                 ).let { if (first.deleted || second.deleted) it.delete() else it }
             }
@@ -169,6 +173,26 @@ data class SyncRecord(
     @Required val pending: Boolean = true,
     @Required val cleanup: Set<Int> = emptySet(),
 )
+
+internal val SyncRecord?.hasCurrentRemoteEpub: Boolean
+    get() {
+        if (this == null || deleted) return false
+        val published = files[SyncFileType.epub] ?: return false
+        return published.value != null && published.modified >= (sources[SyncFileType.epub] ?: Long.MIN_VALUE)
+    }
+
+internal fun SyncRecord?.hasOlderLocalEpub(reference: Timestamped<String?>? = this?.files?.get(SyncFileType.epub)): Boolean {
+    if (this == null || !attached || deleted || reference?.value == null) return false
+    val source = sources[SyncFileType.epub] ?: return false
+    return source < reference.modified
+}
+
+internal fun SyncRecord?.hasSupersededEpubCache(reference: Timestamped<String?>?): Boolean {
+    val previous = this?.files?.get(SyncFileType.epub)
+    // Only remove bytes that we can identify as a previously published copy.
+    return previous?.value != null && previous.modified == this.sources[SyncFileType.epub] &&
+        hasOlderLocalEpub(reference)
+}
 
 @Serializable
 data class SyncState(@Required val books: Map<String, SyncRecord> = emptyMap(), @Required val shelvesPending: Boolean = false)
