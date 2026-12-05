@@ -97,8 +97,9 @@ internal fun ShelfSpineItem(
     menu: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
+    val ink = LocalHoshiEInkMode.current
     val statusHeight = with(density) { MaterialTheme.typography.labelMedium.lineHeight.toDp().coerceAtLeast(16.dp) } +
-        2.dp + SpineProgressThickness + SpineProgressGap
+        2.dp + spineProgressThickness(ink) + spineProgressGap(ink)
     val titleHeight = shelf.bookHeight - book.titleTopInset - statusHeight - SpineBottomInset
     val title = remember(shelf, book.title, widthDp, titleHeight, density) {
         with(density) { shelf.titleLayout(book.title, SpineTitleSize.toPx(), titleHeight.toPx(), widthDp) }
@@ -112,7 +113,7 @@ internal fun ShelfSpineItem(
     }
     val left = if (LocalLayoutDirection.current == LayoutDirection.Rtl) shelf.rowWidthDp - startDp - widthDp else startDp
     SpineSlot(book, bookId, title, widthDp.dp, shelf.bookHeight, statusHeight, left, shelf.rowWidthDp,
-        active && (menuBookId?.let { it == bookId } ?: target.revealed), LocalHoshiEInkMode.current, coverMode,
+        active && (menuBookId?.let { it == bookId } ?: target.revealed), ink, coverMode,
         modifier.then(target.modifier).then(action).semantics { contentDescription = book.title }, sharedPull, menu)
 }
 
@@ -143,8 +144,8 @@ internal fun Modifier.spineLedges(state: LazyGridState, horizontalPadding: Dp): 
 internal val ShelfFoot = 6.dp
 internal val SpineBookmarkHeight = 30.dp
 internal val SpineBottomInset = 2.dp
-internal val SpineProgressThickness = 1.5.dp
-internal val SpineProgressGap = 2.dp
+internal fun spineProgressThickness(ink: Boolean) = if (ink) 4.dp else 1.5.dp
+internal fun spineProgressGap(ink: Boolean) = if (ink) 1.dp else 2.dp
 
 internal val SpineTitleSize = 14.sp
 internal val SpineSlotGap = 1.dp

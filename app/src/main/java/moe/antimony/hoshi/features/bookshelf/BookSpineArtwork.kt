@@ -32,7 +32,9 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -50,6 +52,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -108,16 +111,21 @@ private fun BookSpine(
                 book.cloudOnly -> Icon(Icons.Rounded.CloudDownload, null, Modifier.size(13.dp), tint = lettering)
                 book.progress > 0 -> Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(SpineProgressGap),
+                    verticalArrangement = Arrangement.spacedBy(spineProgressGap(ink)),
                 ) {
-                    LinearProgressIndicator(
-                        progress = { if (isBookCompleted(book.progress)) 1f else book.progress.toFloat().coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth(0.52f).height(SpineProgressThickness).clearAndSetSemantics {},
-                        color = lettering,
-                        trackColor = trim,
-                        gapSize = 0.dp,
-                        drawStopIndicator = {},
-                    )
+                    val progress = if (isBookCompleted(book.progress)) 1f else book.progress.toFloat().coerceIn(0f, 1f)
+                    if (ink) {
+                        EInkSpineProgress(progress, colors)
+                    } else {
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier.fillMaxWidth(0.52f).height(spineProgressThickness(ink)).clearAndSetSemantics {},
+                            color = lettering,
+                            trackColor = trim,
+                            gapSize = 0.dp,
+                            drawStopIndicator = {},
+                        )
+                    }
                     Text(bookshelfProgressText(book.progress, wholePercent = true),
                         modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, color = lettering,
                         style = MaterialTheme.typography.labelMedium, letterSpacing = 0.sp, maxLines = 1)
@@ -125,6 +133,33 @@ private fun BookSpine(
             }
         }
     }
+}
+
+@Composable
+private fun EInkSpineProgress(progress: Float, colors: SpineColors) {
+    Spacer(
+        Modifier.fillMaxWidth(0.68f).height(spineProgressThickness(ink = true)).clearAndSetSemantics {}
+            .drawWithCache {
+                val rim = 1.dp.toPx()
+                val trackWidth = (size.width - 2 * rim).coerceAtLeast(0f)
+                val trackHeight = (size.height - 2 * rim).coerceAtLeast(0f)
+                // Once a book is started, keep its fill visible even at very small percentages.
+                val filled = (trackWidth * progress).coerceAtLeast(2.dp.toPx()).coerceAtMost(trackWidth)
+                val remaining = trackWidth - filled
+                val emptyLeft = rim + if (layoutDirection == LayoutDirection.Rtl) 0f else filled
+                onDrawBehind {
+                    drawRoundRect(colors.lettering, cornerRadius = CornerRadius(size.height / 2f))
+                    if (remaining > 0f) {
+                        drawRoundRect(
+                            colors.paper,
+                            topLeft = Offset(emptyLeft, rim),
+                            size = Size(remaining, trackHeight),
+                            cornerRadius = CornerRadius(trackHeight / 2f),
+                        )
+                    }
+                }
+            },
+    )
 }
 
 @Composable

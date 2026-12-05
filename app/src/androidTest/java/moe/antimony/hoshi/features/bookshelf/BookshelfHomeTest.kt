@@ -1709,22 +1709,55 @@ class BookshelfHomeTest {
                 val progress = compose.onNode(hasText("38%") and hasAnyAncestor(hasContentDescription(book.displayTitle)),
                     useUnmergedTree = true)
                 assertTrue(label.fetchSemanticsNode().boundsInRoot.bottom < progress.fetchSemanticsNode().boundsInRoot.top)
-                if (eInk && book == books.first()) {
-                    val image = spine.captureToImage().asAndroidBitmap()
-                    val textTop = (progress.fetchSemanticsNode().boundsInRoot.top -
-                        spine.fetchSemanticsNode().boundsInRoot.top).toInt()
-                    assertTrue("Expected a partially filled short bar above 38%", (textTop - image.width / 3 until textTop).any { y ->
-                        val margin = image.getPixel(image.width / 8, y)
-                        val fill = image.getPixel(image.width / 3, y)
-                        val track = image.getPixel(image.width * 2 / 3, y)
-                        ColorUtils.calculateContrast(fill, margin) > 4.5 &&
-                            ColorUtils.calculateContrast(track, margin) > 1.5 &&
-                            ColorUtils.calculateContrast(fill, track) > 1.5
-                    })
-                }
                 label.performTouchInput { click() }
                 compose.runOnIdle { assertEquals(book.metadata.id, opened); opened = null }
                 spine.assertIsDisplayed()
+            }
+        }
+    }
+
+    @Test
+    fun eInkSpineProgressKeepsShortFillsVisibleAndOutlinesTheEmptyTrack() {
+        val progress = listOf(1 to 0.01, 38 to 0.38, 100 to 1.0)
+        val books = progress.map { (percent, _) ->
+            testBook("progress-$percent", "Story $percent").let { book ->
+                book.copy(metadata = book.metadata.copy(characterCount = 1_000, epub = "story.epub"))
+            }
+        }
+        val shelf = BookShelf("Progress", books.map { it.metadata.id })
+        val state = BookshelfUiState(
+            hasLoadedBooks = true, bookEntries = books, shelves = listOf(shelf),
+            sections = bookshelfSections(books, listOf(shelf)), homeLayout = BookshelfHomeLayout.Spines,
+            bookProgressById = books.zip(progress).associate { (book, result) -> book.metadata.id to result.second },
+        )
+        var dark by mutableStateOf(false)
+        compose.setContent { HoshiReaderTheme(darkTheme = dark, eInkMode = true) { BookshelfFixture(state) } }
+        compose.onNodeWithText("Progress").performClick()
+
+        for (darkTheme in listOf(false, true)) {
+            compose.runOnIdle { dark = darkTheme }
+            val ink = if (darkTheme) Color.WHITE else Color.BLACK
+            val paper = if (darkTheme) Color.BLACK else Color.WHITE
+            for ((book, result) in books.zip(progress)) {
+                val percent = result.first
+                val spine = compose.onNodeWithContentDescription(book.displayTitle)
+                val label = compose.onNode(
+                    hasText("$percent%") and hasAnyAncestor(hasContentDescription(book.displayTitle)),
+                    useUnmergedTree = true,
+                )
+                val image = spine.captureToImage().asAndroidBitmap()
+                val textTop = (label.fetchSemanticsNode().boundsInRoot.top -
+                    spine.fetchSemanticsNode().boundsInRoot.top).toInt()
+                val barRows = (textTop - image.width / 5 until textTop)
+                val fillX = image.width / 5
+                val trackX = image.width * 3 / 5
+                val expectedTrack = if (percent == 100) ink else paper
+                val filledRows = barRows.count { y ->
+                    image.getPixel(fillX, y) == ink && image.getPixel(trackX, y) == expectedTrack
+                }
+                assertTrue("Expected a solid, visible fill at $percent% (dark=$darkTheme)", filledRows >= 2)
+                assertTrue("Expected an ink outline around the track at $percent% (dark=$darkTheme)",
+                    barRows.any { y -> image.getPixel(trackX, y) == ink })
             }
         }
     }
