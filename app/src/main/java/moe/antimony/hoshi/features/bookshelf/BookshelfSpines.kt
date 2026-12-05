@@ -58,7 +58,7 @@ internal fun <T> LazyGridScope.spineRows(
     enabled: Boolean,
     onClick: (T) -> Unit,
     onLongClick: ((T) -> Unit)?,
-    menu: @Composable (T) -> Unit,
+    menu: @Composable (T, FocusedBookPreview?) -> Unit,
 ) {
     val bookHeight = shelf.bookHeight
     val rows = packSpineRows(books, shelf, firstRowOnly, characterCount)
@@ -82,7 +82,7 @@ internal fun <T> LazyGridScope.spineRows(
                         describe(entry), bookId, shelf, slot.widthDp, slot.startDp, gestures, menuBookId,
                         coverMode, enabled, onClick = { onClick(entry) },
                         onLongClick = onLongClick?.let { { it(entry) } },
-                    ) { menu(entry) }
+                    ) { preview -> menu(entry, preview) }
                 }
             }
         }
@@ -94,7 +94,7 @@ internal fun ShelfSpineItem(
     book: SpineBook, bookId: String, shelf: SpineShelfDimensions, widthDp: Int, startDp: Int,
     gestures: BookshelfSpineGestures, menuBookId: String?, coverMode: BookshelfCoverMode, enabled: Boolean,
     onClick: () -> Unit, onLongClick: (() -> Unit)?, modifier: Modifier = Modifier, sharedPull: State<Float>? = null,
-    menu: @Composable () -> Unit,
+    menuFocused: Boolean = menuBookId == bookId, menu: @Composable (FocusedBookPreview?) -> Unit,
 ) {
     val density = LocalDensity.current
     val ink = LocalHoshiEInkMode.current
@@ -114,7 +114,8 @@ internal fun ShelfSpineItem(
     val left = if (LocalLayoutDirection.current == LayoutDirection.Rtl) shelf.rowWidthDp - startDp - widthDp else startDp
     SpineSlot(book, bookId, title, widthDp.dp, shelf.bookHeight, statusHeight, left, shelf.rowWidthDp,
         active && (menuBookId?.let { it == bookId } ?: target.revealed), ink, coverMode,
-        modifier.then(target.modifier).then(action).semantics { contentDescription = book.title }, sharedPull, menu)
+        modifier.then(target.modifier).then(action).semantics { contentDescription = book.title }, sharedPull,
+        menuFocused = menuFocused, menu = menu)
 }
 
 /** A span is one shelf dp. Distribute pixel rounding over the row to preserve each spine's width. */

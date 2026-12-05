@@ -97,7 +97,6 @@ import moe.antimony.hoshi.ui.HoshiButton as Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import moe.antimony.hoshi.ui.HoshiDropdownMenu as DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -138,7 +137,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -951,9 +949,9 @@ private fun LazyGridScope.googleDriveSection(
             coverMode = coverMode, enabled = presentation.allowsHitTesting && !fileTaskBlocked,
             onClick = if (presentation.isExpanded) onImportRemoteBook else ({ onShelfExpandedChange(GoogleDriveSectionCollapseKey, true) }),
             onLongClick = if (presentation.isExpanded) ({ onRemoteContextMenuTargetChange(remoteBookContextMenuTarget(it)) }) else null,
-            menu = { entry ->
+            menu = { entry, preview ->
                 if (presentation.isExpanded) RemoteBookContextMenu(entry, isRemoteBookContextMenuExpanded(remoteContextMenuTarget, entry),
-                    onDismiss = { onRemoteContextMenuTargetChange(null) }, onDeleteCandidate = onDeleteRemoteCandidate)
+                    onDismiss = { onRemoteContextMenuTargetChange(null) }, onDeleteCandidate = onDeleteRemoteCandidate, preview = preview)
             },
         )
     } else if (presentation.isExpanded) {
@@ -963,7 +961,8 @@ private fun LazyGridScope.googleDriveSection(
             span = { GridItemSpan(itemSpan) },
             contentType = { "remoteBook" },
         ) { entry ->
-            Box {
+            val focused = isRemoteBookContextMenuExpanded(remoteContextMenuTarget, entry)
+            BookMenuCell(focused, cell = { preview ->
                 RemoteBookGridCell(
                     entry = entry,
                     progress = remoteProgressById[entry.id] ?: 0.0,
@@ -972,16 +971,18 @@ private fun LazyGridScope.googleDriveSection(
                     coverMode = coverMode,
                     layoutSpec = layoutSpec,
                     listLayout = listLayout,
-                    enabled = presentation.allowsHitTesting && !fileTaskBlocked && entry.id !in remoteBusyBookIds,
+                    enabled = !preview && presentation.allowsHitTesting && !fileTaskBlocked && entry.id !in remoteBusyBookIds,
                     onImport = { onImportRemoteBook(entry) },
                     onOpenContextMenu = { onRemoteContextMenuTargetChange(remoteBookContextMenuTarget(entry)) },
                     modifier = Modifier.alpha(presentation.alpha),
                 )
+            }) { preview ->
                 RemoteBookContextMenu(
                     entry = entry,
-                    expanded = isRemoteBookContextMenuExpanded(remoteContextMenuTarget, entry),
+                    expanded = focused,
                     onDismiss = { onRemoteContextMenuTargetChange(null) },
                     onDeleteCandidate = onDeleteRemoteCandidate,
+                    preview = preview,
                 )
             }
         }
@@ -1249,7 +1250,7 @@ internal fun BooksTab(
                             itemShape = MaterialTheme.shapes.large,
                             liftedSurface = { content -> LiftedShelfPreview(content) },
                             onMove = ::moveShelf,
-                            showLiftedItemInEInk = false,
+                            eInkSlotPreview = { content -> LiftedShelfPreview(content) },
                             onDragStarted = { shelfMenu = null },
                             onHoldMenu = { card, phase ->
                                 val shelfKey = card.section.layoutKey
@@ -1266,8 +1267,6 @@ internal fun BooksTab(
                         ) { card, _, longPress, lifted, _ ->
                             val shelfKey = card.section.layoutKey
                             val menu = shelfMenu?.takeIf { !lifted && it.key == shelfKey }
-                            val moveIndex = if (menu != null && LocalHoshiEInkMode.current && canReorderShelves)
-                                home.shelves.indexOf(card) else -1
                             BookshelfHomeShelfCard(
                                 shelf = card.shelf,
                                 bookCount = card.section.books.size,
@@ -1277,8 +1276,6 @@ internal fun BooksTab(
                                 canReorder = canReorderShelves,
                                 longPress = longPress,
                                 menu = menu,
-                                onMoveEarlier = if (moveIndex > 0) ({ moveShelf(moveIndex, moveIndex - 1) }) else null,
-                                onMoveLater = if (moveIndex in 0 until home.shelves.lastIndex) ({ moveShelf(moveIndex, moveIndex + 1) }) else null,
                                 onOpen = {
                                     shelfMenu = null
                                     openShelf(shelfKey)
@@ -1293,17 +1290,10 @@ internal fun BooksTab(
                             )
                         }
                         @Composable
-                        fun BookMenu(section: BookshelfSectionModel, entry: BookEntry) {
+                        fun BookMenu(section: BookshelfSectionModel, entry: BookEntry, preview: FocusedBookPreview?) {
+                            if (preview == null) return
                             val id = entry.metadata.id
                             val expanded = isBookContextMenuExpanded(contextMenuTarget, section, entry)
-                            if (spineShelf != null) {
-                                var opened by remember(section.layoutKey, id) { mutableStateOf(false) }
-                                if (!opened) {
-                                    if (!expanded) return
-                                    // Leave the popup mounted after its first open so its exit transition can finish.
-                                    SideEffect { opened = true }
-                                }
-                            }
                             BookContextMenu(
                                 entry = entry,
                                 readingState = state.bookReadingStateById[id] ?: BookReadingState(),
@@ -1326,6 +1316,7 @@ internal fun BooksTab(
                                 syncSettings = syncSettings,
                                 onSyncBook = onSyncBook,
                                 onDownloadBook = onDownloadBook,
+                                preview = preview,
                             )
                         }
 
@@ -1393,22 +1384,26 @@ internal fun BooksTab(
                             },
                             onSave = onSetShelfBookOrder,
                         ) { entry, modifier, lifted ->
+                            val id = entry.metadata.id
                             val showMenu: (() -> Unit)? = if (canReorderBooks || state.isSelecting || lifted) null else
                                 ({ onContextMenuTargetChange(bookContextMenuTarget(detail, entry)) })
-                            Box {
-                                if (spineGrid == null) BookCell(entry, modifier, lifted, showMenu)
-                                else {
-                                    val id = entry.metadata.id
-                                    val slot = spineSlots.getValue(id)
-                                    val pull by remember(id, spinePulls) { derivedStateOf { spinePulls?.invoke(id) } }
-                                    ShelfSpineItem(
-                                        describeSpine(entry), id, spineGrid, slot.widthDp, slot.startDp, spineGestures,
-                                        heldBookId ?: contextMenuTarget?.bookId, state.coverMode, !fileTaskBlocked && !lifted,
-                                        onClick = { if (state.isSelecting) onToggleSelectedBook(entry) else onOpenBook(entry) },
-                                        onLongClick = showMenu, modifier = modifier, sharedPull = pull,
-                                    ) {}
+                            if (spineGrid == null) {
+                                val focused = !lifted && isBookContextMenuExpanded(contextMenuTarget, detail, entry)
+                                BookMenuCell(focused, cell = { preview ->
+                                    BookCell(entry, if (preview) Modifier else modifier, lifted || preview, if (preview) null else showMenu)
+                                }) { preview ->
+                                    if (!lifted) BookMenu(detail, entry, preview)
                                 }
-                                if (!lifted) BookMenu(detail, entry)
+                            } else {
+                                val slot = spineSlots.getValue(id)
+                                val pull by remember(id, spinePulls) { derivedStateOf { spinePulls?.invoke(id) } }
+                                ShelfSpineItem(
+                                    describeSpine(entry), id, spineGrid, slot.widthDp, slot.startDp, spineGestures,
+                                    heldBookId ?: contextMenuTarget?.bookId, state.coverMode, !fileTaskBlocked && !lifted,
+                                    onClick = { if (state.isSelecting) onToggleSelectedBook(entry) else onOpenBook(entry) },
+                                    onLongClick = showMenu, modifier = modifier, sharedPull = pull,
+                                    menuFocused = !lifted && isBookContextMenuExpanded(contextMenuTarget, detail, entry),
+                                ) { preview -> if (!lifted) BookMenu(detail, entry, preview) }
                             }
                         } else null
 
@@ -1421,15 +1416,16 @@ internal fun BooksTab(
                                     shelf = spineShelf, menuBookId = contextMenuTarget?.takeIf { it.sectionKey == section.layoutKey }?.bookId,
                                     id = { it.metadata.id }, describe = ::describeSpine, coverMode = state.coverMode,
                                     enabled = !fileTaskBlocked, onClick = if (state.isSelecting) onToggleSelectedBook else onOpenBook,
-                                    onLongClick = showMenu, menu = { BookMenu(section, it) },
+                                    onLongClick = showMenu, menu = { entry, preview -> BookMenu(section, entry, preview) },
                                 )
                             } else items(
                                 items = section.books, key = { "${section.layoutKey}:${it.metadata.id}" },
                                 span = { GridItemSpan(bookSpan) }, contentType = { "book" },
                             ) { entry ->
-                                Box {
-                                    BookCell(entry, Modifier, false) { showMenu(entry) }
-                                    BookMenu(section, entry)
+                                BookMenuCell(isBookContextMenuExpanded(contextMenuTarget, section, entry), cell = { preview ->
+                                    BookCell(entry, Modifier, preview, if (preview) null else ({ showMenu(entry) }))
+                                }) { preview ->
+                                    BookMenu(section, entry, preview)
                                 }
                             }
                         }
@@ -2209,6 +2205,7 @@ internal fun BookContextMenu(
     syncSettings: SyncSettings,
     onSyncBook: (BookEntry, SyncDirection?) -> Unit,
     onDownloadBook: (BookEntry) -> Unit,
+    preview: FocusedBookPreview? = null,
 ) {
     var submenu by remember(entry.metadata.id, expanded, hideMove) { mutableStateOf<BookSubmenu?>(null) }
     fun dismiss() {
@@ -2216,12 +2213,7 @@ internal fun BookContextMenu(
         onDismiss()
     }
     val next = Icons.AutoMirrored.Rounded.KeyboardArrowRight
-    DropdownMenuPopup(
-        expanded = expanded && submenu != BookSubmenu.Sync,
-        properties = PopupProperties(focusable = focusable),
-        onDismissRequest = onDismiss,
-        modifier = Modifier.verticalScroll(rememberScrollState()).padding(BookMenuShadowGutter),
-    ) {
+    val actions: @Composable () -> Unit = {
         BookActionGroup(contentModifier = Modifier.alpha(if (submenu == null) 1f else 0.55f)) {
             if (syncSettings.enabled && syncSettings.provider == SyncProvider.Ttu) {
                 if (syncSettings.mode == SyncMode.Manual) {
@@ -2275,12 +2267,29 @@ internal fun BookContextMenu(
             }
         }
     }
-    SyncDirectionMenu(
-        entry = entry,
-        expanded = expanded && submenu == BookSubmenu.Sync,
-        onDismiss = ::dismiss,
-        onSyncBook = onSyncBook,
-    )
+    val menu: @Composable () -> Unit = {
+        Box(Modifier.verticalScroll(rememberScrollState()).padding(BookMenuShadowGutter)) {
+            if (submenu == BookSubmenu.Sync) {
+                BookActionGroup {
+                    SortMenuHeader(text = stringResource(R.string.bookshelf_sync))
+                    HorizontalDivider()
+                    DropdownMenuItem(text = { Text(stringResource(R.string.action_import)) }, onClick = {
+                        onSyncBook(entry, SyncDirection.ImportFromTtu)
+                        dismiss()
+                    })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.action_export)) }, onClick = {
+                        onSyncBook(entry, SyncDirection.ExportToTtu)
+                        dismiss()
+                    })
+                }
+            } else actions()
+        }
+    }
+    if (preview != null) {
+        BookFocusPopup(preview, expanded, focusable, onDismiss, menu)
+    } else {
+        DropdownMenuPopup(expanded, onDismissRequest = onDismiss, properties = PopupProperties(focusable = focusable)) { menu() }
+    }
 }
 
 @Composable
@@ -2289,48 +2298,18 @@ private fun RemoteBookContextMenu(
     expanded: Boolean,
     onDismiss: () -> Unit,
     onDeleteCandidate: (RemoteBookEntry) -> Unit,
+    preview: FocusedBookPreview?,
 ) {
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-    ) {
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.bookshelf_delete_remote_book)) },
-            onClick = {
-                onDeleteCandidate(entry)
-                onDismiss()
-            },
-        )
-    }
-}
-
-@Composable
-private fun SyncDirectionMenu(
-    entry: BookEntry,
-    expanded: Boolean,
-    onDismiss: () -> Unit,
-    onSyncBook: (BookEntry, SyncDirection?) -> Unit,
-) {
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-    ) {
-        SortMenuHeader(text = stringResource(R.string.bookshelf_sync))
-        HorizontalDivider()
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.action_import)) },
-            onClick = {
-                onSyncBook(entry, SyncDirection.ImportFromTtu)
-                onDismiss()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.action_export)) },
-            onClick = {
-                onSyncBook(entry, SyncDirection.ExportToTtu)
-                onDismiss()
-            },
-        )
+    if (preview == null) return
+    BookFocusPopup(preview, expanded, focusable = true, onDismiss = onDismiss) {
+        Box(Modifier.padding(BookMenuShadowGutter)) {
+            BookActionGroup {
+                BookActionItem(R.string.bookshelf_delete_remote_book, Icons.Rounded.Delete) {
+                    onDeleteCandidate(entry)
+                    onDismiss()
+                }
+            }
+        }
     }
 }
 

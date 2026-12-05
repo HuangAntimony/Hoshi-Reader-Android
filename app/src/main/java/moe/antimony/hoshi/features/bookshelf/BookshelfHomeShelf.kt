@@ -1,5 +1,7 @@
 package moe.antimony.hoshi.features.bookshelf
 
+import android.graphics.Matrix
+import android.graphics.RectF
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,7 +39,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.layout.Layout
@@ -58,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.size.Size
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.features.sync.syncKey
@@ -120,7 +124,7 @@ internal fun LazyGridScope.seriesShelfSection(
                         phase = ReorderHoldMenuPhase.Released,
                         onDismiss = { menuOpen = false },
                         onRename = { onRename(group) },
-                        onDelete = { onRemove(group) }, onMoveEarlier = null, onMoveLater = null,
+                        onDelete = { onRemove(group) },
                         renameLabel = R.string.bookshelf_rename_series,
                         deleteLabel = R.string.bookshelf_remove_series,
                     ) { card(Modifier.fillMaxSize()) }
@@ -199,8 +203,6 @@ internal fun BookshelfHomeShelfCard(
     onOpen: () -> Unit,
     onShowMenu: (() -> Unit)?,
     onDismissMenu: () -> Unit,
-    onMoveEarlier: (() -> Unit)?,
-    onMoveLater: (() -> Unit)?,
     onRename: () -> Unit,
     onDelete: () -> Unit,
     cover: @Composable (Modifier) -> Unit,
@@ -214,7 +216,7 @@ internal fun BookshelfHomeShelfCard(
         },
     )
     if (menu != null) {
-        ShelfFocusMenu(menu.phase, onDismissMenu, onRename, onDelete, onMoveEarlier, onMoveLater) {
+        ShelfFocusMenu(menu.phase, onDismissMenu, onRename, onDelete) {
             ShelfCardContent(shelf.name, bookCount, Modifier.fillMaxSize(), coverHeight, cover = cover)
         }
     } else {
@@ -258,8 +260,12 @@ internal fun ShelfCoverStack(
     modifier: Modifier = Modifier,
 ) {
     val spacingScale = if (compact) 0.5f else 1f
+    val eInk = LocalHoshiEInkMode.current
+    val sideInset = ShelfStackSideInset * spacingScale
     Box(
-        modifier = modifier.clearAndSetSemantics {}.padding(horizontal = ShelfStackSideInset * spacingScale),
+        modifier = modifier.clearAndSetSemantics {}
+            .then(if (eInk) Modifier.clipToBounds() else Modifier)
+            .padding(horizontal = sideInset),
         contentAlignment = Alignment.Center,
     ) {
         // Size the face once per layer. The cover uses those bounds directly, including for decoding.
@@ -272,15 +278,38 @@ internal fun ShelfCoverStack(
         for (index in minOf(books.size, 3) - 1 downTo 0) {
             val book = books[index]
             key(book.metadata.id) {
-                val transform = if (index == 0) Modifier else Modifier.drawWithContent {
+                val transform = if (index == 0) Modifier else Modifier.drawWithCache {
                     val direction = if (index == 1) 1f else -1f
                     val px = 1.dp.toPx() * spacingScale
                     val shrink = 1f - 0.06f * index
-                    withTransform({
-                        translate(10f * px * direction, -4f * px * index)
-                        rotate(5f * direction, pivot = Offset(size.width / 2, size.height))
-                        scale(shrink, shrink, pivot = center)
-                    }) { this@drawWithContent.drawContent() }
+                    val angle = 5f * direction
+                    val center = Offset(size.width / 2, size.height / 2)
+                    val pivot = Offset(center.x, size.height)
+                    val desiredOffset = Offset(10f * px * direction, -4f * px * index)
+                    val offset = if (eInk) {
+                        val bounds = RectF(0f, 0f, size.width, size.height)
+                        Matrix().apply {
+                            setScale(shrink, shrink, center.x, center.y)
+                            postRotate(angle, pivot.x, pivot.y)
+                            mapRect(bounds)
+                        }
+                        val inset = sideInset.toPx()
+                        val minX = -inset - bounds.left
+                        val maxX = size.width + inset - bounds.right
+                        val minY = -bounds.top
+                        val maxY = size.height - bounds.bottom
+                        Offset(
+                            desiredOffset.x.coerceIn(minX, maxX.coerceAtLeast(minX)),
+                            desiredOffset.y.coerceIn(minY, maxY.coerceAtLeast(minY)),
+                        )
+                    } else desiredOffset
+                    onDrawWithContent {
+                        withTransform({
+                            translate(offset.x, offset.y)
+                            rotate(angle, pivot = pivot)
+                            scale(shrink, shrink, pivot = center)
+                        }) { this@onDrawWithContent.drawContent() }
+                    }
                 }
                 SizedBookCoverCard(
                     bookId = book.metadata.id,

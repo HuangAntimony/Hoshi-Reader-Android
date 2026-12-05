@@ -27,7 +27,8 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - **Library view** settings apply immediately, with options to reverse automatic sorting or hide the **Series** and **Completed** sections.
 - **Reading** starts expanded, **Completed** expands in place, and collapsed shelf and series sections show cover previews.
 - The library uses tighter rows, stacked covers for shelves and series, and three grid columns on more mid-sized screens.
-- E-ink mode uses flat covers and outlined spine progress bars.
+- E-ink mode uses flat covers and outlined spine progress bars, and previews dragged shelves and books in their destination slots.
+- Long-press a book to see its full preview and action menu even when it’s partly offscreen, with both the angled cover and spine visible in **Spines** view.
 - Clear the Dictionary query to type again while keeping the definition, or close search to return to lookup history.
 - Long-press and drag shelves, dictionaries, or word audio sources to reorder them, and swipe a dictionary to reveal **Delete**.
 

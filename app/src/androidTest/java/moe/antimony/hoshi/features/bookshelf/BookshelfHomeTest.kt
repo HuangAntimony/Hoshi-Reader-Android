@@ -2,9 +2,13 @@ package moe.antimony.hoshi.features.bookshelf
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ColorScheme
@@ -141,6 +145,30 @@ class BookshelfHomeTest {
     }
 
     @Test
+    fun adjacentEInkShelfStacksLeaveAVisibleGap() {
+        val books = (1..3).map { testBook("book-$it", "Volume $it") }
+        val background = androidx.compose.ui.graphics.Color.Magenta
+        compose.setContent {
+            HoshiReaderTheme(eInkMode = true) {
+                Row(
+                    Modifier.testTag("stack-row").background(background).padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    repeat(2) {
+                        ShelfCoverStack(
+                            books, emptyMap(), BookshelfCoverMode.Hide, compact = false,
+                            modifier = Modifier.width(160.dp).height(shelfCoverHeight(160.dp)),
+                        )
+                    }
+                }
+            }
+        }
+        val image = compose.onNodeWithTag("stack-row").captureToImage().asAndroidBitmap()
+        assertTrue("Shelf stacks draw across the center of the gap",
+            (0 until image.height).all { y -> image.getPixel(image.width / 2, y) == background.toArgb() })
+    }
+
+    @Test
     fun menuAppearsOnTheSameLiftedPreviewAfterABriefHold() {
         val state = homeWithShelves("Novels", "Essays")
         compose.setContent { HoshiReaderTheme { BookshelfFixture(state) } }
@@ -241,11 +269,16 @@ class BookshelfHomeTest {
     }
 
     @Test
-    fun movingTheHeldCoverAfterItsMenuOpensClosesTheMenuAndReordersOnce() {
+    fun movingTheHeldCoverAfterItsMenuOpensClosesTheMenuAndReordersOnce() = checkHeldShelfDrag(eInk = false)
+
+    @Test
+    fun eInkShelfStaysVisibleWhenDraggingAfterItsMenuOpens() = checkHeldShelfDrag(eInk = true)
+
+    private fun checkHeldShelfDrag(eInk: Boolean) {
         var state by mutableStateOf(homeWithShelves("Novels", "Essays"))
         val changes = mutableListOf<List<String>>()
         compose.setContent {
-            HoshiReaderTheme {
+            HoshiReaderTheme(eInkMode = eInk) {
                 BookshelfFixture(state, onReorderShelves = { original, updated ->
                     assertEquals(listOf("Novels", "Essays"), original)
                     changes += updated
@@ -257,15 +290,34 @@ class BookshelfHomeTest {
         val grid = compose.onNodeWithTag(BookshelfHomeGridTag)
         grid.performScrollToNode(hasText("Essays"))
         val origin = grid.fetchSemanticsNode().boundsInRoot.topLeft
-        val start = compose.onNodeWithText("Novels").fetchSemanticsNode().boundsInRoot.center - origin
+        val sourceShelf = compose.onNodeWithText("Novels").fetchSemanticsNode()
+        val start = sourceShelf.boundsInRoot.center - origin
         val target = compose.onNodeWithText("Essays").fetchSemanticsNode().boundsInRoot.center - origin
         assertTrue(start.x < target.x)
         val rename = compose.onAllNodesWithText(text(R.string.bookshelf_rename_shelf))
         grid.performTouchInput { down(start) }
         try {
             compose.waitUntil(4_000) { rename.fetchSemanticsNodes().size == 1 }
+            val heldSize = compose.onNodeWithTag("shelf-focus-preview").fetchSemanticsNode().size
+            if (eInk) {
+                assertTrue(heldSize.width > sourceShelf.size.width && heldSize.height > sourceShelf.size.height)
+            }
+            compose.onNodeWithText(text(R.string.bookshelf_move_earlier)).assertDoesNotExist()
+            compose.onNodeWithText(text(R.string.bookshelf_move_later)).assertDoesNotExist()
             grid.performTouchInput { moveTo(target) }
             compose.waitUntil(4_000) { rename.fetchSemanticsNodes().isEmpty() }
+            compose.onNodeWithTag("shelf-focus-preview").assertDoesNotExist()
+            if (eInk) {
+                compose.onNode(hasText("Novels") and hasAnyAncestor(hasTestTag(BookshelfHomeGridTag)),
+                    useUnmergedTree = true).assertIsDisplayed()
+                val dropFrame = compose.onNode(hasTestTag("shelf-drag-preview") and hasAnyAncestor(hasTestTag(BookshelfHomeGridTag)),
+                    useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode()
+                // Two grid columns can differ in width by one pixel.
+                assertEquals(heldSize.width.toFloat(), dropFrame.size.width.toFloat(), 1f)
+                assertEquals(heldSize.height, dropFrame.size.height)
+            } else {
+                compose.onNodeWithText("Novels").assertIsDisplayed()
+            }
         } finally {
             grid.performTouchInput { up() }
         }
@@ -513,7 +565,12 @@ class BookshelfHomeTest {
             down(third.center - origin)
             advanceEventTime(viewConfiguration.longPressTimeoutMillis + 32)
             moveTo(Offset(first.left + 2f, first.center.y) - origin)
-            up()
+        }
+        try {
+            compose.onNode(hasTestTag("lifted-book:id-3") and hasAnyAncestor(hasTestTag(BookshelfHomeGridTag)),
+                useUnmergedTree = true).assertIsDisplayed()
+        } finally {
+            grid.performTouchInput { up() }
         }
         compose.runOnIdle { assertEquals(listOf(listOf("id-3", "id-1", "id-2")), moves) }
     }
@@ -524,11 +581,17 @@ class BookshelfHomeTest {
     @Test
     fun dragListBookInPlace() = checkBookDrag(BookshelfHomeLayout.List)
 
-    private fun checkBookDrag(layout: BookshelfHomeLayout) {
+    @Test
+    fun eInkGridBookUsesTheDropSlot() = checkBookDrag(BookshelfHomeLayout.Grid, eInk = true)
+
+    @Test
+    fun eInkListBookUsesTheDropSlot() = checkBookDrag(BookshelfHomeLayout.List, eInk = true)
+
+    private fun checkBookDrag(layout: BookshelfHomeLayout, eInk: Boolean = false) {
         val books = listOf(testBook("a", "First"), testBook("b", "Second"), testBook("c", "Third"))
         val shelf = BookShelf("Novels", books.map { it.metadata.id })
         val moves = mutableListOf<List<String>?>()
-        compose.setContent { HoshiReaderTheme {
+        compose.setContent { HoshiReaderTheme(eInkMode = eInk) {
             BookshelfFixture(BookshelfUiState(
                 hasLoadedBooks = true, bookEntries = books, shelves = listOf(shelf),
                 sections = bookshelfSections(books, listOf(shelf)), homeLayout = layout,
@@ -554,7 +617,9 @@ class BookshelfHomeTest {
             moveTo(end)
         }
         try {
-            compose.onNodeWithTag("lifted-book:a").assertIsDisplayed()
+            val book = hasTestTag("lifted-book:a")
+            val preview = if (eInk) book and hasAnyAncestor(hasTestTag(BookshelfHomeGridTag)) else book
+            compose.onNode(preview, useUnmergedTree = true).assertIsDisplayed()
             compose.waitUntil(3_000) {
                 val neighbor = compose.onNodeWithText("Second").fetchSemanticsNode().boundsInRoot
                 if (layout == BookshelfHomeLayout.List) neighbor.top < second.top else neighbor.left < second.left
@@ -1706,6 +1771,84 @@ class BookshelfHomeTest {
         compose.onNodeWithText("Second book").performTouchInput { longClick() }
         compose.onNodeWithText(text(R.string.bookshelf_series_edit)).performScrollTo().performClick()
         compose.runOnIdle { assertEquals(books[1], editing) }
+    }
+
+    @Test
+    fun bookMenuHighlightsTheBookInEveryLayoutAndDisplayMode() {
+        val book = testBook("first", "First book")
+        val state = BookshelfUiState(hasLoadedBooks = true, bookEntries = listOf(book), sections = bookshelfSections(listOf(book)))
+        var ink by mutableStateOf(false)
+        var layout by mutableStateOf(BookshelfHomeLayout.Grid)
+        compose.setContent { HoshiReaderTheme(eInkMode = ink) { BookshelfFixture(state.copy(homeLayout = layout)) } }
+        val preview = compose.onNodeWithTag("book-focus-preview", useUnmergedTree = true)
+        for (eInk in listOf(false, true)) {
+            for (mode in BookshelfHomeLayout.entries) {
+                compose.runOnIdle { ink = eInk; layout = mode }
+                val card = if (mode == BookshelfHomeLayout.Spines) compose.onNodeWithContentDescription(book.displayTitle)
+                    else compose.onNodeWithText(book.displayTitle)
+                preview.assertDoesNotExist()
+                card.performTouchInput { longClick() }
+                assertTrue("Expected book highlight in $mode with eInk=$eInk", preview.isDisplayed())
+                compose.onNodeWithText(text(R.string.bookshelf_series_edit)).performScrollTo().performClick()
+                preview.assertDoesNotExist()
+            }
+        }
+    }
+
+    @Test
+    fun bookMenuShowsTheWholeCardWhenItsCoverIsPartlyOffscreen() {
+        val books = (1..20).map { index -> testBook("book-$index", "Volume %02d".format(index)) }
+        val state = BookshelfUiState(hasLoadedBooks = true, bookEntries = books, sections = bookshelfSections(books))
+        compose.setContent { HoshiReaderTheme(eInkMode = true) { BookshelfFixture(state) } }
+        val grid = compose.onNodeWithTag(BookshelfHomeGridTag)
+        val book = compose.onNodeWithText("Volume 01")
+        val gridBounds = grid.fetchSemanticsNode().boundsInRoot
+        val full = book.fetchSemanticsNode()
+        val distance = full.boundsInRoot.bottom - gridBounds.top - full.size.height / 3f
+        grid.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, distance) }
+        val visible = book.fetchSemanticsNode().boundsInRoot
+        assertTrue(visible.height > 0f && visible.height < full.size.height / 2f)
+        grid.performTouchInput { longClick(visible.center - gridBounds.topLeft) }
+        val preview = compose.onNodeWithTag("book-focus-preview", useUnmergedTree = true).fetchSemanticsNode()
+        assertTrue(preview.boundsInRoot.height >= full.size.height)
+        assertTrue(hasAnyAncestor(isPopup()).matches(preview))
+    }
+
+    @Test
+    fun spineMenuShowsBothAngledFacesEvenWhenTheSpineIsPartlyOffscreen() {
+        val books = (1..20).map { index ->
+            val book = testBook("book-$index", "Volume %02d".format(index))
+            book.copy(metadata = book.metadata.copy(characterCount = 250_000))
+        }
+        val state = BookshelfUiState(hasLoadedBooks = true, bookEntries = books,
+            sections = bookshelfSections(books), homeLayout = BookshelfHomeLayout.Spines)
+        compose.setContent { HoshiReaderTheme(darkTheme = false) { BookshelfFixture(state) } }
+        val grid = compose.onNodeWithTag(BookshelfHomeGridTag)
+        val spine = compose.onNodeWithContentDescription(books.first().displayTitle)
+        val gridBounds = grid.fetchSemanticsNode().boundsInRoot
+        val full = spine.fetchSemanticsNode()
+        val distance = full.boundsInRoot.bottom - gridBounds.top - full.size.height / 3f
+        grid.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, distance) }
+        val visible = spine.fetchSemanticsNode().boundsInRoot
+        assertTrue(visible.height > 0f && visible.height < full.size.height / 2f)
+        grid.performTouchInput { longClick(visible.center - gridBounds.topLeft) }
+
+        val preview = compose.onNodeWithTag("book-focus-preview", useUnmergedTree = true)
+        val image = preview.captureToImage().asAndroidBitmap()
+        assertTrue(image.height >= full.size.height)
+        val surface = image.getPixel(image.width / 2, image.height / 40)
+        fun topEdgeAt(fraction: Float): Int? {
+            val x = (image.width * fraction).toInt()
+            return (image.height / 40 until image.height / 4).firstOrNull { y ->
+                ColorUtils.calculateContrast(image.getPixel(x, y), surface) > 2.0
+            }
+        }
+        val left = topEdgeAt(0.20f)
+        val hinge = topEdgeAt(0.70f)
+        val right = topEdgeAt(0.86f)
+        assertTrue("Expected both top edges to meet higher at the hinge: $left, $hinge, $right",
+            left != null && hinge != null && right != null && left > hinge && right > hinge)
+        compose.onNodeWithText(text(R.string.bookshelf_mark)).assertIsDisplayed()
     }
 
     @Test

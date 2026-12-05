@@ -16,6 +16,7 @@ import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.ui.ReorderHoldMenuPhase
+import moe.antimony.hoshi.ui.ReorderLiftedSurface
 import moe.antimony.hoshi.ui.ReorderableGroup
 import moe.antimony.hoshi.ui.ReorderableListGeometry
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
@@ -37,12 +38,14 @@ internal fun shelfBookGroup(
     }
     val earlier = stringResource(R.string.bookshelf_move_earlier)
     val later = stringResource(R.string.bookshelf_move_later)
+    val itemShape = RoundedCornerShape(if (layout == BookshelfHomeLayout.Spines) 2.dp else 8.dp)
     return ReorderableGroup(
         id = "books:${section.layoutKey}:$layout", items = books, itemKey = { it.metadata.id },
         enabled = enabled, verticalPadding = 0.dp, onMove = ::move,
-        itemShape = RoundedCornerShape(if (layout == BookshelfHomeLayout.Spines) 2.dp else 8.dp),
-        itemZIndex = { if (layout == BookshelfHomeLayout.Spines && frontBookId() == it.metadata.id) 1f else 0f },
+        itemShape = itemShape,
+        itemZIndex = { if (frontBookId() == it.metadata.id) 1f else 0f },
         menuOnEarlyRelease = true,
+        eInkSlotPreview = { contents -> ReorderLiftedSurface(itemShape, contents) },
         onHoldMenu = onHold,
         liftedSurface = { contents ->
             if (layout == BookshelfHomeLayout.Spines) {

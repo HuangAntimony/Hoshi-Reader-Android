@@ -136,7 +136,11 @@ Names without an extension are searchable types, not necessarily filenames.
   press claims only the body region supplied by the caller. Bookshelf supplies the
   lifted shelf surface. Its `ShelfFocusMenu` keeps one stationary preview from
   pickup through the menu, reserving space for the actions before revealing them.
-  The grid retains the original pointer to resume dragging. Only
+  Book menus use the same popup layout to fit a full copy of the pressed card
+  outside the scrolling grid. In Spines view the popup uses the bounds and artwork
+  of the same pulled-out cover and spine as the shelf.
+  The grid retains the original pointer to resume dragging. In E-ink mode, Bookshelf
+  draws the dragged shelf or book at the current drop position. Only
   release publishes a move, which the feature owner validates and persists.
 
 ### Errors and diagnostics

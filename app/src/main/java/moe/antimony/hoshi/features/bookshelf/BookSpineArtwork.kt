@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -304,13 +305,19 @@ internal class PulledBookGeometry(
     private val scale = minOf(1f, (rowRight - rowLeft) / width)
     private val fittedLeft = leftX.coerceIn(rowLeft, maxOf(rowLeft, rowRight - width * scale))
 
+    private fun fittedY(value: Float) = height + (value - height) * scale
+
+    fun bounds() = Rect(
+        fittedLeft, fittedY(minOf(outerCover.top, hinge.top, outerSpine.top)),
+        fittedLeft + width * scale, fittedY(maxOf(outerCover.bottom, hinge.bottom, outerSpine.bottom)),
+    )
+
     fun corners(cover: Boolean): FloatArray {
         val left = if (cover) outerCover else hinge
         val right = if (cover) hinge else outerSpine
         val x1 = fittedLeft + (left.x - leftX) * scale
         val x2 = fittedLeft + (right.x - leftX) * scale
-        fun y(value: Float) = height + (value - height) * scale
-        return floatArrayOf(x1, y(left.top), x2, y(right.top), x2, y(right.bottom), x1, y(left.bottom))
+        return floatArrayOf(x1, fittedY(left.top), x2, fittedY(right.top), x2, fittedY(right.bottom), x1, fittedY(left.bottom))
     }
 }
 
@@ -318,7 +325,8 @@ internal class PulledBookGeometry(
 internal fun SpineSlot(
     book: SpineBook, id: String, title: SpineTitleLayout, width: Dp, height: Dp, statusHeight: Dp,
     slotLeftDp: Int, rowWidthDp: Int, revealed: Boolean, ink: Boolean,
-    coverMode: BookshelfCoverMode, action: Modifier, sharedPull: State<Float>?, menu: @Composable () -> Unit,
+    coverMode: BookshelfCoverMode, action: Modifier, sharedPull: State<Float>?, menuFocused: Boolean,
+    menu: @Composable (FocusedBookPreview?) -> Unit,
 ) {
     val colors = rememberSpineColors(id, book.cover, coverMode, ink)
     val binding = (width - SpineSlotGap).coerceAtLeast(1.dp)
@@ -327,40 +335,65 @@ internal fun SpineSlot(
     val returning = if (sharedPull != null) sharedPull !== restingPull else remember(pull) {
         derivedStateOf { pull.value > 0f }
     }.value
+    // Keep the menu at the fully pulled pose even as the live book begins returning on dismissal.
+    val menuGeometry = remember(binding, height, slotLeftDp, rowWidthDp) {
+        lazy(LazyThreadSafetyMode.NONE) {
+            PulledBookGeometry(binding.value, height.value, 1f, -slotLeftDp.toFloat(), (rowWidthDp - slotLeftDp).toFloat())
+        }
+    }
+    val (menuAnchor, menuBounds) = rememberBookMenuAnchor(menuFocused, if (menuFocused) menuGeometry.value.bounds() else null)
     Box(Modifier.width(width).height(height).zIndex(if (revealed) 2f else if (returning) 1f else 0f)
-        .then(action)) {
-        val restingFace = Modifier.align(AbsoluteAlignment.TopLeft).size(binding, height)
-        val geometry = if (revealed || returning) {
-            remember(binding, height, pull, slotLeftDp, rowWidthDp) {
+        .then(action).then(menuAnchor)) {
+        if (revealed || returning) {
+            val geometry = remember(binding, height, pull, slotLeftDp, rowWidthDp) {
                 derivedStateOf {
                     PulledBookGeometry(binding.value, height.value, pull.value,
                         -slotLeftDp.toFloat(), (rowWidthDp - slotLeftDp).toFloat())
                 }
             }
-        } else null
-        if (geometry != null) {
-            Box(restingFace.projectedBookFace(height * SpineCoverAspectRatio, height, geometry, cover = true)) {
-                val coverFace = Modifier.fillMaxSize().hoshiContainerOutline(RectangleShape)
-                    .dimBookCover(book.selected == false)
-                BookCoverFace(book.title, book.author, book.cover, coverMode,
-                    coverFace, colors)
-            }
+            PulledSpineFaces(book, title, colors, statusHeight, ink, coverMode, binding, height, geometry::value)
+        } else {
+            BookSpine(book, title, colors, statusHeight, ink, Modifier.align(AbsoluteAlignment.TopLeft).size(binding, height))
         }
-        val spineFace = if (geometry == null) restingFace else restingFace.projectedBookFace(binding, height, geometry, cover = false)
-        BookSpine(book, title, colors, statusHeight, ink, spineFace)
         if (revealed) Spacer(Modifier.matchParentSize().testTag("spine-preview:$id"))
-        menu()
+        menu(menuBounds?.let {
+            FocusedBookPreview(it) {
+                val geometry = menuGeometry.value
+                Box(Modifier.fillMaxSize()) {
+                    PulledSpineFaces(book, title, colors, statusHeight, ink, coverMode, binding, height,
+                        { geometry }, origin = geometry.bounds().topLeft)
+                }
+            }
+        })
     }
 }
 
-private fun Modifier.projectedBookFace(width: Dp, height: Dp, geometry: State<PulledBookGeometry>, cover: Boolean): Modifier {
+@Composable
+private fun BoxScope.PulledSpineFaces(
+    book: SpineBook, title: SpineTitleLayout, colors: SpineColors, statusHeight: Dp, ink: Boolean,
+    coverMode: BookshelfCoverMode, binding: Dp, height: Dp, geometry: () -> PulledBookGeometry, origin: Offset = Offset.Zero,
+) {
+    val face = Modifier.align(AbsoluteAlignment.TopLeft).size(binding, height)
+    Box(face.projectedBookFace(height * SpineCoverAspectRatio, height, geometry, cover = true, origin)) {
+        val coverFace = Modifier.fillMaxSize().hoshiContainerOutline(RectangleShape).dimBookCover(book.selected == false)
+        BookCoverFace(book.title, book.author, book.cover, coverMode, coverFace, colors)
+    }
+    BookSpine(book, title, colors, statusHeight, ink, face.projectedBookFace(binding, height, geometry, cover = false, origin))
+}
+
+private fun Modifier.projectedBookFace(
+    width: Dp, height: Dp, geometry: () -> PulledBookGeometry, cover: Boolean, origin: Offset,
+): Modifier {
     // Isolate the moving projection from the shelf and reuse the face's drawing as it turns.
     return clearAndSetSemantics {}.graphicsLayer().drawWithCache {
         val w = width.roundToPx().toFloat()
         val h = height.roundToPx().toFloat()
         val source = floatArrayOf(0f, 0f, w, 0f, w, h, 0f, h)
-        val quad = geometry.value.corners(cover)
-        for (i in quad.indices) quad[i] *= density
+        val quad = geometry().corners(cover)
+        for (i in quad.indices step 2) {
+            quad[i] = (quad[i] - origin.x) * density
+            quad[i + 1] = (quad[i + 1] - origin.y) * density
+        }
         val transform = Matrix()
         val visible = quad[0] < quad[2] && transform.setPolyToPoly(source, 0, quad, 0, 4)
         onDrawWithContent {

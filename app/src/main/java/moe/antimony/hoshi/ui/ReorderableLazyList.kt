@@ -105,7 +105,7 @@ internal class ReorderableGroup<T>(
     val liftedSurface: @Composable (@Composable () -> Unit) -> Unit = { content -> ReorderLiftedSurface(itemShape, content) },
     val onDragStarted: () -> Unit = {},
     val menuOnEarlyRelease: Boolean = false,
-    val showLiftedItemInEInk: Boolean = true,
+    val eInkSlotPreview: (@Composable (@Composable () -> Unit) -> Unit)? = null,
     private val itemZIndex: (T) -> Float = { 0f },
     private val onHoldMenu: ((item: T, phase: ReorderHoldMenuPhase) -> Unit)? = null,
     private val row: @Composable (item: T, handle: Modifier, longPress: Modifier, lifted: Boolean, reordering: Boolean) -> Unit,
@@ -450,8 +450,7 @@ private fun ReorderableContainer(
         content(input, ReorderRows(reorder, session?.takeIf { it.holdMenuPhase == null }, eInk))
         val presentedDrag = session
         val activeGroup = presentedDrag?.let { active -> groups.firstOrNull { it.id == active.groupId && active.key in it.keys } }
-        // The outlined landing slot is the drag feedback for shelf covers on E-ink.
-        if (presentedDrag != null && activeGroup != null && (!eInk || activeGroup.showLiftedItemInEInk)) {
+        if (presentedDrag != null && activeGroup != null && !(eInk && activeGroup.eInkSlotPreview != null)) {
             val measuredHeight = with(density) {
                 (presentedDrag.size.height - 2 * activeGroup.verticalPadding.roundToPx()).coerceAtLeast(0).toDp()
             }
@@ -477,7 +476,7 @@ private fun ReorderableContainer(
 }
 
 @Composable
-private fun ReorderLiftedSurface(shape: Shape, content: @Composable () -> Unit) {
+internal fun ReorderLiftedSurface(shape: Shape, content: @Composable () -> Unit) {
     val eInk = LocalHoshiEInkMode.current
     Surface(
         shape = shape,
@@ -508,18 +507,26 @@ private class ReorderRows(
             val measuredHeight = with(LocalDensity.current) {
                 (drag.size.height - 2 * group.verticalPadding.roundToPx()).coerceAtLeast(0).toDp()
             }
-            val primary = MaterialTheme.colorScheme.primary
-            Surface(
-                modifier = placement.then(group.rowModifier(measuredHeight)),
-                shape = group.itemShape,
-                color = if (eInk) hoshiSurfaces.group else primary.copy(alpha = 0.08f),
-                border = if (eInk) {
-                    BorderStroke(2.dp, MaterialTheme.colorScheme.outline)
-                } else {
-                    BorderStroke(1.dp, primary.copy(alpha = 0.35f))
-                },
-                content = {},
-            )
+            val slot = placement.then(group.rowModifier(measuredHeight))
+            val preview = group.eInkSlotPreview
+            if (eInk && preview != null) {
+                Box(slot.zIndex(1f), propagateMinConstraints = true) {
+                    preview { group.Content(key, Modifier, Modifier, lifted = true, reordering = true) }
+                }
+            } else {
+                val primary = MaterialTheme.colorScheme.primary
+                Surface(
+                    modifier = slot,
+                    shape = group.itemShape,
+                    color = if (eInk) hoshiSurfaces.group else primary.copy(alpha = 0.08f),
+                    border = if (eInk) {
+                        BorderStroke(2.dp, MaterialTheme.colorScheme.outline)
+                    } else {
+                        BorderStroke(1.dp, primary.copy(alpha = 0.35f))
+                    },
+                    content = {},
+                )
+            }
         } else {
             Box(placement.then(group.rowModifier())) {
                 group.Content(
