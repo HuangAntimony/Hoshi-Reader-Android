@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import moe.antimony.hoshi.di.FilesDir
@@ -50,6 +51,10 @@ class SyncStorage @Inject constructor(
     private val booksDirectory get() = filesDir.resolve("Books")
     private val revision = MutableStateFlow(0)
     val booksChanged = revision.asStateFlow()
+    private val libraryRevision = MutableStateFlow(0)
+    internal val bookshelfChanged = libraryRevision.asStateFlow()
+    private val downloadedBookChanges = MutableSharedFlow<BookEntry>(extraBufferCapacity = 32)
+    internal val downloadedBooks = downloadedBookChanges.asSharedFlow()
     private val localOrderChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     internal val shelfOrderChanged = localOrderChanges.asSharedFlow()
     var onChange: (() -> Unit)? = null
@@ -94,7 +99,13 @@ class SyncStorage @Inject constructor(
     }
 
     fun notifyBooksChanged() {
-        revision.value += 1
+        revision.update { it + 1 }
+        libraryRevision.update { it + 1 }
+    }
+
+    internal fun notifyBookDownloaded(entry: BookEntry) {
+        revision.update { it + 1 }
+        if (!downloadedBookChanges.tryEmit(entry)) libraryRevision.update { it + 1 }
     }
 
     suspend fun updateRecord(key: String, transform: (SyncRecord) -> SyncRecord) = transaction {
@@ -387,7 +398,7 @@ class SyncStorage @Inject constructor(
             // load or sync resumes this intent before publishing the book again.
             val removing = metadata.copy(epubRemoved = true)
             if (!metadata.epubRemoved) sidecars.saveMetadata(root, removing)
-            finishEpubRemoval(root, removing, resuming = metadata.epubRemoved)
+            finishEpubRemoval(root, removing, resuming = metadata.epubRemoved, publishToBookshelf = false)
             true
         }
     }
@@ -428,7 +439,12 @@ class SyncStorage @Inject constructor(
         return removed
     }
 
-    private suspend fun finishEpubRemoval(root: File, metadata: BookMetadata, resuming: Boolean): BookMetadata {
+    private suspend fun finishEpubRemoval(
+        root: File,
+        metadata: BookMetadata,
+        resuming: Boolean,
+        publishToBookshelf: Boolean = true,
+    ): BookMetadata {
         val key = root.name.syncKey()
         prepareBook(root)
         val cover = books.coverFile(BookEntry(root, metadata))
@@ -448,7 +464,7 @@ class SyncStorage @Inject constructor(
         val archived = metadata.copy(epub = null,
             cover = if (coverChanged || recoveredCover) "Books/${root.name}/${archivedCover.name}" else metadata.cover)
         sidecars.saveMetadata(root, archived)
-        notifyBooksChanged()
+        notifyLocalFileEdit(publishToBookshelf)
         onChange?.invoke()
         return archived
     }
@@ -491,15 +507,31 @@ class SyncStorage @Inject constructor(
                     }
                     throw error
                 } finally {
-                    notifyBooksChanged()
+                    notifyLocalFileEdit(publishToBookshelf = false)
                 }
             }
         }
     }
 
-    suspend fun deleteBook(key: String) = books.workRegistry.delete(bookDirectory(key)) {
+    internal suspend fun deleteBook(entry: BookEntry, beforeDelete: suspend () -> Unit = {}) =
+        deleteBook(entry.root.name.syncKey(), expected = entry, beforeDelete = beforeDelete)
+
+    suspend fun deleteBook(key: String) = deleteBook(key, expected = null)
+
+    private suspend fun deleteBook(
+        key: String,
+        expected: BookEntry?,
+        beforeDelete: suspend () -> Unit = {},
+    ) = books.workRegistry.delete(bookDirectory(key)) {
         transaction {
             val root = bookDirectory(key)
+            if (expected != null) {
+                check(root.canonicalFile == expected.root.canonicalFile && books.loadMetadata(root)?.id == expected.metadata.id) {
+                    "Book was replaced or removed."
+                }
+                beforeDelete()
+                prepareBook(root)
+            }
             statistics.archiveBook(root)
             val archive = bookDirectory(key, true)
             val stored = statistics.loadSessions(archive).isEmpty() && books.loadMetadata(archive)?.completed == null
@@ -507,8 +539,8 @@ class SyncStorage @Inject constructor(
                 removeRecord(key)
                 save()
                 archive.deleteRecursively()
-                root.deleteRecursively()
-                notifyBooksChanged()
+                check(root.deleteRecursively()) { "Could not remove the book directory." }
+                notifyLocalFileEdit(publishToBookshelf = expected == null)
                 return@transaction
             }
             updateRecord(key) { record ->
@@ -516,12 +548,18 @@ class SyncStorage @Inject constructor(
                     files = record.files - SyncFileType.epub - SyncFileType.sasayaki,
                     sources = record.sources - SyncFileType.epub - SyncFileType.sasayaki)
             }
-            saveChanges()
-            root.deleteRecursively()
+            saveChanges(booksChanged = expected == null)
+            check(root.deleteRecursively()) { "Could not remove the book directory." }
             if (stored) archive.deleteRecursively()
             clearUnusedCover(key)
-            saveChanges()
+            saveChanges(booksChanged = false)
+            notifyLocalFileEdit(publishToBookshelf = expected == null)
         }
+    }
+
+    private fun notifyLocalFileEdit(publishToBookshelf: Boolean) {
+        // The bookshelf command publishes its affected entries. Other observers still need invalidation.
+        if (publishToBookshelf) notifyBooksChanged() else revision.update { it + 1 }
     }
 
     suspend fun handleBookChange(folder: String) = transaction {

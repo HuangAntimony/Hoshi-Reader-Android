@@ -160,7 +160,10 @@ internal class AndroidBookshelfRepository @Inject constructor(
     }
 
     override suspend fun loadBook(entry: BookEntry): BookshelfBookSnapshot? = withContext(ioDispatcher) {
-        loadBookshelfBookSnapshot(entry, bookRepository)
+        loadBookshelfBookSnapshot(entry, bookRepository) { current ->
+            current.metadata.epub != null && !current.metadata.epubRemoved &&
+                hoshiSync.store.state.books[current.root.name.syncKey()].hasCurrentRemoteEpub
+        }
     }
 
     override suspend fun loadBookReadingStates(entries: List<BookEntry>): Map<String, BookReadingState> = withContext(ioDispatcher) {
@@ -260,9 +263,9 @@ internal class AndroidBookshelfRepository @Inject constructor(
     }
 
     override suspend fun deleteBook(entry: BookEntry) = withContext(ioDispatcher) {
-        bookRepository.loadSasayakiPlayback(entry.root)?.audioUri?.let(::releasePersistedSasayakiAudioUri)
-        hoshiSync.store.prepareBook(entry.root)
-        hoshiSync.store.deleteBook(entry.root.name.syncKey())
+        hoshiSync.store.deleteBook(entry) {
+            bookRepository.loadSasayakiPlayback(entry.root)?.audioUri?.let(::releasePersistedSasayakiAudioUri)
+        }
     }
 
     override suspend fun deleteLocalBook(entry: BookEntry) {
@@ -641,13 +644,19 @@ private fun moe.antimony.hoshi.features.sync.DriveFile.withIosThumbnailSize(): m
 internal suspend fun loadBookshelfBookSnapshot(
     entry: BookEntry,
     bookRepository: BookRepository,
+    canDeleteLocalCopy: (BookEntry) -> Boolean = { false },
 ): BookshelfBookSnapshot? {
     bookRepository.awaitReaderSaves(entry.root)
     return bookRepository.storageLock.withLock {
         val metadata = bookRepository.loadMetadata(entry.root) ?: return@withLock null
         if (metadata.id != entry.metadata.id) return@withLock null
         val current = entry.copy(metadata = metadata)
-        BookshelfBookSnapshot(current, bookRepository.readingStateWithLockedMetadata(entry.root, metadata), bookRepository.coverFile(current)?.toBookCoverSource())
+        BookshelfBookSnapshot(
+            current,
+            bookRepository.readingStateWithLockedMetadata(entry.root, metadata),
+            bookRepository.coverFile(current)?.toBookCoverSource(),
+            canDeleteLocalCopy(current),
+        )
     }
 }
 

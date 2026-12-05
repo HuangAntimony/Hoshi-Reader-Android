@@ -16,6 +16,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineScope
@@ -1868,8 +1869,10 @@ class GoogleDriveSyncManagerTest {
         f.manager.sync()
         runCurrent()
         assertFalse(root.resolve("book-a.epub").exists())
+        val changedBook = async(start = CoroutineStart.UNDISPATCHED) { f.store.downloadedBooks.first() }
         f.manager.downloadBook(f.books.loadMetadata(root)!!) {}
         assertEquals("epub-content", root.resolve("book-a.epub").readText())
+        assertEquals("ID", changedBook.await().metadata.id)
         assertEquals(reference.modified, f.store.state.books.getValue("book-a").sources[SyncFileType.epub])
     }
 

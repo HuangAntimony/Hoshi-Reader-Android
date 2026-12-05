@@ -236,13 +236,36 @@ class SyncStorageTest {
         val published = storage.state.books.getValue(root.name).sources.getValue(SyncFileType.epub)
         val remote = remote().copy(files = mapOf(SyncFileType.epub to Timestamped(published, "book-a.epub")))
         storage.applyBook(root.name, remote)
+        val bookshelfRevision = storage.bookshelfChanged.value
+        val statisticsRevision = storage.booksChanged.value
         storage.deleteLocalBook(BookEntry(root, repository.loadMetadata(root)!!))
+        assertEquals(bookshelfRevision, storage.bookshelfChanged.value)
+        assertTrue(storage.booksChanged.value > statisticsRevision)
         assertFalse(root.resolve("book-a.epub").exists())
         assertNull(repository.loadMetadata(root)!!.epub)
         assertFalse(repository.loadMetadata(root)!!.epubRemoved)
         assertEquals(remote.files, storage.state.books.getValue("book-a").files)
         assertNull(storage.state.books.getValue("book-a").sources[SyncFileType.epub])
         assertEquals(70, storage.loadBook("book-a")!!.bookmark!!.value.characterCount)
+    }
+
+    @Test fun deletingAShelfEntryChecksItsIdentityBeforeArchivingOrReleasingWork() = runBlocking {
+        val root = local()
+        val entry = BookEntry(root, repository.loadMetadata(root)!!)
+        val stale = entry.copy(metadata = entry.metadata.copy(id = "previous"))
+        var released = false
+        assertTrue(runCatching { storage.deleteBook(stale) { released = true } }.isFailure)
+        assertFalse(released)
+        assertTrue(root.resolve("book-a.epub").isFile)
+        assertFalse(storage.bookDirectory(root.name, archived = true).exists())
+
+        val bookshelfRevision = storage.bookshelfChanged.value
+        val statisticsRevision = storage.booksChanged.value
+        storage.deleteBook(entry) { released = true }
+        assertTrue(released)
+        assertFalse(root.exists())
+        assertEquals(bookshelfRevision, storage.bookshelfChanged.value)
+        assertTrue(storage.booksChanged.value > statisticsRevision)
     }
 
     @Test fun deleteLocalRequiresTheCurrentBookAndPublishedEpub() = runBlocking {

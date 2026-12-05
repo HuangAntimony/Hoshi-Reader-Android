@@ -51,6 +51,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Books imported before Android recorded authors now show the author from the local EPUB when available.
 - Syncing from Android preserves completion dates recorded on another device.
 - Downloading a Hoshi Drive book restores its reading position to the corresponding chapter, whether you download it in advance or open it directly.
+- Open a Hoshi Drive book once its download finishes, and see book and local-copy deletions update in place.
 - Dragging a dictionary to the edge of the list scrolls to offscreen entries, and releasing it places the card in the highlighted slot.
 - The previous and next buttons on Bluetooth headsets and car controls now follow your audiobook **Skip Action** setting. ([#186](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/186))
 - About now shows a dialog when a manual update check fails and no longer repeats old preview download errors when you return.

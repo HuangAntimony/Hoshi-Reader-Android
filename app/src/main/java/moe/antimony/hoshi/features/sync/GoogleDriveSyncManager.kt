@@ -1003,7 +1003,7 @@ class GoogleDriveSyncManager internal constructor(
                     scheduler.withBook(key, priority = true) {
                         lock(key)
                         try {
-                            downloadFile(key, SyncFileType.epub, Listing(), onProgress, retainReaderError = true)
+                            downloadFile(key, SyncFileType.epub, Listing(), onProgress, readerRequest = true)
                         } finally {
                             unlock(key)
                         }
@@ -1345,7 +1345,7 @@ class GoogleDriveSyncManager internal constructor(
 
     private suspend fun downloadFile(
         key: String, fileType: SyncFileType, listing: Listing,
-        onProgress: (Double) -> Unit = {}, retainReaderError: Boolean = false,
+        onProgress: (Double) -> Unit = {}, readerRequest: Boolean = false,
     ) {
         val epoch = queueEpoch
         val (record, reference, bookId) = store.transaction {
@@ -1365,7 +1365,7 @@ class GoogleDriveSyncManager internal constructor(
         val file = findFile(listing, key, record.generation, name) ?: throw GoogleDriveApiException("$name is missing from Google Drive.", 404)
         val temporary = downloadStagingDirectory.resolve("payload-${UUID.randomUUID()}.part")
         try {
-            trackTransfer(epoch, payload, file.payloadSize, { it }, retainReaderError) { update ->
+            trackTransfer(epoch, payload, file.payloadSize, { it }, retainReaderError = readerRequest) { update ->
                 withContext(ioDispatcher) {
                     Files.createDirectories(downloadStagingDirectory.toPath())
                     Files.createFile(temporary.toPath())
@@ -1401,7 +1401,7 @@ class GoogleDriveSyncManager internal constructor(
                     Files.move(temporary.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
                     if (info != null) books.sidecarDataSource.saveProcessedBookInfo(root, info)
                     val relative = "Books/" + (if (record.deleted) "statistics_archive/" else "") + root.name + "/" + fileName
-                    applyDownloadedFile(key, fileType, relative, reference)
+                    applyDownloadedFile(key, fileType, relative, reference, requestedEpub = readerRequest)
                 }
                 destination.takeIf { fileType == SyncFileType.cover }?.toBookCoverSource()
             }
@@ -1414,7 +1414,13 @@ class GoogleDriveSyncManager internal constructor(
         }
     }
 
-    private suspend fun applyDownloadedFile(key: String, fileType: SyncFileType, path: String?, reference: Timestamped<String?>) = store.transaction {
+    private suspend fun applyDownloadedFile(
+        key: String,
+        fileType: SyncFileType,
+        path: String?,
+        reference: Timestamped<String?>,
+        requestedEpub: Boolean = false,
+    ) = store.transaction {
         val record = store.state.books.getValue(key)
         val root = store.bookDirectory(key, record.deleted)
         val existing = books.loadMetadata(root)
@@ -1428,8 +1434,12 @@ class GoogleDriveSyncManager internal constructor(
         if (fileType == SyncFileType.sasayaki && path == null) root.resolve("sasayaki_match.json").delete()
         store.updateRecord(key) { it.copy(sources = it.sources + (fileType to reference.modified)) }
         store.save()
-        if (fileType != SyncFileType.sasayaki) store.notifyBooksChanged()
-        if (fileType == SyncFileType.sasayaki) reloadSyncedMatch?.invoke(key)
+        when {
+            fileType == SyncFileType.sasayaki -> reloadSyncedMatch?.invoke(key)
+            requestedEpub && fileType == SyncFileType.epub && path != null && !record.deleted && existing != null ->
+                store.notifyBookDownloaded(BookEntry(root, existing))
+            else -> store.notifyBooksChanged()
+        }
     }
 
     private suspend fun cleanupFiles(key: String, listing: Listing) {

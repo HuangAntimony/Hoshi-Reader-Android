@@ -287,7 +287,7 @@ class BookshelfViewModelTest {
         for (detail in listOf("First Book", "Second Book", "First transfer failed", "Connection lost", "Second transfer failed")) assertTrue(message, message.contains(detail))
         assertEquals(entries.map { it.metadata.id }, attempted)
         assertEquals(errors, ErrorDiagnosticEvents.buffer.drain().map { it.error })
-        // The production sync notification schedules this reload after a successful download.
+        // An unrelated refresh must leave download errors available until dismissed.
         viewModel.reloadBookEntries()
         assertEquals(message, viewModel.uiState.value.errorMessage.testString())
         viewModel.consumeErrorMessage()
@@ -721,7 +721,7 @@ class BookshelfViewModelTest {
     }
 
     @Test
-    fun remoteImportAndDeleteCallRepositoryAndReloadShelf() {
+    fun remoteImportRediscoversBooksButRemoteDeletionDoesNot() {
         val remote = remoteEntry("drive-folder", "Remote Book")
         val repository = FakeBookshelfRepository(remoteEntries = listOf(remote))
         val viewModel = BookshelfViewModel(repository, testScope())
@@ -731,7 +731,8 @@ class BookshelfViewModelTest {
 
         assertEquals(listOf(ImportedRemoteBook(remote, syncStats = true, syncAudioBook = false)), repository.importedRemoteEntries)
         assertEquals(listOf(remote), repository.deletedRemoteEntries)
-        assertEquals(listOf(BookSortOption.Recent, BookSortOption.Recent), repository.loadRequests)
+        assertTrue(viewModel.uiState.value.remoteBookEntries.isEmpty())
+        assertEquals(listOf(BookSortOption.Recent), repository.loadRequests)
     }
 
     @Test
@@ -970,6 +971,7 @@ class BookshelfViewModelTest {
             }
         })
         val viewModel = BookshelfViewModel(repository, testScope())
+        viewModel.reloadBookEntries()
         viewModel.openBook(first)
         assertEquals(0.5, viewModel.uiState.value.remoteImportProgressById[first.metadata.id])
         viewModel.openBook(first)
@@ -1001,6 +1003,30 @@ class BookshelfViewModelTest {
         viewModel.consumeOpenReaderEvent()
 
         assertNull(viewModel.uiState.value.openReaderBookId)
+    }
+
+    @Test
+    fun cloudOpenDoesNotWaitForAnOverlappingLibraryLoad() {
+        val cloud = bookEntry("book-a")
+        val loaded = cloud.copy(metadata = cloud.metadata.copy(epub = "book-a.epub"))
+        val staleLoad = CompletableDeferred<Unit>()
+        val repository = FakeBookshelfRepository(
+            entries = listOf(cloud),
+            loadPlans = ArrayDeque(listOf(
+                FakeBookshelfRepository.LoadPlan(null, listOf(cloud)),
+                FakeBookshelfRepository.LoadPlan(staleLoad, listOf(cloud)),
+            )),
+        )
+        repository.downloadBookOperation = { _, _ -> repository.entries = listOf(loaded) }
+        val viewModel = BookshelfViewModel(repository, testScope())
+        viewModel.reloadBookEntries()
+        viewModel.reloadBookEntries()
+        viewModel.openBook(cloud)
+
+        assertEquals("book-a", viewModel.uiState.value.openReaderBookId)
+        assertEquals(2, repository.loadRequests.size)
+        staleLoad.complete(Unit)
+        assertEquals("book-a.epub", viewModel.uiState.value.bookEntries.single().metadata.epub)
     }
 
     @Test
@@ -1686,15 +1712,75 @@ class BookshelfViewModelTest {
     }
 
     @Test
-    fun deleteBookReloadsBooksAfterRepositoryDeletion() {
+    fun deleteBookRemovesOnlyThatBookFromTheLoadedShelf() {
         val entry = bookEntry("book-a")
-        val repository = FakeBookshelfRepository(entries = emptyList())
+        val unrelated = bookEntry("book-b")
+        val repository = FakeBookshelfRepository(
+            entries = listOf(entry, unrelated),
+            shelves = listOf(BookShelf("Custom", listOf("book-a", "book-b"))),
+            progressById = mapOf("book-a" to 0.3, "book-b" to 0.7),
+        )
         val viewModel = BookshelfViewModel(repository, testScope())
+        viewModel.reloadBookEntries()
 
         viewModel.deleteBook(entry)
 
         assertEquals(listOf(entry), repository.deletedEntries)
-        assertEquals(emptyList<BookEntry>(), viewModel.uiState.value.bookEntries)
+        assertEquals(listOf(unrelated), viewModel.uiState.value.bookEntries)
+        assertEquals(listOf(BookShelf("Custom", listOf("book-b"))), viewModel.uiState.value.shelves)
+        assertEquals(mapOf("book-b" to 0.7), viewModel.uiState.value.bookProgressById)
+        assertEquals(1, repository.loadRequests.size)
+    }
+
+    @Test
+    fun deletingOneLocalCopyUpdatesItsEntryWithoutRediscoveringBooks() {
+        val cloudReady = bookEntry("book-a").let { it.copy(metadata = it.metadata.copy(epub = "book-a.epub")) }
+        val repository = FakeBookshelfRepository(entries = listOf(cloudReady, bookEntry("book-b")), canDeleteLocalBookIds = setOf("book-a"))
+        val viewModel = BookshelfViewModel(repository, testScope())
+        viewModel.reloadBookEntries()
+
+        viewModel.deleteLocalBook(cloudReady)
+
+        assertEquals(listOf("book-a"), repository.singleBookRequests)
+        assertNull(viewModel.uiState.value.bookEntries.single { it.metadata.id == "book-a" }.metadata.epub)
+        assertTrue(viewModel.uiState.value.canDeleteLocalBookIds.isEmpty())
+        assertEquals(1, repository.loadRequests.size)
+    }
+
+    @Test
+    fun downloadingFromTheMenuPublishesOnlyTheDownloadedBook() {
+        val cloudBook = bookEntry("book-a")
+        val repository = FakeBookshelfRepository(entries = listOf(cloudBook, bookEntry("book-b")))
+        repository.downloadBookOperation = { _, _ ->
+            repository.entries = repository.entries.map {
+                if (it == cloudBook) it.copy(metadata = it.metadata.copy(epub = "book-a.epub")) else it
+            }
+        }
+        val viewModel = BookshelfViewModel(repository, testScope())
+        viewModel.reloadBookEntries()
+
+        viewModel.downloadBooks(listOf(cloudBook))
+
+        assertEquals("book-a.epub", viewModel.uiState.value.bookEntries.single { it.metadata.id == "book-a" }.metadata.epub)
+        assertEquals(listOf("book-a"), repository.singleBookRequests)
+        assertEquals(1, repository.loadRequests.size)
+    }
+
+    @Test
+    fun deletingSelectedBooksKeepsUnconfirmedBooksWithoutRediscoveringTheLibrary() {
+        val books = listOf("a", "b", "c", "d").map(::bookEntry)
+        val repository = FakeBookshelfRepository(entries = books)
+        val viewModel = BookshelfViewModel(repository, testScope())
+        viewModel.reloadBookEntries()
+        viewModel.startSelecting()
+        viewModel.setShelfBooksSelected(books.take(3), true)
+
+        viewModel.deleteSelectedBooks(setOf("a", "c"))
+
+        assertEquals(setOf("a", "c"), repository.deletedEntries.map { it.metadata.id }.toSet())
+        assertEquals(setOf("b", "d"), viewModel.uiState.value.bookEntries.map { it.metadata.id }.toSet())
+        assertFalse(viewModel.uiState.value.isSelecting)
+        assertEquals(1, repository.loadRequests.size)
     }
 
     @Test
@@ -2549,7 +2635,12 @@ class BookshelfViewModelTest {
             singleBookRequests += entry.metadata.id
             singleBookLoadGate?.await()
             val current = entries.firstOrNull { it.metadata.id == entry.metadata.id } ?: return null
-            val snapshot = BookshelfBookSnapshot(current, readingStates(listOf(current)).getValue(current.metadata.id), coverSourcesById[current.metadata.id])
+            val snapshot = BookshelfBookSnapshot(
+                current,
+                readingStates(listOf(current)).getValue(current.metadata.id),
+                coverSourcesById[current.metadata.id],
+                current.metadata.epub != null && current.metadata.id in canDeleteLocalBookIds,
+            )
             singleBookSnapshotGate?.await()
             return snapshot
         }
@@ -2614,17 +2705,19 @@ class BookshelfViewModelTest {
         override suspend fun deleteBook(entry: BookEntry) {
             localDeleteError?.let { throw it }
             deletedEntries += entry
+            entries -= entry
+            shelves = shelves.map { it.copy(bookIds = it.bookIds - entry.metadata.id) }
         }
 
         override suspend fun deleteRemoteBook(entry: RemoteBookEntry) {
             deletedRemoteEntries += entry
             remoteDeleteGate?.await()
             remoteDeleteError?.let { throw it }
+            remoteEntries -= entry
         }
 
         override suspend fun deleteBooks(entries: Collection<BookEntry>) {
-            localDeleteError?.let { throw it }
-            deletedEntries += entries
+            entries.forEach { deleteBook(it) }
         }
 
         override suspend fun moveBooks(entries: List<BookEntry>, shelfName: String?): Boolean {

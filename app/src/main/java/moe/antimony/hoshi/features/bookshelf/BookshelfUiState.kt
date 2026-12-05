@@ -150,8 +150,29 @@ internal fun BookshelfUiState.withEditedBooks(
         coverSourcesById = coverSourcesById - snapshots.keys + snapshots.values.mapNotNull { snapshot ->
             snapshot.coverSource?.let { snapshot.entry.metadata.id to it }
         },
-        canDeleteLocalBookIds = canDeleteLocalBookIds - snapshots.filterValues { it.entry.metadata.epub == null }.keys,
+        canDeleteLocalBookIds = canDeleteLocalBookIds - snapshots.keys +
+            snapshots.filterValues { it.canDeleteLocalCopy }.keys,
         shelves = updatedShelves, sections = bookshelfSections(entries, updatedShelves, progress, showReading, sortOption, sortReversed),
+    )
+}
+
+internal fun BookshelfUiState.withDeletedBooks(ids: Set<String>): BookshelfUiState {
+    val entries = bookEntries.filterNot { it.metadata.id in ids }
+    val updatedShelves = shelves.map { shelf ->
+        val members = shelf.bookIds.filterNot(ids::contains)
+        if (members == shelf.bookIds) shelf else shelf.copy(bookIds = members)
+    }
+    val progress = bookProgressById - ids
+    return copy(
+        bookEntries = entries,
+        seriesCatalog = resolveBookSeries(entries, seriesLibrary, seriesCatalog),
+        bookReadingStateById = bookReadingStateById - ids,
+        bookProgressById = progress,
+        coverSourcesById = coverSourcesById - ids,
+        canDeleteLocalBookIds = canDeleteLocalBookIds - ids,
+        selectedBookIds = selectedBookIds - ids,
+        shelves = updatedShelves,
+        sections = bookshelfSections(entries, updatedShelves, progress, showReading, sortOption, sortReversed),
     )
 }
 
@@ -238,4 +259,5 @@ internal data class BookshelfBookSnapshot(
     val entry: BookEntry,
     val readingState: BookReadingState,
     val coverSource: BookCoverSource?,
+    val canDeleteLocalCopy: Boolean = false,
 )

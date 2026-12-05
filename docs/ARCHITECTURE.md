@@ -341,6 +341,14 @@ Validation guidance and failure injection methods are in
   reading-status or membership edits, Books reads snapshots for the affected books and updates
   its loaded entries, series and sections together. Missing or replaced books and overlapping
   discovery fall back to a full refresh. A single TTU progress import reads that book’s state.
+  On-demand EPUB downloads refresh the affected book, including its cover, reading
+  state and local-copy actions. Opening a downloaded book defers any pending full
+  reconciliation until the Books view can apply it without holding up Reader.
+  Deleting known books updates membership, progress, selection and series together
+  after storage verifies their identities and archives them. Local copy removal and
+  EPUB archival refresh the affected entries. Statistics still receive file
+  invalidations, and uncertain deletions, partial writes and external changes keep
+  full discovery. Trashing a TTU listing updates the remote list only.
   Opening updates cached recency immediately. Returning refreshes only that
   book's metadata, reading state and cover after joining registered Reader saves;
   return results are versioned per book, so opening another book does not discard
