@@ -108,7 +108,8 @@ internal fun BookCoverFace(
         contentAlignment = Alignment.Center,
     ) {
         val source = artwork.coverSource
-        var showFallback by remember(source) { mutableStateOf(source == null) }
+        var loadFailed by remember(source) { mutableStateOf(false) }
+        val showFallback = source == null || loadFailed
         if (showFallback) {
             val hidden = coverSource != null && source == null
             BookCoverFallback(title, author, if (hidden && useGradientForHiddenCover) null else fallbackColors)
@@ -119,9 +120,9 @@ internal fun BookCoverFace(
                     model = source,
                     contentDescription = if (showFallback) null else title,
                     contentScale = ContentScale.Crop,
-                    onLoading = { showFallback = true },
-                    onSuccess = { showFallback = false },
-                    onError = { showFallback = true },
+                    onLoading = { loadFailed = false },
+                    onSuccess = { loadFailed = false },
+                    onError = { loadFailed = true },
                     modifier = imageModifier.fillMaxSize(),
                 )
             }

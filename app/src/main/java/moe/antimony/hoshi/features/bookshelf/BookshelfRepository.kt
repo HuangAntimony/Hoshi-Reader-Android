@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.antimony.hoshi.di.CacheDir
+import moe.antimony.hoshi.di.DefaultDispatcher
 import moe.antimony.hoshi.di.IoDispatcher
 import moe.antimony.hoshi.dictionary.DictionaryRepository
 import moe.antimony.hoshi.epub.SeriesLibrary
@@ -57,7 +58,8 @@ import kotlinx.coroutines.flow.first
 internal interface BookshelfRepository {
     suspend fun loadBooks(
         sortOption: BookSortOption,
-        onLegacyBookMigrationProgress: (LegacyBookMigrationProgress) -> Unit = {},
+        onLegacyBookMigrationProgress: (LegacyBookMigrationProgress) -> Unit,
+        resolveSeries: (List<BookEntry>, SeriesLibrary) -> BookSeriesCatalog,
     ): BookshelfLoadResult
     suspend fun loadBook(entry: BookEntry): BookshelfBookSnapshot?
     suspend fun loadBookReadingStates(entries: List<BookEntry>): Map<String, BookReadingState>
@@ -121,12 +123,16 @@ internal class AndroidBookshelfRepository @Inject constructor(
     private val bookCoverThumbnailStore: BookCoverThumbnailStore,
     @param:CacheDir private val cacheDir: File,
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    @param:DefaultDispatcher private val calculationDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : BookshelfRepository {
     override suspend fun loadBooks(
         sortOption: BookSortOption,
         onLegacyBookMigrationProgress: (LegacyBookMigrationProgress) -> Unit,
+        resolveSeries: (List<BookEntry>, SeriesLibrary) -> BookSeriesCatalog,
     ): BookshelfLoadResult = withContext(ioDispatcher) {
         val entries = hoshiSync.store.reconcileEpubRemovals(bookRepository.loadBookEntries(sortOption, onLegacyBookMigrationProgress))
+        val library = bookRepository.loadSeriesLibrary()
+        val catalog = async(calculationDispatcher) { resolveSeries(entries, library) }
         val shelves = bookRepository.loadShelves(entries)
         val readingStates = loadBookReadingStatesById(entries, bookRepository)
         BookshelfLoadResult(
@@ -136,10 +142,11 @@ internal class AndroidBookshelfRepository @Inject constructor(
             coverSourcesById = loadBookCoverSourcesById(entries, bookRepository),
             shelves = shelves,
             settings = settingsRepository.settings.first(),
-            seriesLibrary = bookRepository.loadSeriesLibrary(),
+            seriesLibrary = library,
             canDeleteLocalBookIds = hoshiSync.store.transaction {
                 entries.filter { it.metadata.epub != null && hoshiSync.store.state.books[it.root.name.syncKey()]?.files?.get(moe.antimony.hoshi.features.sync.SyncFileType.epub)?.value != null }.mapTo(mutableSetOf()) { it.metadata.id }
             },
+            seriesCatalog = catalog.await(),
         )
     }
 
@@ -623,7 +630,7 @@ internal suspend fun loadBookshelfBookSnapshot(
         val metadata = bookRepository.loadMetadata(entry.root) ?: return@withLock null
         if (metadata.id != entry.metadata.id) return@withLock null
         val current = entry.copy(metadata = metadata)
-        BookshelfBookSnapshot(current, bookRepository.loadReadingState(entry.root), bookRepository.coverFile(current)?.toBookCoverSource())
+        BookshelfBookSnapshot(current, bookRepository.readingStateWithLockedMetadata(entry.root, metadata), bookRepository.coverFile(current)?.toBookCoverSource())
     }
 }
 

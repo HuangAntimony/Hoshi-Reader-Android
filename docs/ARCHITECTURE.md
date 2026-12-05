@@ -253,7 +253,9 @@ Validation guidance and failure injection methods are in
   local metadata (null for automatic, empty for no label). Archive and restore preserve the book’s
   membership key and volume override. Android book backups include the series library alongside the books.
   These fields are local to Android. Series edits publish the committed volume or series library to
-  the loaded bookshelf. Inference runs off the UI thread and reuses parsed titles. Overlapping
+  the loaded bookshelf. A full load resolves series on the calculation dispatcher alongside sidecar reads
+  and publishes both together. Unchanged recognition inputs reuse the previous catalog with refreshed
+  book entries, independently of library sort order. Overlapping
   shelf loads and reader returns preserve edits committed since their snapshots began.
 - Shelf identity uses NFC (`syncKey`): trim new name input, then use the canonical
   name for duplicate checks, creation, rename, move targets and published UI state.

@@ -6,6 +6,7 @@ import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.SeriesLibrary
 import moe.antimony.hoshi.epub.StoredSeries
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,6 +24,26 @@ class BookSeriesTest {
         series = mapOf(manualId to StoredSeries(name)),
         assignments = members.associate { it.metadata.seriesMembershipKey to manualId },
     )
+
+    @Test
+    fun reloadReusesInferenceAcrossSortAndUpdatesGroupMembers() {
+        val first = book("作品 1")
+        val second = book("作品 2")
+        val books = listOf(first, second)
+        val previous = resolveBookSeries(books)
+        val state = BookshelfUiState(bookEntries = books, seriesCatalog = previous, hasLoadedBooks = true)
+        val updated = first.copy(metadata = first.metadata.copy(lastAccess = 10.0, cover = "new.jpg"))
+        val reloaded = state.seriesForReload(listOf(second, updated), SeriesLibrary())
+        assertSame(previous.byBookId, reloaded.byBookId)
+        assertEquals(listOf(updated, second), reloaded.groups.single().books)
+
+        val edited = second.copy(metadata = second.metadata.copy(seriesVolumeOverride = "8"))
+        assertEquals("8", state.seriesForReload(listOf(first, edited), SeriesLibrary()).byBookId[second.metadata.id]?.volumeLabel)
+        val replacement = book("別の作品", id = "replacement")
+        assertTrue(state.seriesForReload(listOf(first, replacement), SeriesLibrary()).groups.isEmpty())
+        val manual = manualLibrary("変更した名前", first, second)
+        assertEquals("変更した名前", state.seriesForReload(books, manual).groups.single().displayName)
+    }
 
     @Test
     fun japaneseAuthorSpacingDoesNotSplitVolumesOrFirstVolumeEvidence() {

@@ -1082,7 +1082,8 @@ internal class BookshelfViewModel private constructor(
             result = withContext(calculationContext) {
                 val entries = if (volumes === volumesAtStart) loaded.entries else
                     loaded.entries.map { it.withConcurrentVolumeEdit(volumesAtStart, volumes) }
-                loaded.copy(entries = entries, seriesLibrary = library.takeUnless { it === seriesAtStart } ?: loaded.seriesLibrary)
+                val mergedLibrary = library.takeUnless { it === seriesAtStart } ?: loaded.seriesLibrary
+                loaded.copy(entries = entries, seriesLibrary = mergedLibrary, seriesCatalog = resolveBookSeries(entries, mergedLibrary, loaded.seriesCatalog))
             }
             if (volumes === volumeEdits && library === lastSeriesWrite) break
         }
@@ -1126,7 +1127,7 @@ internal class BookshelfViewModel private constructor(
     }
 
     private suspend fun loadBookEntries(sortOption: BookSortOption): BookshelfLoadResult =
-        repository.loadBooks(sortOption, ::showLegacyBookMigrationProgress)
+        repository.loadBooks(sortOption, ::showLegacyBookMigrationProgress, _uiState.value::seriesForReload)
 
     private suspend fun refreshShelfOrder() = editRefreshMutex.withLock {
         val generation = reloadGeneration

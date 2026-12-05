@@ -87,8 +87,15 @@ class BookStatisticsStore private constructor(
         }
     }
 
-    internal suspend fun hasLiveSessions(folder: String): Boolean = locked {
-        readCoalesced(folder).values.any { it.value != null }
+    internal suspend fun hasLiveSessions(folder: String): Boolean = withContext(ioDispatcher) {
+        storageLock.withLock {
+            migrateReservedStatisticsBook(booksDirectory)
+            val active = activeRoot(folder)
+            val archived = archiveRoot(folder)
+            if (!active.resolve("statistics.json").exists() && !archived.resolve("statistics.json").exists()) return@withLock false
+            val reset = resetMinutes()
+            SyncBook.mergeRecords(readSessions(active, reset), readSessions(archived, reset)).values.any { it.value != null }
+        }
     }
 
     internal suspend fun deleteAll(folder: String) = mutate(folder) { sessions ->

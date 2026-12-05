@@ -127,6 +127,21 @@ internal fun BookshelfUiState.withEditedBooks(
     )
 }
 
+internal fun BookshelfUiState.seriesForReload(entries: List<BookEntry>, library: SeriesLibrary): BookSeriesCatalog {
+    if (!hasLoadedBooks || library != seriesLibrary || entries.size != bookEntries.size || entries.size != seriesCatalog.byBookId.size) {
+        return resolveBookSeries(entries, library, seriesCatalog)
+    }
+    val current = entries.associateBy { it.metadata.id }
+    if (current.size != entries.size || bookEntries.any { old -> current[old.metadata.id]?.let(old::hasSameSeriesInputs) != true }) {
+        return resolveBookSeries(entries, library, seriesCatalog)
+    }
+    // Reading progress, cover changes and the library sort order do not affect inference.
+    // Groups still need the latest entries for their thumbnails and actions.
+    return seriesCatalog.copy(groups = seriesCatalog.groups.map { group ->
+        group.copy(books = group.books.map { current.getValue(it.metadata.id) })
+    })
+}
+
 private fun BookEntry.hasSameSeriesInputs(other: BookEntry): Boolean =
     metadata.id == other.metadata.id && displayTitle == other.displayTitle && metadata.author == other.metadata.author &&
         metadata.seriesMembershipKey == other.metadata.seriesMembershipKey && metadata.seriesVolumeOverride == other.metadata.seriesVolumeOverride
@@ -181,9 +196,8 @@ internal data class BookshelfLoadResult(
     val canDeleteLocalBookIds: Set<String> = emptySet(),
     val readingStateById: Map<String, BookReadingState> = emptyMap(),
     val seriesLibrary: SeriesLibrary = SeriesLibrary(),
-) {
-    val seriesCatalog = resolveBookSeries(entries, seriesLibrary)
-}
+    val seriesCatalog: BookSeriesCatalog,
+)
 
 data class RemoteBookshelfLoadResult(
     val remoteEntries: List<RemoteBookEntry> = emptyList(),

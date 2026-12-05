@@ -114,23 +114,27 @@ class BookRepository private constructor(
     ): List<BookEntry> {
         loadShelfList()
         val idReplacements = linkedMapOf<String, String>()
-        val roots = loadAllBooks().map { root -> root to loadMetadata(root) }
-        val legacyMigrationTotal = roots.count { (root, metadata) ->
-            shouldMigrateLegacyExtractedBookToPackedEpub(root, metadata)
+        val roots = loadAllBooks()
+        val legacyRoots = withContext(ioDispatcher) {
+            roots.filterTo(mutableSetOf()) { root ->
+                root.resolve("META-INF/container.xml").isFile && loadMetadata(root).let { metadata ->
+                    metadata?.epubRemoved != true && metadata?.epub.isNullOrBlank()
+                }
+            }
         }
         var legacyMigrationCurrent = 0
         val entries = roots
-            .mapNotNull { (root, metadata) ->
-                if (shouldMigrateLegacyExtractedBookToPackedEpub(root, metadata)) {
+            .mapNotNull { root ->
+                if (root in legacyRoots) {
                     legacyMigrationCurrent += 1
                     onLegacyBookMigrationProgress(
                         LegacyBookMigrationProgress(
                             current = legacyMigrationCurrent,
-                            total = legacyMigrationTotal,
+                            total = legacyRoots.size,
                         ),
                     )
                 }
-                val migration = migrateLegacyBookForIosBackupCompatibility(root, metadata) ?: return@mapNotNull null
+                val migration = migrateLegacyBookForIosBackupCompatibility(root) ?: return@mapNotNull null
                 if (migration.oldId != migration.metadata.id) {
                     idReplacements[migration.oldId] = migration.metadata.id
                 }
@@ -148,7 +152,7 @@ class BookRepository private constructor(
     override suspend fun loadBookEntry(bookId: String): BookEntry? {
         loadShelfList()
         for (root in loadAllBooks()) {
-            val migration = migrateLegacyBookForIosBackupCompatibility(root, loadMetadata(root)) ?: continue
+            val migration = migrateLegacyBookForIosBackupCompatibility(root) ?: continue
             if (migration.oldId != migration.metadata.id) {
                 replaceShelfBookIds(mapOf(migration.oldId to migration.metadata.id))
             }
@@ -592,24 +596,29 @@ class BookRepository private constructor(
     suspend fun loadReadingState(bookRoot: File): BookReadingState = withContext(ioDispatcher) {
         storageLock.withLock {
             val metadata = loadMetadata(bookRoot) ?: return@withLock BookReadingState()
-            val info = loadBookInfo(bookRoot)
-            val bookmark = loadBookmark(bookRoot)
-            val total = info?.characterCount ?: metadata.characterCount
-            val canMarkUnread = !metadata.epubRemoved && (metadata.completed?.value != null || bookmark?.hasReadingProgress == true || try {
-                statisticsStore.hasLiveSessions(bookRoot.name)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                ErrorDiagnosticEvents.buffer.record(UiText.Resource(R.string.statistics_operation_failed), error)
-                false
-            })
-            BookReadingState(
-                progress = if (total != null && total > 0) (bookmark?.characterCount ?: 0).toDouble().div(total).coerceIn(0.0, 1.0) else 0.0,
-                canMarkRead = !metadata.epubRemoved && metadata.completed?.value == null && (info != null || (total ?: 0) > 0),
-                canMarkUnread = canMarkUnread,
-                totalCharacters = total,
-            )
+            readingStateWithLockedMetadata(bookRoot, metadata)
         }
+    }
+
+    /** The caller holds storageLock and has read this metadata within the same transaction. */
+    internal suspend fun readingStateWithLockedMetadata(bookRoot: File, metadata: BookMetadata): BookReadingState {
+        val info = loadBookInfo(bookRoot)
+        val bookmark = loadBookmark(bookRoot)
+        val total = info?.characterCount ?: metadata.characterCount
+        val canMarkUnread = !metadata.epubRemoved && (metadata.completed?.value != null || bookmark?.hasReadingProgress == true || try {
+            statisticsStore.hasLiveSessions(bookRoot.name)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            ErrorDiagnosticEvents.buffer.record(UiText.Resource(R.string.statistics_operation_failed), error)
+            false
+        })
+        return BookReadingState(
+            progress = if (total != null && total > 0) (bookmark?.characterCount ?: 0).toDouble().div(total).coerceIn(0.0, 1.0) else 0.0,
+            canMarkRead = !metadata.epubRemoved && metadata.completed?.value == null && (info != null || (total ?: 0) > 0),
+            canMarkUnread = canMarkUnread,
+            totalCharacters = total,
+        )
     }
 
     internal fun trackReaderSave(bookRoot: File, job: Job) {
@@ -699,16 +708,13 @@ class BookRepository private constructor(
         )
     }
 
-    private suspend fun migrateLegacyBookForIosBackupCompatibility(
-        root: File,
-        storedMetadata: BookMetadata?,
-    ): LegacyBookMigration? = withContext(ioDispatcher) {
+    private suspend fun migrateLegacyBookForIosBackupCompatibility(root: File): LegacyBookMigration? = withContext(ioDispatcher) {
         storageLock.withLock {
             // Enumeration can outlive a sync deletion. Keep this check and all migration
             // writes in the deletion transaction's lock so a stale load cannot revive it.
             if (!root.isDirectory) return@withLock null
             val currentMetadata = loadMetadata(root)
-            val oldId = storedMetadata?.id ?: currentMetadata?.id ?: root.name
+            val oldId = currentMetadata?.id ?: root.name
             val baseMetadata = currentMetadata ?: root.fallbackMetadata()
             val iosMetadata = baseMetadata.withIosBackupCompatibleFields(root)
             if (iosMetadata != currentMetadata) {
@@ -732,9 +738,6 @@ class BookRepository private constructor(
         sidecarDataSource.saveMetadata(root, updated)
         return updated
     }
-
-    private fun shouldMigrateLegacyExtractedBookToPackedEpub(root: File, metadata: BookMetadata?): Boolean =
-        metadata?.epubRemoved != true && metadata?.epub.isNullOrBlank() && root.resolve("META-INF/container.xml").isFile
 
     // Legacy migration for Android builds that predate iOS-compatible Books backup.
     // Once supported users have upgraded through this path, remove this function and

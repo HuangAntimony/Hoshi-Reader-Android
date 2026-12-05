@@ -2237,8 +2237,8 @@ class GoogleDriveSyncManagerTest {
         val bookId = f.books.loadMetadata(roots.first())!!.id
         roots.forEachIndexed { index, root -> assertTrue(root.setLastModified(1_000_000L - index * 1000)) }
 
-        // Dispatches 1/2 read shelves and enumerate directories. Pause before either
-        // the first metadata read (3), or a later read after a snapshot was retained (4).
+        // The first two dispatches read shelves and enumerate directories. Pause
+        // after enumeration or after the batch checked for legacy payloads.
         val loading = async(CoroutineName("paused-book-load")) {
             if (lookup) listOfNotNull(f.books.loadBookEntry(bookId)) else f.books.loadBookEntries()
         }

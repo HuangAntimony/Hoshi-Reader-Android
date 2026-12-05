@@ -2463,6 +2463,7 @@ class BookshelfViewModelTest {
         override suspend fun loadBooks(
             sortOption: BookSortOption,
             onLegacyBookMigrationProgress: (LegacyBookMigrationProgress) -> Unit,
+            resolveSeries: (List<BookEntry>, SeriesLibrary) -> BookSeriesCatalog,
         ): BookshelfLoadResult {
             localLoadError?.let { throw it }
             loadRequests += sortOption
@@ -2478,6 +2479,7 @@ class BookshelfViewModelTest {
                 shelves = shelves,
                 settings = plan?.settings ?: settings,
                 seriesLibrary = savedSeries,
+                seriesCatalog = resolveSeries(plan?.entries ?: entries, savedSeries),
             )
         }
 
