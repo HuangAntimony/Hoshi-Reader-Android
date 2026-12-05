@@ -77,23 +77,9 @@ class TtuBookDataConverter @Inject constructor(
         try {
             unzipInto(bookData, tempRoot)
             val staticData = json.decodeFromString(TtuStaticData.serializer(), tempRoot.resolve("staticdata.json").readText())
-            val root = bookRepository.createBookDirectoryForImportedTitle(staticData.title)
+            val root = bookRepository.resolveTtuImportDestination(staticData.title)
             val folderName = root.name
-            val existingMetadata = bookRepository.loadMetadata(root)
-            if (root.listFiles()?.isNotEmpty() == true) {
-                return@withContext BookEntry(
-                    root = root,
-                    metadata = existingMetadata ?: BookMetadata(
-                        id = UUID.randomUUID().toString(),
-                        title = staticData.title,
-                        cover = null,
-                        folder = root.name,
-                        lastAccess = bookRepository.currentAppleReferenceDateSeconds(),
-                        epub = "${root.name}.epub",
-                    ),
-                )
-            }
-            root.deleteRecursively()
+            bookRepository.findExistingTtuImport(root)?.let { return@withContext it }
             val stagedBookRoot = stageRoot.resolve(folderName).canonicalFile
             stagedBookRoot.mkdirs()
             val epubName = "$folderName.epub"
@@ -128,15 +114,11 @@ class TtuBookDataConverter @Inject constructor(
                 lastAccess = bookRepository.currentAppleReferenceDateSeconds(),
                 epub = epubName,
             )
-            bookRepository.saveMetadata(stagedBookRoot, metadata)
             val parsed = parser.parse(stagedBookRoot, fallbackTitle = staticData.title)
-            bookRepository.saveBookInfo(stagedBookRoot, parsed.bookInfo)
+            bookRepository.sidecarDataSource.saveMetadata(stagedBookRoot, metadata)
+            bookRepository.sidecarDataSource.saveBookInfo(stagedBookRoot, parsed.bookInfo)
 
-            if (!stagedBookRoot.renameTo(root)) {
-                stagedBookRoot.copyRecursively(root, overwrite = true)
-                stagedBookRoot.deleteRecursively()
-            }
-            BookEntry(root, metadata)
+            bookRepository.publishTtuImport(BookEntry(stagedBookRoot, metadata))
         } finally {
             tempRoot.deleteRecursively()
             stageRoot.deleteRecursively()

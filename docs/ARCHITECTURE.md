@@ -209,6 +209,9 @@ Validation guidance and failure injection methods are in
   local resources and bitmap dimensions, trying later declarations when a
   preferred cover is unusable. The existing cover-ID heuristic applies only
   without explicit candidates; body illustrations are never promoted to covers.
+  EPUB 3 TOC labels keep nested base text and omit ruby readings and fallback
+  parentheses. The Kotlin parser recognizes EPUB 2 guide TOCs even when the
+  container or package XML starts with whitespace before its declaration.
   Parsing unwraps only lossless single-raster SVG covers and preserves complex
   SVGs when no declared bitmap is usable.
   On opening, `BookRepository.restoreCoverIfNeeded` reuses the parsed EPUB
@@ -218,6 +221,10 @@ Validation guidance and failure injection methods are in
   cover and Sasayaki matches remain unchanged; there is no library-wide migration or remote orphan cleanup.
 - `BookStorageLock` serializes atomic sidecar/statistics transactions.
   Book backup restore holds it while replacing or rolling back the library.
+  TTU import builds and parses a complete replacement in staging before publishing
+  under this lock. Import and remote-book deduplication recognize incomplete
+  destinations even after discovery has created fallback metadata for them.
+  Publication restores a displaced destination if installation fails.
   `BookWorkRegistry` joins active book work before deletion or generation
   replacement, before acquiring that lock.
   Book discovery rechecks each directory and completes its legacy metadata/EPUB

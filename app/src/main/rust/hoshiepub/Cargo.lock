@@ -265,7 +265,10 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 name = "hoshiepub"
 version = "0.1.0"
 dependencies = [
+ "quick-xml",
  "rbook",
+ "roxmltree",
+ "tempfile",
  "thiserror",
  "uniffi",
 ]
@@ -444,6 +447,15 @@ dependencies = [
  "quick-xml",
  "thiserror",
  "zip",
+]
+
+[[package]]
+name = "roxmltree"
+version = "0.21.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9da7f59328b09405b181fee1018925fad50f157afb43c0c0f5c522c256dd5907"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]

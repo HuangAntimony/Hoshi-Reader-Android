@@ -37,6 +37,9 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Hoshi Drive setup recognizes empty shelves as library data and protects a newly connected library from old local deletion records during automatic setup.
 - Saved shelf edits, book downloads, and book or local-copy deletions update the library in place.
 - EPUB imports prefer creators tagged as authors, and older local books recover missing authors where possible.
+- EPUB tables of contents omit furigana readings and their fallback parentheses from chapter titles.
+- Read-aloud skips EPUB 2 contents pages even when the book’s metadata starts with extra whitespace.
+- Reimporting a TTU book can recover a local copy left incomplete by an earlier import.
 - Android sync preserves completion dates recorded on other devices.
 - Hoshi Drive downloads restore your reading position in the corresponding chapter.
 - After an EPUB is removed and reimported on another device, Android opens the replacement even if it missed the removal.

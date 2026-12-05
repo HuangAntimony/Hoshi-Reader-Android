@@ -17,23 +17,7 @@ details against official documentation when implementing platform-facing slices.
 
 ## Current Queue
 
-### 1. EPUB navigation, guide metadata and TTU import
-
-Status: Open
-
-**Commits** `ffe77b1`, `961bcfe`, `83f0ca5`
-
-**Dependency and value** Independent import and parsing fixes. Incorrect metadata can hide an imported book or affect navigation and narration.
-
-**iOS behavior** Nav labels read nested text and omit ruby annotations. EPUB XML accepts leading whitespace. TTU import can recover an incomplete destination without metadata.
-
-**Android current gap** The `hoshiepub` rbook nav parser collects nested text including `rt` and `rp`. Native EPUB parsing tolerates the whitespace, but `EpubBookParser.readGuideTocHrefs` passes raw container and OPF XML to JAXP and loses EPUB 2 guide classification on parse failure. `TtuBookDataConverter.importBookData` returns a synthetic entry for a nonempty destination missing `metadata.json` without building the EPUB.
-
-**Suggested slice** Recover the TTU destination through the staged import path. Update EPUB label extraction and guide parsing at their respective boundaries.
-
-**Validation** Use `TtuBookDataConverterTest`, `EpubBookParserTest` and the native parser fixtures. Cover an orphan destination, an existing valid book, nested span/ruby labels, and EPUB 2 guide declarations after whitespace.
-
-### 2. Dictionary result consistency and WebView recovery
+### 1. Dictionary result consistency and WebView recovery
 
 Status: Open
 
@@ -49,7 +33,7 @@ Status: Open
 
 **Validation** Extend `popup.test.mjs` with a deferred old fetch, redirect and Back. Check stable serialization counts through geometry updates. Force renderer termination on a disposable device and verify recovery in the visible Dictionary and after returning to a retained tab.
 
-### 3. AnkiConnect offline mining
+### 2. AnkiConnect offline mining
 
 Status: Open
 
@@ -65,7 +49,7 @@ Status: Open
 
 **Validation** Extend `AnkiRepositoryTest`, `AnkiConnectBackendTest` and popup state tests. Exercise offline mining, process restart, reconnect, mixed success and retry, endpoint changes, removal and media lifetime.
 
-### 4. Reader scrubbing, history and scroll gestures
+### 3. Reader scrubbing, history and scroll gestures
 
 Status: Open
 
@@ -81,7 +65,7 @@ Status: Open
 
 **Validation** Extend `ReaderWebViewStateHolderTest` and Reader navigation and layout fixtures. Verify drag preview/cancel/release in both writing directions, back and forward after manual turns, top progress in focus mode, and a drag that returns to its start.
 
-### 5. Reader spreads and illustration placement
+### 4. Reader spreads and illustration placement
 
 Status: Open
 
@@ -97,7 +81,7 @@ Status: Open
 
 **Validation** Use the Reader pagination and viewport fixtures and a wide/foldable device. Check LTR, RTL and vertical writing, seams, fold changes on resume, first/last pages, image ordering, popup occlusion, page counts and bookmark restore.
 
-### 6. Reader image gallery
+### 5. Reader image gallery
 
 Status: Open
 
@@ -113,7 +97,7 @@ Status: Open
 
 **Validation** Verify navigation and thumbnail selection on a multi-image EPUB, fullscreen back and focus state, rotation, zoom, and switching between gallery and page entry points.
 
-### 7. Sasayaki highlight persistence and appearance
+### 6. Sasayaki highlight persistence and appearance
 
 Status: Open
 
@@ -129,7 +113,7 @@ Status: Open
 
 **Validation** Check paused and playing cue restore after font, margin and direction changes. Verify light, dark, E-ink, ruby and vertical glyph rendering with painted WebView evidence.
 
-### 8. Sasayaki timing and media controls
+### 7. Sasayaki timing and media controls
 
 Status: Open
 
@@ -145,7 +129,7 @@ Status: Open
 
 **Validation** Use `SasayakiAudioRepositoryTest`, `ReaderPlaybackPresentationTest` and `NakuruTranscriptAlignerTest`. Cover embedded and TOC fallback titles, seeks, early/late image holds across chapters, and repeated openings with and without reliable anchors.
 
-### 9. Reading statistics detail and completed-book tracking
+### 8. Reading statistics detail and completed-book tracking
 
 Status: Open
 
@@ -161,7 +145,7 @@ Status: Open
 
 **Validation** Extend statistics and Reader tracker fixtures for custom reset boundaries, tied timestamps and editing/deleting by ID. Verify both autostart settings with read/unread books and exercise the wide and narrow dashboard on-device.
 
-### 10. Reader paragraph alignment and adaptive panels
+### 9. Reader paragraph alignment and adaptive panels
 
 Status: Open
 
@@ -177,7 +161,7 @@ Status: Open
 
 **Validation** Use `ReaderParagraphWebViewTest` for both settings, writing directions, continuation pages and restore. Check Appearance, Go To and Sasayaki in compact and wide windows, including short E-ink panels.
 
-### 11. Dictionary search history and Yomitan colors
+### 10. Dictionary search history and Yomitan colors
 
 Status: Open
 
@@ -193,7 +177,7 @@ Status: Open
 
 **Validation** Extend `DictionaryLookupHistoryRepositoryTest`, `DictionaryLookupHistoryViewTest` and `LookupPopupThemeWebViewTest`. Verify migration, deduplication, day grouping, deletion and rendered dictionary CSS in light, dark and E-ink.
 
-### 12. Japanese lookup rules
+### 11. Japanese lookup rules
 
 Status: Open
 
@@ -209,7 +193,7 @@ Status: Open
 
 **Validation** Verify matched terms, consumed UTF-16 spans and deinflection traces with `DictionaryLanguagesNativeTest`.
 
-### 13. Anki field templates
+### 12. Anki field templates
 
 Status: Open
 
@@ -225,13 +209,13 @@ Status: Open
 
 **Validation** Extend `AnkiHandlebarRendererTest`, settings migration and popup mining fixtures. Cover mixed kana/ruby, HTML escaping, real and empty selections, and fallback cycles.
 
-### 14. Paginated page-turn animations
+### 13. Paginated page-turn animations
 
 Status: Open
 
 **Commits** `3e03eed`, `333549b`
 
-**Dependency and value** Use the page and spread geometry from slice 5 before adding transitions that animate both layouts.
+**Dependency and value** Use the page and spread geometry from slice 4 before adding transitions that animate both layouts.
 
 **iOS behavior** Paginated reading offers optional Curl and Card effects with adjacent page snapshots, including across chapters.
 
@@ -241,7 +225,7 @@ Status: Open
 
 **Validation** Use real WebView paint evidence for gestures, cancellation, chapter boundaries, single pages and spreads, and verify progress persistence and selection after animation.
 
-### 15. Anki collection snapshots and sync-server media
+### 14. Anki collection snapshots and sync-server media
 
 Status: Open
 
@@ -261,28 +245,27 @@ Status: Open
 
 | Slice | Open commits | Remaining Android behavior |
 | --- | --- | --- |
-| 1 | `ffe77b1`, `961bcfe`, `83f0ca5` | Omit ruby annotations in nav, tolerate whitespace in guide XML, and recover incomplete TTU destinations. |
-| 2 | `62ee37c`, `4bbe749`, `2d71a00` | Avoid duplicate result serialization, keep Back consistent mid-redirect, and recover terminated Dictionary WebViews. |
-| 3 | `3faf24c` | Persist and retry AnkiConnect notes and media offline. |
-| 4 | `09db21b`, `108c016`, `715775b`, `7824d9a` | Top always-visible progress, scroll/tap exclusion, scrubber preview, and forward-history clearing. |
-| 5 | `09db21b`, `3e03eed` | Wide spreads, hinge-aware popup placement and physical-page illustration layout. |
-| 6 | `97b33ea` | Paged gallery with retained image and thumbnail state, and reader focus after image viewing. |
-| 7 | `9ae0d20`, `6ee15df` | Repaint unchanged Sasayaki cues after regular reloads and offer underline styling. |
-| 8 | `7168179`, `0d77652`, `e74cd74` | Media chapter titles, image-hold cue timing, and ambiguous opening probe handling. |
-| 9 | `09db21b`, `2a4cf23`, `1c6ac11` | Wide dashboard, newest-first session days, and completed-book autostart suppression. |
-| 10 | `cd0b514`, `10a0d7b` | Adaptive Reader panels and optional inline paragraph centering. |
-| 11 | `d7bdfdc`, `b6b6a6d` | Dated search history and missing Yomitan theme variables. |
-| 12 | `a2b0199` | Additional historical kana and Japanese negative deinflections. |
-| 13 | `ebb85c7`, `b087375` | Ruby HTML field and configurable popup-selection fallback. |
-| 14 | `3e03eed`, `333549b` | Optional Curl/Card visual transitions using adjacent pages. |
-| 15 | `a1297ae`, `0660cba` | Anki snapshot duplicate checks and optional sync-server updates and media. |
+| 1 | `62ee37c`, `4bbe749`, `2d71a00` | Avoid duplicate result serialization, keep Back consistent mid-redirect, and recover terminated Dictionary WebViews. |
+| 2 | `3faf24c` | Persist and retry AnkiConnect notes and media offline. |
+| 3 | `09db21b`, `108c016`, `715775b`, `7824d9a` | Top always-visible progress, scroll/tap exclusion, scrubber preview, and forward-history clearing. |
+| 4 | `09db21b`, `3e03eed` | Wide spreads, hinge-aware popup placement and physical-page illustration layout. |
+| 5 | `97b33ea` | Paged gallery with retained image and thumbnail state, and reader focus after image viewing. |
+| 6 | `9ae0d20`, `6ee15df` | Repaint unchanged Sasayaki cues after regular reloads and offer underline styling. |
+| 7 | `7168179`, `0d77652`, `e74cd74` | Media chapter titles, image-hold cue timing, and ambiguous opening probe handling. |
+| 8 | `09db21b`, `2a4cf23`, `1c6ac11` | Wide dashboard, newest-first session days, and completed-book autostart suppression. |
+| 9 | `cd0b514`, `10a0d7b` | Adaptive Reader panels and optional inline paragraph centering. |
+| 10 | `d7bdfdc`, `b6b6a6d` | Dated search history and missing Yomitan theme variables. |
+| 11 | `a2b0199` | Additional historical kana and Japanese negative deinflections. |
+| 12 | `ebb85c7`, `b087375` | Ruby HTML field and configurable popup-selection fallback. |
+| 13 | `3e03eed`, `333549b` | Optional Curl/Card visual transitions using adjacent pages. |
+| 14 | `a1297ae`, `0660cba` | Anki snapshot duplicate checks and optional sync-server updates and media. |
 
 ## Suggested Implementation Order
 
-1. Address the data and recovery paths in slices 1–2.
-2. Prioritize offline mining and everyday Reader interactions in slices 3–6.
-3. Follow with Sasayaki, statistics, Reader appearance, dictionary and template work in slices 7–13.
-4. Build the visual page turns in slice 14 after slice 5. Keep optional Anki sync-server integration in slice 15 independent of slice 3.
+1. Address Dictionary result consistency and recovery in slice 1.
+2. Prioritize offline mining and everyday Reader interactions in slices 2–5.
+3. Follow with Sasayaki, statistics, Reader appearance, dictionary and template work in slices 6–12.
+4. Build the visual page turns in slice 13 after slice 4. Keep optional Anki sync-server integration in slice 14 independent of slice 2.
 
 ## Covered Or No Android Action
 
@@ -293,9 +276,10 @@ Status: Open
 | `37603b3`, `1e6d318`, `98c14cf` | These change iPhone Duo collection offset, snapshot and edge effects. Android uses Compose shelf state and its own system bar handling. |
 | `941c6fd` | `BookCover3D` already scales artwork, binding and shadow as a unit. The iOS pixel and material adjustments are platform-specific. |
 | `ad4e277`, `ef35cbc`, `d2fb850`, `2f38030` | `BookRepository`, `BookshelfHomeContent` and `SyncStorage` handle cloud-only reading state, dated completion, Completed membership and EPUB removal guards. `bookshelfSections` excludes marked-read books from Reading, and `BookGridCell` already shows the iOS grid completion badge. iOS `BookRow` displays progress and uses its checkmark for selection. |
-| `ffe77b1`, `961bcfe`, `cc24553` | `EpubBookParser` already handles SVG covers and XHTML fallback spines, and native manifest/NCX parsing tolerates leading whitespace. `ReaderWebViewStateHolder` and `ReaderPageIndex` identify chapter positions by index, which avoids the iOS snapshot URL mismatch. |
+| `ffe77b1`, `961bcfe` | `hoshiepub` omits ruby annotations from EPUB 3 nav labels. `EpubBookParser` reads EPUB 2 guide declarations after leading XML whitespace. SVG covers, XHTML fallback spines and whitespace in native manifest/NCX parsing were already supported. |
+| `cc24553` | `ReaderWebViewStateHolder` and `ReaderPageIndex` identify chapter positions by index, which avoids the iOS snapshot URL mismatch. |
 | `2d5968f` | `EpubBook::author` prefers the first creator tagged `aut` in EPUB 2 or 3 and falls back to the first creator. Import and one-time missing-author recovery share this rule. |
-| `71d204d`, `e64cc90`, `83f0ca5` | `GoogleDriveSyncManager` builds book facts in private download scratch space and `BookRepository.saveProcessedBookInfo` resolves the bookmark by character count. `EpubBookParser` rejects incomplete cached facts. The normal book deletion path prepares its sync record and `BookStatisticsStore` can read missing metadata. |
+| `71d204d`, `e64cc90`, `83f0ca5` | `GoogleDriveSyncManager` builds book facts in private download scratch space and `BookRepository.saveProcessedBookInfo` resolves the bookmark by character count. `EpubBookParser` rejects incomplete cached facts. The normal book deletion path prepares its sync record and `BookStatisticsStore` can read missing metadata. TTU import now stages a validated replacement for incomplete destinations. |
 | `5851b83` | `BookContextMenu` offers Download for available cloud EPUBs. Android opens Sasayaki matching from a loaded Reader, so cloud-only shelf rows cannot launch the match flow. |
 | `8fbfefb`, `3b4ffa3` | `SyncStorage.hasData` counts live named shelves. Before prompt-free first attachment, `GoogleDriveSyncManager.loadLayout` clears old deletion records, including shelf orders. Unattached offline book deletion discards session tombstones when there are no live sessions or completion data. |
 | `022f2ad`, `0fc4685` | `GoogleDriveSyncManager` preserves the library association on same-root reauthorization and the OAuth paths retain credentials across transient failures. `SyncQueueView` and sync settings show activity during change checks. |

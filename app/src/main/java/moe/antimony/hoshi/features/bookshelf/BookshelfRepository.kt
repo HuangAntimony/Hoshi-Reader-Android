@@ -425,9 +425,9 @@ internal class AndroidBookshelfRepository @Inject constructor(
         val syncSettings = syncSettingsRepository.settings.first()
         val authStatus = driveAuthorizer.status()
         if (!shouldLoadRemoteBooks(syncSettings, authStatus)) return emptyList()
-        val localDriveNames = localEntries.mapTo(mutableSetOf()) { entry ->
-            TtuSyncRules.sanitizeTtuFilename(entry.metadata.title ?: entry.displayTitle)
-        }
+        val localDriveNames = localEntries
+            .filterNot { bookRepository.isIncompleteTtuImportDestination(it) }
+            .mapTo(mutableSetOf()) { entry -> TtuSyncRules.sanitizeTtuFilename(entry.metadata.title ?: entry.displayTitle) }
         return runCatching { loadRemoteBooksOnce(drive, localDriveNames) }
             .recoverCatching { error ->
                 if (error !is GoogleDriveApiException || !error.isStaleCacheError) throw error

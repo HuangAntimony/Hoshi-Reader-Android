@@ -271,6 +271,23 @@ class EpubBookParserTest {
     }
 
     @Test
+    fun classifiesEpub2GuideTocWithWhitespaceBeforeContainerAndPackageDeclarations() {
+        val root = tempFolder.newFolder("whitespace-before-epub2-xml")
+        writeNestedEpub2NcxFixture(root)
+        for (path in listOf("META-INF/container.xml", "OEBPS/content.opf")) {
+            val file = root.resolve(path)
+            file.writeText(" \t\r\n" + file.readText())
+        }
+
+        val book = parser().parse(root)
+
+        assertEquals(
+            listOf("OEBPS/Text/contents.xhtml" to true, "OEBPS/Text/chapter.xhtml" to false),
+            book.chapters.map { it.href to it.isGuideToc },
+        )
+    }
+
+    @Test
     fun parsesPackedEpubIntoStableCacheDirectoryForRepeatedReads() {
         val archive = tempFolder.newFile("stable-packed.epub")
         val cacheRoot = tempFolder.newFolder("stable-cache")
@@ -599,6 +616,9 @@ class EpubBookParserTest {
         writeContainer(root, packagePath = "OEBPS/content.opf")
         root.resolve("OEBPS/Text").mkdirs()
         root.resolve("OEBPS/Misc").mkdirs()
+        root.resolve("OEBPS/Text/contents.xhtml").writeText(
+            "<html><body><a href=\"chapter.xhtml#part-1\">Part One</a></body></html>",
+        )
         root.resolve("OEBPS/Text/chapter.xhtml").writeText(
             "<html><body><p>Intro</p><h1 id=\"part-1\">Part One</h1></body></html>",
         )
@@ -624,12 +644,17 @@ class EpubBookParserTest {
                 <dc:title>Nested EPUB 2 NCX</dc:title>
               </metadata>
               <manifest>
+                <item id="contents" href="Text/contents.xhtml" media-type="application/xhtml+xml"/>
                 <item id="chapter" href="Text/chapter.xhtml" media-type="application/xhtml+xml"/>
                 <item id="ncx" href="Misc/toc.ncx" media-type="application/x-dtbncx+xml"/>
               </manifest>
               <spine toc="ncx">
+                <itemref idref="contents"/>
                 <itemref idref="chapter"/>
               </spine>
+              <guide>
+                <reference type="toc" title="Contents" href="Text/contents.xhtml"/>
+              </guide>
             </package>
             """.trimIndent(),
         )

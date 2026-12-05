@@ -169,6 +169,63 @@ class BookRepository private constructor(
     suspend fun createBookDirectoryForImportedTitle(title: String): File =
         fileDataSource.createBookDirectoryForImportedTitle(title)
 
+    internal suspend fun resolveTtuImportDestination(title: String): File = withContext(ioDispatcher) {
+        fileDataSource.resolveBookDirectoryForImportedTitle(title).also { root ->
+            require(root.parentFile == fileDataSource.booksDirectory.canonicalFile) { "Unsafe TTU book directory: ${root.path}" }
+        }
+    }
+
+    internal suspend fun findExistingTtuImport(root: File): BookEntry? =
+        loadMetadata(root)?.let { BookEntry(root, it) }?.takeUnless { isIncompleteTtuImportDestination(it) }
+
+    internal suspend fun isIncompleteTtuImportDestination(entry: BookEntry): Boolean = withContext(ioDispatcher) {
+        val (root, metadata) = entry
+        // Bookshelf discovery can have persisted fallback metadata for a partial import.
+        val fallback = BookMetadata(
+            id = metadata.id,
+            folder = root.name,
+            lastAccess = metadata.lastAccess,
+            epubAuthorChecked = metadata.epubAuthorChecked,
+        )
+        if (metadata != fallback || root.resolve("META-INF/container.xml").isFile) return@withContext false
+
+        val epub = epubFile(entry) ?: return@withContext true
+        try {
+            readPackedEpubAuthor(epub)
+            false
+        } catch (_: EpubException) {
+            true
+        }
+    }
+
+    internal suspend fun publishTtuImport(staged: BookEntry): BookEntry = withContext(ioDispatcher) {
+        storageLock.withLock {
+            val root = resolveTtuImportDestination(requireNotNull(staged.metadata.title))
+            findExistingTtuImport(root)?.let { return@withLock it }
+            check(root.name == staged.metadata.folder) { "TTU book directory changed during import." }
+
+            val backup = filesDir.resolve(".ttu-import-backup-${UUID.randomUUID()}")
+            if (root.exists()) {
+                check(root.isDirectory) { "TTU book destination is not a directory: ${root.path}" }
+                Files.move(root.toPath(), backup.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            }
+            try {
+                Files.move(staged.root.toPath(), root.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            } catch (error: Exception) {
+                if (backup.exists()) {
+                    try {
+                        Files.move(backup.toPath(), root.toPath(), StandardCopyOption.ATOMIC_MOVE)
+                    } catch (rollbackError: Exception) {
+                        error.addSuppressed(rollbackError)
+                    }
+                }
+                throw error
+            }
+            backup.deleteRecursively()
+            BookEntry(root, staged.metadata)
+        }
+    }
+
     suspend fun loadMetadata(bookRoot: File): BookMetadata? =
         sidecarDataSource.loadMetadata(bookRoot)
 
@@ -919,6 +976,10 @@ class BookFileDataSource(
     }
 
     suspend fun createBookDirectory(folder: String = UUID.randomUUID().toString()): File = withContext(ioDispatcher) {
+        resolveBookDirectory(folder).apply { mkdirs() }
+    }
+
+    private fun resolveBookDirectory(folder: String): File {
         booksDirectory.mkdirs()
         migrateReservedStatisticsBook(booksDirectory)
         val storageFolder = if (folder == STATISTICS_ARCHIVE_DIRECTORY) folder.toImportedBookStorageName() else folder
@@ -932,14 +993,17 @@ class BookFileDataSource(
         require(root.path == booksRoot.path || root.path.startsWith(booksRoot.path + File.separator)) {
             "Unsafe book folder: $folder"
         }
-        root.mkdirs()
-        root
+        return root
     }
 
-    suspend fun createBookDirectoryForImportedTitle(title: String): File {
+    suspend fun createBookDirectoryForImportedTitle(title: String): File = withContext(ioDispatcher) {
+        resolveBookDirectoryForImportedTitle(title).apply { mkdirs() }
+    }
+
+    internal fun resolveBookDirectoryForImportedTitle(title: String): File {
         val safeTitle = title.toImportedBookStorageName()
         require(safeTitle.isNotBlank()) { "EPUB title is empty" }
-        return createBookDirectory(safeTitle)
+        return resolveBookDirectory(safeTitle)
     }
 
     suspend fun coverFile(entry: BookEntry): File? = withContext(ioDispatcher) {
