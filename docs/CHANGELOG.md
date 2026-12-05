@@ -33,7 +33,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Long-press a book to change its profile or reading status directly from its menu.
 - Under smaller section headings, shelves stay in a cover grid and compact book rows show a title, a lighter author name, and a reading percentage that becomes a check circle during selection.
 - Book, shelf, and series names use slightly smaller text, and rows of shelf or series cards grow only when a name wraps to a second line.
-- Grid view shows smaller percentages and brings the progress bar closer to the cover and book name.
+- Library rows sit closer together in every layout, and grid view uses smaller percentages with less space around the progress bar.
 - Grid view fits three books per row on more mid-sized screens with side navigation.
 - Books use flat covers in E-ink mode and show page edges and binding on standard displays, including in the three-book stacks above shelf names and in the collapsed Shelves row.
 - In grid, list and spine views, covers show a plain background while loading, and books without cover art show their title and author on a cover the same color as their spine.

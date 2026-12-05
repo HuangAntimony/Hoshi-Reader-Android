@@ -305,7 +305,7 @@ class MainShellUiTest {
         assertEquals(MainShellTextStyle.BodyMedium, spec.shelfCountTextStyle)
         assertEquals(0, spec.shelfHeaderVerticalPaddingDp)
         assertEquals(0, spec.bookGridTopPaddingDp)
-        assertEquals(12, spec.bookGridVerticalSpacingDp)
+        assertEquals(6, spec.bookGridVerticalSpacingDp)
         assertEquals(0, spec.bookGridBottomPaddingDp)
         assertEquals(MainShellTextStyle.BodyLarge, spec.bookTitleTextStyle)
         assertEquals(MainShellFontWeight.Normal, spec.bookTitleFontWeight)
