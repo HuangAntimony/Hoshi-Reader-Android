@@ -23,11 +23,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
@@ -186,6 +187,14 @@ private fun spinePullSpec(open: Boolean, ink: Boolean) =
 @Composable
 internal fun rememberShelfSpinePulls(ink: Boolean, revealedBook: () -> String?): (String) -> State<Float> {
     val pulls = remember { mutableStateMapOf<String, Animatable<Float, AnimationVector1D>>() }
+    AnimateShelfSpinePulls(pulls, ink, revealedBook)
+    return remember { { id -> pulls[id]?.asState() ?: restingPull } }
+}
+
+@Composable
+private fun AnimateShelfSpinePulls(
+    pulls: SnapshotStateMap<String, Animatable<Float, AnimationVector1D>>, ink: Boolean, revealedBook: () -> String?,
+) {
     val revealed = revealedBook()
     LaunchedEffect(revealed) {
         if (revealed != null) pulls.getOrPut(revealed) { Animatable(0f) }
@@ -197,7 +206,6 @@ internal fun rememberShelfSpinePulls(ink: Boolean, revealedBook: () -> String?):
             if (!open) pulls.remove(id)
         }
     }
-    return remember { { id -> pulls[id]?.asState() ?: restingPull } }
 }
 
 internal class PulledBookGeometry(
@@ -252,40 +260,37 @@ internal fun SpineSlot(
     val colors = rememberSpineColors(id, book.cover, coverMode, ink)
     val binding = (width - SpineSlotGap).coerceAtLeast(1.dp)
     val pull = sharedPull ?: animateFloatAsState(if (revealed) 1f else 0f, spinePullSpec(revealed, ink), label = "Book pull")
-    val returning by remember(pull) { derivedStateOf { pull.value > 0f } }
+    // The shelf keeps a pose until its return finishes. Only the projection needs its frame-by-frame value.
+    val returning = if (sharedPull != null) sharedPull !== restingPull else remember(pull) {
+        derivedStateOf { pull.value > 0f }
+    }.value
     Box(Modifier.width(width).height(height).zIndex(if (revealed) 2f else if (returning) 1f else 0f)
         .then(action)) {
-        if (revealed || returning) {
-            // Only a touched book needs artwork. Keep both faces together through the return.
-            val geometry = remember(binding, height, pull, slotLeftDp, rowWidthDp) {
+        val restingFace = Modifier.align(AbsoluteAlignment.TopLeft).size(binding, height)
+        val geometry = if (revealed || returning) {
+            remember(binding, height, pull, slotLeftDp, rowWidthDp) {
                 derivedStateOf {
                     PulledBookGeometry(binding.value, height.value, pull.value,
                         -slotLeftDp.toFloat(), (rowWidthDp - slotLeftDp).toFloat())
                 }
             }
-            Box(Modifier.size(binding, height).align(AbsoluteAlignment.TopLeft)) {
-                ProjectedBookFace(binding, height, geometry, cover = true) {
-                    BookCoverFace(book.title, book.author, book.cover, coverMode,
-                        Modifier.fillMaxSize().hoshiContainerOutline(RectangleShape), colors)
-                }
-                ProjectedBookFace(binding, height, geometry, cover = false) {
-                    BookSpine(book, title, colors, statusHeight, ink, Modifier.fillMaxSize())
-                }
+        } else null
+        if (geometry != null) {
+            Box(restingFace.projectedBookFace(height * SpineCoverAspectRatio, height, geometry, cover = true)) {
+                BookCoverFace(book.title, book.author, book.cover, coverMode,
+                    Modifier.fillMaxSize().hoshiContainerOutline(RectangleShape), colors)
             }
-        } else {
-            BookSpine(book, title, colors, statusHeight, ink, Modifier.align(AbsoluteAlignment.TopLeft).size(binding, height))
         }
+        val spineFace = if (geometry == null) restingFace else restingFace.projectedBookFace(binding, height, geometry, cover = false)
+        BookSpine(book, title, colors, statusHeight, ink, spineFace)
         if (revealed) Spacer(Modifier.matchParentSize().testTag("spine-preview:$id"))
         menu()
     }
 }
 
-@Composable
-private fun BoxScope.ProjectedBookFace(
-    binding: Dp, height: Dp, geometry: State<PulledBookGeometry>, cover: Boolean, content: @Composable () -> Unit,
-) {
-    val width = if (cover) height * SpineCoverAspectRatio else binding
-    Box(Modifier.matchParentSize().clearAndSetSemantics {}.drawWithCache {
+private fun Modifier.projectedBookFace(width: Dp, height: Dp, geometry: State<PulledBookGeometry>, cover: Boolean): Modifier {
+    // Isolate the moving projection from the shelf and reuse the face's drawing as it turns.
+    return clearAndSetSemantics {}.graphicsLayer().drawWithCache {
         val w = width.roundToPx().toFloat()
         val h = height.roundToPx().toFloat()
         val source = floatArrayOf(0f, 0f, w, 0f, w, h, 0f, h)
@@ -300,5 +305,5 @@ private fun BoxScope.ProjectedBookFace(
                 this@onDrawWithContent.drawContent()
             }
         }
-    }.wrapContentSize(AbsoluteAlignment.TopLeft, unbounded = true).size(width, height)) { content() }
+    }.wrapContentSize(AbsoluteAlignment.TopLeft, unbounded = true).size(width, height).graphicsLayer()
 }

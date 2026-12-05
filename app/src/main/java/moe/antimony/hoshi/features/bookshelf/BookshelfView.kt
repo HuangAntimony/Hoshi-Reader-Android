@@ -136,6 +136,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.drop
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -1356,11 +1357,12 @@ internal fun BooksTab(
                                 else {
                                     val id = entry.metadata.id
                                     val slot = spineSlots.getValue(id)
+                                    val pull by remember(id, spinePulls) { derivedStateOf { spinePulls?.invoke(id) } }
                                     ShelfSpineItem(
                                         describeSpine(entry), id, spineGrid, slot.widthDp, slot.startDp, spineGestures,
                                         heldBookId ?: contextMenuTarget?.bookId, state.coverMode, !fileTaskBlocked && !lifted,
                                         onClick = { if (state.isSelecting) onToggleSelectedBook(entry) else onOpenBook(entry) },
-                                        onLongClick = showMenu, modifier = modifier, sharedPull = spinePulls?.invoke(id),
+                                        onLongClick = showMenu, modifier = modifier, sharedPull = pull,
                                     ) {}
                                 }
                                 if (!lifted) BookMenu(detail, entry)

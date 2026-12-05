@@ -13,6 +13,8 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.movableContentOf
@@ -84,6 +86,27 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class BookshelfHomeTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun scrubbingChangesBookPosesWithoutRecomposingTheShelf() {
+        var revealed by mutableStateOf<String?>(null)
+        var shelfCompositions = 0
+        lateinit var pose: (String) -> State<Float>
+        compose.setContent {
+            pose = rememberShelfSpinePulls(ink = false) { revealed }
+            SideEffect { shelfCompositions++ }
+        }
+        val initial = compose.runOnIdle { shelfCompositions }
+        for (next in listOf("first", "second", null)) {
+            compose.runOnIdle { revealed = next }
+            compose.runOnIdle {
+                for (book in listOf("first", "second")) {
+                    assertEquals(if (book == next) 1f else 0f, pose(book).value, 0f)
+                }
+                assertEquals(initial, shelfCompositions)
+            }
+        }
+    }
 
     @Test
     fun shelfArtShowsTwoRearCoversAndKeepsTheFirstBookOnTopAtBothSizes() {

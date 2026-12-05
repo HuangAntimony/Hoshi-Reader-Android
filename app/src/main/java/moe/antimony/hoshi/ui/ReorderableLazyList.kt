@@ -248,9 +248,10 @@ internal fun ReorderableLazyGrid(
             modifier = Modifier.fillMaxWidth().then(input).then(gridModifier),
         ) {
             content(ReorderableLazyGridScope(rows::displayedKeys) { group, key ->
+                val zIndex by remember(group, key) { derivedStateOf { group.zIndex(key) } }
                 rows.Item(
                     group, key,
-                    Modifier.zIndex(group.zIndex(key)).animateItem(fadeInSpec = null, placementSpec = rows.gridPlacementSpec(group, key), fadeOutSpec = null),
+                    Modifier.zIndex(zIndex).animateItem(fadeInSpec = null, placementSpec = rows.gridPlacementSpec(group, key), fadeOutSpec = null),
                 )
             })
         }
