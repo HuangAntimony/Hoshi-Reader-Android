@@ -1,5 +1,6 @@
 package moe.antimony.hoshi.features.bookshelf
 
+import androidx.collection.LruCache
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -99,8 +100,8 @@ internal fun ShelfSpineItem(
     val statusHeight = with(density) { MaterialTheme.typography.labelMedium.lineHeight.toDp().coerceAtLeast(16.dp) } +
         2.dp + SpineProgressThickness + SpineProgressGap
     val titleHeight = shelf.bookHeight - book.titleTopInset - statusHeight - SpineBottomInset
-    val title = remember(book.title, widthDp, titleHeight, density) {
-        with(density) { SpineTitleLayout(book.title, SpineTitleSize.toPx(), titleHeight.toPx(), widthDp >= shelf.twoColumnWidthDp) }
+    val title = remember(shelf, book.title, widthDp, titleHeight, density) {
+        with(density) { shelf.titleLayout(book.title, SpineTitleSize.toPx(), titleHeight.toPx(), widthDp) }
     }
     val active = enabled && !book.busy
     val target = gestures.rememberSlot(active, bookId)
@@ -149,11 +150,21 @@ internal val SpineTitleSize = 14.sp
 internal val SpineSlotGap = 1.dp
 
 internal class SpineShelfDimensions(val rowWidthDp: Int, titleSize: Dp) {
+    private data class TitleKey(val title: String, val textSizePx: Float, val heightPx: Float, val twoColumns: Boolean)
+
+    // Keep recently typeset titles when the lazy grid recycles their slots.
+    private val titles = LruCache<TitleKey, SpineTitleLayout>(128)
+
     // The shelf grows from phone to tablet proportions over 328–568 dp of usable width.
     private val scale = 1f + (rowWidthDp - 328).coerceIn(0, 240) / 240f * 0.2f
     val bookHeight = 245.dp * scale
     // One em of ink, the distance between column centers, side margins and the gap to the next book.
     val twoColumnWidthDp = ceil((titleSize * (1f + SpineTitleColumnPitchEm) + 4.dp + SpineSlotGap).value).toInt()
+
+    fun titleLayout(title: String, textSizePx: Float, heightPx: Float, widthDp: Int): SpineTitleLayout {
+        val key = TitleKey(title, textSizePx, heightPx, widthDp >= twoColumnWidthDp)
+        return titles[key] ?: SpineTitleLayout(title, textSizePx, heightPx, key.twoColumns).also { titles.put(key, it) }
+    }
 
     fun slotWidthDp(characters: Int?): Int {
         val width = (twoColumnWidthDp + extraWidthForLength(characters)) * scale

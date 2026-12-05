@@ -6,15 +6,30 @@ import android.graphics.Color
 import android.graphics.Rect
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class SpineTitleLayoutTest {
+    @Test
+    fun revisitingTitlesReusesLayoutsWithTheSameTypesettingInputs() {
+        val shelf = SpineShelfDimensions(328, 14.dp)
+        val width = shelf.twoColumnWidthDp
+        val original = shelf.titleLayout("春の光", 14f, 211f, width)
+        assertNotSame(original, shelf.titleLayout("冬の光", 14f, 211f, width))
+        assertNotSame(original, shelf.titleLayout("春の光", 16f, 211f, width))
+        assertNotSame(original, shelf.titleLayout("春の光", 14f, 190f, width))
+        assertNotSame(original, shelf.titleLayout("春の光", 14f, 211f, width - 1))
+        assertSame(original, shelf.titleLayout("春の光", 14f, 211f, width + 1))
+    }
+
     private fun inkBounds(text: String): Rect {
         val bitmap = Bitmap.createBitmap(96, 128, Bitmap.Config.ARGB_8888)
         SpineTitleLayout(text, 64f, bitmap.height.toFloat()).draw(Canvas(bitmap), 48f, 16f, Color.BLACK)
