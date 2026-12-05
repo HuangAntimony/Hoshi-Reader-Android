@@ -293,7 +293,11 @@ class SyncStorage @Inject constructor(
             published.modified == localSource && oldMetadata?.epub != null -> false
             else -> published.value == null
         }
-        if (epubRemoved && oldMetadata?.epubRemoved != true) {
+        val evictEpub = !book.deleted && oldMetadata?.epub != null && oldRecord?.generation == book.generation &&
+            oldRecord.hasSupersededEpubCache(published)
+        if (evictEpub) {
+            removeCachedEpub(root, oldMetadata)
+        } else if (epubRemoved && oldMetadata?.epubRemoved != true) {
             removeEpubPayload(root, oldMetadata)
         }
         val title = oldMetadata?.title ?: book.metadata.value.title
@@ -305,8 +309,8 @@ class SyncStorage @Inject constructor(
             id = oldMetadata?.id ?: UUID.randomUUID().toString().uppercase(),
             title = title,
             author = book.metadata.value.author?.takeUnless(String::isBlank) ?: sameBook?.author,
-            epubAuthorChecked = sameBook?.epubAuthorChecked == true,
-            epub = oldMetadata?.epub.takeUnless { epubRemoved },
+            epubAuthorChecked = !evictEpub && sameBook?.epubAuthorChecked == true,
+            epub = oldMetadata?.epub.takeUnless { epubRemoved || evictEpub },
             epubRemoved = epubRemoved,
             cover = oldMetadata?.cover,
             folder = oldMetadata?.folder ?: folder,
@@ -328,7 +332,9 @@ class SyncStorage @Inject constructor(
         var record = (state.books[key] ?: SyncRecord(book.generation, book.deleted)).copy(
             generation = book.generation, deleted = book.deleted, files = book.files, attached = true,
         )
-        if (epubRemoved && published != null && published.value == null && published.modified > localSource) {
+        if (evictEpub) {
+            record = record.copy(sources = record.sources - SyncFileType.epub)
+        } else if (epubRemoved && published != null && published.value == null && published.modified > localSource) {
             record = record.copy(sources = record.sources + (SyncFileType.epub to published.modified))
         }
         if (statistics.loadSessions(root) != book.sessions) {
@@ -480,6 +486,10 @@ class SyncStorage @Inject constructor(
 
     private suspend fun removeEpubPayload(root: File, metadata: BookMetadata?) {
         Files.deleteIfExists(root.resolve(SasayakiTranscriptStore.FileName).toPath())
+        removeCachedEpub(root, metadata)
+    }
+
+    private suspend fun removeCachedEpub(root: File, metadata: BookMetadata?) {
         if (metadata?.epub != null) books.epubFile(root, metadata.copy(epubRemoved = false))?.let { epub ->
             epubParser.removePackedExtraction(epub)
             Files.deleteIfExists(epub.toPath())

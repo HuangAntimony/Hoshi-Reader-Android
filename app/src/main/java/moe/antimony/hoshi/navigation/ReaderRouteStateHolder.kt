@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.Bookmark
 import moe.antimony.hoshi.epub.BookInfo
 import moe.antimony.hoshi.epub.BookMetadata
@@ -21,11 +22,13 @@ internal class ReaderRouteStateHolder(
 ) {
     suspend fun load(
         bookId: String,
-        beforeBookmarkLoad: suspend (moe.antimony.hoshi.epub.BookEntry) -> Unit = {},
+        prepareEpub: suspend (BookEntry) -> BookEntry = { it },
+        beforeBookmarkLoad: suspend (BookEntry) -> Unit = {},
     ): ReaderRouteLoadState = withContext(ioDispatcher) {
         runCatching {
-            val entry = repository.loadBookEntry(bookId)
+            val stored = repository.loadBookEntry(bookId)
                 ?: error("Book not found.")
+            val entry = prepareEpub(stored)
             check(!entry.metadata.epubRemoved) { "The EPUB was removed." }
             val cachedBookInfo = repository.loadReaderBookInfo(entry.root)
             val parsedBook = parser.parse(entry.root, cachedBookInfo)

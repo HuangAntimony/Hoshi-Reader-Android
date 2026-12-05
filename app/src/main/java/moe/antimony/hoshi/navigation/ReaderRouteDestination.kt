@@ -102,7 +102,7 @@ internal fun ReaderRouteDestination(
         stateHolder,
         reloadKey,
     ) {
-        val loaded = stateHolder.load(bookId) { entry ->
+        val loaded = stateHolder.load(bookId, prepareEpub = appContainer.googleDriveSyncManager::prepareReaderEpub) { entry ->
             val initialAutoSyncState = ReaderRouteAutoSyncState(
                 syncSettings = syncSettings ?: appContainer.syncSettingsRepository.settings.first(),
                 sasayakiSettings = sasayakiSettings ?: appContainer.sasayakiSettingsRepository.settings.first(),

@@ -50,6 +50,7 @@ import moe.antimony.hoshi.features.sync.TtuSyncRules
 import moe.antimony.hoshi.features.sync.TtuAudioBook
 import moe.antimony.hoshi.features.sync.googleDriveCoverCacheDirectory
 import moe.antimony.hoshi.features.sync.hasCurrentRemoteEpub
+import moe.antimony.hoshi.features.sync.hasOlderLocalEpub
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import moe.antimony.hoshi.features.sync.resolveTtuCharacterPosition
@@ -194,20 +195,30 @@ internal class AndroidBookshelfRepository @Inject constructor(
     }
 
     override suspend fun downloadBook(entry: BookEntry, onProgress: (Double) -> Unit) = withContext(ioDispatcher) {
-        val current = checkNotNull(bookRepository.loadMetadata(entry.root)) { "Book was removed." }
-        check(current.id == entry.metadata.id && !current.epubRemoved) { "The EPUB is unavailable." }
-        if (current.epub == null) hoshiSync.downloadBook(current, onProgress)
+        val current = hoshiSync.store.transaction {
+            val metadata = checkNotNull(bookRepository.loadMetadata(entry.root)) { "Book was removed." }
+            check(metadata.id == entry.metadata.id && !metadata.epubRemoved) { "The EPUB is unavailable." }
+            metadata.takeIf { it.epub == null || hoshiSync.store.state.books[entry.root.name.syncKey()].hasOlderLocalEpub() }
+        }
+        if (current != null) hoshiSync.downloadBook(current, onProgress)
     }
 
     override suspend fun openBook(entry: BookEntry): BookEntry = withContext(ioDispatcher) {
-        bookRepository.storageLock.withLock {
+        recordLocalOpen(entry)?.let { return@withContext it }
+        // The state pass may have learned about a newer EPUB since the shelf card was displayed.
+        downloadBook(entry) {}
+        checkNotNull(recordLocalOpen(entry)) { "The EPUB is unavailable." }
+    }
+
+    private suspend fun recordLocalOpen(entry: BookEntry): BookEntry? =
+        hoshiSync.store.transaction {
             val metadata = checkNotNull(bookRepository.loadMetadata(entry.root)) { "Book was removed." }
             check(metadata.id == entry.metadata.id && !metadata.epubRemoved) { "The EPUB is unavailable." }
+            if (metadata.epub == null || hoshiSync.store.state.books[entry.root.name.syncKey()].hasOlderLocalEpub()) return@transaction null
             val opened = metadata.copy(lastAccess = bookRepository.currentAppleReferenceDateSeconds())
             bookRepository.saveMetadata(entry.root, opened)
             entry.copy(metadata = opened)
         }
-    }
 
     override suspend fun importBook(uri: Uri, targetShelf: String?): String = withContext(ioDispatcher) {
         var shelfAvailable = true

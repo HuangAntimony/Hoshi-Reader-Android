@@ -61,6 +61,34 @@ class ReaderRouteStateHolderTest {
     }
 
     @Test
+    fun resumedRoutePreparesTheCurrentEpubBeforeParsing() = runBlocking {
+        val files = Files.createTempDirectory("hoshi-resumed-epub").toFile()
+        try {
+            val repository = BookRepository(files)
+            val root = repository.createBookDirectory("book")
+            val stored = BookMetadata(java.util.UUID.randomUUID().toString(), "Title", folder = root.name, lastAccess = 0.0, epub = "old.epub")
+            repository.saveMetadata(root, stored)
+            val replacement = stored.copy(epub = "new.epub")
+            val parser = object : ReaderRouteEpubParser {
+                override fun parse(root: File, cachedBookInfo: BookInfo?): EpubBook {
+                    assertEquals("new bytes", root.resolve("new.epub").readText())
+                    return readerBook()
+                }
+            }
+
+            val state = ReaderRouteStateHolder(repository, parser).load(stored.id, prepareEpub = { entry ->
+                root.resolve("new.epub").writeText("new bytes")
+                repository.saveMetadata(root, replacement)
+                entry.copy(metadata = replacement)
+            }) as ReaderRouteLoadState.Ready
+
+            assertEquals("new.epub", state.entry.metadata.epub)
+        } finally {
+            files.deleteRecursively()
+        }
+    }
+
+    @Test
     fun loadErrorRetainsDistinctMissingAndParserDiagnostics() = runBlocking {
         val missingBookStateHolder = ReaderRouteStateHolder(
             repository = FakeReaderRouteBookRepository(entry = null),

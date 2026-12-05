@@ -8,6 +8,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -49,6 +50,7 @@ import moe.antimony.hoshi.R
 import moe.antimony.hoshi.BuildConfig
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookEntry
+import moe.antimony.hoshi.epub.BookInfo
 import moe.antimony.hoshi.epub.BookRepository
 import moe.antimony.hoshi.epub.Bookmark
 import moe.antimony.hoshi.epub.writeMinimalEpubArchive
@@ -1199,11 +1201,12 @@ class GoogleDriveSyncManagerTest {
         booksDispatcher: CoroutineDispatcher = dispatcher,
         managerIo: CoroutineDispatcher = dispatcher,
         storeDispatcher: CoroutineDispatcher = dispatcher,
+        filesDir: File = temporary.root,
+        remote: DriveService = DriveService(),
         beforeRequest: suspend () -> Unit = {},
     ): Fixture {
-        val remote = DriveService()
-        val books = BookRepository(temporary.root, booksDispatcher)
-        val store = SyncStorage(temporary.root, books, storeDispatcher)
+        val books = BookRepository(filesDir, booksDispatcher)
+        val store = SyncStorage(filesDir, books, storeDispatcher)
         val settings = SyncSettingsRepository(MemoryPreferences(), NoTtu, dispatcher)
         settings.update { it.copy(enabled = true) }
         val token = object : DriveAccessTokenProvider {
@@ -1214,7 +1217,7 @@ class GoogleDriveSyncManagerTest {
         }
         val client = GoogleDriveClient(token, { settings.settings.first().provider }, {}, dispatcher, remote::connection)
         val handler = GoogleDriveSyncHandler(client)
-        val manager = GoogleDriveSyncManager(store, handler, client, settings, books, temporary.root,
+        val manager = GoogleDriveSyncManager(store, handler, client, settings, books, filesDir,
             CoroutineScope(backgroundScope.coroutineContext + SupervisorJob(backgroundScope.coroutineContext[Job])), dispatcher, managerIo, { true }, {}, {}, transferFactory(client), { testScheduler.currentTime })
         return Fixture(remote, books, store, manager, settings, client)
     }
@@ -2138,6 +2141,69 @@ class GoogleDriveSyncManagerTest {
         assertTrue(matches.id in f.remote.entries)
         assertTrue(recent.id in f.remote.entries)
         assertTrue(1 in f.store.state.books.getValue("book-a").cleanup)
+    }
+
+    @Test fun aDeviceThatMissesTheRemovalDownloadsTheReplacementInsteadOfOpeningTheOldEpub() =
+        replacementOnAnotherDevice(alreadyMerged = false)
+
+    @Test fun aResumedReaderUpdatesAnOldEpubWhenAnEarlierBuildAlreadySavedTheNewReference() =
+        replacementOnAnotherDevice(alreadyMerged = true)
+
+    private fun replacementOnAnotherDevice(alreadyMerged: Boolean) = runTest {
+        val publisher = fixture(filesDir = temporary.newFolder("publisher"))
+        val reader = fixture(filesDir = temporary.newFolder("reader"), remote = publisher.remote)
+        val key = "book-a"
+        val root = publisher.books.createBookDirectory(key)
+        val metadata = BookMetadata("ID", "Book", folder = key, epub = "book-a.epub", lastAccess = 0.0, completed = Timestamped(1, 0))
+        root.resolve("book-a.epub").writeText("original bytes")
+        publisher.store.handleBookImport(metadata, root)
+        repeat(2) { publisher.manager.sync(); runCurrent() }
+        reader.manager.sync()
+        runCurrent()
+
+        val readerRoot = reader.store.bookDirectory(key)
+        val before = reader.manager.downloadBook(reader.books.loadMetadata(readerRoot)!!) {}
+        val oldEpub = readerRoot.resolve(checkNotNull(before.epub))
+        val firstRef = reader.store.state.books.getValue(key).files.getValue(SyncFileType.epub)
+        assertEquals("original bytes", oldEpub.readText())
+        val info = BookInfo(100, emptyMap())
+        reader.books.saveBookInfo(readerRoot, info)
+        val transcript = readerRoot.resolve("sasayaki_transcript.json").apply { writeText("transcript") }
+
+        assertTrue(publisher.store.removeBookEpub(BookEntry(root, metadata)))
+        repeat(2) { publisher.manager.sync(); runCurrent() }
+        assertNull(publisher.publishedEpub())
+        root.resolve("book-a.epub").writeText("replacement bytes")
+        publisher.store.handleBookImport(metadata, root)
+        repeat(2) { publisher.manager.sync(); runCurrent() }
+        val replacement = publisher.store.state.books.getValue(key)
+        assertEquals(reader.store.state.books.getValue(key).generation, replacement.generation)
+        assertEquals(firstRef, reader.store.state.books.getValue(key).files[SyncFileType.epub])
+
+        val opened = if (alreadyMerged) {
+            // An older build copied the reference into its journal but kept the old bytes.
+            reader.store.updateRecord(key) { it.copy(files = replacement.files) }
+            reader.store.save()
+            assertEquals("original bytes", oldEpub.readText())
+            reader.manager.prepareReaderEpub(BookEntry(readerRoot, before)).metadata
+        } else {
+            val stoppedReaders = mutableListOf<String>()
+            reader.manager.stopReader = { stoppedReaders += it }
+            reader.manager.sync()
+            runCurrent()
+
+            val stale = reader.books.loadMetadata(readerRoot)!!
+            assertNull(stale.epub)
+            assertFalse(stale.epubRemoved)
+            assertFalse(oldEpub.exists())
+            assertEquals(info, reader.books.loadBookInfo(readerRoot))
+            assertEquals("transcript", transcript.readText())
+            assertEquals(listOf(key), stoppedReaders)
+            reader.manager.downloadBook(stale) {}
+        }
+        assertEquals("replacement bytes", readerRoot.resolve(opened.epub!!).readText())
+        assertEquals(before.completed, opened.completed)
+        assertEquals(replacement.files[SyncFileType.epub]?.modified, reader.store.state.books.getValue(key).sources[SyncFileType.epub])
     }
 
     @Test fun disconnectKeepsRemovedEpubEntryAndDiscardsDownloadablePlaceholder() = runTest {

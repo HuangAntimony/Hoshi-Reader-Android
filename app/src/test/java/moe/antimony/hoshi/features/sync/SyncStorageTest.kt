@@ -62,6 +62,24 @@ class SyncStorageTest {
         assertEquals(completed, repository.loadMetadata(storage.bookDirectory(key, true))?.completed)
     }
 
+    @Test fun newerRemoteReferenceDoesNotEvictAnUnpublishedLocalEpub() = runBlocking {
+        val root = local()
+        val key = root.name
+        storage.prepareLibrary()
+        storage.applyBook(key, remote())
+        storage.transaction {
+            storage.updateRecord(key) { it.copy(sources = mapOf(SyncFileType.epub to 200), pending = true) }
+            storage.save()
+        }
+        val newer = remote().copy(files = mapOf(SyncFileType.epub to Timestamped(300, "replacement.epub")))
+
+        storage.applyBook(key, newer)
+
+        assertEquals("book-a.epub", repository.loadMetadata(root)?.epub)
+        assertEquals("epub", root.resolve("book-a.epub").readText())
+        assertEquals(200L, storage.state.books.getValue(key).sources[SyncFileType.epub])
+    }
+
     @Test fun syncKeepsCheckedLocalAuthorAcrossRemoteRenameAndAcceptsExplicitRemoteAuthor() = runBlocking {
         val root = local()
         writeMinimalEpubArchive(root.resolve("book-a.epub"), author = "Local author")

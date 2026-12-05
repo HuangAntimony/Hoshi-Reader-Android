@@ -988,6 +988,20 @@ class GoogleDriveSyncManager internal constructor(
         runError?.let { throw it }
     }
 
+    // A resumed Reader route can bypass the Bookshelf's on-demand download.
+    internal suspend fun prepareReaderEpub(entry: BookEntry): BookEntry {
+        if (entry.metadata.epubRemoved) return entry
+        val key = entry.root.name.syncKey()
+        val needsDownload = store.transaction {
+            val record = store.state.books[key]
+            record.hasOlderLocalEpub() || (entry.metadata.epub == null && record.hasCurrentRemoteEpub)
+        }
+        if (!needsDownload) return entry
+        val metadata = downloadBook(entry.metadata.copy(folder = key)) {}
+        check(metadata.id == entry.metadata.id) { "Book was replaced or removed." }
+        return entry.copy(metadata = metadata)
+    }
+
     suspend fun downloadBook(book: BookMetadata, onProgress: (Double) -> Unit): BookMetadata = withContext(mainDispatcher) {
         val task = scope.async(start = CoroutineStart.LAZY) {
             val key = book.folder!!.syncKey()
@@ -1010,9 +1024,13 @@ class GoogleDriveSyncManager internal constructor(
                     }
                 }
                 currentCoroutineContext().ensureActive()
-                val metadata = books.loadMetadata(store.bookDirectory(book.folder)) ?: book
-                if (metadata.epub == null) throw GoogleDriveSyncException(UiText.Resource(R.string.sync_book_not_uploaded))
-                metadata
+                store.transaction {
+                    val metadata = books.loadMetadata(store.bookDirectory(key))
+                    if (metadata?.epub == null || metadata.epubRemoved || store.state.books[key].hasOlderLocalEpub()) {
+                        throw GoogleDriveSyncException(UiText.Resource(R.string.sync_book_not_uploaded))
+                    }
+                    metadata
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -1172,6 +1190,7 @@ class GoogleDriveSyncManager internal constructor(
             publishedEpub.modified > (record.sources[SyncFileType.epub] ?: Long.MIN_VALUE) &&
             publishedEpub.modified >= (record.files[SyncFileType.epub]?.modified ?: Long.MIN_VALUE) &&
             books.loadMetadata(store.bookDirectory(key))?.epub != null
+        val replacingLocalEpub = !remote.deleted && sameLibraryBook && record.hasSupersededEpubCache(publishedEpub)
         val resetTime = books.statisticsStore.resetMinutes()
         suspend fun applyBook() = store.transaction {
             var local = store.loadBook(key, remote)!!
@@ -1184,7 +1203,7 @@ class GoogleDriveSyncManager internal constructor(
             val merged = SyncBook.merge(local, remote)
             store.applyBook(key, merged.copy(sessions = TtuStatistics.reconciled(merged.sessions, key, resetTime)))
         }
-        if (replaced || removingLocalEpub || (remote.deleted && remote.generation >= record.generation)) {
+        if (replaced || removingLocalEpub || replacingLocalEpub || (remote.deleted && remote.generation >= record.generation)) {
             books.workRegistry.delete(store.bookDirectory(key)) {
                 stopReader?.invoke(key)
                 applyBook()
