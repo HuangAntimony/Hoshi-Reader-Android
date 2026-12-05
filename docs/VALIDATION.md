@@ -54,6 +54,9 @@ and [android-ci.yml](../.github/workflows/android-ci.yml).
 - Reserve `connectedDebugAndroidTest`, `connectedAndroidTest`, `installDebugAndroidTest`
   and other reinstall or cleanup tasks for authorized disposable devices. Build
   APKs separately, install with `adb install -r`, and stop on an app ID or signature mismatch.
+- After testing app changes on a device with Hoshi Debug installed, rebuild the
+  standard debug APK from the final revision and update the existing installation.
+  Verify the installed build even when benchmarks ran in a separate package.
 - Review setup and teardown and run only the intended class or method. Use scratch
   stores, media and test credentials. Use DocumentsUI or an authorized `content://`
   URI for SAF imports, with copies of samples under Downloads if needed.
