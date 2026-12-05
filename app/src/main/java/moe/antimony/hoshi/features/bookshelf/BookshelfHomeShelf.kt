@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.items
@@ -197,16 +195,12 @@ internal fun ShelfCoverStack(
     modifier: Modifier = Modifier,
 ) {
     val spacingScale = if (compact) 0.5f else 1f
-    BoxWithConstraints(
+    Box(
         modifier = modifier.clearAndSetSemantics {}.padding(horizontal = ShelfStackSideInset * spacingScale),
         contentAlignment = Alignment.Center,
     ) {
-        val faceWidth = minOf(maxWidth, maxHeight * BookCoverAspectRatio)
-        val face = Modifier.width(faceWidth).aspectRatio(BookCoverAspectRatio)
-        // Only narrow strips of the two rear covers are visible.
-        val capRearCovers = with(LocalDensity.current) {
-            (faceWidth / BookCoverAspectRatio).toPx() > RearCoverMaxDimensionPx
-        }
+        // aspectRatio fits the face to the tighter of the cell's width and height during measurement.
+        val face = Modifier.aspectRatio(BookCoverAspectRatio)
         if (books.isEmpty()) {
             Box(face.background(hoshiSurfaces.nested, RoundedCornerShape(3.dp)), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.FolderOpen, null, Modifier.size(if (compact) 18.dp else 26.dp), tint = hoshiSurfaces.muted)
@@ -233,7 +227,7 @@ internal fun ShelfCoverStack(
                     coverMode = coverMode,
                     modifier = face.then(transform),
                     neutralFallback = true,
-                    bitmapLimit = if (index > 0 && capRearCovers) RearCoverBitmapLimit else null,
+                    bitmapLimit = if (index > 0) RearCoverBitmapLimit else null,
                 )
             }
         }

@@ -1,5 +1,6 @@
 package moe.antimony.hoshi.features.bookshelf
 
+import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -39,6 +40,8 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.maxBitmapSize
+import coil3.size.Precision
+import coil3.size.Scale
 import coil3.size.Size
 import moe.antimony.hoshi.ui.theme.LocalHoshiDarkTheme
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
@@ -110,50 +113,51 @@ internal fun BookCoverFace(
     bitmapLimit: Size? = null,
 ) {
     val artwork = resolveBookCoverArtwork(coverMode, Build.VERSION.SDK_INT, coverSource)
-    Box(
-        modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainer),
-        contentAlignment = Alignment.Center,
-    ) {
-        val source = artwork.coverSource
-        var loadFailed by remember(source) { mutableStateOf(false) }
-        val showFallback = source == null || loadFailed
-        if (showFallback) {
-            val hidden = coverSource != null && source == null
-            BookCoverFallback(title, author, if (hidden && useGradientForHiddenCover) null else fallbackColors)
+    val surface = modifier.background(MaterialTheme.colorScheme.surfaceContainer)
+    val source = artwork.coverSource
+    if (source == null) {
+        Box(surface, contentAlignment = Alignment.Center) {
+            BookCoverFallback(title, author, if (coverSource != null && useGradientForHiddenCover) null else fallbackColors)
         }
-        if (source != null) {
-            val model = if (bitmapLimit == null) source else {
-                val context = LocalContext.current
-                remember(context, source, bitmapLimit) {
-                    // Preserve the on-disk size bucket while keeping the smaller bitmap out of full-size requests.
-                    ImageRequest.Builder(context)
-                        .data(source)
-                        .maxBitmapSize(bitmapLimit)
-                        .memoryCacheKeyExtra("hoshi:bitmapLimit", bitmapLimit.toString())
-                        .build()
-                }
-            }
-            val image: @Composable (Modifier) -> Unit = { imageModifier ->
-                AsyncImage(
-                    model = model,
-                    contentDescription = if (showFallback) null else title,
-                    contentScale = ContentScale.Crop,
-                    onLoading = { loadFailed = false },
-                    onSuccess = { loadFailed = false },
-                    onError = { loadFailed = true },
-                    modifier = imageModifier.fillMaxSize(),
-                )
-            }
-            if (artwork.blur) {
-                BoxWithConstraints(Modifier.fillMaxSize()) {
-                    image(Modifier.blur(maxWidth * CoverBlurRadiusFraction, BlurredEdgeTreatment.Rectangle))
-                }
-            } else {
-                image(Modifier)
-            }
+        return
+    }
+    val model = if (bitmapLimit == null) source else {
+        val context = LocalContext.current
+        remember(context, source, bitmapLimit) {
+            limitedCoverRequest(context, source, bitmapLimit)
         }
     }
+    var loadFailed by remember(model, artwork.blur) { mutableStateOf(false) }
+    val image: @Composable (Modifier) -> Unit = { imageModifier ->
+        AsyncImage(
+            model = model,
+            contentDescription = if (loadFailed) null else title,
+            contentScale = ContentScale.Crop,
+            onError = { loadFailed = true },
+            modifier = imageModifier,
+        )
+    }
+    when {
+        loadFailed -> Box(surface, contentAlignment = Alignment.Center) {
+            BookCoverFallback(title, author, fallbackColors)
+        }
+        artwork.blur -> BoxWithConstraints(surface) {
+            image(Modifier.fillMaxSize().blur(maxWidth * CoverBlurRadiusFraction, BlurredEdgeTreatment.Rectangle))
+        }
+        else -> image(surface)
+    }
 }
+
+internal fun limitedCoverRequest(context: Context, source: BookCoverSource, limit: Size): ImageRequest =
+    ImageRequest.Builder(context)
+        .data(source)
+        // Fit the portrait inside the bitmap limit. Filling a square makes Coil reject that
+        // portrait on the next memory-cache lookup. The view still crops it to the cover face.
+        .scale(Scale.FIT)
+        .precision(Precision.INEXACT)
+        .maxBitmapSize(limit)
+        .memoryCacheKeyExtra("hoshi:bitmapLimit", limit.toString())
+        .build()
 
 @Composable
 private fun BookCoverFallback(
