@@ -35,7 +35,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Book, shelf, and series names use slightly smaller text, and rows of shelf or series cards grow only when a name wraps to a second line.
 - Library rows sit closer together in every layout, and grid view uses smaller percentages with less space around the progress bar.
 - Grid view fits three books per row on more mid-sized screens with side navigation.
-- Books use flat covers in E-ink mode and show page edges and binding on standard displays, including in the three-book stacks above shelf names and in the collapsed Shelves row.
+- Books use flat covers in E-ink mode and show page edges and binding on standard displays, including in shelf stacks. Expanded shelf and series stacks use full-size cover images for all three books.
 - In grid, list and spine views, covers show a plain background while loading, and books without cover art show their title and author on a cover the same color as their spine.
 - Reading starts expanded on a cold launch, and you can tap the Reading or Completed heading to toggle its books in place.
 - Reading, Shelves, Series, and Google Drive show previews when collapsed, and you can expand Shelves or Series by tapping the preview row or expand Reading by tapping a thumbnail in grid or list view.

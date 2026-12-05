@@ -290,7 +290,7 @@ internal fun ShelfCoverStack(
                     coverMode = coverMode,
                     modifier = face.then(transform),
                     neutralFallback = true,
-                    bitmapLimit = if (index > 0) RearCoverBitmapLimit else null,
+                    bitmapLimit = if (compact && index > 0) RearCoverBitmapLimit else null,
                 )
             }
         }
