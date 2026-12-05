@@ -2081,9 +2081,9 @@ private fun BookshelfBookCell(
                     )
                 }
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             ReadingProgressPill(progress)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             summary()
         }
     }
@@ -2133,7 +2133,7 @@ private fun ReadingProgressPill(progress: Double, modifier: Modifier = Modifier)
         Spacer(Modifier.width(8.dp))
         Text(
             text = bookshelfProgressText(progress),
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelSmall,
             color = progressTextColor,
             fontWeight = FontWeight.Bold,
         )

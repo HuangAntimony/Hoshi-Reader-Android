@@ -624,6 +624,10 @@ class BookshelfHomeTest {
         val header = compose.onNodeWithText(text(R.string.bookshelf_section_reading))
         val progressLabel = compose.onNodeWithText("50.0%")
         progressLabel.assertIsDisplayed()
+        val progressLayouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("50.0%", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(progressLayouts) }
+        assertEquals(11.sp, progressLayouts.single().layoutInput.style.fontSize)
         header.performClick()
         progressLabel.assertDoesNotExist()
         val thumbnail = compose.onNodeWithText(book.displayTitle)
