@@ -313,7 +313,9 @@ Validation guidance and failure injection methods are in
   of per-book import results.
 - Bookshelf progress and read/unread capabilities come from `BookRepository`'s
   persisted reading state, including cached bookinfo or a positive character count
-  on cloud placeholders. Local metadata and Hoshi sync share the timestamped
+  on cloud placeholders. During full discovery, a disposable count index under the
+  app cache reuses a validated BookInfo count only when the current file bytes match its SHA-256.
+  Missing or changed files follow the normal reading-state rules. Local metadata and Hoshi sync share the timestamped
   `completed` field. Its value is a Unix millisecond date, zero for an unknown
   date, or null to clear completion. Older records may omit the field. Reader,
   archive and sync writes preserve the newest completion edit independently of

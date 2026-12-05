@@ -16,6 +16,7 @@ import moe.antimony.hoshi.di.DefaultDispatcher
 import moe.antimony.hoshi.di.IoDispatcher
 import moe.antimony.hoshi.dictionary.DictionaryRepository
 import moe.antimony.hoshi.epub.SeriesLibrary
+import moe.antimony.hoshi.epub.BookInfoCountCache
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookRepository
@@ -134,7 +135,9 @@ internal class AndroidBookshelfRepository @Inject constructor(
         val library = bookRepository.loadSeriesLibrary()
         val catalog = async(calculationDispatcher) { resolveSeries(entries, library) }
         val shelves = bookRepository.loadShelves(entries)
-        val readingStates = loadBookReadingStatesById(entries, bookRepository)
+        val counts = BookInfoCountCache(cacheDir.resolve("bookshelf-bookinfo-counts-v1.json"))
+        val readingStates = loadBookReadingStatesById(entries, bookRepository, counts)
+        counts.finish()
         BookshelfLoadResult(
             entries = entries,
             progressById = readingStates.mapValues { it.value.progress },
@@ -653,6 +656,7 @@ internal fun File.toBookCoverSource(): BookCoverSource =
 internal suspend fun loadBookReadingStatesById(
     entries: List<BookEntry>,
     bookRepository: BookRepository,
+    counts: BookInfoCountCache? = null,
 ): Map<String, BookReadingState> = entries.associate { entry ->
-    entry.metadata.id to bookRepository.loadReadingState(entry.root)
+    entry.metadata.id to bookRepository.loadReadingState(entry.root, counts)
 }

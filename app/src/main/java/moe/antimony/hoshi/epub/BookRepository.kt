@@ -593,18 +593,23 @@ class BookRepository private constructor(
         return current.toDouble().div(total.toDouble()).coerceIn(0.0, 1.0)
     }
 
-    suspend fun loadReadingState(bookRoot: File): BookReadingState = withContext(ioDispatcher) {
+    suspend fun loadReadingState(bookRoot: File): BookReadingState = loadReadingState(bookRoot, null)
+
+    internal suspend fun loadReadingState(bookRoot: File, counts: BookInfoCountCache?): BookReadingState = withContext(ioDispatcher) {
         storageLock.withLock {
             val metadata = loadMetadata(bookRoot) ?: return@withLock BookReadingState()
-            readingStateWithLockedMetadata(bookRoot, metadata)
+            readingStateWithLockedMetadata(bookRoot, metadata, counts)
         }
     }
 
     /** The caller holds storageLock and has read this metadata within the same transaction. */
-    internal suspend fun readingStateWithLockedMetadata(bookRoot: File, metadata: BookMetadata): BookReadingState {
-        val info = loadBookInfo(bookRoot)
+    internal suspend fun readingStateWithLockedMetadata(
+        bookRoot: File, metadata: BookMetadata, counts: BookInfoCountCache? = null,
+    ): BookReadingState {
+        val infoCount = if (counts == null) loadBookInfo(bookRoot)?.characterCount
+            else sidecarDataSource.loadBookInfoCount(bookRoot, counts)
         val bookmark = loadBookmark(bookRoot)
-        val total = info?.characterCount ?: metadata.characterCount
+        val total = infoCount ?: metadata.characterCount
         val canMarkUnread = !metadata.epubRemoved && (metadata.completed?.value != null || bookmark?.hasReadingProgress == true || try {
             statisticsStore.hasLiveSessions(bookRoot.name)
         } catch (error: CancellationException) {
@@ -615,7 +620,7 @@ class BookRepository private constructor(
         })
         return BookReadingState(
             progress = if (total != null && total > 0) (bookmark?.characterCount ?: 0).toDouble().div(total).coerceIn(0.0, 1.0) else 0.0,
-            canMarkRead = !metadata.epubRemoved && metadata.completed?.value == null && (info != null || (total ?: 0) > 0),
+            canMarkRead = !metadata.epubRemoved && metadata.completed?.value == null && (infoCount != null || (total ?: 0) > 0),
             canMarkUnread = canMarkUnread,
             totalCharacters = total,
         )
@@ -1198,6 +1203,15 @@ class BookSidecarDataSource(
 
     suspend fun loadBookInfo(bookRoot: File): BookInfo? =
         loadJson(BookInfo.serializer(), bookRoot.resolve(BOOKINFO_FILE_NAME))
+
+    internal suspend fun loadBookInfoCount(bookRoot: File, counts: BookInfoCountCache): Int? = locked {
+        val file = bookRoot.resolve(BOOKINFO_FILE_NAME)
+        if (!file.isFile) return@locked null
+        runCatching {
+            val bytes = file.readBytes()
+            counts.read(bookRoot.name, bytes) { json.decodeFromString(BookInfo.serializer(), bytes.decodeToString()) }
+        }.getOrNull()
+    }
 
     suspend fun saveBookInfo(bookRoot: File, bookInfo: BookInfo) {
         saveJson(bookRoot, BOOKINFO_FILE_NAME, BookInfo.serializer(), bookInfo)

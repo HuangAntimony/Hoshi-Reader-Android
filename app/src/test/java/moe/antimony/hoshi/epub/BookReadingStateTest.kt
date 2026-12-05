@@ -25,6 +25,36 @@ class BookReadingStateTest {
         return root
     }
 
+    @Test fun bulkCountCacheMustTrackSidecarContentsAcrossColdLoads() = runBlocking {
+        val root = book()
+        val cacheFile = temporary.root.resolve("counts.json")
+        val sidecar = root.resolve("bookinfo.json")
+        suspend fun checkColdRead(expected: Int?) {
+            val cache = BookInfoCountCache(cacheFile)
+            val actual = repository.loadReadingState(root, cache)
+            assertEquals(repository.loadReadingState(root), actual)
+            assertEquals(expected, actual.totalCharacters)
+            cache.finish()
+        }
+        repository.saveMetadata(root, repository.loadMetadata(root)!!.copy(characterCount = 900))
+        repository.saveBookInfo(root, BookInfo(100, emptyMap()))
+        checkColdRead(100)
+        val cached = BookInfoCountCache(cacheFile)
+        assertEquals(100, cached.read(root.name, sidecar.readBytes()) { error("Unchanged BookInfo was decoded again") })
+        val stamp = sidecar.lastModified()
+        sidecar.writeText(sidecar.readText().replace("100", "200"))
+        assertTrue(sidecar.setLastModified(stamp))
+        checkColdRead(200)
+        cacheFile.writeText("{")
+        checkColdRead(200)
+        sidecar.writeText("""{"characterCount":200}""")
+        checkColdRead(900)
+        repository.saveBookInfo(root, BookInfo(0, emptyMap()))
+        checkColdRead(0)
+        assertTrue(sidecar.delete())
+        checkColdRead(900)
+    }
+
     @Test fun cachedBookInfoAllowsMarkReadWithoutALocalEpub() = runBlocking {
         val root = book()
         repository.saveBookInfo(root, BookInfo(200, mapOf("one" to BookInfo.ChapterInfo(3, 0, 100),
