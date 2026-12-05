@@ -81,6 +81,8 @@ internal class BookCoverThumbnailStore internal constructor(
     private val transientRetryAfterMillis = mutableMapOf<String, Long>()
     private val derivativeGenerations = mutableMapOf<String, Long>()
     private var nextDerivativeGeneration = 0L
+    // Lower bound under cacheMutationMutex. Deletions can only give us more room.
+    private var remainingCacheBytes = 0L
 
     suspend fun thumbnail(
         coverSource: BookCoverSource,
@@ -109,14 +111,15 @@ internal class BookCoverThumbnailStore internal constructor(
             val temporary = cacheDirectory.resolve(".$key-${UUID.randomUUID()}.tmp")
             try {
                 val encoded = encoder.encode(source, temporary, bucket)
-                if (!encoded || !temporary.isFile || temporary.length() == 0L) {
+                val writtenBytes = temporary.length()
+                if (!encoded || !temporary.isFile || writtenBytes == 0L) {
                     synchronized(invalidSourceKeys) { invalidSourceKeys += key }
                     return@withLock null
                 }
                 cacheMutationMutex.withLock {
                     moveAtomically(temporary, destination)
                     derivativeGenerations[key] = newDerivativeGeneration()
-                    trimToSize(protectedFile = destination)
+                    trimToSize(destination, writtenBytes)
                 }
                 synchronized(transientRetryAfterMillis) { transientRetryAfterMillis.remove(key) }
                 destination
@@ -202,22 +205,31 @@ internal class BookCoverThumbnailStore internal constructor(
                 }
             }
 
-    private fun trimToSize(protectedFile: File) {
-        val files = cacheDirectory.listFiles()
-            ?.filter { it.isFile && it.extension == "webp" }
-            ?.sortedBy(File::lastModified)
-            .orEmpty()
-        var totalBytes = files.sumOf(File::length)
-        if (totalBytes <= maxDiskBytes) return
-        for (file in files) {
-            if (file == protectedFile) continue
-            val length = file.length()
-            if (file.delete()) {
-                derivativeGenerations.remove(file.nameWithoutExtension)
-                totalBytes -= length
-            }
-            if (totalBytes <= maxDiskBytes) return
+    private fun trimToSize(protectedFile: File, writtenBytes: Long) {
+        if (writtenBytes <= remainingCacheBytes) {
+            remainingCacheBytes -= writtenBytes
+            return
         }
+        remainingCacheBytes = 0L
+        val files = cacheDirectory.listFiles()
+            ?.filter { it.extension == "webp" && it.isFile }
+            ?: return
+        var totalBytes = files.sumOf(File::length)
+        if (totalBytes > maxDiskBytes) {
+            val oldestFirst = files.asSequence()
+                .filterNot { it == protectedFile }
+                .map { it to it.lastModified() }
+                .sortedBy { it.second }
+            for ((file, _) in oldestFirst) {
+                val length = file.length()
+                if (file.delete()) {
+                    derivativeGenerations.remove(file.nameWithoutExtension)
+                    totalBytes -= length
+                }
+                if (totalBytes <= maxDiskBytes) break
+            }
+        }
+        remainingCacheBytes = (maxDiskBytes - totalBytes).coerceAtLeast(0L)
     }
 }
 
