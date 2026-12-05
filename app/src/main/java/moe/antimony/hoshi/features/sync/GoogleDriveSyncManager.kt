@@ -1061,15 +1061,16 @@ class GoogleDriveSyncManager internal constructor(
         currentCoroutineContext().ensureActive()
         val replaced = cache.root.isNotEmpty() && cache.root != layout.root
         if (replaced) resetConnection()
-        if (cache.root.isEmpty() && store.hasData()) {
+        if (cache.root.isEmpty()) {
             val files = drive.children(layout.state)
             currentCoroutineContext().ensureActive()
             if (files.any { it.isNewerFormat }) throw SyncFormatError()
-            if ((replaced && !layout.created) || files.any { it.stateKey != null }) {
+            if (((replaced && !layout.created) || files.any { it.stateKey != null }) && store.hasData()) {
                 cache = cache.copy(attachPending = true)
                 mutableState.value = state.value.copy(attachDismissed = false)
                 throw AttachPending()
             }
+            store.removeDeletionRecords()
         }
         cache = cache.copy(root = layout.root, stateFolder = layout.state, bookFolder = layout.books)
     }

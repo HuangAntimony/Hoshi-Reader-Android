@@ -46,6 +46,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Fixed
 
+- A library with only empty shelves now asks how to combine with an existing Hoshi Drive library. When setup can proceed without asking, old local deletion records no longer remove books or shelf data from the new library.
 - New, renamed, and deleted shelves update in place after saving, even in a large library.
 - Imported EPUBs show the tagged author when an illustrator or another creator is listed first.
 - Books imported before Android recorded authors now show the author from the local EPUB when available.

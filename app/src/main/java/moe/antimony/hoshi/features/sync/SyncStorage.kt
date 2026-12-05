@@ -150,6 +150,7 @@ class SyncStorage @Inject constructor(
     }
 
     suspend fun hasData(): Boolean = transaction {
+        if (books.loadShelfList().values.any { it.value != null }) return@transaction true
         bookDirectoryCandidates().any { root ->
             val metadata = books.loadMetadata(root) ?: return@any false
             if (metadata.completed?.value != null) return@any true
@@ -160,6 +161,7 @@ class SyncStorage @Inject constructor(
 
     suspend fun removeDeletionRecords() = transaction {
         val cleared = mutableListOf<File>()
+        val retainedBookKeys = mutableSetOf<String>()
         for (root in bookDirectories()) {
             val archived = root.parentFile!!.name == "statistics_archive"
             val sessions = statistics.loadSessions(root)
@@ -168,6 +170,7 @@ class SyncStorage @Inject constructor(
                 cleared += root
                 continue
             }
+            retainedBookKeys += root.name.syncKey()
             if (liveSessions.size != sessions.size) statistics.applySessions(root, liveSessions)
             if (archived) continue
 
@@ -181,10 +184,16 @@ class SyncStorage @Inject constructor(
             }
         }
         val shelves = books.loadShelfList()
-        if (shelves.any { it.value.value == null }) books.saveShelfList(shelves.filterValues { it.value != null })
+        val liveShelves = shelves.filterValues { it.value != null }
+        if (liveShelves != shelves) books.saveShelfList(liveShelves)
         val orders = books.loadShelfOrders()
-        if (orders.any { it.value.value == null }) sidecars.saveShelfOrders(booksDirectory, orders.filterValues { it.value != null })
-        state = state.copy(books = state.books - cleared.map { it.name.syncKey() }.toSet())
+        val liveOrders = orders.filterValues { it.value != null }
+        if (liveOrders != orders) sidecars.saveShelfOrders(booksDirectory, liveOrders)
+        state = state.copy(
+            // A previous deletion may have removed the archive but left its sync record.
+            books = state.books.filter { (key, record) -> !record.deleted || key in retainedBookKeys },
+            shelvesPending = state.shelvesPending || liveShelves.isNotEmpty() || liveOrders.isNotEmpty(),
+        )
         save()
         cleared.forEach { it.deleteRecursively() }
     }
@@ -534,8 +543,13 @@ class SyncStorage @Inject constructor(
             }
             statistics.archiveBook(root)
             val archive = bookDirectory(key, true)
-            val stored = statistics.loadSessions(archive).isEmpty() && books.loadMetadata(archive)?.completed == null
-            if (stored && !state.books.getValue(key).attached && syncEnabled?.invoke() != true) {
+            val sessions = statistics.loadSessions(archive)
+            val completion = books.loadMetadata(archive)?.completed
+            val stored = sessions.isEmpty() && completion == null
+            // Only a book that never synced can discard session deletion records here.
+            if (!state.books.getValue(key).attached && completion == null &&
+                sessions.values.none { it.value != null } && syncEnabled?.invoke() != true
+            ) {
                 removeRecord(key)
                 save()
                 archive.deleteRecursively()

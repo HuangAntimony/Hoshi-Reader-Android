@@ -642,6 +642,71 @@ class GoogleDriveSyncManagerTest {
         assertTrue(f.remote.writes.isEmpty())
     }
 
+    @Test fun aLibraryWithOnlyAnEmptyShelfRequiresAttachBeforeMergingWithDrive() = runTest {
+        val f = fixture()
+        f.books.saveShelfList(mapOf("Device shelf" to Timestamped(10, 0)))
+        f.remote.addState("shelves", ".shelves.json", SyncFormat.encode(SyncShelves(
+            shelves = mapOf("Cloud shelf" to Timestamped(20, 0)),
+        )))
+
+        f.manager.sync()
+        runCurrent()
+
+        assertTrue(f.manager.state.value.attachPending)
+        assertTrue(f.manager.cache.root.isEmpty())
+        assertEquals(setOf("Device shelf"), f.store.loadShelves().shelves.keys)
+        assertTrue(f.remote.writes.isEmpty())
+    }
+
+    @Test fun promptFreeAttachDropsStaleShelfAndBookDeletionRecordsBeforeMerge() = runTest {
+        val f = fixture()
+        val shelf = "Cloud shelf"
+        f.books.saveShelfList(mapOf(shelf to Timestamped(40, null)))
+        f.books.sidecarDataSource.saveShelfOrders(temporary.root.resolve("Books"), mapOf(shelf to Timestamped(40, null)))
+        f.store.transaction {
+            f.store.prepareBook(f.store.bookDirectory("book-a", archived = true))
+            f.store.updateRecord("book-a") { it.copy(generation = 1, attached = true) }
+            f.store.save()
+        }
+        val shelves = SyncShelves(
+            shelves = mapOf(shelf to Timestamped(20, 0)),
+            orders = mapOf(shelf to Timestamped(20, listOf("book-a"))),
+        )
+        f.remote.addState("shelves", ".shelves.json", SyncFormat.encode(shelves))
+        f.remote.addState("a", "book-a.json", SyncFormat.encode(remoteBook))
+
+        f.manager.sync()
+        runCurrent()
+
+        assertFalse(f.manager.state.value.attachPending)
+        assertEquals("r", f.manager.cache.root)
+        assertEquals(shelves, f.store.loadShelves())
+        assertFalse(f.store.loadBook("book-a")!!.deleted)
+        assertFalse(SyncFormat.decode<SyncBook>(f.remote.entries.getValue("a").data).deleted)
+    }
+
+    @Test fun recheckingTheSameDriveRootRetainsPendingShelfDeletion() = runTest {
+        val f = fixture()
+        f.remote.addState("shelves", ".shelves.json", SyncFormat.encode(SyncShelves(
+            shelves = mapOf("Shelf" to Timestamped(20, 0)),
+            orders = mapOf("Shelf" to Timestamped(20, listOf("book-a"))),
+        )))
+        f.manager.sync()
+        runCurrent()
+        val deletion = SyncShelves(mapOf("Shelf" to Timestamped(40, null)), mapOf("Shelf" to Timestamped(40, null)))
+        f.books.saveShelfList(deletion.shelves)
+        f.books.sidecarDataSource.saveShelfOrders(temporary.root.resolve("Books"), deletion.orders)
+        f.store.setShelvesPending(true)
+
+        f.manager.clearCache()
+        f.manager.sync()
+        runCurrent()
+
+        assertEquals("r", f.manager.cache.root)
+        assertEquals(deletion, f.store.loadShelves())
+        assertEquals(deletion, SyncFormat.decode<SyncShelves>(f.remote.entries.getValue("shelves").data))
+    }
+
     @Test fun canceledReauthorizationResumesSyncAndPreservesCancellation() = runTest {
         var checks = 0
         val f = fixture(beforeRequest = { checks++ })

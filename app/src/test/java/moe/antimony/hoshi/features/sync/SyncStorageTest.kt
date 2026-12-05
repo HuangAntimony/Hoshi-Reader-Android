@@ -497,6 +497,33 @@ class SyncStorageTest {
         assertFalse(storage.bookDirectory("book-a", true).exists())
     }
 
+    @Test fun deletingUnattachedBooksKeepsLiveSessionsAndCompletionButDiscardsSessionTombstones() = runBlocking {
+        val tombstone = mapOf("session" to Timestamped<ReadingSession?>(20, null))
+        val live = mapOf("session" to Timestamped<ReadingSession?>(20, ReadingSession(10, 20, 10, 2.0)))
+        for ((key, sessions, completed) in listOf(
+            Triple("tombstone", tombstone, null),
+            Triple("live", live, null),
+            Triple("completed", tombstone, Timestamped<Long?>(20, 0)),
+        )) {
+            val root = local(key)
+            val metadata = repository.loadMetadata(root)!!.copy(completed = completed)
+            repository.saveMetadata(root, metadata)
+            repository.statisticsStore.saveSessions(root, sessions)
+
+            storage.deleteBook(BookEntry(root, metadata))
+
+            val archive = storage.bookDirectory(key, true)
+            assertFalse(root.exists())
+            if (key == "tombstone") {
+                assertFalse(archive.exists())
+                assertFalse(storage.state.books.containsKey(key))
+            } else {
+                assertEquals(sessions, storage.loadBook(key)!!.sessions)
+                assertEquals(completed, storage.loadBook(key)!!.completed)
+            }
+        }
+    }
+
     @Test fun deletionJoinsBookWorkBeforeLockingStorageOrRemovingFiles() = runBlocking {
         withTimeout(5000) {
             for (localOnly in listOf(true, false)) {
