@@ -6,12 +6,17 @@ import android.webkit.WebView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.antimony.hoshi.features.reader.ReaderLookupPopupBridgeCallbackHolder
 import moe.antimony.hoshi.features.reader.ReaderLookupPopupBridgeCallbacks
@@ -19,19 +24,46 @@ import moe.antimony.hoshi.features.reader.ReaderPopupHistoryCounts
 
 /** UI-owned session: survives tab removal, but never outlives the shell's Activity composition. */
 internal class DictionarySearchSession {
-    var webView: WebView? = null
+    var webView by mutableStateOf<WebView?>(null)
+        private set
     val bridge = ReaderLookupPopupBridgeCallbackHolder()
     val rootAtTop = mutableStateOf(true)
     val childHistories = mutableStateOf<Map<String, ReaderPopupHistoryCounts>>(emptyMap())
     var profileId: String? = null
     var resetSearch: (() -> Unit)? = null
+    var resetRendererState: (() -> Unit)? = null
     internal val resetVersion = mutableIntStateOf(0)
+    var rendererVersion by mutableIntStateOf(0)
+        private set
+    private var readyRendererVersion by mutableIntStateOf(0)
+    val readyToSync: Boolean get() = readyRendererVersion == rendererVersion
+    private var contentReadyRendererVersion = 0
+    private var rendererRetryAllowed by mutableStateOf(true)
+
+    fun canAttachWebView(isActive: Boolean): Boolean =
+        webView != null || (isActive && rendererRetryAllowed)
+
+    fun allowRendererRetry() {
+        rendererRetryAllowed = true
+    }
+
+    fun obtainWebView(context: Context, factory: (Context) -> WebView): WebView =
+        webView ?: factory(context).also { webView = it }
+
+    fun ownsWebView(view: WebView): Boolean = webView === view
+
+    fun markRendererReady(view: WebView) {
+        if (ownsWebView(view)) readyRendererVersion = rendererVersion
+    }
+
+    fun markRootContentReady(view: WebView) {
+        if (ownsWebView(view)) contentReadyRendererVersion = rendererVersion
+    }
 
     fun clearLookup() {
+        bridge.discardLookupRedirect()
         resetSearch?.invoke()
-        rootAtTop.value = true
-        childHistories.value = emptyMap()
-        resetVersion.intValue += 1
+        resetPresentation()
         webView?.evaluateJavascript(
             """
                 (function() {
@@ -47,14 +79,39 @@ internal class DictionarySearchSession {
         )
     }
 
+    fun recoverRenderer(view: WebView): Boolean {
+        // Late callbacks from a released host have already been handled.
+        if (!ownsWebView(view)) return true
+        bridge.discardLookupRedirect()
+        releaseWebView(view)
+        resetRendererState?.invoke()
+        resetPresentation()
+        // Replace a failed renderer once. A new renderer earns another automatic
+        // replacement after its result has rendered.
+        rendererRetryAllowed = contentReadyRendererVersion == rendererVersion
+        rendererVersion += 1
+        return true
+    }
+
     fun dispose() {
         resetSearch = null
+        resetRendererState = null
+        bridge.discardLookupRedirect()
         bridge.callbacks = ReaderLookupPopupBridgeCallbacks()
-        webView?.let { view ->
-            (view.parent as? ViewGroup)?.removeView(view)
-            view.destroy()
-        }
+        webView?.let(::releaseWebView)
+    }
+
+    private fun resetPresentation() {
+        rootAtTop.value = true
+        childHistories.value = emptyMap()
+        resetVersion.intValue += 1
+    }
+
+    private fun releaseWebView(view: WebView) {
         webView = null
+        view.setOnTouchListener(null)
+        (view.parent as? ViewGroup)?.removeView(view)
+        view.destroy()
     }
 }
 
@@ -65,9 +122,13 @@ internal fun rememberDictionarySearchState(
 ): State<DictionarySearchUiState> {
     DisposableEffect(session, viewModel) {
         session.resetSearch = viewModel::resetSearch
-        onDispose { session.resetSearch = null }
+        session.resetRendererState = viewModel::resetRendererState
+        onDispose {
+            session.resetSearch = null
+            session.resetRendererState = null
+        }
     }
-    // A hidden tab has stopped collecting. Restart from the reset StateFlow value
+    // A hidden tab has stopped collecting. Restart from the current StateFlow value
     // immediately so later profile updates cannot resubmit its old popup payload.
     return key(session.resetVersion.intValue) {
         viewModel.uiState.collectAsStateWithLifecycle()
@@ -90,21 +151,39 @@ internal fun DictionarySearchSessionWebView(
     update: (WebView) -> Unit,
     onAttach: (WebView) -> Unit = {},
     modifier: Modifier = Modifier,
+    isActive: Boolean = true,
 ) {
-    AndroidView(
-        modifier = modifier,
-        factory = { context ->
-            (session.webView ?: factory(context).also { session.webView = it }).also {
-                it.onResume()
-                onAttach(it)
-            }
-        },
-        update = update,
-        onRelease = { view ->
-            if (session.webView === view) {
-                view.setOnTouchListener(null)
-                view.onPause()
-            }
-        },
-    )
+    if (!session.canAttachWebView(isActive)) return
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val webView = session.webView
+    LifecycleResumeEffect(webView) {
+        if (webView != null && session.ownsWebView(webView)) webView.onResume()
+        onPauseOrDispose {
+            if (webView != null && session.ownsWebView(webView)) webView.onPause()
+        }
+    }
+    key(session.rendererVersion) {
+        AndroidView(
+            modifier = modifier,
+            factory = { context ->
+                session.obtainWebView(context, factory).also { view ->
+                    if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        view.onResume()
+                    } else {
+                        view.onPause()
+                    }
+                    onAttach(view)
+                }
+            },
+            update = { view ->
+                if (session.ownsWebView(view)) update(view)
+            },
+            onRelease = { view ->
+                if (session.ownsWebView(view)) {
+                    view.setOnTouchListener(null)
+                    view.onPause()
+                }
+            },
+        )
+    }
 }

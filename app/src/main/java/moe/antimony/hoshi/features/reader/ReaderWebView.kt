@@ -779,6 +779,7 @@ fun ReaderWebView(
     }
     fun setLookupPopups(nextPopups: List<LookupPopupItem>) {
         val activeIds = nextPopups.mapTo(mutableSetOf()) { it.id }
+        readerPopupBridgeHolder.discardLookupRedirectsExcept(activeIds)
         readerPopupHistories = readerPopupHistories.filterKeys(activeIds::contains)
         rootSelectionHighlight = rootSelectionHighlight?.takeIf { highlight ->
             highlight.popupId == null || highlight.popupId in activeIds
@@ -1073,18 +1074,30 @@ fun ReaderWebView(
                 }
             }
             is ReaderLookupPopupBridgeMessage.LookupRedirect -> {
-                val popup = popupById(message.popupId) ?: return
+                val messageId = message.messageId ?: return
+                val popup = popupById(message.popupId)
+                if (popup?.resultKey != message.resultKey) {
+                    replyReaderPopupMessage(message.popupId, messageId, "null")
+                    return
+                }
                 val results = dictionaryRepository.lookup(
                     message.query,
                     popup.state.dictionarySettings.maxResults,
                     popup.state.dictionarySettings.scanLength,
                     popup.state.dictionarySettings.lookupOptions(),
                 )
-                if (results.isNotEmpty()) {
+                val first = results.firstOrNull()?.let(LookupPopupHtml::entryJsonString)
+                val resultKey = nextLookupPopupResultKey()
+                val response = readerPopupBridgeHolder.prepareLookupRedirect(message, results.size, first, resultKey) {
+                    if (popupById(popup.id)?.resultKey != popup.resultKey) return@prepareLookupRedirect
                     setLookupPopups(
                         stateHolder.lookupPopups.map { existing ->
                             if (existing.id == message.popupId) {
-                                existing.copy(state = existing.state.copy(results = results))
+                                existing.copy(
+                                    resultKey = resultKey,
+                                    redirectFirstEntryJson = first,
+                                    state = existing.state.copy(results = results),
+                                )
                             } else {
                                 existing
                             }
@@ -1098,8 +1111,9 @@ fun ReaderWebView(
                         )
                         )
                 }
-                replyReaderPopupMessage(message.popupId, message.messageId ?: return, results.size.toString())
+                replyReaderPopupMessage(message.popupId, messageId, response)
             }
+            is ReaderLookupPopupBridgeMessage.LookupRedirectCommitted -> readerPopupBridgeHolder.commitLookupRedirect(message)
             is ReaderLookupPopupBridgeMessage.KanjiRedirect -> {
                 val result = dictionaryRepository.lookupKanji(message.kanji)
                 replyReaderPopupMessage(
@@ -1109,6 +1123,7 @@ fun ReaderWebView(
                 )
             }
             is ReaderLookupPopupBridgeMessage.KanjiRedirectCommitted -> {
+                if (popupById(message.popupId)?.resultKey != message.resultKey) return
                 val current = readerPopupHistories[message.popupId] ?: ReaderPopupHistoryCounts()
                 readerPopupHistories = readerPopupHistories + (
                     message.popupId to current.copy(
@@ -1118,9 +1133,8 @@ fun ReaderWebView(
                 )
             }
             is ReaderLookupPopupBridgeMessage.GetEntry -> {
-                val entry = popupById(message.popupId)?.state?.results?.getOrNull(message.index)
-                val body = entry?.let(LookupPopupHtml::entryJsonString) ?: "null"
-                replyReaderPopupMessage(message.popupId, message.messageId ?: return, body)
+                val entryJson = popupById(message.popupId)?.takeIf { it.resultKey == message.resultKey }?.entryJson(message.index)
+                replyReaderPopupMessage(message.popupId, message.messageId ?: return, entryJson ?: "null")
             }
             is ReaderLookupPopupBridgeMessage.PopupScrolled -> {
                 val index = popupIndex(message.popupId).takeIf { it >= 0 } ?: return
@@ -1128,27 +1142,9 @@ fun ReaderWebView(
             }
             is ReaderLookupPopupBridgeMessage.ScrollState,
             is ReaderLookupPopupBridgeMessage.SourceHistoryRestored -> Unit
-            is ReaderLookupPopupBridgeMessage.NavigateBack -> {
-                val current = readerPopupHistories[message.popupId] ?: return
-                if (current.backCount > 0) {
-                    readerPopupHistories = readerPopupHistories + (
-                        message.popupId to current.copy(
-                            backCount = current.backCount - 1,
-                            forwardCount = current.forwardCount + 1,
-                        )
-                        )
-                }
-            }
-            is ReaderLookupPopupBridgeMessage.NavigateForward -> {
-                val current = readerPopupHistories[message.popupId] ?: return
-                if (current.forwardCount > 0) {
-                    readerPopupHistories = readerPopupHistories + (
-                        message.popupId to current.copy(
-                            backCount = current.backCount + 1,
-                            forwardCount = current.forwardCount - 1,
-                        )
-                        )
-                }
+            is ReaderLookupPopupBridgeMessage.HistoryNavigated -> {
+                if (popupById(message.popupId)?.resultKey != message.resultKey) return
+                readerPopupHistories = readerPopupHistories + (message.popupId to message.counts)
             }
             is ReaderLookupPopupBridgeMessage.ContentReady -> Unit
             is ReaderLookupPopupBridgeMessage.TtsReplaySentence,

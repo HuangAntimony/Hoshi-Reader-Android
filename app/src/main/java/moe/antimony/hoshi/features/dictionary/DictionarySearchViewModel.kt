@@ -153,6 +153,18 @@ internal class DictionarySearchViewModel : ViewModel {
         }
     }
 
+    fun resetRendererState() {
+        _uiState.update {
+            it.copy(
+                sentenceOffset = it.rootContent?.sentenceOffset,
+                popups = emptyList(),
+                resultClearSelectionSignal = 0,
+                backCount = 0,
+                forwardCount = 0,
+            )
+        }
+    }
+
     fun applyExternalLookup(query: String) {
         if (query.isBlank()) {
             resetSearch()
@@ -173,7 +185,7 @@ internal class DictionarySearchViewModel : ViewModel {
             current.copy(
                 lastQuery = "",
                 sentenceOffset = null,
-                results = emptyList(),
+                rootContent = null,
                 hasSearched = false,
                 isSearching = false,
                 errorMessage = null,
@@ -182,8 +194,6 @@ internal class DictionarySearchViewModel : ViewModel {
                 resultClearSelectionSignal = 0,
                 backCount = 0,
                 forwardCount = 0,
-                backSignal = 0,
-                forwardSignal = 0,
             )
         }
         scope.launch {
@@ -221,11 +231,14 @@ internal class DictionarySearchViewModel : ViewModel {
                 }
             }.onSuccess { state ->
                 if (requestVersion == lookupVersion) {
+                    val content = state.lastQuery.takeIf { it.isNotBlank() }?.let { sourceText ->
+                        DictionarySearchRootContent(state.results, sourceText)
+                    }
                     _uiState.update {
                         it.copy(
                             lastQuery = state.lastQuery,
                             sentenceOffset = null,
-                            results = state.results,
+                            rootContent = content,
                             hasSearched = true,
                             isSearching = false,
                             errorMessage = null,
@@ -234,8 +247,6 @@ internal class DictionarySearchViewModel : ViewModel {
                             resultClearSelectionSignal = 0,
                             backCount = 0,
                             forwardCount = 0,
-                            backSignal = 0,
-                            forwardSignal = 0,
                         )
                     }
                 }
@@ -246,7 +257,7 @@ internal class DictionarySearchViewModel : ViewModel {
                         it.copy(
                             lastQuery = query.trim(),
                             sentenceOffset = null,
-                            results = emptyList(),
+                            rootContent = null,
                             hasSearched = true,
                             isSearching = false,
                             errorMessage = UiText.Resource(R.string.dictionary_lookup_failed).withErrorDetails(error),
@@ -255,8 +266,6 @@ internal class DictionarySearchViewModel : ViewModel {
                             resultClearSelectionSignal = 0,
                             backCount = 0,
                             forwardCount = 0,
-                            backSignal = 0,
-                            forwardSignal = 0,
                         )
                     }
                 }
@@ -285,37 +294,47 @@ internal class DictionarySearchViewModel : ViewModel {
         AnkiMiningContext(sentence = it.lastQuery.ifBlank { it.query }, sentenceOffset = it.sentenceOffset)
     }
 
-    fun entryForPopup(popupId: String, index: Int): LookupResult? {
-        if (index < 0) return null
+    fun entryJsonForPopup(popupId: String, resultKey: String, index: Int): String? {
         val state = _uiState.value
         return if (popupId == DictionarySearchRootPopupId) {
-            state.results.getOrNull(index)
+            state.rootContent?.takeIf { it.contentKey == resultKey }?.entryJson(index)
         } else {
-            state.popups.firstOrNull { it.id == popupId }?.state?.results?.getOrNull(index)
+            state.popups.firstOrNull { it.id == popupId && it.resultKey == resultKey }?.entryJson(index)
         }
     }
 
-    fun lookupRootRedirect(query: String): List<LookupResult> {
-        if (query.isBlank()) return emptyList()
-        val settings = _uiState.value.dictionarySettings.normalized()
+    internal fun prepareRootRedirect(query: String): DictionarySearchRootContent? {
+        if (query.isBlank()) return null
+        val state = _uiState.value
+        val settings = state.dictionarySettings.normalized()
         val results = runCatching { repository.lookup(query, settings.maxResults, settings.scanLength, settings.lookupOptions()) }
-            .getOrElse { return emptyList() }
-        if (results.isNotEmpty()) {
-            _uiState.update {
-                it.copy(
-                    sentenceOffset = if (it.lastQuery.endsWith(query)) it.lastQuery.length - query.length else null,
-                    results = results,
-                    hasSearched = true,
-                    isSearching = false,
-                    errorMessage = null,
-                    dictionaryStyles = if (it.dictionaryStyles.isEmpty()) repository.dictionaryStyles() else it.dictionaryStyles,
-                    popups = emptyList(),
-                    backCount = it.backCount + 1,
-                    forwardCount = 0,
-                )
-            }
+            .getOrElse { return null }
+        if (results.isEmpty()) return null
+        return DictionarySearchRootContent(
+            results = results,
+            sourceText = state.lastQuery.takeIf { it.isNotBlank() },
+            sentenceOffset = if (state.lastQuery.endsWith(query)) state.lastQuery.length - query.length else null,
+        )
+    }
+
+    internal fun commitRootRedirect(
+        previous: DictionarySearchRootContent?,
+        next: DictionarySearchRootContent,
+    ) {
+        _uiState.update {
+            if (it.rootContent !== previous) return@update it
+            it.copy(
+                sentenceOffset = next.sentenceOffset,
+                rootContent = next,
+                hasSearched = true,
+                isSearching = false,
+                errorMessage = null,
+                dictionaryStyles = if (it.dictionaryStyles.isEmpty()) repository.dictionaryStyles() else it.dictionaryStyles,
+                popups = emptyList(),
+                backCount = it.backCount + 1,
+                forwardCount = 0,
+            )
         }
-        return results
     }
 
     fun recordLookupRedirected(count: Int) {
@@ -328,32 +347,8 @@ internal class DictionarySearchViewModel : ViewModel {
         }
     }
 
-    fun navigateBack() {
-        _uiState.update {
-            if (it.backCount <= 0) {
-                it
-            } else {
-                it.copy(
-                    backSignal = it.backSignal + 1,
-                    backCount = it.backCount - 1,
-                    forwardCount = it.forwardCount + 1,
-                )
-            }
-        }
-    }
-
-    fun navigateForward() {
-        _uiState.update {
-            if (it.forwardCount <= 0) {
-                it
-            } else {
-                it.copy(
-                    forwardSignal = it.forwardSignal + 1,
-                    forwardCount = it.forwardCount - 1,
-                    backCount = it.backCount + 1,
-                )
-            }
-        }
+    fun restoreRootPopupHistory(backCount: Int, forwardCount: Int) {
+        _uiState.update { it.copy(backCount = backCount, forwardCount = forwardCount) }
     }
 
     fun openRootPopup(

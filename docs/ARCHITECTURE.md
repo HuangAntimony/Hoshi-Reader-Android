@@ -767,6 +767,15 @@ and copying an asset snapshot creates independent template caches.
   Reduced-motion scrolling sets `touch-action: none` on the popup root and its
   embedding iframe; ordinary scrolling keeps `pan-y`. Theme-only changes preserve
   popup DOM/history.
+- Popup entry requests use the current result key in addition to the frame ID.
+  A term redirect prepares a result set with its first entry and publishes it
+  after the iframe commits that key. Back and Forward report the iframe's
+  resulting history counts. A Dictionary root lookup memoizes entry JSON on
+  demand and reuses its result key and first entry across geometry and theme updates.
+- `DictionarySearchSession` releases the WebView whose renderer exited.
+  It rebuilds the active host from the latest accepted root lookup and its
+  source offset, clearing browser history and child popups. A hidden tab
+  defers WebView creation until reentry.
 - Reader popup mining resolves word audio in the popup and starts in the reader
   scope once Android receives the request. Dismissal drops its reply without
   cancelling the job. Sentence audio is prepared independently for each request.

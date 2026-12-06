@@ -77,15 +77,21 @@ class DictionarySearchUnmatchedSourceTest {
                     session.bridge.callbacks = ReaderLookupPopupBridgeCallbacks { message ->
                         when (message) {
                             is ReaderLookupPopupBridgeMessage.LookupRedirect -> {
-                                val count = viewModel.lookupRootRedirect(message.query).size
+                                val previous = viewModel.uiState.value.rootContent
+                                val next = if (previous?.contentKey == message.resultKey) viewModel.prepareRootRedirect(message.query) else null
+                                val response = session.bridge.prepareLookupRedirect(
+                                    message, next?.results?.size ?: 0, next?.entryJson(0), next?.contentKey,
+                                ) {
+                                    if (next != null) viewModel.commitRootRedirect(previous, next)
+                                }
                                 currentWebView.value?.evaluateJavascript(
-                                    "window.hoshiReaderPopupHost.resolveMessage(${JsonPrimitive(message.popupId)}, ${JsonPrimitive(message.messageId)}, $count)",
+                                    "window.hoshiReaderPopupHost.resolveMessage(${JsonPrimitive(message.popupId)}, ${JsonPrimitive(message.messageId)}, $response)",
                                     null,
                                 )
                             }
+                            is ReaderLookupPopupBridgeMessage.LookupRedirectCommitted -> session.bridge.commitLookupRedirect(message)
                             is ReaderLookupPopupBridgeMessage.GetEntry -> {
-                                val entry = viewModel.entryForPopup(message.popupId, message.index)
-                                    ?.let(LookupPopupHtml::entryJsonString) ?: "null"
+                                val entry = viewModel.entryJsonForPopup(message.popupId, message.resultKey, message.index) ?: "null"
                                 currentWebView.value?.evaluateJavascript(
                                     "window.hoshiReaderPopupHost.resolveMessage(${JsonPrimitive(message.popupId)}, ${JsonPrimitive(message.messageId)}, $entry)",
                                     null,
@@ -126,8 +132,7 @@ class DictionarySearchUnmatchedSourceTest {
                     ReaderLookupPopupIframeSync(
                         webView = currentWebView.value,
                         payloads = dictionarySearchIframePayloads(
-                            rootResults = state.results,
-                            sourceText = state.lastQuery.takeIf { state.hasLookupContent },
+                            rootContent = state.rootContent.takeIf { state.hasLookupContent },
                             sourceSentenceOffset = state.sentenceOffset,
                             rootHistory = ReaderPopupHistoryCounts(state.backCount, state.forwardCount),
                             childPopups = state.popups,

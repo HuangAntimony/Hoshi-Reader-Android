@@ -17,23 +17,7 @@ details against official documentation when implementing platform-facing slices.
 
 ## Current Queue
 
-### 1. Dictionary result consistency and WebView recovery
-
-Status: Open
-
-**Commits** `62ee37c`, `4bbe749`, `2d71a00`
-
-**Dependency and value** Keep result identity and content together through redirects and retained-host replacement. Applies to frequent Dictionary and popup operations.
-
-**iOS behavior** Entries are prepared once per lookup. Redirects can start while lower sections are rendering, with initial entries delivered alongside the replacement. The Dictionary WebView reloads after its renderer terminates.
-
-**Android current gap** `DictionarySearchIframe.kt::dictionarySearchResultsContentKey` reserializes entries on frame payload updates. In `popup/popup.js`, an old render can fetch a lower entry from the new native list while a redirect is pending. `ReaderLookupPopupBridge` identifies the fetch by popup and index, so Back can restore a mixed result. `DictionarySearchSession` retains a WebView whose `LookupPopupIframeWebViewClient` has no renderer-exit recovery.
-
-**Suggested slice** Scope result identity and entry requests to the lookup that owns them. Publish redirects with their initial entries, then restore active Dictionary content into a replacement WebView on renderer exit and reconcile its popup history.
-
-**Validation** Extend `popup.test.mjs` with a deferred old fetch, redirect and Back. Check stable serialization counts through geometry updates. Force renderer termination on a disposable device and verify recovery in the visible Dictionary and after returning to a retained tab.
-
-### 2. AnkiConnect offline mining
+### 1. AnkiConnect offline mining
 
 Status: Open
 
@@ -49,7 +33,7 @@ Status: Open
 
 **Validation** Extend `AnkiRepositoryTest`, `AnkiConnectBackendTest` and popup state tests. Exercise offline mining, process restart, reconnect, mixed success and retry, endpoint changes, removal and media lifetime.
 
-### 3. Reader scrubbing, history and scroll gestures
+### 2. Reader scrubbing, history and scroll gestures
 
 Status: Open
 
@@ -65,7 +49,7 @@ Status: Open
 
 **Validation** Extend `ReaderWebViewStateHolderTest` and Reader navigation and layout fixtures. Verify drag preview/cancel/release in both writing directions, back and forward after manual turns, top progress in focus mode, and a drag that returns to its start.
 
-### 4. Reader spreads and illustration placement
+### 3. Reader spreads and illustration placement
 
 Status: Open
 
@@ -81,7 +65,7 @@ Status: Open
 
 **Validation** Use the Reader pagination and viewport fixtures and a wide/foldable device. Check LTR, RTL and vertical writing, seams, fold changes on resume, first/last pages, image ordering, popup occlusion, page counts and bookmark restore.
 
-### 5. Reader image gallery
+### 4. Reader image gallery
 
 Status: Open
 
@@ -97,7 +81,7 @@ Status: Open
 
 **Validation** Verify navigation and thumbnail selection on a multi-image EPUB, fullscreen back and focus state, rotation, zoom, and switching between gallery and page entry points.
 
-### 6. Sasayaki highlight persistence and appearance
+### 5. Sasayaki highlight persistence and appearance
 
 Status: Open
 
@@ -113,7 +97,7 @@ Status: Open
 
 **Validation** Check paused and playing cue restore after font, margin and direction changes. Verify light, dark, E-ink, ruby and vertical glyph rendering with painted WebView evidence.
 
-### 7. Sasayaki timing and media controls
+### 6. Sasayaki timing and media controls
 
 Status: Open
 
@@ -129,7 +113,7 @@ Status: Open
 
 **Validation** Use `SasayakiAudioRepositoryTest`, `ReaderPlaybackPresentationTest` and `NakuruTranscriptAlignerTest`. Cover embedded and TOC fallback titles, seeks, early/late image holds across chapters, and repeated openings with and without reliable anchors.
 
-### 8. Reading statistics detail and completed-book tracking
+### 7. Reading statistics detail and completed-book tracking
 
 Status: Open
 
@@ -145,7 +129,7 @@ Status: Open
 
 **Validation** Extend statistics and Reader tracker fixtures for custom reset boundaries, tied timestamps and editing/deleting by ID. Verify both autostart settings with read/unread books and exercise the wide and narrow dashboard on-device.
 
-### 9. Reader paragraph alignment and adaptive panels
+### 8. Reader paragraph alignment and adaptive panels
 
 Status: Open
 
@@ -161,7 +145,7 @@ Status: Open
 
 **Validation** Use `ReaderParagraphWebViewTest` for both settings, writing directions, continuation pages and restore. Check Appearance, Go To and Sasayaki in compact and wide windows, including short E-ink panels.
 
-### 10. Dictionary search history and Yomitan colors
+### 9. Dictionary search history and Yomitan colors
 
 Status: Open
 
@@ -177,7 +161,7 @@ Status: Open
 
 **Validation** Extend `DictionaryLookupHistoryRepositoryTest`, `DictionaryLookupHistoryViewTest` and `LookupPopupThemeWebViewTest`. Verify migration, deduplication, day grouping, deletion and rendered dictionary CSS in light, dark and E-ink.
 
-### 11. Japanese lookup rules
+### 10. Japanese lookup rules
 
 Status: Open
 
@@ -193,7 +177,7 @@ Status: Open
 
 **Validation** Verify matched terms, consumed UTF-16 spans and deinflection traces with `DictionaryLanguagesNativeTest`.
 
-### 12. Anki field templates
+### 11. Anki field templates
 
 Status: Open
 
@@ -209,13 +193,13 @@ Status: Open
 
 **Validation** Extend `AnkiHandlebarRendererTest`, settings migration and popup mining fixtures. Cover mixed kana/ruby, HTML escaping, real and empty selections, and fallback cycles.
 
-### 13. Paginated page-turn animations
+### 12. Paginated page-turn animations
 
 Status: Open
 
 **Commits** `3e03eed`, `333549b`
 
-**Dependency and value** Use the page and spread geometry from slice 4 before adding transitions that animate both layouts.
+**Dependency and value** Use the page and spread geometry from slice 3 before adding transitions that animate both layouts.
 
 **iOS behavior** Paginated reading offers optional Curl and Card effects with adjacent page snapshots, including across chapters.
 
@@ -225,7 +209,7 @@ Status: Open
 
 **Validation** Use real WebView paint evidence for gestures, cancellation, chapter boundaries, single pages and spreads, and verify progress persistence and selection after animation.
 
-### 14. Anki collection snapshots and sync-server media
+### 13. Anki collection snapshots and sync-server media
 
 Status: Open
 
@@ -245,27 +229,25 @@ Status: Open
 
 | Slice | Open commits | Remaining Android behavior |
 | --- | --- | --- |
-| 1 | `62ee37c`, `4bbe749`, `2d71a00` | Avoid duplicate result serialization, keep Back consistent mid-redirect, and recover terminated Dictionary WebViews. |
-| 2 | `3faf24c` | Persist and retry AnkiConnect notes and media offline. |
-| 3 | `09db21b`, `108c016`, `715775b`, `7824d9a` | Top always-visible progress, scroll/tap exclusion, scrubber preview, and forward-history clearing. |
-| 4 | `09db21b`, `3e03eed` | Wide spreads, hinge-aware popup placement and physical-page illustration layout. |
-| 5 | `97b33ea` | Paged gallery with retained image and thumbnail state, and reader focus after image viewing. |
-| 6 | `9ae0d20`, `6ee15df` | Repaint unchanged Sasayaki cues after regular reloads and offer underline styling. |
-| 7 | `7168179`, `0d77652`, `e74cd74` | Media chapter titles, image-hold cue timing, and ambiguous opening probe handling. |
-| 8 | `09db21b`, `2a4cf23`, `1c6ac11` | Wide dashboard, newest-first session days, and completed-book autostart suppression. |
-| 9 | `cd0b514`, `10a0d7b` | Adaptive Reader panels and optional inline paragraph centering. |
-| 10 | `d7bdfdc`, `b6b6a6d` | Dated search history and missing Yomitan theme variables. |
-| 11 | `a2b0199` | Additional historical kana and Japanese negative deinflections. |
-| 12 | `ebb85c7`, `b087375` | Ruby HTML field and configurable popup-selection fallback. |
-| 13 | `3e03eed`, `333549b` | Optional Curl/Card visual transitions using adjacent pages. |
-| 14 | `a1297ae`, `0660cba` | Anki snapshot duplicate checks and optional sync-server updates and media. |
+| 1 | `3faf24c` | Persist and retry AnkiConnect notes and media offline. |
+| 2 | `09db21b`, `108c016`, `715775b`, `7824d9a` | Top always-visible progress, scroll/tap exclusion, scrubber preview, and forward-history clearing. |
+| 3 | `09db21b`, `3e03eed` | Wide spreads, hinge-aware popup placement and physical-page illustration layout. |
+| 4 | `97b33ea` | Paged gallery with retained image and thumbnail state, and reader focus after image viewing. |
+| 5 | `9ae0d20`, `6ee15df` | Repaint unchanged Sasayaki cues after regular reloads and offer underline styling. |
+| 6 | `7168179`, `0d77652`, `e74cd74` | Media chapter titles, image-hold cue timing, and ambiguous opening probe handling. |
+| 7 | `09db21b`, `2a4cf23`, `1c6ac11` | Wide dashboard, newest-first session days, and completed-book autostart suppression. |
+| 8 | `cd0b514`, `10a0d7b` | Adaptive Reader panels and optional inline paragraph centering. |
+| 9 | `d7bdfdc`, `b6b6a6d` | Dated search history and missing Yomitan theme variables. |
+| 10 | `a2b0199` | Additional historical kana and Japanese negative deinflections. |
+| 11 | `ebb85c7`, `b087375` | Ruby HTML field and configurable popup-selection fallback. |
+| 12 | `3e03eed`, `333549b` | Optional Curl/Card visual transitions using adjacent pages. |
+| 13 | `a1297ae`, `0660cba` | Anki snapshot duplicate checks and optional sync-server updates and media. |
 
 ## Suggested Implementation Order
 
-1. Address Dictionary result consistency and recovery in slice 1.
-2. Prioritize offline mining and everyday Reader interactions in slices 2–5.
-3. Follow with Sasayaki, statistics, Reader appearance, dictionary and template work in slices 6–12.
-4. Build the visual page turns in slice 13 after slice 4. Keep optional Anki sync-server integration in slice 14 independent of slice 2.
+1. Prioritize offline mining and everyday Reader interactions in slices 1–4.
+2. Follow with Sasayaki, statistics, Reader appearance, dictionary and template work in slices 5–11.
+3. Build the visual page turns in slice 12 after slice 3. Keep optional Anki sync-server integration in slice 13 independent of slice 1.
 
 ## Covered Or No Android Action
 
@@ -288,6 +270,7 @@ Status: Open
 | `c9d170b`, `0a56088` | `ReaderContentStyles` centers paragraph fragments in the measured viewport, verified by `ReaderParagraphWebViewTest`. The scrubber overlay and hit-test adjustment is specific to iOS 18. |
 | `9ae0d20`, `e7f9dcf` | `ReaderWebView` restores the cue on renderer recreation. Sasayaki settings and resource controls already describe and offer transcription and subtitle matching in the Android Reader. |
 | `2014698`, `259dfdc`, `4fd9b01`, `94afa31`, `09d8b60` | Android's iframe host stages first entry and progressive glossary rendering, prewarms the reusable frame and renders popup content separately. `popup.js` toggles an existing glossary section without replacing it when lower entries arrive. The exact iOS frame budget and pool behavior need no port to this host. |
+| `62ee37c`, `4bbe749`, `2d71a00` | `DictionarySearchRootContent` memoizes entries on demand. The shared popup bridge stages redirects with the first entry, matches entry reads to the committed result key and takes history counts from the iframe. `DictionarySearchSession` replaces the exited renderer and restores the latest root lookup when the tab is active. |
 | `ccd71fc`, `d68f1e2`, `7feff96` | `LookupPopupLayout` clamps height, `LookupPopupStack` opens a nested popup only on a hit, and `shared/selection.js::findParagraph` already bounds selections within list items. |
 | `d7bdfdc`, `185bcf5` | `DictionaryLookupHistoryRepository` already records original submissions and supports individual deletion, which the history view exposes directly. `DictionarySearchViewModel` propagates source offsets and `AnkiHandlebarRenderer.clozeParts` verifies them before falling back to text search. |
 | `fc5fc58`, `0dd8185`, `fdf0a95` | The width threshold belongs to the previously excluded two-column popup redesign. Android uses its existing popup navigation and transitions. |

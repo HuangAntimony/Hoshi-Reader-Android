@@ -1,16 +1,35 @@
 package moe.antimony.hoshi.features.dictionary
 
 import de.manhhao.hoshi.LookupResult
-import java.security.MessageDigest
 import moe.antimony.hoshi.features.reader.ReaderLookupPopupFramePayload
 import moe.antimony.hoshi.features.reader.ReaderLookupPopupFrameRect
 import moe.antimony.hoshi.features.reader.ReaderLookupPopupViewport
 import moe.antimony.hoshi.features.reader.ReaderPopupHistoryCounts
+import moe.antimony.hoshi.features.reader.nextLookupPopupResultKey
 
 internal const val DictionarySearchRootPopupId = "dictionary-search-root"
 
+/**
+ * Owns one lookup's read-only results and memoizes entries for the UI and popup bridge.
+ * [sentenceOffset] is the offset for these results. The iframe can show an older offset while browsing its history.
+ */
+internal class DictionarySearchRootContent(
+    val results: List<LookupResult>,
+    val sourceText: String?,
+    val sentenceOffset: Int? = null,
+    private val serializeEntry: (LookupResult) -> String = LookupPopupHtml::entryJsonString,
+) {
+    val contentKey: String = nextLookupPopupResultKey()
+    private val serializedEntries = arrayOfNulls<String>(results.size)
+
+    fun entryJson(index: Int): String? {
+        if (index !in serializedEntries.indices) return null
+        return serializedEntries[index] ?: serializeEntry(results[index]).also { serializedEntries[index] = it }
+    }
+}
+
 internal fun dictionarySearchRootFramePayload(
-    results: List<LookupResult>,
+    content: DictionarySearchRootContent,
     viewport: ReaderLookupPopupViewport,
     searchBarBottomDp: Double,
     darkMode: Boolean,
@@ -18,7 +37,6 @@ internal fun dictionarySearchRootFramePayload(
     iframeUrl: String,
     clearSelectionSignal: Int = 0,
     rootHistory: ReaderPopupHistoryCounts = ReaderPopupHistoryCounts(),
-    sourceText: String? = null,
     sourceSentenceOffset: Int? = null,
 ): ReaderLookupPopupFramePayload {
     val top = searchBarBottomDp.coerceIn(0.0, viewport.height)
@@ -30,8 +48,8 @@ internal fun dictionarySearchRootFramePayload(
             width = viewport.width,
             height = (viewport.height - top).coerceAtLeast(0.0),
         ),
-        entriesCount = results.size,
-        initialEntryJson = results.firstOrNull()?.let(LookupPopupHtml::entryJsonString),
+        entriesCount = content.results.size,
+        initialEntryJson = content.entryJson(0),
         popupActionBar = false,
         actionBarVisible = false,
         backCount = rootHistory.backCount,
@@ -44,33 +62,14 @@ internal fun dictionarySearchRootFramePayload(
         clearSelectionSignal = clearSelectionSignal,
         selectionOffsetY = top,
         iframeUrl = iframeUrl,
-        contentKey = dictionarySearchResultsContentKey(results, sourceText),
-        sourceText = sourceText,
+        contentKey = content.contentKey,
+        sourceText = content.sourceText,
         sourceSentenceOffset = sourceSentenceOffset,
     )
 }
 
-internal fun dictionarySearchResultsContentKey(results: List<LookupResult>, sourceText: String? = null): String? {
-    if (results.isEmpty() && sourceText.isNullOrBlank()) return null
-    val digest = MessageDigest.getInstance("SHA-256")
-    if (sourceText != null) {
-        digest.update(sourceText.toByteArray(Charsets.UTF_8))
-    }
-    digest.update(0)
-    results.forEach { result ->
-        val entry = LookupPopupHtml.entryJsonString(result).toByteArray(Charsets.UTF_8)
-        digest.update(entry.size.toString().toByteArray(Charsets.UTF_8))
-        digest.update(0)
-        digest.update(entry)
-        digest.update(0)
-    }
-    return digest.digest().joinToString(separator = "") { byte ->
-        (byte.toInt() and 0xff).toString(16).padStart(2, '0')
-    }
-}
-
 internal fun dictionarySearchIframePayloads(
-    rootResults: List<LookupResult>,
+    rootContent: DictionarySearchRootContent?,
     childPopups: List<LookupPopupItem>,
     childHistories: Map<String, ReaderPopupHistoryCounts>,
     rootHistory: ReaderPopupHistoryCounts = ReaderPopupHistoryCounts(),
@@ -80,13 +79,12 @@ internal fun dictionarySearchIframePayloads(
     eInkMode: Boolean,
     iframeUrl: String,
     rootClearSelectionSignal: Int = 0,
-    sourceText: String? = null,
     sourceSentenceOffset: Int? = null,
 ): List<ReaderLookupPopupFramePayload> {
-    if (rootResults.isEmpty() && sourceText.isNullOrBlank()) return emptyList()
+    if (rootContent == null) return emptyList()
     return listOf(
         dictionarySearchRootFramePayload(
-            results = rootResults,
+            content = rootContent,
             viewport = viewport,
             searchBarBottomDp = searchBarBottomDp,
             darkMode = darkMode,
@@ -94,7 +92,6 @@ internal fun dictionarySearchIframePayloads(
             iframeUrl = iframeUrl,
             clearSelectionSignal = rootClearSelectionSignal,
             rootHistory = rootHistory,
-            sourceText = sourceText,
             sourceSentenceOffset = sourceSentenceOffset,
         ),
     ) + childPopups.mapIndexed { index, popup ->

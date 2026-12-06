@@ -140,6 +140,7 @@
         const message = {
             type: 'renderPopup',
             popupId: payload.id,
+            resultKey: payload.contentKey || payload.id,
             entriesCount: payload.entriesCount || 0,
             initialEntryJson: payload.initialEntryJson || null
         };
@@ -665,14 +666,12 @@
         const record = frames.get(popupId);
         if (!record) return;
         record.iframe.contentWindow?.postMessage({ type: 'navigateBack' }, ORIGIN);
-        postNative({ name: 'navigateBack', popupId });
     }
 
     function navigateForward(popupId) {
         const record = frames.get(popupId);
         if (!record) return;
         record.iframe.contentWindow?.postMessage({ type: 'navigateForward' }, ORIGIN);
-        postNative({ name: 'navigateForward', popupId });
     }
 
     function navigateTopTerm(direction) {

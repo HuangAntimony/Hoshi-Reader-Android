@@ -8,20 +8,68 @@ import org.junit.Test
 
 class ReaderLookupPopupBridgeMessageTest {
     @Test
+    fun preparedRedirectsCommitOnlyTheLatestMatchingResultForEachPopup() {
+        val holder = ReaderLookupPopupBridgeCallbackHolder()
+        val commits = mutableListOf<String>()
+        fun prepare(popupId: String, resultKey: String) = holder.prepareLookupRedirect(
+            ReaderLookupPopupBridgeMessage.LookupRedirect(popupId, "request-$resultKey", "犬", "current"),
+            count = 2,
+            firstEntryJson = """{"expression":"犬"}""",
+            resultKey = resultKey,
+        ) { commits += resultKey }
+
+        prepare("root", "first")
+        prepare("child", "child-request")
+        assertEquals("""{"count":2,"firstEntry":{"expression":"犬"},"resultKey":"second"}""", prepare("root", "second"))
+        holder.commitLookupRedirect(ReaderLookupPopupBridgeMessage.LookupRedirectCommitted("root", null, "first"))
+        holder.commitLookupRedirect(ReaderLookupPopupBridgeMessage.LookupRedirectCommitted("other", null, "second"))
+        assertEquals(emptyList<String>(), commits)
+
+        val second = ReaderLookupPopupBridgeMessage.fromJson(
+            """{"name":"lookupRedirectCommitted","popupId":"root","body":"second"}""",
+        ) as ReaderLookupPopupBridgeMessage.LookupRedirectCommitted
+        holder.commitLookupRedirect(second)
+        holder.commitLookupRedirect(second)
+        holder.commitLookupRedirect(ReaderLookupPopupBridgeMessage.LookupRedirectCommitted("child", null, "child-request"))
+        assertEquals(listOf("second", "child-request"), commits)
+
+        prepare("root", "closed")
+        holder.discardLookupRedirectsExcept(emptySet())
+        holder.commitLookupRedirect(ReaderLookupPopupBridgeMessage.LookupRedirectCommitted("root", null, "closed"))
+        assertEquals(listOf("second", "child-request"), commits)
+    }
+
+    @Test
     fun parsesRestoredSourceOffsetsIncludingZeroAndNullButRejectsInvalidOffsets() {
         listOf(0, 4, null).forEach { offset ->
             assertEquals(
-                ReaderLookupPopupBridgeMessage.SourceHistoryRestored("root", null, offset),
+                ReaderLookupPopupBridgeMessage.SourceHistoryRestored("root", null, offset, "current"),
                 ReaderLookupPopupBridgeMessage.fromJson(
-                    """{"name":"sourceHistoryRestored","popupId":"root","body":{"sentenceOffset":$offset}}""",
+                    """{"name":"sourceHistoryRestored","popupId":"root","body":{"sentenceOffset":$offset,"resultKey":"current"}}""",
                 ),
             )
         }
         listOf("-1", "1.5", "\"bad\"").forEach { offset ->
             assertNull(ReaderLookupPopupBridgeMessage.fromJson(
-                """{"name":"sourceHistoryRestored","popupId":"root","body":{"sentenceOffset":$offset}}""",
+                """{"name":"sourceHistoryRestored","popupId":"root","body":{"sentenceOffset":$offset,"resultKey":"current"}}""",
             ))
         }
+    }
+
+    @Test
+    fun parsesHistoryCountsConfirmedByTheIframe() {
+        assertEquals(
+            ReaderLookupPopupBridgeMessage.HistoryNavigated("root", null, "current", ReaderPopupHistoryCounts(0, 2)),
+            ReaderLookupPopupBridgeMessage.fromJson(
+                """{"name":"historyNavigated","popupId":"root","body":{"backCount":0,"forwardCount":2,"resultKey":"current"}}""",
+            ),
+        )
+        assertNull(ReaderLookupPopupBridgeMessage.fromJson(
+            """{"name":"historyNavigated","popupId":"root","body":{"backCount":-1,"forwardCount":2,"resultKey":"current"}}""",
+        ))
+        assertNull(ReaderLookupPopupBridgeMessage.fromJson(
+            """{"name":"historyNavigated","popupId":"root","body":{"backCount":0,"forwardCount":2}}""",
+        ))
     }
 
     @Test
@@ -105,9 +153,10 @@ class ReaderLookupPopupBridgeMessageTest {
                 popupId = "child",
                 messageId = "43",
                 query = "犬",
+                resultKey = "current",
             ),
             ReaderLookupPopupBridgeMessage.fromJson(
-                """{"name":"lookupRedirect","id":"43","popupId":"child","body":"犬"}""",
+                """{"name":"lookupRedirect","id":"43","popupId":"child","body":{"query":"犬","resultKey":"current"}}""",
             ),
         )
         assertEquals(
@@ -124,9 +173,10 @@ class ReaderLookupPopupBridgeMessageTest {
             ReaderLookupPopupBridgeMessage.KanjiRedirectCommitted(
                 popupId = "child",
                 messageId = null,
+                resultKey = "current",
             ),
             ReaderLookupPopupBridgeMessage.fromJson(
-                """{"name":"kanjiRedirectCommitted","popupId":"child"}""",
+                """{"name":"kanjiRedirectCommitted","popupId":"child","body":"current"}""",
             ),
         )
         assertEquals(
@@ -134,9 +184,10 @@ class ReaderLookupPopupBridgeMessageTest {
                 popupId = "child",
                 messageId = "44",
                 index = 2,
+                resultKey = "current",
             ),
             ReaderLookupPopupBridgeMessage.fromJson(
-                """{"name":"getEntry","id":"44","popupId":"child","body":2}""",
+                """{"name":"getEntry","id":"44","popupId":"child","body":{"index":2,"resultKey":"current"}}""",
             ),
         )
         assertEquals(
@@ -180,6 +231,14 @@ class ReaderLookupPopupBridgeMessageTest {
         assertNull(ReaderLookupPopupBridgeMessage.fromJson("""{"name":"unknown","popupId":"root"}"""))
         assertNull(ReaderLookupPopupBridgeMessage.fromJson("""{"name":"openLink","body":"https://example.com"}"""))
         assertNull(ReaderLookupPopupBridgeMessage.fromJson("""{"name":"textSelected","popupId":"root","body":{}}"""))
-        assertNull(ReaderLookupPopupBridgeMessage.fromJson("""{"name":"getEntry","id":"1","popupId":"root","body":-1}"""))
+        assertNull(ReaderLookupPopupBridgeMessage.fromJson(
+            """{"name":"getEntry","id":"1","popupId":"root","body":{"index":-1,"resultKey":"current"}}""",
+        ))
+        assertNull(ReaderLookupPopupBridgeMessage.fromJson(
+            """{"name":"getEntry","id":"1","popupId":"root","body":{"index":1}}""",
+        ))
+        assertNull(ReaderLookupPopupBridgeMessage.fromJson(
+            """{"name":"lookupRedirect","id":"1","popupId":"root","body":{"query":"犬"}}""",
+        ))
     }
 }

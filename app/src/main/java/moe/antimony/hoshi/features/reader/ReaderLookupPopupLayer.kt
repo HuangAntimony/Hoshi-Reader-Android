@@ -67,6 +67,7 @@ internal fun ReaderLookupPopupIframeSync(
     webView: WebView?,
     payloads: List<ReaderLookupPopupFramePayload>,
     rootHighlight: ReaderLookupPopupRootHighlightPayload?,
+    isCurrentWebView: (WebView) -> Boolean = { true },
 ) {
     val payloadJson = remember(payloads, rootHighlight) {
         ReaderLookupPopupStackPayload(
@@ -75,7 +76,7 @@ internal fun ReaderLookupPopupIframeSync(
         ).toJson()
     }
     LaunchedEffect(webView, payloadJson) {
-        webView?.evaluateJavascript(
+        webView?.takeIf(isCurrentWebView)?.evaluateJavascript(
             """
                 (function() {
                   var payload = $payloadJson;

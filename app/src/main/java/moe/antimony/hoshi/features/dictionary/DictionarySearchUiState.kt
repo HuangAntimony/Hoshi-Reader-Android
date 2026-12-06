@@ -8,7 +8,7 @@ internal data class DictionarySearchUiState(
     val query: String = "",
     val lastQuery: String = "",
     val sentenceOffset: Int? = null,
-    val results: List<LookupResult> = emptyList(),
+    val rootContent: DictionarySearchRootContent? = null,
     val hasSearched: Boolean = false,
     val isSearching: Boolean = false,
     val errorMessage: UiText? = null,
@@ -19,9 +19,8 @@ internal data class DictionarySearchUiState(
     val resultClearSelectionSignal: Int = 0,
     val backCount: Int = 0,
     val forwardCount: Int = 0,
-    val backSignal: Int = 0,
-    val forwardSignal: Int = 0,
 ) {
+    val results: List<LookupResult> get() = rootContent?.results.orEmpty()
     val hasResults: Boolean get() = results.isNotEmpty()
     val hasLookupContent: Boolean get() = hasResults ||
         (hasSearched && !isSearching && lastQuery.isNotBlank() && errorMessage == null)

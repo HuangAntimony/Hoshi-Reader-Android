@@ -82,8 +82,7 @@ class DictionarySearchReaderResetTest {
                         when (message) {
                             is ReaderLookupPopupBridgeMessage.PlayWordAudio -> playbackRequests.incrementAndGet()
                             is ReaderLookupPopupBridgeMessage.GetEntry -> {
-                                val entry = viewModel.entryForPopup(message.popupId, message.index)
-                                    ?.let(LookupPopupHtml::entryJsonString) ?: "null"
+                                val entry = viewModel.entryJsonForPopup(message.popupId, message.resultKey, message.index) ?: "null"
                                 currentWebView.value?.evaluateJavascript(
                                     "window.hoshiReaderPopupHost.resolveMessage(${JsonPrimitive(message.popupId)}, ${JsonPrimitive(message.messageId)}, $entry)",
                                     null,
@@ -125,7 +124,7 @@ class DictionarySearchReaderResetTest {
                     ReaderLookupPopupIframeSync(
                         webView = currentWebView.value,
                         payloads = dictionarySearchIframePayloads(
-                            rootResults = state.results,
+                            rootContent = state.rootContent.takeIf { state.hasLookupContent },
                             childPopups = state.popups,
                             childHistories = session.childHistories.value,
                             viewport = ReaderLookupPopupViewport(390.0, 600.0),
@@ -139,7 +138,8 @@ class DictionarySearchReaderResetTest {
                 }
             }
             composeRule.waitUntil(10_000) { playbackRequests.get() == 1 }
-            evaluate(webView, "document.querySelector('iframe').contentWindow.redirect(1); true")
+            val resultKey = checkNotNull(viewModel.uiState.value.rootContent).contentKey
+            evaluate(webView, "document.querySelector('iframe').contentWindow.redirect(1, 0, null, null, ${JsonPrimitive(resultKey)}); true")
             composeRule.waitUntil(10_000) { playbackRequests.get() == 2 }
             composeRule.runOnIdle {
                 viewModel.setPopups(

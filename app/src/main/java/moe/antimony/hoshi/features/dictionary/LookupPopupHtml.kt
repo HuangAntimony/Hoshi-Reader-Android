@@ -200,11 +200,13 @@ internal object LookupPopupHtml {
                             mineEntry: { postMessage: function(content) { return window.HoshiAndroidPopup.requestMessage('mineEntry', content); } },
                             duplicateCheck: { postMessage: function(values) { return window.HoshiAndroidPopup.requestMessage('duplicateCheck', values); } },
                             showNotes: { postMessage: function(content) { return window.HoshiAndroidPopup.requestMessage('showNotes', content); } },
-                            getEntry: { postMessage: function(index) { return window.HoshiAndroidPopup.requestMessage('getEntry', index); } },
-                            lookupRedirect: { postMessage: function(query) { return window.HoshiAndroidPopup.requestMessage('lookupRedirect', query); } },
-                            sourceHistoryRestored: { postMessage: function(offset) { window.HoshiAndroidPopup.postMessage('sourceHistoryRestored', { sentenceOffset: offset }); } },
+                            getEntry: { postMessage: function(index, resultKey) { return window.HoshiAndroidPopup.requestMessage('getEntry', { index: index, resultKey: resultKey }); } },
+                            lookupRedirect: { postMessage: function(query, resultKey) { return window.HoshiAndroidPopup.requestMessage('lookupRedirect', { query: query, resultKey: resultKey }); } },
+                            lookupRedirectCommitted: { postMessage: function(resultKey) { window.HoshiAndroidPopup.postMessage('lookupRedirectCommitted', resultKey); } },
+                            historyNavigated: { postMessage: function(state) { window.HoshiAndroidPopup.postMessage('historyNavigated', state); } },
+                            sourceHistoryRestored: { postMessage: function(offset, resultKey) { window.HoshiAndroidPopup.postMessage('sourceHistoryRestored', { sentenceOffset: offset, resultKey: resultKey }); } },
                             kanjiRedirect: { postMessage: function(kanji) { return window.HoshiAndroidPopup.requestMessage('kanjiRedirect', kanji); } },
-                            kanjiRedirectCommitted: { postMessage: function() { window.HoshiAndroidPopup.postMessage('kanjiRedirectCommitted'); } }
+                            kanjiRedirectCommitted: { postMessage: function(resultKey) { window.HoshiAndroidPopup.postMessage('kanjiRedirectCommitted', resultKey); } }
                         }
                     };
                     window.scanNonJapaneseText = ${normalizedSettings.scanNonJapaneseText};
@@ -356,7 +358,7 @@ internal object LookupPopupHtml {
                                     }
                                 }
                                 if (window.replacePopupResults) {
-                                    window.replacePopupResults(window.entryCount, initialEntries, message.sourceText, message.sourceSentenceOffset, true);
+                                    window.replacePopupResults(window.entryCount, initialEntries, message.sourceText, message.sourceSentenceOffset, true, message.resultKey);
                                 } else {
                                     window.lookupEntries = initialEntries;
                                     window.hoshiPopupObserveContentReady?.();

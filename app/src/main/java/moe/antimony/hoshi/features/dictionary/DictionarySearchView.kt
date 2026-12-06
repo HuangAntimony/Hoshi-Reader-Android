@@ -60,7 +60,6 @@ import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.antimony.hoshi.LocalHoshiUiDependencies
 import moe.antimony.hoshi.R
@@ -71,6 +70,7 @@ import moe.antimony.hoshi.features.audio.WordAudioPlayer
 import moe.antimony.hoshi.features.anki.AnkiViewModel
 import moe.antimony.hoshi.features.anki.AnkiOperationErrorDialog
 import moe.antimony.hoshi.features.reader.ReaderLookupPopupBridgeCallbackHolder
+import moe.antimony.hoshi.features.reader.nextLookupPopupResultKey
 import moe.antimony.hoshi.features.reader.ReaderLookupPopupBridgeCallbacks
 import moe.antimony.hoshi.features.reader.ReaderLookupPopupBridgeMessage
 import moe.antimony.hoshi.features.reader.readerPopupBooleanMapJson
@@ -170,10 +170,10 @@ internal fun DictionarySearchView(
     val profileState by appContainer.profileRepository.state.collectAsStateWithLifecycle()
     var rootIframeAtTop by session.rootAtTop
     var childHistories by session.childHistories
-    var iframeHostWebView by remember(session) { mutableStateOf(session.webView) }
+    val iframeHostWebView = session.webView
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
     var searchBarBottomDp by remember { mutableStateOf(0.0) }
-    var pullDistancePx by remember { mutableFloatStateOf(0f) }
+    var pullDistancePx by remember(session, session.rendererVersion) { mutableFloatStateOf(0f) }
     var localFocusRequestKey by remember { mutableIntStateOf(0) }
     val initialFocusRequestKey = remember { focusRequestKey }
     var suppressAutomaticFocus by remember {
@@ -266,10 +266,9 @@ internal fun DictionarySearchView(
             iframeDocument = { currentReaderPopupIframeDocument.value },
         )
     }
+    val rootContent = uiState.rootContent.takeIf { uiState.hasLookupContent }
     val iframePayloads = remember(
-        uiState.results,
-        uiState.lastQuery,
-        uiState.hasLookupContent,
+        rootContent,
         uiState.sentenceOffset,
         themedPopups,
         childHistories,
@@ -283,8 +282,7 @@ internal fun DictionarySearchView(
         uiState.forwardCount,
     ) {
         dictionarySearchIframePayloads(
-            rootResults = uiState.results,
-            sourceText = uiState.lastQuery.takeIf { uiState.hasLookupContent },
+            rootContent = rootContent,
             sourceSentenceOffset = uiState.sentenceOffset,
             childPopups = themedPopups,
             childHistories = childHistories,
@@ -308,12 +306,9 @@ internal fun DictionarySearchView(
         suppressAutomaticFocus = false
         requestSearchFocus()
     }
-    LifecycleResumeEffect(iframeHostWebView) {
-        iframeHostWebView?.onResume()
-        onPauseOrDispose { iframeHostWebView?.onPause() }
-    }
     LaunchedEffect(isActive) {
         if (isActive) {
+            session.allowRendererRetry()
             requestSearchFocus()
         } else {
             suppressAutomaticFocus = false
@@ -366,7 +361,8 @@ internal fun DictionarySearchView(
         )
     }
     fun setIframePopups(next: List<LookupPopupItem>) {
-        val activeIds = next.mapTo(mutableSetOf()) { it.id }
+        val activeIds = next.mapTo(mutableSetOf(DictionarySearchRootPopupId)) { it.id }
+        readerPopupBridgeHolder.discardLookupRedirectsExcept(activeIds)
         childHistories = childHistories.filterKeys(activeIds::contains)
         searchViewModel.setPopups(next)
     }
@@ -376,17 +372,13 @@ internal fun DictionarySearchView(
     fun popupById(popupId: String): LookupPopupItem? =
         uiState.popups.firstOrNull { it.id == popupId }
 
-    fun replyIframeMessage(popupId: String, messageId: String, bodyJson: String) {
-        iframeHostWebView?.evaluateJavascript(
-            """
-                window.hoshiReaderPopupHost &&
-                window.hoshiReaderPopupHost.resolveMessage(${quote(popupId)}, ${quote(messageId)}, $bodyJson)
-            """.trimIndent(),
-            null,
-        )
+    fun resultKeyForPopup(popupId: String): String? {
+        val state = searchViewModel.uiState.value
+        return if (popupId == DictionarySearchRootPopupId) state.rootContent?.contentKey
+        else state.popups.firstOrNull { it.id == popupId }?.resultKey
     }
     fun highlightIframeSelection(popupId: String, highlightCount: Int) {
-        iframeHostWebView?.evaluateJavascript(
+        session.webView?.evaluateJavascript(
             """
                 window.hoshiReaderPopupHost &&
                 window.hoshiReaderPopupHost.highlightSelection(${quote(popupId)}, $highlightCount)
@@ -395,18 +387,29 @@ internal fun DictionarySearchView(
         )
     }
     fun navigateRootIframeBack() {
-        iframeHostWebView?.evaluateJavascript(
+        iframeHostWebView?.takeIf(session::ownsWebView)?.evaluateJavascript(
             "window.hoshiReaderPopupHost && window.hoshiReaderPopupHost.navigateBack(${quote(DictionarySearchRootPopupId)})",
             null,
         )
     }
     fun navigateRootIframeForward() {
-        iframeHostWebView?.evaluateJavascript(
+        iframeHostWebView?.takeIf(session::ownsWebView)?.evaluateJavascript(
             "window.hoshiReaderPopupHost && window.hoshiReaderPopupHost.navigateForward(${quote(DictionarySearchRootPopupId)})",
             null,
         )
     }
     fun handleReaderPopupBridgeMessage(message: ReaderLookupPopupBridgeMessage) {
+        val origin = session.webView ?: return
+        fun replyIframeMessage(popupId: String, messageId: String, bodyJson: String) {
+            if (!session.ownsWebView(origin)) return
+            origin.evaluateJavascript(
+                """
+                    window.hoshiReaderPopupHost &&
+                    window.hoshiReaderPopupHost.resolveMessage(${quote(popupId)}, ${quote(messageId)}, $bodyJson)
+                """.trimIndent(),
+                null,
+            )
+        }
         when (message) {
             is ReaderLookupPopupBridgeMessage.OpenLink -> context.openPopupExternalLink(message.url)
             is ReaderLookupPopupBridgeMessage.TapOutside -> {
@@ -480,34 +483,48 @@ internal fun DictionarySearchView(
             }
             is ReaderLookupPopupBridgeMessage.LookupRedirect -> {
                 val messageId = message.messageId ?: return
-                val results = if (message.popupId == DictionarySearchRootPopupId) {
-                    childHistories = emptyMap()
-                    searchViewModel.lookupRootRedirect(message.query)
-                } else {
-                    val popup = popupById(message.popupId) ?: return
-                    searchViewModel.lookupRedirect(message.query).also { redirected ->
-                        if (redirected.isNotEmpty()) {
-                            setIframePopups(
-                                uiState.popups.map { existing ->
-                                    if (existing.id == popup.id) {
-                                        existing.copy(state = existing.state.copy(results = redirected))
-                                    } else {
-                                        existing
-                                    }
-                                },
-                            )
-                            val current = childHistories[message.popupId] ?: ReaderPopupHistoryCounts()
-                            childHistories = childHistories + (
-                                message.popupId to current.copy(
-                                    backCount = current.backCount + 1,
-                                    forwardCount = 0,
-                                )
-                                )
+                if (resultKeyForPopup(message.popupId) != message.resultKey) {
+                    replyIframeMessage(message.popupId, messageId, "null")
+                    return
+                }
+                val response = if (message.popupId == DictionarySearchRootPopupId) {
+                    val previous = searchViewModel.uiState.value.rootContent
+                    val next = searchViewModel.prepareRootRedirect(message.query)
+                    readerPopupBridgeHolder.prepareLookupRedirect(message, next?.results?.size ?: 0, next?.entryJson(0), next?.contentKey) {
+                        if (next != null && searchViewModel.uiState.value.rootContent === previous) {
+                            childHistories = emptyMap()
+                            searchViewModel.commitRootRedirect(previous, next)
                         }
                     }
+                } else {
+                    val popup = popupById(message.popupId) ?: return
+                    val redirected = searchViewModel.lookupRedirect(message.query)
+                    val first = redirected.firstOrNull()?.let(LookupPopupHtml::entryJsonString)
+                    val resultKey = nextLookupPopupResultKey()
+                    readerPopupBridgeHolder.prepareLookupRedirect(message, redirected.size, first, resultKey) {
+                        val currentPopups = searchViewModel.uiState.value.popups
+                        val currentPopup = currentPopups.firstOrNull { it.id == popup.id }
+                        if (currentPopup?.resultKey != popup.resultKey) return@prepareLookupRedirect
+                        setIframePopups(
+                            currentPopups.map { existing ->
+                                if (existing.id == popup.id) {
+                                    existing.copy(
+                                        resultKey = resultKey,
+                                        redirectFirstEntryJson = first,
+                                        state = existing.state.copy(results = redirected),
+                                    )
+                                } else {
+                                    existing
+                                }
+                            },
+                        )
+                        val current = childHistories[popup.id] ?: ReaderPopupHistoryCounts()
+                        childHistories = childHistories + (popup.id to current.copy(backCount = current.backCount + 1, forwardCount = 0))
+                    }
                 }
-                replyIframeMessage(message.popupId, messageId, results.size.toString())
+                replyIframeMessage(message.popupId, messageId, response)
             }
+            is ReaderLookupPopupBridgeMessage.LookupRedirectCommitted -> readerPopupBridgeHolder.commitLookupRedirect(message)
             is ReaderLookupPopupBridgeMessage.KanjiRedirect -> {
                 val messageId = message.messageId ?: return
                 val result = searchViewModel.lookupKanji(message.kanji)
@@ -518,6 +535,7 @@ internal fun DictionarySearchView(
                 )
             }
             is ReaderLookupPopupBridgeMessage.KanjiRedirectCommitted -> {
+                if (resultKeyForPopup(message.popupId) != message.resultKey) return
                 if (message.popupId == DictionarySearchRootPopupId) {
                     searchViewModel.recordLookupRedirected(1)
                 } else {
@@ -531,14 +549,16 @@ internal fun DictionarySearchView(
                 }
             }
             is ReaderLookupPopupBridgeMessage.GetEntry -> {
-                val entry = searchViewModel.entryForPopup(message.popupId, message.index)
+                val entryJson = searchViewModel.entryJsonForPopup(message.popupId, message.resultKey, message.index)
                 replyIframeMessage(
                     popupId = message.popupId,
                     messageId = message.messageId ?: return,
-                    bodyJson = entry?.let(LookupPopupHtml::entryJsonString) ?: "null",
+                    bodyJson = entryJson ?: "null",
                 )
             }
-            is ReaderLookupPopupBridgeMessage.ContentReady -> Unit
+            is ReaderLookupPopupBridgeMessage.ContentReady -> {
+                if (message.popupId == DictionarySearchRootPopupId) session.markRootContentReady(origin)
+            }
             is ReaderLookupPopupBridgeMessage.PopupScrolled -> {
                 if (message.popupId == DictionarySearchRootPopupId) {
                     if (uiState.popups.isNotEmpty()) {
@@ -557,38 +577,16 @@ internal fun DictionarySearchView(
                     rootIframeAtTop = message.atTop
                 }
             }
-            is ReaderLookupPopupBridgeMessage.NavigateBack -> {
+            is ReaderLookupPopupBridgeMessage.HistoryNavigated -> {
+                if (resultKeyForPopup(message.popupId) != message.resultKey) return
                 if (message.popupId == DictionarySearchRootPopupId) {
-                    searchViewModel.navigateBack()
+                    searchViewModel.restoreRootPopupHistory(message.counts.backCount, message.counts.forwardCount)
                 } else {
-                    val current = childHistories[message.popupId] ?: return
-                    if (current.backCount > 0) {
-                        childHistories = childHistories + (
-                            message.popupId to current.copy(
-                                backCount = current.backCount - 1,
-                                forwardCount = current.forwardCount + 1,
-                            )
-                            )
-                    }
-                }
-            }
-            is ReaderLookupPopupBridgeMessage.NavigateForward -> {
-                if (message.popupId == DictionarySearchRootPopupId) {
-                    searchViewModel.navigateForward()
-                } else {
-                    val current = childHistories[message.popupId] ?: return
-                    if (current.forwardCount > 0) {
-                        childHistories = childHistories + (
-                            message.popupId to current.copy(
-                                backCount = current.backCount + 1,
-                                forwardCount = current.forwardCount - 1,
-                            )
-                            )
-                    }
+                    childHistories = childHistories + (message.popupId to message.counts)
                 }
             }
             is ReaderLookupPopupBridgeMessage.SourceHistoryRestored -> {
-                if (message.popupId == DictionarySearchRootPopupId) {
+                if (message.popupId == DictionarySearchRootPopupId && resultKeyForPopup(message.popupId) == message.resultKey) {
                     searchViewModel.restoreRootSourceHistory(message.sentenceOffset)
                 }
             }
@@ -644,11 +642,11 @@ internal fun DictionarySearchView(
             uiState.hasLookupContent -> {
                 DictionarySearchIframeHost(
                     session = session,
+                    isActive = isActive,
                     callbackHolder = readerPopupBridgeHolder,
                     resourceHandler = readerPopupResourceHandler,
                     rootAtTop = rootIframeAtTop,
                     popupFrames = iframePayloads,
-                    onWebViewChanged = { iframeHostWebView = it },
                     onPullStarted = { keyboardController?.hide() },
                     onPullDistance = { distance -> pullDistancePx = distance },
                     onPullReleased = { distance ->
@@ -698,9 +696,10 @@ internal fun DictionarySearchView(
         // placeholder. Empty/profile resets still need to clear its stack immediately.
         if (iframePayloads.isEmpty() || (viewport.width > 0 && viewport.height > 0 && searchBarBottomDp > 0)) {
             ReaderLookupPopupIframeSync(
-                webView = iframeHostWebView,
+                webView = iframeHostWebView.takeIf { session.readyToSync },
                 payloads = iframePayloads,
                 rootHighlight = null,
+                isCurrentWebView = session::ownsWebView,
             )
         }
         if (uiState.hasLookupContent && pullDistancePx > 1f) {
@@ -724,7 +723,10 @@ internal fun DictionarySearchView(
                     pullDistancePx = 0f
                     session.clearLookup()
                 },
-                onSubmit = runLookup,
+                onSubmit = {
+                    session.allowRendererRetry()
+                    runLookup()
+                },
                 focusRequestKey = if (!isActive || suppressAutomaticFocus) {
                     null
                 } else {
@@ -743,15 +745,17 @@ internal fun DictionarySearchView(
     }
 }
 
+private const val DictionarySearchIframeHostUrl = "https://appassets.androidplatform.net/dictionary/iframe-host.html"
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun DictionarySearchIframeHost(
     session: DictionarySearchSession,
+    isActive: Boolean,
     callbackHolder: ReaderLookupPopupBridgeCallbackHolder,
     resourceHandler: ReaderLookupPopupResourceHandler,
     rootAtTop: Boolean,
     popupFrames: List<ReaderLookupPopupFramePayload>,
-    onWebViewChanged: (WebView) -> Unit,
     onPullStarted: () -> Unit,
     onPullDistance: (Float) -> Unit,
     onPullReleased: (Float) -> Unit,
@@ -762,8 +766,18 @@ private fun DictionarySearchIframeHost(
     val currentOnPullStarted = rememberUpdatedState(onPullStarted)
     val currentOnPullDistance = rememberUpdatedState(onPullDistance)
     val currentOnPullReleased = rememberUpdatedState(onPullReleased)
+    val client = remember(resourceHandler, session) {
+        LookupPopupIframeWebViewClient(
+            resourceHandler = resourceHandler,
+            onRendererGone = session::recoverRenderer,
+            onPageLoaded = { view, url ->
+                if (url == DictionarySearchIframeHostUrl) session.markRendererReady(view)
+            },
+        )
+    }
     DictionarySearchSessionWebView(
         session = session,
+        isActive = isActive,
         modifier = modifier.fillMaxSize(),
         factory = { viewContext ->
             HoshiWebView(viewContext).apply {
@@ -771,16 +785,15 @@ private fun DictionarySearchIframeHost(
                 isVerticalScrollBarEnabled = false
                 isHorizontalScrollBarEnabled = false
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                ReaderLookupPopupWebBridge.install(this, callbackHolder)
-                webViewClient = LookupPopupIframeWebViewClient(resourceHandler)
+                ReaderLookupPopupWebBridge.install(this, callbackHolder, isActive = { session.ownsWebView(this) })
+                webViewClient = client
                 loadDataWithBaseURL(
-                    "https://appassets.androidplatform.net/dictionary/iframe-host.html",
+                    DictionarySearchIframeHostUrl,
                     lookupPopupIframeHostHtml(),
                     "text/html",
                     "UTF-8",
                     null,
                 )
-                onWebViewChanged(this)
             }
         },
         onAttach = { webView ->
@@ -800,8 +813,7 @@ private fun DictionarySearchIframeHost(
             )
         },
         update = { webView ->
-            webView.webViewClient = LookupPopupIframeWebViewClient(resourceHandler)
-            onWebViewChanged(webView)
+            if (webView.webViewClient !== client) webView.webViewClient = client
         },
     )
 }

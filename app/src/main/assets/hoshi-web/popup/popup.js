@@ -28,10 +28,10 @@ let selectedDictionaries = {};
 let dictionaryMediaObserver = null;
 let renderGeneration = 0;
 const pendingGlossaryIndexes = new WeakMap();
-let kanjiRedirectRequestId = 0;
 let hostEntrySetVersion = 0;
 let activeEntrySetVersion = 0;
-let sourceTextGeneration = 0;
+let hostResultKey = null;
+let lookupNavigationGeneration = 0;
 let sourceTextContext = null;
 
 window.createPopupGeometry = function({
@@ -1313,10 +1313,7 @@ function renderStructuredContent(parent, node, language = null, dictName = null,
             } else {
                 const i = node.href.indexOf('?');
                 const query = i < 0 ? null : new URLSearchParams(node.href.slice(i + 1)).get('query');
-                const count = query ? await webkit.messageHandlers.lookupRedirect.postMessage(query) : 0;
-                if (count > 0) {
-                    redirect(count, 0, query);
-                }
+                if (query) await lookupRedirect(query, result => redirect(result.count, 0, query, result.firstEntry, result.resultKey));
             }
         };
     }
@@ -2302,9 +2299,10 @@ const backStack = [];
 const forwardStack = [];
 let pendingHistoryRestore = null;
 
-function replaceHostEntrySet() {
+function replaceHostEntrySet(resultKey = null) {
     hostEntrySetVersion++;
     activeEntrySetVersion = hostEntrySetVersion;
+    hostResultKey = resultKey;
 }
 
 window.resetPopupResults = function() {
@@ -2352,8 +2350,19 @@ function flushPendingHistoryRestore() {
     appendPendingHistoryRestore(true);
 }
 
-function redirect(count, scrollTop = 0, query = null) {
-    sourceTextGeneration++;
+async function lookupRedirect(query, apply) {
+    const generation = ++lookupNavigationGeneration;
+    const result = await webkit.messageHandlers.lookupRedirect.postMessage(query, hostResultKey);
+    if (!result?.firstEntry || generation !== lookupNavigationGeneration) return;
+
+    // Keep serving the previous result set until the iframe accepts the redirect.
+    // The commit reaches the native bridge before this render requests later entries.
+    webkit.messageHandlers.lookupRedirectCommitted.postMessage(result.resultKey);
+    apply(result);
+}
+
+function redirect(count, scrollTop = 0, query = null, firstEntry = null, resultKey = null) {
+    lookupNavigationGeneration++;
     popupTermNavigator.reset();
     flushPendingHistoryRestore();
     resetDictionaryMediaObserver();
@@ -2367,8 +2376,8 @@ function redirect(count, scrollTop = 0, query = null) {
         });
     }
     forwardStack.length = 0;
-    replaceHostEntrySet();
-    window.lookupEntries = undefined;
+    replaceHostEntrySet(resultKey);
+    window.lookupEntries = firstEntry ? [firstEntry] : undefined;
     window.entryCount = count;
     resetAudioCandidateState();
     selectedDictionaries = {};
@@ -2424,7 +2433,7 @@ function buildKanjiEntry(data) {
 }
 
 function redirectKanji(data) {
-    sourceTextGeneration++;
+    lookupNavigationGeneration++;
     popupTermNavigator.reset();
     flushPendingHistoryRestore();
     resetDictionaryMediaObserver();
@@ -2452,7 +2461,7 @@ function applySourceTextContext(context) {
 }
 
 function renderSourceText(sourceText, sentenceOffset = null) {
-    sourceTextGeneration++;
+    lookupNavigationGeneration++;
     const container = document.getElementById('search-text');
     if (!container) return;
     const entriesContainer = document.getElementById('entries-container');
@@ -2473,30 +2482,27 @@ function renderSourceText(sourceText, sentenceOffset = null) {
         event.stopPropagation();
         const index = event.target.dataset.index;
         if (index === undefined) return;
-        const generation = ++sourceTextGeneration;
         const start = Number(index);
-        const count = await webkit.messageHandlers.lookupRedirect.postMessage(chars.slice(start).join(''));
-        if (!count || generation !== sourceTextGeneration) return;
-        const entry = await webkit.messageHandlers.getEntry.postMessage(0);
-        if (generation !== sourceTextGeneration) return;
-        const scrollTop = popupGeometry.scrollTop();
-        redirect(count, scrollTop);
-        applySourceTextContext({
-            ...sourceTextContext,
-            matchStart: start,
-            matchLength: [...(entry?.matched || '')].length,
-            sentenceOffset: chars.slice(0, start).join('').length,
+        const query = chars.slice(start).join('');
+        await lookupRedirect(query, ({ count, firstEntry, resultKey }) => {
+            redirect(count, popupGeometry.scrollTop(), null, firstEntry, resultKey);
+            applySourceTextContext({
+                ...sourceTextContext,
+                matchStart: start,
+                matchLength: [...(firstEntry.matched || '')].length,
+                sentenceOffset: sourceText.length - query.length,
+            });
         });
     };
 }
 
-window.replacePopupResults = function(count, initialEntries, sourceText = null, sentenceOffset = null, waitForHostReveal = false) {
+window.replacePopupResults = function(count, initialEntries, sourceText = null, sentenceOffset = null, waitForHostReveal = false, resultKey = null) {
     renderSourceText(sourceText, sentenceOffset);
     closeOverlay();
     popupTermNavigator.reset();
     flushPendingHistoryRestore();
     renderGeneration++;
-    replaceHostEntrySet();
+    replaceHostEntrySet(resultKey);
     backStack.length = 0;
     forwardStack.length = 0;
     window.lookupEntries = Array.isArray(initialEntries) && initialEntries.length ? initialEntries : undefined;
@@ -2537,10 +2543,10 @@ function renderedEntry(container, index) {
 }
 
 function restore(snapshot) {
-    sourceTextGeneration++;
+    lookupNavigationGeneration++;
     applySourceTextContext(snapshot.sourceTextContext);
     if (sourceTextContext) {
-        webkit.messageHandlers.sourceHistoryRestored.postMessage(sourceTextContext.sentenceOffset);
+        webkit.messageHandlers.sourceHistoryRestored.postMessage(sourceTextContext.sentenceOffset, hostResultKey);
     }
     renderGeneration++;
     popupTermNavigator.reset();
@@ -2574,11 +2580,16 @@ function restore(snapshot) {
 }
 
 function navigate(origin, destination) {
-    if (!origin.length) {
-        return;
+    if (origin.length) {
+        destination.push(snapshot());
+        restore(origin.pop());
     }
-    destination.push(snapshot());
-    restore(origin.pop());
+    // Publish the iframe's counts in the same message stream as redirects.
+    webkit.messageHandlers.historyNavigated.postMessage({
+        resultKey: hostResultKey,
+        backCount: backStack.length,
+        forwardCount: forwardStack.length,
+    });
 }
 
 window.navigateBack = () => navigate(backStack, forwardStack);
@@ -2610,13 +2621,13 @@ function isPopupInteractiveTapTarget(target) {
 function handlePopupTap(target, clientX, clientY) {
     const kanjiTarget = target?.closest('.kanji-char');
     if (kanjiTarget) {
-        const requestId = ++kanjiRedirectRequestId;
+        const navigation = ++lookupNavigationGeneration;
         const generation = renderGeneration;
         Promise.resolve(webkit.messageHandlers.kanjiRedirect.postMessage(kanjiTarget.textContent))
             .then((data) => {
-                if (!data || requestId !== kanjiRedirectRequestId || generation !== renderGeneration) return;
+                if (!data || navigation !== lookupNavigationGeneration || generation !== renderGeneration) return;
                 redirectKanji(data);
-                webkit.messageHandlers.kanjiRedirectCommitted?.postMessage(null);
+                webkit.messageHandlers.kanjiRedirectCommitted.postMessage(hostResultKey);
             });
         return true;
     }
@@ -2745,7 +2756,7 @@ window.renderPopup = function(waitForHostReveal = false) {
             // A restored history entry can finish rendering from its cached data. Only the
             // current host result set may fetch entries across the bridge.
             const entry = window.lookupEntries?.[idx] ?? (activeEntrySetVersion === hostEntrySetVersion
-                ? await webkit.messageHandlers.getEntry.postMessage(idx)
+                ? await webkit.messageHandlers.getEntry.postMessage(idx, hostResultKey)
                 : null);
             if (generation !== renderGeneration) return;
             if (!entry) continue;

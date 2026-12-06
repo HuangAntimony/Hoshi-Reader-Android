@@ -20,13 +20,41 @@ import moe.antimony.hoshi.features.reader.ReaderSelectionData
 import moe.antimony.hoshi.features.reader.ReaderSelectionRect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import moe.antimony.hoshi.ui.UiText
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class DictionarySearchViewModelTest {
+    @Test
+    fun rootContentSurvivesStateUpdatesAndIsReplacedOnSubmission() {
+        val first = lookupResult("猫")
+        val repository = FakeDictionarySearchRepository(lookupResults = listOf(first, lookupResult("犬")))
+        val viewModel = viewModel(repository)
+        viewModel.applyExternalLookup("猫と犬")
+        val initial = checkNotNull(viewModel.uiState.value.rootContent)
+
+        viewModel.updateQuery("入力中")
+        viewModel.recordLookupRedirected(1)
+        viewModel.restoreRootSourceHistory(2)
+        viewModel.dismissRootPopup()
+        assertSame(initial, viewModel.uiState.value.rootContent)
+        assertEquals("猫と犬", initial.sourceText)
+
+        repository.lookupResults = listOf(first, lookupResult("鳥"))
+        viewModel.updateQuery("猫と犬")
+        viewModel.runLookup()
+        val replacement = checkNotNull(viewModel.uiState.value.rootContent)
+        assertNotEquals(initial.contentKey, replacement.contentKey)
+        assertEquals(initial.entryJson(0), replacement.entryJson(0))
+        assertNotEquals(initial.entryJson(1), replacement.entryJson(1))
+        assertEquals("猫と犬", replacement.sourceText)
+        assertEquals("鳥", replacement.results[1].matched)
+    }
+
     @Test
     fun searchAndRedirectUseCurrentProfileFrequencySettings() {
         val settings = DictionarySettings(frequencySortOrder = FrequencySortOrder.Descending, frequencySortDictionary = "Count")
@@ -49,12 +77,12 @@ class DictionarySearchViewModelTest {
             viewModel.applyExternalLookup(sentence)
             viewModel.lookupRootRedirect(sentence.substring(offsets[0]))
             viewModel.lookupRootRedirect(sentence.substring(offsets[1]))
-            viewModel.navigateBack()
+            viewModel.restoreRootPopupHistory(0, 1)
             viewModel.restoreRootSourceHistory(offsets[0])
             assertEquals(offsets[0], viewModel.uiState.value.sentenceOffset)
             assertEquals(sentence, viewModel.rootMiningContext().sentence)
             assertEquals(offsets[0], viewModel.rootMiningContext().sentenceOffset)
-            viewModel.navigateForward()
+            viewModel.restoreRootPopupHistory(1, 0)
             viewModel.restoreRootSourceHistory(offsets[1])
             assertEquals(offsets[1], viewModel.rootMiningContext().sentenceOffset)
             viewModel.restoreRootSourceHistory(null)
@@ -146,7 +174,7 @@ class DictionarySearchViewModelTest {
         val viewModel = viewModel(repository)
         viewModel.setPopups(listOf(popup("old")))
         viewModel.recordLookupRedirected(1)
-        viewModel.navigateBack()
+        viewModel.restoreRootPopupHistory(0, 1)
 
         viewModel.updateQuery(" 猫 ")
         viewModel.runLookup()
@@ -165,8 +193,6 @@ class DictionarySearchViewModelTest {
         assertEquals(0, state.resultClearSelectionSignal)
         assertEquals(0, state.backCount)
         assertEquals(0, state.forwardCount)
-        assertEquals(0, state.backSignal)
-        assertEquals(0, state.forwardSignal)
     }
 
     @Test
@@ -197,7 +223,7 @@ class DictionarySearchViewModelTest {
         viewModel.applyExternalLookup("猫")
         viewModel.recordLookupRedirected(1)
         viewModel.recordLookupRedirected(2)
-        viewModel.navigateBack()
+        viewModel.restoreRootPopupHistory(0, 1)
         viewModel.setPopups(listOf(popup("child")))
         val previous = viewModel.uiState.value
         val ensureReadyCount = repository.ensureReadyCount
@@ -222,7 +248,7 @@ class DictionarySearchViewModelTest {
         viewModel.runLookup()
         viewModel.setPopups(listOf(popup("old")))
         viewModel.recordLookupRedirected(1)
-        viewModel.navigateBack()
+        viewModel.restoreRootPopupHistory(0, 1)
 
         viewModel.resetSearch()
 
@@ -237,8 +263,6 @@ class DictionarySearchViewModelTest {
         assertEquals(emptyList<LookupPopupItem>(), state.popups)
         assertEquals(0, state.backCount)
         assertEquals(0, state.forwardCount)
-        assertEquals(0, state.backSignal)
-        assertEquals(0, state.forwardSignal)
         assertEquals(listOf("猫:16:16"), repository.lookupCalls)
     }
 
@@ -356,7 +380,7 @@ class DictionarySearchViewModelTest {
         viewModel.runLookup()
         viewModel.setPopups(listOf(popup("old")))
         viewModel.recordLookupRedirected(1)
-        viewModel.navigateBack()
+        viewModel.restoreRootPopupHistory(0, 1)
 
         viewModel.onEffectiveProfileChanged("english")
 
@@ -372,8 +396,6 @@ class DictionarySearchViewModelTest {
         assertEquals(0, state.resultClearSelectionSignal)
         assertEquals(0, state.backCount)
         assertEquals(0, state.forwardCount)
-        assertEquals(0, state.backSignal)
-        assertEquals(0, state.forwardSignal)
         assertEquals(3, repository.ensureReadyCount)
         assertEquals(listOf("猫:16:16"), repository.lookupCalls)
     }
@@ -405,12 +427,22 @@ class DictionarySearchViewModelTest {
         viewModel.updateQuery("猫")
         viewModel.runLookup()
 
+        val original = checkNotNull(viewModel.uiState.value.rootContent)
         repository.lookupResults = listOf(lookupResult("犬"), lookupResult("飲む"))
-        viewModel.lookupRootRedirect("犬")
+        val pending = checkNotNull(viewModel.prepareRootRedirect("犬"))
+        assertSame(original, viewModel.uiState.value.rootContent)
+        assertNull(viewModel.entryJsonForPopup(DictionarySearchRootPopupId, pending.contentKey, 0))
 
-        assertEquals("犬", viewModel.entryForPopup(DictionarySearchRootPopupId, 0)?.matched)
-        assertEquals("飲む", viewModel.entryForPopup(DictionarySearchRootPopupId, 1)?.matched)
-        assertNull(viewModel.entryForPopup(DictionarySearchRootPopupId, 2))
+        viewModel.commitRootRedirect(original, pending)
+        assertEquals(pending.entryJson(0), viewModel.entryJsonForPopup(DictionarySearchRootPopupId, pending.contentKey, 0))
+        assertEquals(pending.entryJson(1), viewModel.entryJsonForPopup(DictionarySearchRootPopupId, pending.contentKey, 1))
+        assertNull(viewModel.entryJsonForPopup(DictionarySearchRootPopupId, pending.contentKey, 2))
+        assertNull(viewModel.entryJsonForPopup(DictionarySearchRootPopupId, original.contentKey, 0))
+
+        viewModel.applyExternalLookup("鳥")
+        val replacement = checkNotNull(viewModel.uiState.value.rootContent)
+        viewModel.commitRootRedirect(original, pending)
+        assertSame(replacement, viewModel.uiState.value.rootContent)
 
         viewModel.setPopups(
             listOf(
@@ -420,9 +452,11 @@ class DictionarySearchViewModelTest {
             ),
         )
 
-        assertEquals("固形", viewModel.entryForPopup("child", 0)?.matched)
-        assertEquals("食物", viewModel.entryForPopup("child", 1)?.matched)
-        assertNull(viewModel.entryForPopup("missing", 0))
+        val child = viewModel.uiState.value.popups.single()
+        assertEquals(child.entryJson(0), viewModel.entryJsonForPopup("child", child.resultKey, 0))
+        assertEquals(child.entryJson(1), viewModel.entryJsonForPopup("child", child.resultKey, 1))
+        assertNull(viewModel.entryJsonForPopup("missing", child.resultKey, 0))
+        assertNull(viewModel.entryJsonForPopup("child", "stale", 0))
     }
 
     @Test
@@ -476,13 +510,11 @@ class DictionarySearchViewModelTest {
         assertEquals(listOf("食べる:4:12"), repository.lookupCalls)
 
         viewModel.recordLookupRedirected(2)
-        viewModel.navigateBack()
-        assertEquals(1, viewModel.uiState.value.backSignal)
+        viewModel.restoreRootPopupHistory(0, 1)
         assertEquals(0, viewModel.uiState.value.backCount)
         assertEquals(1, viewModel.uiState.value.forwardCount)
 
-        viewModel.navigateForward()
-        assertEquals(1, viewModel.uiState.value.forwardSignal)
+        viewModel.restoreRootPopupHistory(1, 0)
         assertEquals(1, viewModel.uiState.value.backCount)
         assertEquals(0, viewModel.uiState.value.forwardCount)
 
@@ -519,8 +551,8 @@ class DictionarySearchViewModelTest {
         viewModel.lookupRootRedirect("後。\n次行")
         viewModel.lookupRedirect("猫")
         viewModel.openRootPopup(selection("猫"), LookupPopupOptions(isVertical = false))
-        viewModel.navigateBack()
-        viewModel.navigateForward()
+        viewModel.restoreRootPopupHistory(0, 1)
+        viewModel.restoreRootPopupHistory(1, 0)
         viewModel.restoreRootSourceHistory(1)
         viewModel.onEffectiveProfileChanged("first")
         viewModel.onEffectiveProfileChanged("second")
@@ -580,7 +612,7 @@ class DictionarySearchViewModelTest {
             empty.copy(lastQuery = "no match", hasSearched = true),
             empty.copy(isSearching = true),
             empty.copy(errorMessage = UiText.Literal("error")),
-            empty.copy(results = listOf(lookupResult("猫"))),
+            empty.copy(rootContent = DictionarySearchRootContent(listOf(lookupResult("猫")), sourceText = null)),
             empty.copy(popups = listOf(popup("child"))),
         ).forEach { assertFalse(it.showLookupHistory) }
     }
@@ -609,6 +641,13 @@ class DictionarySearchViewModelTest {
         repository.error = IllegalStateException("query failed")
         viewModel.applyExternalLookup("failed")
         assertFalse(viewModel.uiState.value.hasLookupContent)
+    }
+
+    private fun DictionarySearchViewModel.lookupRootRedirect(query: String): List<LookupResult> {
+        val previous = uiState.value.rootContent
+        val next = prepareRootRedirect(query) ?: return emptyList()
+        commitRootRedirect(previous, next)
+        return next.results
     }
 
     private fun history(scope: CoroutineScope = CoroutineScope(Dispatchers.Unconfined)) =

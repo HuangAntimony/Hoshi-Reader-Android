@@ -37,7 +37,14 @@ internal data class LookupPopupItem(
     val clearSelectionSignal: Int = 0,
     val sasayakiCue: SasayakiMatch? = null,
     val readerChapterIndex: Int? = null,
-)
+    val resultKey: String = id,
+    val redirectFirstEntryJson: String? = null,
+) {
+    fun entryJson(index: Int): String? {
+        if (index == 0 && redirectFirstEntryJson != null) return redirectFirstEntryJson
+        return state.results.getOrNull(index)?.let(LookupPopupHtml::entryJsonString)
+    }
+}
 
 internal data class LookupPopupState(
     val selection: ReaderSelectionData,

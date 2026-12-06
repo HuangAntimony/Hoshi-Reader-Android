@@ -56,6 +56,7 @@ import moe.antimony.hoshi.features.anki.AnkiViewModel
 import moe.antimony.hoshi.features.anki.AnkiOperationErrorDialog
 import moe.antimony.hoshi.features.anki.AnkiMiningContext
 import moe.antimony.hoshi.features.reader.ReaderLookupPopupBridgeCallbackHolder
+import moe.antimony.hoshi.features.reader.nextLookupPopupResultKey
 import moe.antimony.hoshi.features.reader.ReaderLookupPopupBridgeCallbacks
 import moe.antimony.hoshi.features.reader.ReaderLookupPopupBridgeMessage
 import moe.antimony.hoshi.features.reader.ReaderLookupPopupFramePayload
@@ -308,6 +309,7 @@ private fun ProcessTextLookupOverlay(
         )
         fun setIframePopups(next: List<LookupPopupItem>) {
             val activeIds = next.mapTo(mutableSetOf()) { it.id }
+            readerPopupBridgeHolder.discardLookupRedirectsExcept(activeIds)
             popupHistories = popupHistories.filterKeys(activeIds::contains)
             if (next.isEmpty()) {
                 onClose()
@@ -417,8 +419,12 @@ private fun ProcessTextLookupOverlay(
                     }
                 }
                 is ReaderLookupPopupBridgeMessage.LookupRedirect -> {
-                    val popup = popupById(message.popupId) ?: return
                     val messageId = message.messageId ?: return
+                    val popup = popupById(message.popupId)
+                    if (popup?.resultKey != message.resultKey) {
+                        replyIframeMessage(message.popupId, messageId, "null")
+                        return
+                    }
                     val settings = popup.state.dictionarySettings.normalized()
                     val results = dependencies.dictionaryRepository.lookup(
                         message.query,
@@ -426,7 +432,10 @@ private fun ProcessTextLookupOverlay(
                         settings.scanLength,
                         settings.lookupOptions(),
                     )
-                    if (results.isNotEmpty()) {
+                    val first = results.firstOrNull()?.let(LookupPopupHtml::entryJsonString)
+                    val resultKey = nextLookupPopupResultKey()
+                    val response = readerPopupBridgeHolder.prepareLookupRedirect(message, results.size, first, resultKey) {
+                        if (popupById(popup.id)?.resultKey != popup.resultKey) return@prepareLookupRedirect
                         setIframePopups(
                             popups.map { existing ->
                                 if (existing.id == message.popupId) {
@@ -435,7 +444,7 @@ private fun ProcessTextLookupOverlay(
                                         query = message.query,
                                         results = results,
                                         isRoot = popupIndex(message.popupId) == 0,
-                                    )
+                                    ).copy(resultKey = resultKey, redirectFirstEntryJson = first)
                                 } else {
                                     existing
                                 }
@@ -449,8 +458,9 @@ private fun ProcessTextLookupOverlay(
                             )
                             )
                     }
-                    replyIframeMessage(message.popupId, messageId, results.size.toString())
+                    replyIframeMessage(message.popupId, messageId, response)
                 }
+                is ReaderLookupPopupBridgeMessage.LookupRedirectCommitted -> readerPopupBridgeHolder.commitLookupRedirect(message)
                 is ReaderLookupPopupBridgeMessage.KanjiRedirect -> {
                     val messageId = message.messageId ?: return
                     val result = dependencies.dictionaryRepository.lookupKanji(message.kanji)
@@ -461,6 +471,7 @@ private fun ProcessTextLookupOverlay(
                     )
                 }
                 is ReaderLookupPopupBridgeMessage.KanjiRedirectCommitted -> {
+                    if (popupById(message.popupId)?.resultKey != message.resultKey) return
                     val current = popupHistories[message.popupId] ?: ReaderPopupHistoryCounts()
                     popupHistories = popupHistories + (
                         message.popupId to current.copy(
@@ -470,41 +481,23 @@ private fun ProcessTextLookupOverlay(
                     )
                 }
                 is ReaderLookupPopupBridgeMessage.GetEntry -> {
-                    val entry = popupById(message.popupId)?.state?.results?.getOrNull(message.index)
+                    val entryJson = popupById(message.popupId)?.takeIf { it.resultKey == message.resultKey }?.entryJson(message.index)
                     replyIframeMessage(
                         popupId = message.popupId,
                         messageId = message.messageId ?: return,
-                        bodyJson = entry?.let(LookupPopupHtml::entryJsonString) ?: "null",
+                        bodyJson = entryJson ?: "null",
                     )
                 }
                 is ReaderLookupPopupBridgeMessage.PopupScrolled -> {
                     val index = popupIndex(message.popupId).takeIf { it >= 0 } ?: return
                     setIframePopups(closeChildPopupsForScrolledParent(popups, index))
                 }
-                is ReaderLookupPopupBridgeMessage.NavigateBack -> {
-                    val current = popupHistories[message.popupId] ?: return
-                    if (current.backCount > 0) {
-                        popupHistories = popupHistories + (
-                            message.popupId to current.copy(
-                                backCount = current.backCount - 1,
-                                forwardCount = current.forwardCount + 1,
-                            )
-                            )
-                    }
-                }
-                is ReaderLookupPopupBridgeMessage.NavigateForward -> {
-                    val current = popupHistories[message.popupId] ?: return
-                    if (current.forwardCount > 0) {
-                        popupHistories = popupHistories + (
-                            message.popupId to current.copy(
-                                backCount = current.backCount + 1,
-                                forwardCount = current.forwardCount - 1,
-                            )
-                            )
-                    }
+                is ReaderLookupPopupBridgeMessage.HistoryNavigated -> {
+                    if (popupById(message.popupId)?.resultKey != message.resultKey) return
+                    popupHistories = popupHistories + (message.popupId to message.counts)
                 }
                 is ReaderLookupPopupBridgeMessage.SourceHistoryRestored -> {
-                    if (popupIndex(message.popupId) == 0) {
+                    if (popups.firstOrNull()?.let { it.id == message.popupId && it.resultKey == message.resultKey } == true) {
                         setIframePopups(
                             popups.map { popup ->
                                 processTextRestoreSourceHistory(popup, message.sentenceOffset, popup.id == message.popupId)

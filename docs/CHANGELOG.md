@@ -35,6 +35,8 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Fixed
 
+- Going back after a dictionary link opens another word keeps each lookup's entries with the correct word.
+- The Dictionary tab reloads the latest lookup if Android stops its WebView renderer.
 - Hoshi Drive setup recognizes empty shelves as library data and protects a newly connected library from old local deletion records during automatic setup.
 - Saved shelf edits, book downloads, and book or local-copy deletions update the library in place.
 - EPUB imports prefer creators tagged as authors, and older local books recover missing authors where possible.

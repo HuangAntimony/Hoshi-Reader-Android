@@ -254,7 +254,7 @@ test('sasayaki controls receive the larger control icon treatment', () => {
     });
 });
 
-test('public navigation helpers forward messages to the active iframe', () => {
+test('public navigation helpers notify native only after the active iframe confirms history', () => {
     const scene = popupHost();
     const iframeMessages = [];
     const nativeMessages = [];
@@ -266,6 +266,7 @@ test('public navigation helpers forward messages to the active iframe', () => {
     scene.host.renderStack({
         popups: [{
             ...rootPopupPayload(),
+            contentKey: 'current',
             backCount: 1,
             forwardCount: 1,
         }],
@@ -281,10 +282,11 @@ test('public navigation helpers forward messages to the active iframe', () => {
         iframeMessages.map((message) => JSON.parse(JSON.stringify(message))),
         [{ type: 'navigateBack' }, { type: 'navigateForward' }],
     );
-    assert.deepEqual(nativeMessages, [
-        { name: 'navigateBack', popupId: 'root' },
-        { name: 'navigateForward', popupId: 'root' },
-    ]);
+    assert.deepEqual(nativeMessages, []);
+
+    const body = { backCount: 1, forwardCount: 1, resultKey: 'current' };
+    scene.dispatchMessage({ source: 'hoshi-popup-iframe', name: 'historyNavigated', popupId: 'root', body });
+    assert.deepEqual(nativeMessages, [{ name: 'historyNavigated', id: null, popupId: 'root', body }]);
 });
 
 test('term navigation targets only the top popup iframe', () => {
@@ -392,6 +394,7 @@ test('unmatched source submissions replace old entries and subsequent source-onl
     }
     const renders = messages.filter(message => message.type === 'renderPopup');
     assert.equal(renders.length, 3);
+    assert.deepEqual(renders.map(message => message.resultKey), ['original', '──猫がいる。', '──別の文章。']);
     assert.deepEqual(renders.slice(1).map(message => message.sourceText), ['──猫がいる。', '──別の文章。']);
     assert.equal(renders[2].entriesCount, 0);
 });
@@ -482,12 +485,14 @@ test('active iframe rerenders when same popup id receives new entry payload', ()
             {
                 type: 'renderPopup',
                 popupId: 'root',
+                resultKey: 'root',
                 entriesCount: 1,
                 initialEntryJson: '{"expression":"食べる"}',
             },
             {
                 type: 'renderPopup',
                 popupId: 'root',
+                resultKey: 'root',
                 entriesCount: 1,
                 initialEntryJson: '{"expression":"飲む"}',
             },
@@ -528,12 +533,14 @@ test('active iframe rerenders when content key changes behind same first entry a
             {
                 type: 'renderPopup',
                 popupId: 'root',
+                resultKey: '猫/犬',
                 entriesCount: 2,
                 initialEntryJson: '{"expression":"猫"}',
             },
             {
                 type: 'renderPopup',
                 popupId: 'root',
+                resultKey: '猫/鳥',
                 entriesCount: 2,
                 initialEntryJson: '{"expression":"猫"}',
             },
@@ -573,6 +580,7 @@ test('history updates do not replace iframe content handled by popup redirect', 
             {
                 type: 'renderPopup',
                 popupId: 'root',
+                resultKey: 'root',
                 entriesCount: 1,
                 initialEntryJson: '{"expression":"食べる"}',
             },
@@ -621,6 +629,7 @@ test('reader highlight updates can omit initial entry without replacing iframe c
             {
                 type: 'renderPopup',
                 popupId: 'root',
+                resultKey: 'root',
                 entriesCount: 1,
                 initialEntryJson: '{"expression":"読む"}',
             },

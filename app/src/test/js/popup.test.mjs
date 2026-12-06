@@ -152,8 +152,10 @@ function popupContext({
     duplicateStates = {},
     kanjiResult = null,
     getEntry = null,
-    lookupRedirect = () => 0,
+    lookupRedirect = () => null,
+    commitLookupRedirect = () => {},
     sourceHistoryRestored = () => {},
+    historyNavigated = () => {},
     mine = () => true,
     fetchImpl = async () => ({ json: async () => ({ type: 'audioSourceList', audioSources: [] }) }),
 } = {}) {
@@ -224,6 +226,7 @@ function popupContext({
     const context = {
         console,
         document,
+        URLSearchParams,
         fetch: fetchImpl,
         setTimeout,
         clearTimeout,
@@ -234,7 +237,9 @@ function popupContext({
         webkit: {
             messageHandlers: {
                 lookupRedirect: { postMessage: lookupRedirect },
+                lookupRedirectCommitted: { postMessage: commitLookupRedirect },
                 sourceHistoryRestored: { postMessage: sourceHistoryRestored },
+                historyNavigated: { postMessage: historyNavigated },
                 tapOutside: {
                     postMessage(message) {
                         tapOutsideMessages.push(message);
@@ -278,8 +283,8 @@ function popupContext({
                     },
                 },
                 getEntry: {
-                    postMessage(index) {
-                        return getEntry?.(index) ?? null;
+                    postMessage(index, resultKey) {
+                        return getEntry?.(index, resultKey) ?? null;
                     },
                 },
             },
@@ -353,18 +358,25 @@ test('Anki aggregate glossary excludes categorized dictionaries while explicit g
     assert.equal(context.window.lookupEntries[0].glossaries.length, 2);
 });
 
+function redirectReply(firstEntry, resultKey = 'redirect-1') {
+    return { resultKey, count: 1, firstEntry };
+}
+
 test('source text renders code points and redirects exact suffix with matched highlight and scroll preservation', async () => {
     const requests = [];
     const entry = { expression: '𠮟る', reading: 'しかる', matched: '𠮟る', glossaries: [], frequencies: [], pitches: [] };
-    const setup = popupContext({ htmlZoom: '2', lookupRedirect: (query) => { requests.push(query); return 1; }, getEntry: () => entry });
-    setup.context.window.replacePopupResults(0, [], '前𠮟る 後');
+    const setup = popupContext({
+        htmlZoom: '2',
+        lookupRedirect: (query, resultKey) => { requests.push([query, resultKey]); return redirectReply(entry); },
+    });
+    setup.context.window.replacePopupResults(0, [], '前𠮟る 後', null, false, 'initial-source');
     const source = setup.searchTextContainer;
     assert.equal(source.hidden, false);
     assert.deepEqual(source.children.map(span => span.textContent), ['前', '𠮟', 'る', ' ', '後']);
     setup.document.scrollingElement.scrollTop = 147;
     await source.onclick({ target: source.children[1], stopPropagation() {} });
     await flushAsyncWork();
-    assert.deepEqual(requests, ['𠮟る 後']);
+    assert.deepEqual(requests, [['𠮟る 後', 'initial-source']]);
     assert.deepEqual(source.children.map(span => span.classList.contains('matched')), [false, true, true, false, false]);
     assert.equal(setup.document.scrollingElement.scrollTop, 147);
     assert.equal(setup.entriesContainer.children[0].dataset.entryIndex, '0');
@@ -380,14 +392,19 @@ test('source text touch target bypasses generic selection and outside dismissal'
     assert.deepEqual(setup.selectTextCalls, []);
 });
 
-for (const popupScale of [0.8, 1, 2]) test(`source redirect retains visual scroll at scale ${popupScale} while delayed results clamp`, async () => {
+for (const popupScale of [0.8, 1, 2]) test(`source redirect retains visual scroll at scale ${popupScale} while later results load`, async () => {
     const entry = { expression: '猫', reading: 'ねこ', matched: '猫', glossaries: [], frequencies: [], pitches: [] };
     let entryRequests = 0;
     let finishRenderingEntry;
     const setup = popupContext({
         htmlZoom: String(popupScale),
-        lookupRedirect: () => 1,
-        getEntry: () => ++entryRequests === 1 ? entry : new Promise(resolve => { finishRenderingEntry = resolve; }),
+        lookupRedirect: () => ({ resultKey: 'redirect-1', count: 2, firstEntry: entry }),
+        getEntry: (index, resultKey) => {
+            assert.equal(index, 1);
+            assert.equal(resultKey, 'redirect-1');
+            entryRequests++;
+            return new Promise(resolve => { finishRenderingEntry = resolve; });
+        },
     });
     const viewportHeight = 600;
     const sourceHeight = 240;
@@ -416,8 +433,8 @@ for (const popupScale of [0.8, 1, 2]) test(`source redirect retains visual scrol
     entries.appendChild(new FakeElement());
     setup.document.scrollingElement.scrollTop = 180;
     await source.onclick({ target: source.children[0], stopPropagation() {} });
-    assert.equal(entryRequests, 2);
-    assert.equal(entries.children.length, 0);
+    assert.equal(entryRequests, 1);
+    assert.equal(entries.children.length, 1);
     assert.equal(setup.document.scrollingElement.scrollTop, 180);
 
     finishRenderingEntry(entry);
@@ -437,8 +454,14 @@ for (const [text, firstIndex, secondIndex, offsets] of [
 ]) test(`source history restores repeated-word highlights and UTF-16 mining offsets for ${text}`, async () => {
     const entry = { expression: '猫', reading: 'ねこ', matched: '猫', glossaries: [], frequencies: [], pitches: [] };
     const restored = [];
-    const setup = popupContext({ lookupRedirect: () => 1, getEntry: () => entry, sourceHistoryRestored: offset => restored.push(offset) });
-    setup.context.window.replacePopupResults(0, [], text);
+    const histories = [];
+    let redirects = 0;
+    const setup = popupContext({
+        lookupRedirect: () => redirectReply(entry, `lookup-${++redirects}`),
+        sourceHistoryRestored: (offset, resultKey) => restored.push([offset, resultKey]),
+        historyNavigated: state => histories.push({ ...state }),
+    });
+    setup.context.window.replacePopupResults(0, [], text, null, false, 'initial');
     const source = setup.searchTextContainer;
     const highlighted = () => source.children.flatMap((span, index) => span.classList.contains('matched') ? [index] : []);
     await source.onclick({ target: source.children[firstIndex], stopPropagation() {} });
@@ -448,10 +471,14 @@ for (const [text, firstIndex, secondIndex, offsets] of [
     assert.deepEqual(highlighted(), [secondIndex]);
     setup.context.window.navigateBack();
     assert.deepEqual(highlighted(), [firstIndex]);
-    assert.deepEqual(restored, [offsets[0]]);
+    assert.deepEqual(restored, [[offsets[0], 'lookup-2']]);
     setup.context.window.navigateForward();
     assert.deepEqual(highlighted(), [secondIndex]);
-    assert.deepEqual(restored, offsets);
+    assert.deepEqual(restored, offsets.map(offset => [offset, 'lookup-2']));
+    assert.deepEqual(histories, [
+        { resultKey: 'lookup-2', backCount: 1, forwardCount: 1 },
+        { resultKey: 'lookup-2', backCount: 2, forwardCount: 0 },
+    ]);
 });
 
 test('ordinary popup history does not emit source restoration messages', () => {
@@ -466,7 +493,7 @@ test('ordinary popup history does not emit source restoration messages', () => {
 test('source history restores initial mining offset and null after a non-suffix glossary redirect', async () => {
     const entry = { expression: '猫', reading: 'ねこ', matched: '猫', glossaries: [], frequencies: [], pitches: [] };
     const restored = [];
-    const setup = popupContext({ lookupRedirect: () => 1, getEntry: () => entry, sourceHistoryRestored: offset => restored.push(offset) });
+    const setup = popupContext({ lookupRedirect: () => redirectReply(entry), sourceHistoryRestored: offset => restored.push(offset) });
     setup.context.window.replacePopupResults(0, [], '猫と猫', 0);
     const source = setup.searchTextContainer;
     await source.onclick({ target: source.children[2], stopPropagation() {} });
@@ -486,40 +513,35 @@ test('source history restores initial mining offset and null after a non-suffix 
 });
 
 test('reset or replacement discards pending source redirect replies', async () => {
-    for (const resetAt of ['lookup', 'entry']) {
+    for (const reset of [true, false]) {
         let resolveLookup;
-        let resolveEntry;
+        const commits = [];
         const setup = popupContext({
             lookupRedirect: () => new Promise(resolve => { resolveLookup = resolve; }),
-            getEntry: () => new Promise(resolve => { resolveEntry = resolve; }),
+            commitLookupRedirect: id => commits.push(id),
         });
         setup.context.window.replacePopupResults(0, [], '猫後');
         const pending = setup.searchTextContainer.onclick({ target: setup.searchTextContainer.children[0], stopPropagation() {} });
-        if (resetAt === 'entry') {
-            resolveLookup(1);
-            await flushAsyncWork();
-        }
-        setup.context.window.resetPopupResults();
+        if (reset) setup.context.window.resetPopupResults();
         setup.context.window.replacePopupResults(0, [], '新しい文');
-        if (resetAt === 'lookup') resolveLookup(1);
-        else resolveEntry({ matched: '猫' });
-        await flushAsyncWork();
+        resolveLookup(redirectReply({ matched: '猫' }));
+        await pending;
+        assert.deepEqual(commits, []);
         assert.equal(setup.context.window.entryCount, 0);
         assert.equal(setup.searchTextContainer.children.map(span => span.textContent).join(''), '新しい文');
         assert.equal(setup.searchTextContainer.children.some(span => span.classList.contains('matched')), false);
-        if (resetAt === 'lookup' && resolveEntry) resolveEntry({ matched: '猫' });
-        await pending;
     }
 });
 
 test('later source tap invalidates an earlier lookup awaiting redirect', async () => {
     let resolveFirstLookup;
+    const commits = [];
     const entry = { expression: '犬', reading: 'いぬ', matched: '犬', glossaries: [], frequencies: [], pitches: [] };
     const setup = popupContext({
         lookupRedirect: query => query === '猫犬'
             ? new Promise(resolve => { resolveFirstLookup = resolve; })
-            : 1,
-        getEntry: () => entry,
+            : redirectReply(entry, 'second'),
+        commitLookupRedirect: id => commits.push(id),
     });
     setup.context.window.replacePopupResults(0, [], '猫犬');
     const source = setup.searchTextContainer;
@@ -529,54 +551,33 @@ test('later source tap invalidates an earlier lookup awaiting redirect', async (
     await second;
     assert.deepEqual(source.children.map(span => span.classList.contains('matched')), [false, true]);
 
-    resolveFirstLookup(1);
+    resolveFirstLookup(redirectReply(entry, 'first'));
     await first;
+    assert.deepEqual(commits, ['second']);
     assert.deepEqual(source.children.map(span => span.classList.contains('matched')), [false, true]);
 });
 
-test('later source tap invalidates an earlier lookup awaiting its entry', async () => {
-    let resolveFirstEntry;
-    let entryRequests = 0;
-    const entry = { expression: '犬', reading: 'いぬ', matched: '犬', glossaries: [], frequencies: [], pitches: [] };
+test('glossary redirect supersedes a pending source redirect and seeds its result', async () => {
+    let resolveSource;
+    const commits = [];
+    const entry = { expression: '犬', reading: 'いぬ', matched: '犬', glossaries: [] };
     const setup = popupContext({
-        lookupRedirect: () => 1,
-        getEntry: () => ++entryRequests === 1
-            ? new Promise(resolve => { resolveFirstEntry = resolve; })
-            : entry,
-    });
-    setup.context.window.replacePopupResults(0, [], '猫犬');
-    const source = setup.searchTextContainer;
-    const first = source.onclick({ target: source.children[0], stopPropagation() {} });
-    await flushAsyncWork();
-    const second = source.onclick({ target: source.children[1], stopPropagation() {} });
-    await second;
-    assert.deepEqual(source.children.map(span => span.classList.contains('matched')), [false, true]);
-
-    resolveFirstEntry(entry);
-    await first;
-    assert.deepEqual(source.children.map(span => span.classList.contains('matched')), [false, true]);
-});
-
-test('glossary redirect invalidates a source lookup awaiting its entry', async () => {
-    let resolveSourceEntry;
-    let entryRequests = 0;
-    const entry = { expression: '犬', reading: 'いぬ', matched: '犬', glossaries: [], frequencies: [], pitches: [] };
-    const setup = popupContext({
-        lookupRedirect: () => 1,
-        getEntry: () => ++entryRequests === 1
-            ? new Promise(resolve => { resolveSourceEntry = resolve; })
-            : entry,
+        lookupRedirect: query => query === '猫犬'
+            ? new Promise(resolve => { resolveSource = resolve; })
+            : redirectReply(entry, 'glossary'),
+        commitLookupRedirect: id => commits.push(id),
     });
     setup.context.window.replacePopupResults(0, [], '猫犬');
     const source = setup.searchTextContainer;
     const pending = source.onclick({ target: source.children[0], stopPropagation() {} });
     await flushAsyncWork();
-
-    setup.context.redirect(3, 0, '犬');
-    resolveSourceEntry(entry);
+    const glossary = new FakeElement();
+    setup.context.renderStructuredContent(glossary, { tag: 'a', href: '?query=%E7%8A%AC', content: '犬' });
+    await glossary.children[0].onclick({ preventDefault() {}, stopPropagation() {} });
+    resolveSource(redirectReply(entry, 'source'));
     await pending;
-
-    assert.equal(setup.context.window.entryCount, 3);
+    assert.deepEqual(commits, ['glossary']);
+    assert.equal(setup.context.window.lookupEntries[0], entry);
     assert.equal(source.children.some(span => span.classList.contains('matched')), false);
 });
 
@@ -595,17 +596,17 @@ test('Kanji redirect invalidates a source lookup awaiting redirect', async () =>
     await flushAsyncWork();
 
     setup.context.redirectKanji({ character: '犬', entries: [] });
-    resolveLookup(1);
+    resolveLookup(redirectReply(entry));
     await pending;
 
     assert.equal(setup.entriesContainer.children[0].classList.contains('kanji-entry'), true);
 });
 
 test('source zero-result lookup preserves results highlight and scroll; replacement and reset clear source', async () => {
-    let count = 1;
+    let found = true;
     let calls = 0;
     const entry = { expression: '猫', reading: 'ねこ', matched: '猫', glossaries: [], frequencies: [], pitches: [] };
-    const setup = popupContext({ lookupRedirect: () => { calls++; return count; }, getEntry: () => entry });
+    const setup = popupContext({ lookupRedirect: () => { calls++; return found ? redirectReply(entry) : null; } });
     setup.context.window.replacePopupResults(0, [], '猫後');
     setup.context.window.replacePopupResults(0, [], '猫後');
     const source = setup.searchTextContainer;
@@ -613,7 +614,7 @@ test('source zero-result lookup preserves results highlight and scroll; replacem
     await source.onclick({ target: source.children[0], stopPropagation() {} });
     await flushAsyncWork();
     const rendered = setup.entriesContainer.children.slice();
-    count = 0;
+    found = false;
     setup.document.scrollingElement.scrollTop = 89;
     await source.onclick({ target: source.children[1], stopPropagation() {} });
     assert.equal(calls, 2);
@@ -1634,6 +1635,7 @@ test('kanji touch redirect renders in place and suppresses its duplicate click',
         entries: [{ dictName: 'KANJIDIC', onyomi: 'セイ', kunyomi: 'ほし', meanings: ['star'] }],
     };
     const setup = popupContext({ kanjiResult: result });
+    setup.context.window.replacePopupResults(0, [], null, null, false, 'term-result');
     const container = new FakeContainer();
     const target = new FakeElement(['.kanji-char']);
     target.textContent = '星';
@@ -1646,7 +1648,7 @@ test('kanji touch redirect renders in place and suppresses its duplicate click',
     await Promise.resolve();
 
     assert.deepEqual(setup.kanjiRedirectMessages, ['星']);
-    assert.equal(setup.kanjiRedirectCommittedMessages.length, 1);
+    assert.deepEqual(setup.kanjiRedirectCommittedMessages, ['term-result']);
     assert.equal(duplicateClick.defaultPrevented, true);
     assert.equal(setup.selectTextCalls.length, 0);
     assert.equal(setup.entriesContainer.children[0].className, 'entry kanji-entry');
@@ -1774,6 +1776,51 @@ test('term redirect history never resumes old DOM from the replacement host resu
     resolveOldSecondEntry(oldEntries[1]);
     await flushAsyncWork();
     assert.equal(setup.entriesContainer.children.filter((node) => node.dataset?.entryIndex !== undefined).length, 1);
+});
+
+test('a delayed source redirect keeps the previous entries together and seeds the new first entry', async () => {
+    const entry = (expression, glossaries = []) => ({ expression, reading: '', matched: expression, glossaries });
+    const previous = [entry('古い一', [{ dictionary: 'Fixture', content: 'first' }]), entry('古い二')];
+    const next = [entry('新しい一'), entry('新しい二')];
+    let activeResultKey = 'initial';
+    let finishLookup;
+    const entryRequests = [];
+    const setup = popupContext({
+        lookupRedirect: (query, resultKey) => {
+            assert.equal(query, '新しい一');
+            assert.equal(resultKey, 'initial');
+            return new Promise(resolve => { finishLookup = resolve; });
+        },
+        commitLookupRedirect: resultKey => {
+            assert.equal(resultKey, 'redirect-1');
+            activeResultKey = resultKey;
+        },
+        getEntry: (index, resultKey) => {
+            entryRequests.push([resultKey, index]);
+            if (resultKey !== activeResultKey) return null;
+            return (resultKey === 'initial' ? previous : next)[index];
+        },
+    });
+    const { context, searchTextContainer: source } = setup;
+    context.window.replacePopupResults(2, [previous[0]], '新しい一', null, true, 'initial');
+    await flushAsyncWork();
+    const redirect = source.onclick({ target: source.children[0], stopPropagation() {} });
+    context.window.hoshiPopupRevealed();
+    await flushAsyncWork(16);
+    assert.deepEqual(entryRequests, [['initial', 1]]);
+
+    finishLookup({ resultKey: 'redirect-1', count: 2, firstEntry: next[0] });
+    await redirect;
+    await flushAsyncWork(16);
+    assert.deepEqual(Array.from(context.window.lookupEntries, entry => entry.expression), ['新しい一', '新しい二']);
+    assert.deepEqual(entryRequests, [['initial', 1], ['redirect-1', 1]]);
+
+    context.window.navigateBack();
+    await flushAsyncWork(16);
+    assert.deepEqual(Array.from(context.window.lookupEntries, entry => entry.expression), ['古い一', '古い二']);
+    context.window.navigateForward();
+    assert.deepEqual(Array.from(context.window.lookupEntries, entry => entry.expression), ['新しい一', '新しい二']);
+    assert.deepEqual(entryRequests, [['initial', 1], ['redirect-1', 1]]);
 });
 
 test('only the latest Kanji response may replace popup state or commit native history', async () => {
