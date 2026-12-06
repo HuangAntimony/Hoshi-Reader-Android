@@ -47,7 +47,10 @@ internal object ReaderPaginationScripts {
         (() => {
             const root = document.documentElement;
             if (${backdrop.topDepth > 0 || backdrop.bottomDepth > 0} && !root.querySelector(':scope > hoshi-chrome-blur')) {
-                root.appendChild(document.createElementNS('http://www.w3.org/1999/xhtml', 'hoshi-chrome-blur'));
+                const wide = document.createElementNS('http://www.w3.org/1999/xhtml', 'hoshi-chrome-blur');
+                const fine = wide.cloneNode(false);
+                fine.setAttribute('data-fine', '');
+                root.append(wide, fine);
             }
             root.toggleAttribute('data-hoshi-chrome-top', ${backdrop.topDepth > 0});
             root.toggleAttribute('data-hoshi-chrome-bottom', ${backdrop.bottomDepth > 0});

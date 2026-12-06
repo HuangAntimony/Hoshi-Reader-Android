@@ -15,6 +15,12 @@ __HOSHI_PARAGRAPH_SPACING_CSS__
 __HOSHI_LAYOUT_CSS__
 html > hoshi-chrome-blur {
     display: contents !important;
+    --hoshi-blur-radius: 5px;
+    --hoshi-blur-stops: black 32%, transparent 68%;
+}
+html > hoshi-chrome-blur[data-fine] {
+    --hoshi-blur-radius: 1.5px;
+    --hoshi-blur-stops: black 68%, transparent 96%;
 }
 html[data-hoshi-chrome-top]::before,
 html[data-hoshi-chrome-bottom]::after,
@@ -30,20 +36,16 @@ html[data-hoshi-chrome-bottom] > hoshi-chrome-blur::after {
     opacity: 0 !important;
     will-change: opacity;
     --hoshi-chrome-fade-extension: 48px;
-    background: linear-gradient(var(--hoshi-chrome-fade-direction),
-        var(--hoshi-background-color) max(8px, 14%), transparent) !important;
-    backdrop-filter: blur(1.5px);
-    --hoshi-chrome-fade: linear-gradient(var(--hoshi-chrome-fade-direction), black 68%, transparent 96%);
-    -webkit-mask-image: var(--hoshi-chrome-fade);
-    mask-image: var(--hoshi-chrome-fade);
+    background: linear-gradient(var(--hoshi-chrome-fade-direction), var(--hoshi-background-color) 4px, transparent) !important;
 }
-/* The wider blur sits under the paper tint and ends while the fine blur is still fully applied. */
 html[data-hoshi-chrome-top] > hoshi-chrome-blur::before,
 html[data-hoshi-chrome-bottom] > hoshi-chrome-blur::after {
     z-index: 2147483638 !important;
     background: transparent !important;
-    backdrop-filter: blur(5px);
-    --hoshi-chrome-fade: linear-gradient(var(--hoshi-chrome-fade-direction), black 32%, transparent 68%);
+    backdrop-filter: blur(var(--hoshi-blur-radius));
+    --hoshi-chrome-fade: linear-gradient(var(--hoshi-chrome-fade-direction), var(--hoshi-blur-stops));
+    -webkit-mask-image: var(--hoshi-chrome-fade);
+    mask-image: var(--hoshi-chrome-fade);
 }
 html[data-hoshi-chrome-visible][data-hoshi-chrome-top]::before,
 html[data-hoshi-chrome-visible][data-hoshi-chrome-bottom]::after,
