@@ -28,7 +28,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - The title at the top of the reader uses larger, bolder type and stronger contrast in the built-in palettes.
 - Preview paper colors and change reading, audiobook and text-to-speech preferences with the same controls in the reader and Settings.
 - Audiobook and text-to-speech players use a contrasting theme color, with a separate highlight for the current chapter and a distinct background for playback errors.
-- See the book title, book and chapter progress, and **Jump** together in a compact Contents header. The current chapter is highlighted and aligned with other entries at its level.
+- See the book title, book and chapter progress, and **Jump** together in a compact Contents header. Shorter chapter rows show more entries at once, with a highlight for the current chapter and room for long titles to wrap.
 - Scroll through the current session, today’s totals and all-time totals in a single reader Statistics panel.
 - Contents opens full screen with a shorter pause for long chapter lists. Other reader panels open at half height, keep their controls in place as you expand them, and can close with a long downward swipe from the top of the content.
 - Open AnkiConnect connection settings directly from **Settings → Anki**.

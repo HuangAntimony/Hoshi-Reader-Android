@@ -48,7 +48,7 @@ internal data class ReaderSheetDensityMetrics(
 internal fun readerSheetDensityMetrics(): ReaderSheetDensityMetrics =
     ReaderSheetDensityMetrics(
         appearanceRowVerticalPaddingDp = 6,
-        chapterRowVerticalPaddingDp = 8,
+        chapterRowVerticalPaddingDp = 6,
         sasayakiRowVerticalPaddingDp = 6,
         sasayakiSliderVerticalPaddingDp = 6,
     )

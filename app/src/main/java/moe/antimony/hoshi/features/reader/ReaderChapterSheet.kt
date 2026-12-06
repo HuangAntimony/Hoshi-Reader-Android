@@ -1,25 +1,25 @@
 package moe.antimony.hoshi.features.reader
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,11 +30,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -146,41 +148,41 @@ internal fun ReaderChapterListRow(
     pageIndex: ReaderPageIndex? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    val count = row.characterStart
+    val shape = if (isCurrent) shapes.selectedShape else shapes.shape
+    val titleColor = if (isCurrent) colors.onSecondaryContainer else colors.onSurface
     val verticalPadding = readerSheetDensityMetrics().chapterRowVerticalPaddingDp.dp
-    SegmentedListItem(
-        selected = isCurrent,
-        onClick = onClick,
-        shapes = shapes,
-        modifier = Modifier.hoshiContainerOutline(if (isCurrent) shapes.selectedShape else shapes.shape),
-        colors = ListItemDefaults.segmentedColors(
-            containerColor = hoshiSurfaces.group,
-            selectedContainerColor = colors.secondaryContainer,
-            selectedContentColor = colors.onSecondaryContainer,
-            selectedLeadingContentColor = colors.onSecondaryContainer,
-            selectedTrailingContentColor = colors.onSecondaryContainer,
-        ),
-        contentPadding = PaddingValues(
-            start = (16 + row.depth.coerceAtMost(4) * 12).dp,
-            end = 16.dp,
-            top = verticalPadding,
-            bottom = verticalPadding,
-        ),
-        trailingContent = if (count != null) {
-            {
-                Text(
-                    text = pageIndex?.pageAt(count, row.spineIndex, preferSpineStart = true)?.toString()
-                        ?: progressDisplay.countText(count),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
-        } else null,
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (isCurrent) colors.secondaryContainer else hoshiSurfaces.group)
+            .hoshiContainerOutline(shape)
+            .selectable(selected = isCurrent, role = Role.RadioButton, onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(
+                start = (16 + row.depth.coerceAtMost(4) * 12).dp,
+                end = 16.dp,
+                top = verticalPadding,
+                bottom = verticalPadding,
+            ),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = row.label.ifBlank { stringResource(R.string.reader_untitled_chapter) },
+            modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyLarge,
-            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+            color = titleColor,
+            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
         )
+        row.characterStart?.let { count ->
+            Text(
+                text = pageIndex?.pageAt(count, row.spineIndex, preferSpineStart = true)?.toString()
+                    ?: progressDisplay.countText(count),
+                style = MaterialTheme.typography.labelLarge,
+                color = if (isCurrent) titleColor else colors.onSurfaceVariant,
+            )
+        }
     }
 }
 

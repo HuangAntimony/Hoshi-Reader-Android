@@ -8,7 +8,7 @@ class ReaderSheetDensityTest {
     fun readerSheetRowsUseCompactVerticalMetrics() {
         val metrics = readerSheetDensityMetrics()
 
-        assertEquals(8, metrics.chapterRowVerticalPaddingDp)
+        assertEquals(6, metrics.chapterRowVerticalPaddingDp)
         assertEquals(6, metrics.appearanceRowVerticalPaddingDp)
         assertEquals(6, metrics.sasayakiRowVerticalPaddingDp)
     }
