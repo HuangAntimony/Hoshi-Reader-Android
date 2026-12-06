@@ -235,7 +235,7 @@ class AnkiConnectBackendTest {
     @Test
     fun addNoteStoresMediaAndCanSync() {
         val transport = FakeAnkiConnectTransport(
-            """{"result":null,"error":null}""",
+            """{"result":"hoshi_dict_image.png","error":null}""",
             """{"result":123,"error":null}""",
             """{"result":null,"error":null}""",
         )
@@ -280,6 +280,16 @@ class AnkiConnectBackendTest {
         assertEquals(listOf("hoshi", "reader"), addNote.getValue("tags").jsonArray.map { tag ->
             tag.jsonPrimitive.content
         })
+    }
+
+    @Test
+    fun mediaUploadNeedsAnAcknowledgementOfTheReferencedFilename() {
+        for (result in listOf("null", "\"different.mp3\"")) {
+            val backend = AnkiConnectBackend("https://anki.example.com",
+                FakeAnkiConnectTransport("""{"result":$result,"error":null}"""))
+            val error = runCatching { backend.addMediaFromBytes(byteArrayOf(1), "audio.mp3", "audio/mpeg") }.exceptionOrNull()
+            assertTrue(error is java.io.IOException)
+        }
     }
 
     @Test

@@ -24,6 +24,7 @@ import moe.antimony.hoshi.features.bookshelf.BookCoverFetcher
 import moe.antimony.hoshi.features.bookshelf.BookCoverKeyer
 import moe.antimony.hoshi.features.bookshelf.BookCoverThumbnailStore
 import moe.antimony.hoshi.features.sync.GoogleDriveSyncLifecycle
+import moe.antimony.hoshi.features.anki.AnkiQueueLifecycle
 import moe.antimony.hoshi.features.diagnostics.installCrashDiagnostics
 import moe.antimony.hoshi.features.diagnostics.NonfatalDiagnosticsLogger
 import moe.antimony.hoshi.features.diagnostics.WebViewDebuggingSettings
@@ -44,6 +45,7 @@ class HoshiApplication : Application(), Configuration.Provider, SingletonImageLo
     @Inject internal lateinit var updateDownloadStore: UpdateDownloadStore
     @Inject internal lateinit var updateScheduler: Lazy<UpdateScheduler>
     @Inject internal lateinit var googleDriveSyncLifecycle: Lazy<GoogleDriveSyncLifecycle>
+    @Inject internal lateinit var ankiQueueLifecycle: Lazy<AnkiQueueLifecycle>
     @Inject internal lateinit var workerFactory: HiltWorkerFactory
     @Inject @IoDispatcher internal lateinit var ioDispatcher: CoroutineDispatcher
     @Inject internal lateinit var bookRepository: Lazy<BookRepository>
@@ -67,6 +69,7 @@ class HoshiApplication : Application(), Configuration.Provider, SingletonImageLo
         updateScheduler.get().sync()
         dictionaryAutoUpdateScheduler.get().registerProcessForegroundChecks()
         googleDriveSyncLifecycle.get().register()
+        ankiQueueLifecycle.get().register()
     }
 
     override fun newImageLoader(context: Context): ImageLoader =

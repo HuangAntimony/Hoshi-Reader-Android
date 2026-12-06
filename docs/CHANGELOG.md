@@ -7,6 +7,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Added
 
+- Create AnkiConnect cards while the server is offline, then send or remove them from **Settings → Anki → Waiting to Send**.
 - Choose **Grid**, **List**, or **Spines** in **Library view**, and swipe across spines to preview covers.
 - Browse automatically grouped **Series** that follow your library sort, with recognized volume numbers shown on book spines.
 - Find and name series with keyboard language hints from your profile, edit volume labels, assign several books to a series at once, and remove series while keeping their books.
@@ -18,6 +19,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Changed
 
+- Open AnkiConnect connection settings directly from **Settings → Anki**.
 - In continuous mode, you can scroll and select text across chapters, and the page stays still when you swipe past either end of the book. ([#110](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/110), [#185](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/185))
 - Drag a slider to set the font size or page margins, or use + and − to adjust them one step at a time.
 - When you tap a word in the reader, the first dictionary definition appears while the rest of the entry loads, and tapping another word while the popup is open switches to it sooner.

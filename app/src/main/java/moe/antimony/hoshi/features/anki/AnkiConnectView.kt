@@ -18,8 +18,6 @@ import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ReportProblem
 import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
-import moe.antimony.hoshi.ui.HoshiDropdownMenu as DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -142,7 +140,7 @@ fun AnkiConnectView(
     SettingsDetailScaffold(
         state = uiState.settingsPageState,
         onRetry = viewModel::retrySettings,
-        title = stringResource(R.string.anki_connect_use),
+        title = stringResource(R.string.anki_connect_title),
         onClose = onClose,
         modifier = modifier,
     ) { innerPadding, uiState ->
@@ -287,17 +285,6 @@ fun AnkiConnectView(
                 }
                 item {
                     AnkiConnectCard {
-                        AnkiConnectDuplicateScopeRow(
-                            scope = uiState.settings.duplicateScope,
-                            onSelect = viewModel::updateDuplicateScope,
-                        )
-                        HorizontalDivider()
-                        AnkiConnectSwitchRow(
-                            label = stringResource(R.string.anki_connect_check_all_models),
-                            checked = uiState.settings.checkDuplicatesAcrossAllModels,
-                            onCheckedChange = viewModel::updateCheckDuplicatesAcrossAllModels,
-                        )
-                        HorizontalDivider()
                         AnkiConnectSwitchRow(
                             label = stringResource(R.string.anki_connect_force_sync),
                             checked = uiState.settings.ankiConnectForceSync,
@@ -340,34 +327,5 @@ private fun AnkiConnectSwitchRow(
         colors = ListItemDefaults.colors(containerColor = hoshiSurfaces.group),
         headlineContent = { Text(label) },
         trailingContent = { Switch(checked = checked, onCheckedChange = onCheckedChange) },
-    )
-}
-
-@Composable
-private fun AnkiConnectDuplicateScopeRow(
-    scope: AnkiDuplicateScope,
-    onSelect: (AnkiDuplicateScope) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    ListItem(
-        colors = ListItemDefaults.colors(containerColor = hoshiSurfaces.group),
-        headlineContent = { Text(stringResource(R.string.anki_connect_duplicate_scope)) },
-        supportingContent = { Text(stringResource(scope.labelRes)) },
-        trailingContent = {
-            TextButton(onClick = { expanded = true }) {
-                Text(stringResource(R.string.action_choose))
-            }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                AnkiDuplicateScope.entries.forEach { item ->
-                    DropdownMenuItem(
-                        text = { Text(stringResource(item.labelRes)) },
-                        onClick = {
-                            expanded = false
-                            onSelect(item)
-                        },
-                    )
-                }
-            }
-        },
     )
 }

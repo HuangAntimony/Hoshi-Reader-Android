@@ -316,6 +316,10 @@ internal object LookupPopupHtml {
                                 window.setHoshiPopupTheme(message);
                                 return;
                             }
+                            if (message.type === 'refreshAnkiDuplicates') {
+                                if (window.popupId) window.refreshVisibleAnkiDuplicates?.();
+                                return;
+                            }
                             if (message.type === 'reply') {
                                 if (window.popupId && message.popupId === window.popupId) {
                                     window.HoshiAndroidPopup.resolveMessage(message.id, message.body);

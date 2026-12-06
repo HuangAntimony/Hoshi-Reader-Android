@@ -53,6 +53,7 @@ import moe.antimony.hoshi.features.audio.withLocalizedSourceNames
 import moe.antimony.hoshi.features.audio.AudioSettingsRepository
 import moe.antimony.hoshi.features.audio.WordAudioPlayer
 import moe.antimony.hoshi.features.anki.AnkiViewModel
+import moe.antimony.hoshi.features.anki.withAnkiMiningContext
 import moe.antimony.hoshi.features.anki.AnkiOperationErrorDialog
 import moe.antimony.hoshi.features.anki.AnkiMiningContext
 import moe.antimony.hoshi.features.reader.ReaderLookupPopupBridgeCallbackHolder
@@ -60,7 +61,8 @@ import moe.antimony.hoshi.features.reader.nextLookupPopupResultKey
 import moe.antimony.hoshi.features.reader.ReaderLookupPopupBridgeCallbacks
 import moe.antimony.hoshi.features.reader.ReaderLookupPopupBridgeMessage
 import moe.antimony.hoshi.features.reader.ReaderLookupPopupFramePayload
-import moe.antimony.hoshi.features.reader.readerPopupBooleanMapJson
+import moe.antimony.hoshi.features.reader.RefreshAnkiPopupDuplicates
+import moe.antimony.hoshi.features.reader.readerPopupAnkiDuplicatesJson
 import moe.antimony.hoshi.features.reader.ReaderLookupPopupIframeSync
 import moe.antimony.hoshi.features.reader.ReaderLookupPopupResourceHandler
 import moe.antimony.hoshi.features.reader.ReaderLookupPopupViewport
@@ -184,6 +186,7 @@ private fun ProcessTextLookupOverlay(
     }
     val ankiViewModel: AnkiViewModel = hiltViewModel()
     val ankiUiState by ankiViewModel.uiState.collectAsStateWithLifecycle()
+    RefreshAnkiPopupDuplicates(iframeHostWebView, ankiViewModel, ankiUiState.popupSettings.useAnkiConnect)
     val assets = remember(context) { LookupPopupAssets.load(context) }
     val fontLibraryState by dependencies.readerFontManager.libraryState.collectAsStateWithLifecycle()
     val fontFaceCss = remember(dependencies.readerFontManager, fontLibraryState.revision) {
@@ -408,8 +411,9 @@ private fun ProcessTextLookupOverlay(
                 }
                 is ReaderLookupPopupBridgeMessage.DuplicateCheck -> {
                     val messageId = message.messageId ?: return
-                    ankiViewModel.duplicateStatesAsync(message.valuesByHandlebar) { states ->
-                        replyIframeMessage(message.popupId, messageId, readerPopupBooleanMapJson(states))
+                    val miningContext = popupById(message.popupId)?.state?.ankiContext ?: return
+                    ankiViewModel.duplicateStatesAsync(message.valuesByHandlebar.withAnkiMiningContext(miningContext)) { states ->
+                        replyIframeMessage(message.popupId, messageId, readerPopupAnkiDuplicatesJson(states))
                     }
                 }
                 is ReaderLookupPopupBridgeMessage.ShowNotes -> {

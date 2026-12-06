@@ -224,6 +224,9 @@ data class AnkiPopupFormat(
     val isValid: Boolean,
 )
 
+@Serializable
+internal data class AnkiDuplicateState(val isDuplicate: Boolean, val hasRemoteNote: Boolean)
+
 data class AnkiPopupSettings(
     val isConfigured: Boolean = false,
     val formats: List<AnkiPopupFormat> = emptyList(),
@@ -322,6 +325,16 @@ data class AnkiMiningContext(
     val sentenceAudioSuppressed: Boolean = false,
     val sentenceOffset: Int? = null,
 )
+
+internal fun Map<String, String>.withAnkiMiningContext(context: AnkiMiningContext): Map<String, String> =
+    this + mapOf(
+        "{sentence}" to AnkiHandlebarRenderer.render(
+            "{sentence}",
+            AnkiMiningPayload(expression = get("{expression}").orEmpty(), matched = get("{sentence}").orEmpty()),
+            context,
+        ),
+        "{document-title}" to context.documentTitle.orEmpty(),
+    )
 
 internal data class AnkiTermDictionary(
     val name: String,

@@ -2005,14 +2005,14 @@ function duplicateValuesForEntry(entry) {
         '{reading}': entry?.reading || '',
         '{furigana-plain}': constructFuriganaPlain(entry?.expression || '', entry?.reading || ''),
         '{popup-selection-text}': getPopupSelectionText(),
-        '{sentence}': entry?.matched || entry?.expression || ''
+        '{sentence}': entry?.matched || ''
     };
 }
 
 function duplicateStateForFormat(states, formatId) {
-    return states && Object.prototype.hasOwnProperty.call(states, formatId)
-        ? Boolean(states[formatId])
-        : null;
+    const state = states?.[formatId];
+    if (typeof state === 'boolean') return state;
+    return typeof state?.isDuplicate === 'boolean' ? state.isDuplicate : null;
 }
 
 async function mineEntryAtIndex(entryIndex, formatId, buttonsContainer = null) {
@@ -2128,12 +2128,16 @@ function syncShowNotesButton(container, entryIndex, format, visible) {
 async function refreshAnkiDuplicateStates(entryIndex, buttonsContainer, entry = window.lookupEntries?.[entryIndex]) {
     const formats = Array.isArray(window.ankiFormats) ? window.ankiFormats : [];
     if (!entry) return false;
+    if (formats.length === 0) return false;
+    const request = {};
+    ankiDuplicateRequests.set(buttonsContainer, request);
     let states;
     try {
         states = await webkit.messageHandlers.duplicateCheck.postMessage(duplicateValuesForEntry(entry));
     } catch {
         states = null;
     }
+    if (ankiDuplicateRequests.get(buttonsContainer) !== request) return false;
     formats.forEach((format) => {
         const mineSlot = buttonSlotInContainer(buttonsContainer, 'mine', entryIndex, format.id);
         const isDuplicate = duplicateStateForFormat(states, format.id);
@@ -2154,10 +2158,19 @@ async function refreshAnkiDuplicateStates(entryIndex, buttonsContainer, entry = 
             buttonsContainer,
             entryIndex,
             format,
-            Boolean(isDuplicate && !window.disableShowNotes),
+            Boolean(isDuplicate && (states[format.id]?.hasRemoteNote ?? isDuplicate) && !window.disableShowNotes),
         );
     });
     return states !== null;
+}
+
+const ankiDuplicateRequests = new WeakMap();
+
+function refreshVisibleAnkiDuplicates() {
+    for (const container of document.querySelectorAll('.header-buttons')) {
+        const button = container.querySelector('.button-slot[data-kind="mine"]');
+        if (button) refreshAnkiDuplicateStates(Number(button.dataset.entryIndex), container);
+    }
 }
 
 function createEntryHeader(entry, idx) {

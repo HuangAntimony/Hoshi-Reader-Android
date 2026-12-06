@@ -4,7 +4,14 @@ import androidx.annotation.StringRes
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.diagnosticMessage
 
-interface AnkiBackend {
+interface AnkiNoteMedia {
+    fun addMediaFromUri(uriString: String, preferredName: String, mimeType: String): String?
+    fun addMediaFromBytes(bytes: ByteArray, preferredName: String, mimeType: String): String? = null
+    suspend fun addCoverFromBytes(bytes: ByteArray, preferredName: String, mimeType: String): String? =
+        addMediaFromBytes(bytes, preferredName, mimeType)
+}
+
+interface AnkiBackend : AnkiNoteMedia {
     fun checkAvailability(): Boolean = isAvailable()
     fun isAvailable(): Boolean
     fun fetchDecks(): List<AnkiDeck>
@@ -25,10 +32,6 @@ interface AnkiBackend {
         duplicateScope: AnkiDuplicateScope,
         checkDuplicatesAcrossAllModels: Boolean,
     ): Boolean
-    fun addMediaFromUri(uriString: String, preferredName: String, mimeType: String): String?
-    fun addMediaFromBytes(bytes: ByteArray, preferredName: String, mimeType: String): String? = null
-    suspend fun addCoverFromBytes(bytes: ByteArray, preferredName: String, mimeType: String): String? =
-        addMediaFromBytes(bytes, preferredName, mimeType)
     fun openNotes(
         deck: AnkiDeck,
         noteType: AnkiNoteType,

@@ -35,7 +35,7 @@ Names without an extension are searchable types, not necessarily filenames.
 | Dictionary UI, updates | `features/dictionary/`, `DictionaryMutationCoordinator` | Retained search session, profile configuration and serialized mutations |
 | Lookup submission history | `features/dictionary/DictionaryLookupHistoryRepository.kt` | Global persistent original submissions from Dictionary and external lookup entry points |
 | Word audio | `features/audio/LocalAudioRepository.kt`, `LocalAudioSettingsViewModel.kt`, `LocalAudioNativeDatabase.kt`, `features/audio/RemoteWordAudioRepository.kt`, `AudioRequestHandler` | Copy/link binding, reusable read-only SQLite session and ordered candidates shared by playback and Anki |
-| Anki cards and media | `features/anki/AnkiRepository.kt`, `features/anki/AnkiBackend.kt` | Backend selection, formats, duplicate checks and export |
+| Anki cards and media | `features/anki/AnkiRepository.kt`, `features/anki/AnkiBackend.kt` | Backend selection, formats, duplicate checks, export and the durable AnkiConnect queue |
 | Hoshi/TTU Drive sync | `features/sync/GoogleDriveSyncManager.kt`, `features/sync/GoogleDriveSyncHandler.kt`, `features/sync/GoogleDriveFileTransfer.kt`, `features/sync/TtuSyncManager.kt`, `SyncStorage` | Provider protocols, state merge and background synchronization |
 | Backup, cleanup, cover publishing | `features/backup/`, `features/storage/`, `features/wallpaper/` | Repository-owned archive/cleanup operations and platform output targets |
 | Reading media cards | `features/playback/ReadingMediaMetadata.kt`, `ReadingMediaArtworkRepository`, `ReadingMediaArtwork` | Shared title/sentence metadata and playback-owned artwork loading through the book-cover thumbnail store |
@@ -782,8 +782,20 @@ and copying an asset snapshot creates independent template caches.
   Sasayaki clips use request-owned temporary files released after mining.
 - Anki word audio is loaded before the repository's write lock. HTTP downloads
   have four-second connection and read timeouts, a 15-second total timeout,
-  and follow the caller's cancellation. The lock covers shared media writes,
-  uploads and note creation. Optional synchronization runs after release.
+  and follow the caller's cancellation. The direct Android client lock covers
+  shared media writes and note creation. Optional synchronization runs after release.
+- AnkiConnect mines from cached catalog metadata and one profile settings snapshot.
+  `AnkiConnectQueue` publishes each note and its referenced media atomically in
+  the app's private no-backup directory. Its destination is the profile ID and
+  validated endpoint fingerprint. API keys come from current settings. Changing
+  backend or address invalidates catalog bindings and leaves queued destinations intact.
+- `AnkiQueueLifecycle` drives one serialized `AnkiRepository` sender while the
+  process is foregrounded. The sender rechecks the destination before each
+  upload and add, commits confirmed sends and explicit duplicates locally,
+  and retains media when a note is rejected or its outcome is unknown. An
+  unconfirmed add is retried in a later pass. Popup duplicate results merge the
+  pending and remote checks, and browsing is offered only for remote matches.
+  AnkiConnect settings and its queue have separate Settings-stack routes under Anki.
 - `DictionarySearchSession` retains search/popup navigation history across tabs.
   Successful book opening resets it before book-profile activation; failed opening
   leaves it. The shared search field’s inner clear action refocuses the input and preserves

@@ -657,6 +657,12 @@
         record?.iframe.contentWindow?.postMessage({ type: 'reply', popupId, id, body }, ORIGIN);
     }
 
+    function refreshAnkiDuplicates() {
+        for (const record of frames.values()) {
+            record.iframe.contentWindow?.postMessage({ type: 'refreshAnkiDuplicates' }, ORIGIN);
+        }
+    }
+
     function highlightSelection(popupId, count) {
         const record = frames.get(popupId);
         record?.iframe.contentWindow?.postMessage({ type: 'highlightSelection', count }, ORIGIN);
@@ -859,6 +865,7 @@
     window.hoshiReaderPopupHost = {
         renderStack,
         resolveMessage,
+        refreshAnkiDuplicates,
         highlightSelection,
         navigateBack,
         navigateForward,

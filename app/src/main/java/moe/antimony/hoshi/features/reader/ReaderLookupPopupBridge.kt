@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import kotlinx.serialization.Serializable
@@ -18,6 +20,8 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import moe.antimony.hoshi.features.audio.AudioPlaybackMode
+import moe.antimony.hoshi.features.anki.AnkiDuplicateState
+import moe.antimony.hoshi.features.anki.AnkiViewModel
 import moe.antimony.hoshi.features.audio.AudioRequestHandler
 import moe.antimony.hoshi.features.dictionary.DictionaryImageRequestHandler
 import moe.antimony.hoshi.features.dictionary.LookupPopupAssets
@@ -516,8 +520,19 @@ private val lookupResultSequence = AtomicLong()
 
 internal fun nextLookupPopupResultKey(): String = lookupResultSequence.incrementAndGet().toString()
 
-internal fun readerPopupBooleanMapJson(values: Map<String, Boolean>): String =
+internal fun readerPopupAnkiDuplicatesJson(values: Map<String, AnkiDuplicateState>): String =
     readerPopupJson.encodeToString(values)
+
+@Composable
+internal fun RefreshAnkiPopupDuplicates(webView: WebView?, viewModel: AnkiViewModel, enabled: Boolean) {
+    LaunchedEffect(webView, viewModel, enabled) {
+        if (webView != null && enabled) {
+            viewModel.popupDuplicateChanges().collect {
+                webView.evaluateJavascript("window.hoshiReaderPopupHost?.refreshAnkiDuplicates()", null)
+            }
+        }
+    }
+}
 
 private const val PopupIframeUrl = "https://appassets.androidplatform.net/popup/iframe.html"
 

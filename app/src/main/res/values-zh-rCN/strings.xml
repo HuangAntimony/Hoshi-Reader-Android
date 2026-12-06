@@ -664,6 +664,15 @@
     <string name="anki_duplicate_scope_collection">全库</string>
     <string name="anki_duplicate_scope_deck" comment="Duplicate scope label, intentionally matching Anki deck selector label.">牌组</string>
     <string name="anki_duplicate_scope_deck_root">牌组根级</string>
+    <string name="anki_connect_title">AnkiConnect</string>
+    <string name="anki_queue_waiting">等待发送</string>
+    <string name="anki_queue_title">待发卡片</string>
+    <string name="anki_queue_empty">没有待发卡片</string>
+    <string name="anki_queue_send_now">立即发送</string>
+    <string name="anki_queue_remove">移除卡片</string>
+    <string name="anki_queue_remove_title">从队列中移除“%1$s”？</string>
+    <string name="anki_queue_paused">等待重新连接原 AnkiConnect 地址。</string>
+    <string name="anki_queue_unconfirmed">AnkiConnect 未确认卡片是否已添加。Hoshi 会重试。</string>
     <string name="anki_connect_address">地址</string>
     <string name="anki_connect_url">AnkiConnect URL</string>
     <string name="anki_connect_api_key">API 密钥（可选）</string>
@@ -677,9 +686,7 @@
     <string name="anki_connect_connected" comment="AnkiConnect connection state, intentionally matching sync connection state.">已连接</string>
     <string name="anki_connect_not_connected" comment="AnkiConnect connection state, intentionally matching sync connection state.">未连接</string>
     <string name="anki_connect_connecting">正在连接</string>
-    <string name="anki_connect_check_all_models">检查所有模板</string>
     <string name="anki_connect_force_sync">添加卡片后强制同步</string>
-    <string name="anki_connect_duplicate_scope">重复范围</string>
     <string name="anki_fetch_configure_failed">无法配置 Anki。</string>
     <string name="anki_fetch_api_unavailable">%1$s 不可用。请安装 %1$s 后重试。</string>
     <string name="anki_fetch_permission_denied">%1$s 数据库访问被拒绝。请授予权限后再获取牌组和笔记类型。</string>

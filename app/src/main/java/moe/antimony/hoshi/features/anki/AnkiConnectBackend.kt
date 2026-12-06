@@ -25,6 +25,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 fun interface AnkiConnectTransport {
@@ -33,16 +34,19 @@ fun interface AnkiConnectTransport {
 
 class HttpAnkiConnectTransport : AnkiConnectTransport {
     override fun post(url: String, body: String, timeoutMillis: Int): String {
+        val bytes = body.toByteArray(Charsets.UTF_8)
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
+            instanceFollowRedirects = false
             connectTimeout = timeoutMillis
             readTimeout = timeoutMillis
             doOutput = true
+            setFixedLengthStreamingMode(bytes.size)
             setRequestProperty("Content-Type", "application/json")
         }
         return try {
             connection.outputStream.use { output ->
-                output.write(body.toByteArray(Charsets.UTF_8))
+                output.write(bytes)
             }
             val stream = if (connection.responseCode in 200..299) {
                 connection.inputStream
@@ -175,13 +179,13 @@ class AnkiConnectBackend(
                 )
             }
         }
-        request(
+        val result = request(
             "addNote",
             buildJsonObject {
                 put("note", noteWithTags)
             },
         )
-        return true
+        return (result as? JsonPrimitive)?.longOrNull?.let { it > 0 } == true
     }
 
     override fun addMediaFromUri(uriString: String, preferredName: String, mimeType: String): String? = null
@@ -189,7 +193,7 @@ class AnkiConnectBackend(
     override fun addMediaFromBytes(bytes: ByteArray, preferredName: String, mimeType: String): String? {
         val filename = ankiConnectMediaFilename(preferredName)
         storeMediaFile(filename, bytes)
-        return mediaReference(filename, mimeType)
+        return ankiConnectMediaReference(filename, mimeType)
     }
 
     override suspend fun addCoverFromBytes(bytes: ByteArray, preferredName: String, mimeType: String): String? {
@@ -198,27 +202,21 @@ class AnkiConnectBackend(
         val alreadyStored = hasStoredMedia(filename)
         coroutineContext.ensureActive()
         if (!alreadyStored) storeMediaFile(filename, bytes)
-        return mediaReference(filename, mimeType)
+        return ankiConnectMediaReference(filename, mimeType)
     }
 
     private fun storeMediaFile(filename: String, bytes: ByteArray) {
-        request(
+        val result = request(
             "storeMediaFile",
             buildJsonObject {
                 put("filename", filename)
                 put("data", Base64.getEncoder().encodeToString(bytes))
             },
         )
+        if (result != JsonPrimitive(filename)) throw IOException("AnkiConnect did not confirm the media filename")
     }
 
-    private fun mediaReference(filename: String, mimeType: String): String =
-        when {
-            mimeType.startsWith("audio/") -> "[sound:$filename]"
-            mimeType.startsWith("image/") -> """<img src="$filename">"""
-            else -> filename
-        }
-
-    private fun hasStoredMedia(filename: String): Boolean = try {
+    internal fun hasStoredMedia(filename: String): Boolean = try {
         JsonPrimitive(filename) in requestArray(
             "getMediaFilesNames",
             buildJsonObject { put("pattern", filename) },
@@ -332,7 +330,7 @@ class AnkiConnectBackend(
             val diagnostic = error.diagnosticMessage()
             val safe = diagnostic.withoutAnkiKey(apiKey)
             if (safe == diagnostic) throw error
-            throw AnkiConnectRequestException(safe).apply { stackTrace = error.stackTrace }
+            throw IOException(safe).apply { stackTrace = error.stackTrace }
         }
     }
 
@@ -356,7 +354,11 @@ class AnkiConnectBackend(
     }
 }
 
-private class AnkiConnectRequestException(message: String) : RuntimeException(message)
+internal class AnkiConnectRequestException(message: String) : RuntimeException(message) {
+    val isDuplicateRejection: Boolean
+        get() = message.equals("cannot create note because it is a duplicate", ignoreCase = true) ||
+            message.equals("duplicate", ignoreCase = true)
+}
 
 internal fun ankiConnectStableId(namespace: String, value: String): Long {
     val digest = MessageDigest.getInstance("SHA-256")
@@ -371,10 +373,17 @@ internal fun ankiConnectStableId(namespace: String, value: String): Long {
 private fun JsonArray.strings(): List<String> =
     map { it.jsonPrimitive.contentOrNull.orEmpty() }
 
-private fun ankiConnectMediaFilename(preferredName: String): String =
+internal fun ankiConnectMediaFilename(preferredName: String): String =
     preferredName
         .substringAfterLast('/')
         .substringAfterLast('\\')
         .ifBlank { "hoshi_media" }
 
 private fun String.withoutAnkiKey(key: String): String = if (key.isEmpty()) this else replace(key, "***")
+
+internal fun ankiConnectMediaReference(filename: String, mimeType: String): String =
+    when {
+        mimeType.startsWith("audio/") -> "[sound:$filename]"
+        mimeType.startsWith("image/") -> """<img src="$filename">"""
+        else -> filename
+    }

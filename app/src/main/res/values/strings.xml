@@ -666,6 +666,15 @@
     <string name="anki_duplicate_scope_collection">Collection</string>
     <string name="anki_duplicate_scope_deck" comment="Duplicate scope label, intentionally matching Anki deck selector label.">Deck</string>
     <string name="anki_duplicate_scope_deck_root">Deck Root</string>
+    <string name="anki_connect_title">AnkiConnect</string>
+    <string name="anki_queue_waiting">Waiting to Send</string>
+    <string name="anki_queue_title">Queued Cards</string>
+    <string name="anki_queue_empty">No Queued Cards</string>
+    <string name="anki_queue_send_now">Send Now</string>
+    <string name="anki_queue_remove">Remove Card</string>
+    <string name="anki_queue_remove_title">Remove “%1$s” from the queue?</string>
+    <string name="anki_queue_paused">Waiting for the original AnkiConnect address.</string>
+    <string name="anki_queue_unconfirmed">AnkiConnect did not confirm whether the card was added. Hoshi will retry.</string>
     <string name="anki_connect_address">Address</string>
     <string name="anki_connect_url">AnkiConnect URL</string>
     <string name="anki_connect_api_key">API Key (optional)</string>
@@ -679,9 +688,7 @@
     <string name="anki_connect_connected" comment="AnkiConnect connection state, intentionally matching sync connection state.">Connected</string>
     <string name="anki_connect_not_connected" comment="AnkiConnect connection state, intentionally matching sync connection state.">Not connected</string>
     <string name="anki_connect_connecting">Connecting</string>
-    <string name="anki_connect_check_all_models">Check All Models</string>
     <string name="anki_connect_force_sync">Force Sync on adding card</string>
-    <string name="anki_connect_duplicate_scope">Duplicate Scope</string>
     <string name="anki_fetch_configure_failed">Unable to configure Anki.</string>
     <string name="anki_fetch_api_unavailable">%1$s is unavailable. Install %1$s, then try again.</string>
     <string name="anki_fetch_permission_denied">%1$s database access was denied. Grant the permission to fetch decks and note types.</string>

@@ -68,12 +68,14 @@ import moe.antimony.hoshi.features.audio.AudioSettings
 import moe.antimony.hoshi.features.audio.withLocalizedSourceNames
 import moe.antimony.hoshi.features.audio.WordAudioPlayer
 import moe.antimony.hoshi.features.anki.AnkiViewModel
+import moe.antimony.hoshi.features.anki.withAnkiMiningContext
 import moe.antimony.hoshi.features.anki.AnkiOperationErrorDialog
 import moe.antimony.hoshi.features.reader.ReaderLookupPopupBridgeCallbackHolder
 import moe.antimony.hoshi.features.reader.nextLookupPopupResultKey
 import moe.antimony.hoshi.features.reader.ReaderLookupPopupBridgeCallbacks
 import moe.antimony.hoshi.features.reader.ReaderLookupPopupBridgeMessage
-import moe.antimony.hoshi.features.reader.readerPopupBooleanMapJson
+import moe.antimony.hoshi.features.reader.RefreshAnkiPopupDuplicates
+import moe.antimony.hoshi.features.reader.readerPopupAnkiDuplicatesJson
 import moe.antimony.hoshi.features.reader.ReaderLookupPopupFramePayload
 import moe.antimony.hoshi.features.reader.ReaderLookupPopupIframeSync
 import moe.antimony.hoshi.features.reader.ReaderLookupPopupResourceHandler
@@ -171,6 +173,7 @@ internal fun DictionarySearchView(
     var rootIframeAtTop by session.rootAtTop
     var childHistories by session.childHistories
     val iframeHostWebView = session.webView
+    RefreshAnkiPopupDuplicates(iframeHostWebView, ankiViewModel, ankiUiState.popupSettings.useAnkiConnect && isActive)
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
     var searchBarBottomDp by remember { mutableStateOf(0.0) }
     var pullDistancePx by remember(session, session.rendererVersion) { mutableFloatStateOf(0f) }
@@ -471,8 +474,13 @@ internal fun DictionarySearchView(
             }
             is ReaderLookupPopupBridgeMessage.DuplicateCheck -> {
                 val messageId = message.messageId ?: return
-                ankiViewModel.duplicateStatesAsync(message.valuesByHandlebar) { states ->
-                    replyIframeMessage(message.popupId, messageId, readerPopupBooleanMapJson(states))
+                val miningContext = if (message.popupId == DictionarySearchRootPopupId) {
+                    searchViewModel.rootMiningContext()
+                } else {
+                    popupById(message.popupId)?.state?.ankiContext ?: return
+                }
+                ankiViewModel.duplicateStatesAsync(message.valuesByHandlebar.withAnkiMiningContext(miningContext)) { states ->
+                    replyIframeMessage(message.popupId, messageId, readerPopupAnkiDuplicatesJson(states))
                 }
             }
             is ReaderLookupPopupBridgeMessage.ShowNotes -> {

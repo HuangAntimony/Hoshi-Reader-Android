@@ -13,7 +13,6 @@ import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Wallpaper
@@ -35,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import moe.antimony.hoshi.R
-import moe.antimony.hoshi.features.anki.AnkiConnectView
 import moe.antimony.hoshi.features.audio.AudioSettingsView
 import moe.antimony.hoshi.features.backup.BackupSettingsView
 import moe.antimony.hoshi.features.sasayaki.SasayakiSettingsView
@@ -68,13 +66,6 @@ fun AdvancedSettingsView(
         BackupSettingsView(
             onClose = { destination = null },
             onBooksRestored = onBooksRestored,
-            modifier = modifier,
-        )
-        return
-    }
-    if (destination == AdvancedDestination.AnkiConnect) {
-        AnkiConnectView(
-            onClose = { destination = null },
             modifier = modifier,
         )
         return
@@ -149,7 +140,6 @@ internal enum class AdvancedDestination {
     Tts,
     Backup,
     Syncing,
-    AnkiConnect,
     BookCoverWallpaper,
 }
 
@@ -158,7 +148,6 @@ internal enum class AdvancedSettingsIcon {
     Voice,
     Waveform,
     Cloud,
-    AnkiConnect,
     ExternalDrive,
     Wallpaper,
 }
@@ -197,11 +186,6 @@ internal fun advancedSettingsSections(): List<AdvancedSettingsSection> =
                     destination = AdvancedDestination.Syncing,
                     icon = AdvancedSettingsIcon.Cloud,
                 ),
-                AdvancedSettingsRow(
-                    titleRes = R.string.anki_connect_use,
-                    destination = AdvancedDestination.AnkiConnect,
-                    icon = AdvancedSettingsIcon.AnkiConnect,
-                ),
             ),
         ),
         AdvancedSettingsSection(
@@ -230,7 +214,6 @@ private fun AdvancedSettingsIcon.imageVector(): ImageVector =
         AdvancedSettingsIcon.Voice -> Icons.Rounded.RecordVoiceOver
         AdvancedSettingsIcon.Waveform -> Icons.Rounded.GraphicEq
         AdvancedSettingsIcon.Cloud -> Icons.Rounded.Cloud
-        AdvancedSettingsIcon.AnkiConnect -> Icons.Rounded.Link
         AdvancedSettingsIcon.ExternalDrive -> Icons.Rounded.Storage
         AdvancedSettingsIcon.Wallpaper -> Icons.Rounded.Wallpaper
     }

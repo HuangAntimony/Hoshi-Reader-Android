@@ -88,6 +88,7 @@ import moe.antimony.hoshi.features.audio.AudioSettings
 import moe.antimony.hoshi.features.audio.withLocalizedSourceNames
 import moe.antimony.hoshi.features.audio.WordAudioPlayer
 import moe.antimony.hoshi.features.anki.AnkiViewModel
+import moe.antimony.hoshi.features.anki.withAnkiMiningContext
 import moe.antimony.hoshi.features.anki.AnkiOperationErrorDialog
 import moe.antimony.hoshi.features.dictionary.DictionaryImageRequestHandler
 import moe.antimony.hoshi.features.dictionary.lookupOptions
@@ -398,6 +399,7 @@ fun ReaderWebView(
         readerLookupPopupIframeUrl(readerPopupIframeDocument.hashCode())
     }
     val readerPageRestoring = stateHolder.isWebViewRestoring
+    RefreshAnkiPopupDuplicates(webView, ankiViewModel, ankiUiState.popupSettings.useAnkiConnect && !readerPageRestoring)
     LaunchedEffect(webView, readerPopupIframeUrl, readerPageRestoring) {
         if (readerPageRestoring) return@LaunchedEffect
         webView?.evaluateJavascript(
@@ -1015,6 +1017,7 @@ fun ReaderWebView(
             is ReaderLookupPopupBridgeMessage.MineEntry -> {
                 val popup = popupById(message.popupId) ?: return
                 val messageId = message.messageId ?: return
+                val miningTarget = ankiViewModel.currentMiningTarget()
                 val needsSentence = ankiUiState.usesHandlebar(message.formatId, "{sentence-audio}")
                 val needsSasayaki = ankiUiState.usesHandlebar(message.formatId, "{sasayaki-audio}")
                 val linkedAudio = ttsAssociated
@@ -1048,7 +1051,7 @@ fun ReaderWebView(
                             sentenceAudioSuppressed = needsSentence && !linkedAudio && sentenceAudio == null,
                         )
                         ankiViewModel.minePreparedEntry(message.formatId, message.payloadJson, ankiContext,
-                            onWarning = { ankiSynchronizationWarning = it })
+                            onWarning = { ankiSynchronizationWarning = it }, expectedTarget = miningTarget)
                     } catch (error: CancellationException) { throw error }
                     catch (error: Exception) {
                         ankiOperationError = error
@@ -1060,8 +1063,9 @@ fun ReaderWebView(
                 }
             }
             is ReaderLookupPopupBridgeMessage.DuplicateCheck -> {
-                ankiViewModel.duplicateStatesAsync(message.valuesByHandlebar) { states ->
-                    replyReaderPopupMessage(message.popupId, message.messageId ?: return@duplicateStatesAsync, readerPopupBooleanMapJson(states))
+                val miningContext = popupById(message.popupId)?.state?.ankiContext ?: return
+                ankiViewModel.duplicateStatesAsync(message.valuesByHandlebar.withAnkiMiningContext(miningContext)) { states ->
+                    replyReaderPopupMessage(message.popupId, message.messageId ?: return@duplicateStatesAsync, readerPopupAnkiDuplicatesJson(states))
                 }
             }
             is ReaderLookupPopupBridgeMessage.ShowNotes -> {

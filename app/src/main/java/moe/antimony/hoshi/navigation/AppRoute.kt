@@ -50,6 +50,12 @@ sealed interface AppRoute : NavKey {
     data object AnkiAdvancedRoute : AppRoute
 
     @Serializable
+    data object AnkiConnectRoute : AppRoute
+
+    @Serializable
+    data object AnkiQueueRoute : AppRoute
+
+    @Serializable
     data object TtsSettingsRoute : AppRoute
 
     @Serializable

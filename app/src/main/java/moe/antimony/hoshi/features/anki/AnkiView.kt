@@ -94,11 +94,15 @@ fun AnkiView(
     onClose: () -> Unit,
     onOpenFormat: (String) -> Unit = {},
     onOpenAdvanced: () -> Unit = {},
+    onOpenConnect: () -> Unit = {},
+    onOpenQueue: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val viewModel: AnkiViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val queueViewModel: AnkiQueueViewModel = hiltViewModel()
+    val queueState by queueViewModel.state.collectAsStateWithLifecycle()
     val nextFormatName = stringResource(R.string.anki_format_default_name, uiState.settings.cardFormats.size + 1)
     var confirmFetch by remember(uiState.profileId, uiState.settings.connectionIdentity) { mutableStateOf(false) }
     var pendingDelete by remember(uiState.profileId) { mutableStateOf<AnkiFormatDeleteRequest?>(null) }
@@ -142,6 +146,9 @@ fun AnkiView(
         onClose = onClose,
         modifier = modifier,
     ) { innerPadding, uiState ->
+        val connectEnabled = uiState.settings.backendKind == AnkiBackendKind.AnkiConnect
+        val needsConnection = connectEnabled && !uiState.isAnkiConnectReachable
+        val queue = (queueState as? SettingsLoadState.Loaded)?.value?.takeIf { it.profileId == uiState.profileId }
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -156,13 +163,15 @@ fun AnkiView(
                             if (uiState.settings.backendKind == AnkiBackendKind.AnkiDroid) {
                                 AnkiClientSelector(uiState.settings.ankiDroidClient, viewModel::updateAnkiDroidClient)
                             } else {
-                                Text("AnkiConnect")
+                                Text(stringResource(R.string.anki_connect_title))
                             }
                         },
                         supportingContent = {
                             Column {
                                 Text(
-                                    uiState.errorMessage?.asString() ?: if (uiState.settings.backendKind == AnkiBackendKind.AnkiConnect) {
+                                    uiState.errorMessage?.asString() ?: if (needsConnection) {
+                                        uiState.ankiConnectMessage?.asString() ?: stringResource(R.string.anki_connect_not_connected)
+                                    } else if (connectEnabled) {
                                         stringResource(R.string.anki_fetch_decks_ankiconnect)
                                     } else {
                                         stringResource(R.string.anki_fetch_decks_ankidroid, uiState.settings.ankiDroidClient.displayName)
@@ -182,17 +191,46 @@ fun AnkiView(
                             }
                         },
                         trailingContent = {
-                            TextButton(onClick = { confirmFetch = true }, enabled = !uiState.isFetching && pendingPermission == null) {
-                                Text(
-                                    if (uiState.isFetching) {
-                                        stringResource(R.string.anki_fetching)
-                                    } else {
-                                        stringResource(R.string.action_fetch)
-                                    },
-                                )
+                            TextButton(
+                                onClick = { if (needsConnection) viewModel.pingAnkiConnect() else confirmFetch = true },
+                                enabled = !uiState.isFetching && !uiState.isConnectingAnkiConnect && pendingPermission == null,
+                            ) {
+                                Text(stringResource(when {
+                                    uiState.isFetching -> R.string.anki_fetching
+                                    uiState.isConnectingAnkiConnect -> R.string.anki_connect_connecting
+                                    needsConnection -> R.string.action_connect
+                                    else -> R.string.action_fetch
+                                }))
                             }
                         },
                     )
+                    AnkiDivider()
+                    ListItem(
+                        modifier = Modifier.clickable(onClick = onOpenConnect),
+                        colors = ListItemDefaults.colors(containerColor = hoshiSurfaces.group),
+                        headlineContent = { Text(stringResource(R.string.anki_connect_title)) },
+                        supportingContent = if (connectEnabled) {
+                            { Text(stringResource(if (uiState.isAnkiConnectReachable) R.string.anki_connect_connected else R.string.anki_connect_not_connected)) }
+                        } else null,
+                        trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
+                    )
+                }
+            }
+            if (!queue?.notes.isNullOrEmpty() || queueState is SettingsLoadState.Failed) {
+                item {
+                    AnkiCard {
+                        ListItem(
+                            modifier = Modifier.clickable(onClick = onOpenQueue),
+                            colors = ListItemDefaults.colors(containerColor = hoshiSurfaces.group),
+                            headlineContent = { Text(stringResource(R.string.anki_queue_waiting)) },
+                            trailingContent = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    queue?.notes?.size?.let { Text(it.toString()) }
+                                    Icon(Icons.Default.ChevronRight, contentDescription = null)
+                                }
+                            },
+                        )
+                    }
                 }
             }
             item {

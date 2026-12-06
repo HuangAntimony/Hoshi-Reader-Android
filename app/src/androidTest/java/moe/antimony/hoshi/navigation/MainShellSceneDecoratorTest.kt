@@ -108,6 +108,8 @@ class MainShellSceneDecoratorTest {
                     AppRoute.SyncSettingsRoute, AppRoute.SyncQueueRoute -> Text("Sync content")
                     AppRoute.TtsSettingsRoute, AppRoute.TtsVoiceSettingsRoute, AppRoute.TtsReplacementsSettingsRoute, AppRoute.TtsReadingSettingsRoute -> Text("TTS settings content")
                     AppRoute.AnkiAdvancedRoute -> Text("Anki advanced content")
+                    AppRoute.AnkiConnectRoute -> Text("AnkiConnect content")
+                    AppRoute.AnkiQueueRoute -> Text("Anki queue content")
                     is AppRoute.AnkiCardFormatRoute -> Text("Anki format content")
                 }
             }

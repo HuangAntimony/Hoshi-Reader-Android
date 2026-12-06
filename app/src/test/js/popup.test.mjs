@@ -1055,7 +1055,11 @@ test('audio candidate menu renders localized disabled empty state', async () => 
 
 test('duplicate refresh updates every format and creates or removes show-notes buttons', async () => {
     const setup = popupContext({
-        duplicateStates: { word: true, sentence: false, listening: true },
+        duplicateStates: {
+            word: { isDuplicate: true, hasRemoteNote: false },
+            sentence: { isDuplicate: false, hasRemoteNote: false },
+            listening: { isDuplicate: true, hasRemoteNote: true },
+        },
     });
     const { context } = setup;
     context.window.lookupEntries = [{ expression: '猫', reading: 'ねこ', matched: '猫' }];
@@ -1078,8 +1082,8 @@ test('duplicate refresh updates every format and creates or removes show-notes b
     const mineButtons = descendants(container).filter((button) => button.dataset.kind === 'mine');
     assert.deepEqual(mineButtons.map((button) => button.dataset.state), ['duplicate', 'default', 'duplicate']);
     assert.deepEqual(mineButtons.map((button) => button.disabled), [true, false, true]);
-    assert.equal(descendants(container).filter((button) => button.dataset.kind === 'notes' && !button.hidden).length, 2);
-    assert.deepEqual(notesButtons.map((button) => button.style.display), ['', 'none', '']);
+    assert.equal(descendants(container).filter((button) => button.dataset.kind === 'notes' && !button.hidden).length, 1);
+    assert.deepEqual(notesButtons.map((button) => button.style.display), ['none', 'none', '']);
     assert.match(mineButtons[2].style.properties.get('--button-icon-url'), /diamond_fill\.svg/);
 
     setup.setDuplicateStates({ word: false, sentence: false, listening: false });

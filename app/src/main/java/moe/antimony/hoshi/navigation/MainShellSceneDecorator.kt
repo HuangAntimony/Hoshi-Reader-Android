@@ -38,7 +38,7 @@ internal fun appRouteUsesMainShell(route: AppRoute): Boolean = when (route) {
     AppRoute.SyncSettingsRoute, AppRoute.SyncQueueRoute,
     is AppRoute.AnkiCardFormatRoute,
     AppRoute.TtsSettingsRoute, AppRoute.TtsVoiceSettingsRoute, AppRoute.TtsReplacementsSettingsRoute,
-    AppRoute.TtsReadingSettingsRoute, AppRoute.AnkiAdvancedRoute,
+    AppRoute.TtsReadingSettingsRoute, AppRoute.AnkiAdvancedRoute, AppRoute.AnkiConnectRoute, AppRoute.AnkiQueueRoute,
     -> false
 }
 
