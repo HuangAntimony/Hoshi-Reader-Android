@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -87,7 +86,7 @@ internal fun ReaderTopInfo(
     safeProgressOffset: Dp = 0.dp,
 ) {
     val progress = state.progressText(settings, progressDisplay)
-    val showProgressInTopInfo = readerShowsProgressInTopBubble(settings)
+    val showProgressInTopInfo = readerShowsProgressInTopInfo(settings)
     val safeProgress = readerTopSafeProgressText(state, settings, visibility.showTitleAndProgress, progressDisplay)
     val showBackJump = visibility.showBackJump && state.backTargetCharacter != null && onJumpBack != null
     val showForwardJump = visibility.showForwardJump && state.forwardTargetCharacter != null && onJumpForward != null
@@ -127,27 +126,10 @@ internal fun ReaderTopInfo(
             (settings.showTitle || (showProgressInTopInfo && progress.isNotBlank()))
         if (showCenterInfo) {
             val bubbleMetrics = readerInfoBubbleMetrics()
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .readerChromeShadow(
-                        elevationDp = colors.bubbleShadowElevationDp,
-                        shadowColor = Color(colors.bubbleShadowColor),
-                        shape = RoundedCornerShape(bubbleMetrics.cornerRadiusDp.dp),
-                    )
-                    .readerChromeOutline(
-                        outlineColor = Color(colors.bubbleOutline),
-                        shape = RoundedCornerShape(bubbleMetrics.cornerRadiusDp.dp),
-                    )
-                    .readerChromeInnerShadow(
-                        shadowColor = Color(colors.bubbleInnerShadowColor),
-                        shape = RoundedCornerShape(bubbleMetrics.cornerRadiusDp.dp),
-                    ),
-                shape = RoundedCornerShape(bubbleMetrics.cornerRadiusDp.dp),
-                color = Color(colors.menuContainer),
-                border = BorderStroke(readerBubbleBorderWidthDp(colors).dp, Color(colors.menuBorder)),
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
+            ReaderChromeInfoSurface(
+                colors = colors,
+                eInkMode = settings.eInkMode,
+                modifier = Modifier.align(Alignment.TopCenter),
             ) {
                 Column(
                     modifier = Modifier.padding(
@@ -364,12 +346,6 @@ internal fun ReaderFocusModeToggleArea(
 }
 
 @Composable
-internal fun rememberCurrentStatusBarPadding(): Dp {
-    val density = LocalDensity.current
-    return with(density) { WindowInsets.statusBars.getTop(this).toDp() }
-}
-
-@Composable
 @OptIn(ExperimentalLayoutApi::class)
 internal fun rememberStableStatusBarPadding(): Dp {
     val density = LocalDensity.current
@@ -401,6 +377,17 @@ internal fun readerTopProgressContentInsetDp(progressTop: Dp): Int {
 }
 
 @Composable
+internal fun readerTopChromeInfoHeight(showTitle: Boolean, showProgress: Boolean): Dp {
+    if (!showTitle && !showProgress) return 0.dp
+    val typography = MaterialTheme.typography
+    return with(LocalDensity.current) {
+        val titleHeight = if (showTitle) typography.labelLarge.lineHeight.toDp() else 0.dp
+        val progressHeight = if (showProgress) typography.labelMedium.lineHeight.toDp() else 0.dp
+        titleHeight + progressHeight + (2 * readerInfoBubbleMetrics().verticalPaddingDp).dp
+    }
+}
+
+@Composable
 internal fun rememberStableNavigationBarPadding(): Dp {
     val density = LocalDensity.current
     val currentBottom = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
@@ -411,6 +398,25 @@ internal fun rememberStableNavigationBarPadding(): Dp {
         }
     }
     return if (currentBottom > 0.dp) currentBottom else stableBottom
+}
+
+@Composable
+internal fun readerBottomChromeControlsHeight(
+    layout: ReaderChromeLayout,
+    metrics: ReaderBottomChromeMetrics,
+    hasScrubber: Boolean,
+): Dp {
+    val infoHeight = readerBottomChromeInfoHeight(layout)
+    val centerHeight = if (hasScrubber) {
+        maxOf(ReaderScrubberTouchHeight, infoHeight + if (layout.bottomCenterLineCount > 0) 20.dp else 0.dp)
+    } else infoHeight + (2 * readerInfoBubbleMetrics().verticalPaddingDp + 2).dp
+    return maxOf(metrics.buttonSizeDp.dp, centerHeight)
+}
+
+@Composable
+private fun readerBottomChromeInfoHeight(layout: ReaderChromeLayout): Dp {
+    val lineHeight = MaterialTheme.typography.labelMedium.lineHeight
+    return with(LocalDensity.current) { lineHeight.toDp() * layout.bottomCenterLineCount }
 }
 
 @Composable
@@ -435,15 +441,8 @@ internal fun BoxScope.ReaderBottomChrome(
     scrubber: (@Composable (Dp) -> Unit)? = null,
 ) {
     val bubbleMetrics = readerInfoBubbleMetrics()
-    val progressLineHeight = with(LocalDensity.current) {
-        MaterialTheme.typography.labelMedium.lineHeight.toDp()
-    }
-    val showScrubber = scrubber != null && !menuExpanded
-    val infoHeight = progressLineHeight * layout.bottomCenterLineCount
-    val centerHeight = if (scrubber != null) {
-        maxOf(ReaderScrubberTouchHeight, infoHeight + if (layout.bottomCenterLineCount > 0) 20.dp else 0.dp)
-    } else infoHeight + bubbleMetrics.verticalPaddingDp.dp * 2 + 2.dp
-    val controlsHeight = maxOf(metrics.buttonSizeDp.dp, centerHeight)
+    val infoHeight = readerBottomChromeInfoHeight(layout)
+    val controlsHeight = readerBottomChromeControlsHeight(layout, metrics, scrubber != null)
     val bottomChromeHeight =
         8.dp + controlsHeight + metrics.bottomPaddingDp.dp + metrics.bottomSafeAreaDp.dp
     if (menuExpanded) {
@@ -483,28 +482,11 @@ internal fun BoxScope.ReaderBottomChrome(
                 .height(controlsHeight)
                 .fillMaxWidth(),
         ) {
-            if (layout.bottomCenterLineCount > 0 && !showScrubber) {
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .readerChromeShadow(
-                            elevationDp = colors.bubbleShadowElevationDp,
-                            shadowColor = Color(colors.bubbleShadowColor),
-                            shape = RoundedCornerShape(bubbleMetrics.cornerRadiusDp.dp),
-                        )
-                        .readerChromeOutline(
-                            outlineColor = Color(colors.bubbleOutline),
-                            shape = RoundedCornerShape(bubbleMetrics.cornerRadiusDp.dp),
-                        )
-                        .readerChromeInnerShadow(
-                            shadowColor = Color(colors.bubbleInnerShadowColor),
-                            shape = RoundedCornerShape(bubbleMetrics.cornerRadiusDp.dp),
-                        ),
-                    shape = RoundedCornerShape(bubbleMetrics.cornerRadiusDp.dp),
-                    color = Color(colors.menuContainer),
-                    border = BorderStroke(readerBubbleBorderWidthDp(colors).dp, Color(colors.menuBorder)),
-                    tonalElevation = 0.dp,
-                    shadowElevation = 0.dp,
+            if (layout.bottomCenterLineCount > 0 && scrubber == null) {
+                ReaderChromeInfoSurface(
+                    colors = colors,
+                    eInkMode = settings.eInkMode,
+                    modifier = Modifier.align(Alignment.Center),
                 ) {
                     ReaderBottomInfoText(
                         state, settings, layout, progressDisplay, colors,
@@ -515,7 +497,7 @@ internal fun BoxScope.ReaderBottomChrome(
                     )
                 }
             }
-            if (showScrubber) {
+            if (scrubber != null) {
                 Box(
                     modifier = Modifier.fillMaxSize().padding(horizontal = (metrics.buttonSizeDp + 8).dp),
                     contentAlignment = Alignment.BottomCenter,
@@ -523,8 +505,10 @@ internal fun BoxScope.ReaderBottomChrome(
                     if (layout.bottomCenterLineCount > 0) {
                         ReaderBottomInfoText(state, settings, layout, progressDisplay, colors)
                     }
-                    val trackOffset = if (infoHeight > 0.dp) controlsHeight / 2 - infoHeight - 8.dp else 0.dp
-                    scrubber(trackOffset)
+                    if (!menuExpanded) {
+                        val trackOffset = if (infoHeight > 0.dp) controlsHeight / 2 - infoHeight - 8.dp else 0.dp
+                        scrubber(trackOffset)
+                    }
                 }
             }
             Row(
@@ -534,7 +518,7 @@ internal fun BoxScope.ReaderBottomChrome(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (settings.showReaderBackButton) {
-                    ReaderGlassButton(colors = colors, metrics = metrics, onClick = onClose) {
+                    ReaderGlassButton(colors = colors, metrics = metrics, eInkMode = settings.eInkMode, onClick = onClose) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = stringResource(R.string.action_back),
@@ -544,7 +528,7 @@ internal fun BoxScope.ReaderBottomChrome(
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                ReaderGlassButton(colors = colors, metrics = metrics, onClick = onMenu) {
+                ReaderGlassButton(colors = colors, metrics = metrics, eInkMode = settings.eInkMode, onClick = onMenu) {
                     Icon(
                         imageVector = Icons.Rounded.Tune,
                         contentDescription = stringResource(R.string.reader_menu),
@@ -554,6 +538,26 @@ internal fun BoxScope.ReaderBottomChrome(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ReaderChromeInfoSurface(
+    colors: ReaderChromeColors,
+    eInkMode: Boolean,
+    modifier: Modifier,
+    content: @Composable () -> Unit,
+) {
+    if (eInkMode) {
+        Surface(
+            modifier = modifier,
+            shape = RoundedCornerShape(readerInfoBubbleMetrics().cornerRadiusDp.dp),
+            color = Color(colors.menuContainer),
+            border = BorderStroke(readerBubbleBorderWidthDp(colors).dp, Color(colors.menuBorder)),
+            content = content,
+        )
+    } else {
+        Box(modifier) { content() }
     }
 }
 
@@ -887,12 +891,14 @@ private fun ReaderMenuItem(
 private fun ReaderGlassButton(
     colors: ReaderChromeColors,
     metrics: ReaderBottomChromeMetrics,
+    eInkMode: Boolean,
     onClick: () -> Unit,
     content: @Composable RowScope.() -> Unit,
 ) {
     ReaderRoundButton(
-        colors = colors,
+        colors = if (eInkMode) colors else colors.copy(buttonOutline = 0L, buttonInnerShadowColor = 0L),
         sizeDp = metrics.buttonSizeDp,
+        border = if (eInkMode) BorderStroke(readerButtonBorderWidthDp(colors).dp, Color(colors.buttonBorder)) else null,
         onClick = onClick,
         content = content,
     )

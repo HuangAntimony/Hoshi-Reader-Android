@@ -28,6 +28,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -2044,13 +2045,10 @@ fun ReaderWebView(
 
     val topChromeMetrics = readerTopChromeMetrics(effectiveSettings.topSafeAreaDp)
     val bottomChromeMetrics = readerBottomChromeMetrics(effectiveSettings.bottomSafeAreaDp)
-    val currentStatusBarPadding = rememberCurrentStatusBarPadding()
     val stableStatusBarPadding = rememberStableStatusBarPadding()
     val topCutoutPadding = readerTopCutoutPadding()
     val safeTopProgressPadding = readerTopSafeProgressPadding(topChromeMetrics, stableStatusBarPadding, topCutoutPadding)
     val stableNavigationBarPadding = rememberStableNavigationBarPadding()
-    val currentStatusBarPaddingDp = currentStatusBarPadding.value.roundToInt().coerceAtLeast(0)
-    val stableStatusBarPaddingDp = stableStatusBarPadding.value.roundToInt().coerceAtLeast(0)
     val sasayakiBottomPlaybackControls = readerSasayakiBottomPlaybackControls(
         settings = sasayakiSettings,
         hasAudio = sasayakiPlayer?.hasAudio == true,
@@ -2112,11 +2110,12 @@ fun ReaderWebView(
         focusMode = focusMode,
         minimumTopDp = topProgressContentInset,
     )
-    val topInfoPadding = readerTopInfoOverlayPaddingDp(
-        topSystemInsetDp = maxOf(currentStatusBarPaddingDp, topCutoutPadding.value.roundToInt()),
-        focusMode = focusMode,
+    val ordinaryTopPadding = readerTopInfoOverlayPaddingDp(
+        topSystemInsetDp = maxOf(stableStatusBarPadding, topCutoutPadding).value.roundToInt(),
+        focusMode = false,
         settings = effectiveSettings,
     ).dp
+    val topInfoPadding = if (focusMode) 0.dp else ordinaryTopPadding
     val chromeLayout = readerChromeLayout(
         chromeState,
         effectiveSettings,
@@ -2132,34 +2131,37 @@ fun ReaderWebView(
         hasBackJump = stateHolder.backTargetPosition != null,
         hasForwardJump = stateHolder.forwardTargetPosition != null,
     )
-    val topInfoVisibility = chromeVisibility.copy(
-        showTitleAndProgress = chromeVisibility.showTitleAndProgress &&
-            readerShouldShowTitleAndProgress(
-                focusMode = focusMode,
-                currentStatusBarInsetDp = currentStatusBarPaddingDp,
-                stableStatusBarInsetDp = stableStatusBarPaddingDp,
-            ),
+    val hasScrubber = scrubIndex.totalCharacters > 0 && !isFullscreenImageVisible
+    val topProgress = if (readerShowsProgressInTopInfo(effectiveSettings)) {
+        chromeState.progressText(effectiveSettings, progressDisplay)
+    } else ""
+    val canWrapTopProgress = topProgress.isNotBlank() && !effectiveSettings.alwaysShowProgress
+    val density = LocalDensity.current
+    var measuredTopHeightPx by remember(
+        ordinaryTopPadding, canWrapTopProgress, effectiveSettings.showTitle,
+        stateHolder.webViewViewportSize.width, density,
+    ) { mutableIntStateOf(0) }
+    val topInfoHeight = readerTopChromeInfoHeight(
+        showTitle = effectiveSettings.showTitle,
+        showProgress = topProgress.isNotBlank(),
     )
-    var topChromeHeightPx by remember { mutableIntStateOf(0) }
-    var bottomChromeHeightPx by remember { mutableIntStateOf(0) }
-    val showChromeBackdrop = chromeVisibility.showBottomChrome && !isFullscreenImageVisible && !effectiveSettings.eInkMode
-    val showTopBackdrop = showChromeBackdrop && topInfoVisibility.showTitleAndProgress &&
-        (effectiveSettings.showTitle || (effectiveSettings.showProgressTop &&
-            chromeState.progressText(effectiveSettings, progressDisplay).isNotBlank()))
-    val topBackdropDepth = with(LocalDensity.current) {
-        if (showTopBackdrop) (topChromeHeightPx.toDp() - contentChromeInsets.topDp.dp).value.roundToInt().coerceAtLeast(0)
-        else 0
-    }
-    val bottomBackdropDepth = with(LocalDensity.current) {
-        if (showChromeBackdrop) (bottomChromeHeightPx.toDp() - contentChromeInsets.bottomDp.dp).value.roundToInt().coerceAtLeast(0)
-        else 0
-    }
-    val backdropRestoreEpoch = stateHolder.webViewRestoreEpoch
-    val readerRestoring = stateHolder.isWebViewRestoring
-    LaunchedEffect(webView, backdropRestoreEpoch, readerRestoring, topBackdropDepth, bottomBackdropDepth) {
-        if (!readerRestoring) {
-            webView?.evaluateJavascript(ReaderPaginationScripts.chromeBackdropInvocation(topBackdropDepth, bottomBackdropDepth), null)
-        }
+    val canBlurChrome = !isFullscreenImageVisible && !effectiveSettings.eInkMode
+    val topBackdropDepth = if (canBlurChrome && topInfoHeight > 0.dp) {
+        val estimatedHeight = ordinaryTopPadding + topInfoHeight
+        val height = if (canWrapTopProgress) {
+            maxOf(estimatedHeight, with(density) { measuredTopHeightPx.toDp() })
+        } else estimatedHeight
+        (height - contentChromeInsets.topDp.dp).value.roundToInt().coerceAtLeast(0)
+    } else 0
+    val bottomBackdropDepth = if (canBlurChrome) {
+        (8.dp + readerBottomChromeControlsHeight(chromeLayout, bottomChromeMetrics, hasScrubber) +
+            bottomChromeMetrics.bottomPaddingDp.dp).value.roundToInt()
+    } else 0
+    SideEffect {
+        (webView as? HoshiReaderWebView)?.syncChromeBackdrop(
+            ReaderChromeBackdrop(topBackdropDepth, bottomBackdropDepth, canBlurChrome && chromeVisibility.showBottomChrome),
+            restoring = stateHolder.isWebViewRestoring,
+        )
     }
     val restoreLoadingPresentation = readerRestoreLoadingPresentation(stateHolder.isWebViewRestoring)
     Box(
@@ -2383,12 +2385,16 @@ fun ReaderWebView(
             },
             onSasayakiToggle = topPlaybackControl?.onToggle,
             sasayakiPlaying = topPlaybackControl?.isPlaying == true,
-            visibility = topInfoVisibility,
+            visibility = chromeVisibility,
             metrics = topChromeMetrics,
             safeProgressOffset = safeTopProgressPadding - topInfoPadding,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .onSizeChanged { topChromeHeightPx = it.height }
+                .then(
+                    if (canWrapTopProgress && chromeVisibility.showTitleAndProgress) {
+                        Modifier.onSizeChanged { measuredTopHeightPx = it.height }
+                    } else Modifier,
+                )
                 .padding(top = topInfoPadding)
                 .padding(horizontal = 15.dp),
         )
@@ -2443,8 +2449,8 @@ fun ReaderWebView(
                 null
             },
             metrics = bottomChromeMetrics,
-            modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { bottomChromeHeightPx = it.height },
-            scrubber = if (scrubIndex.totalCharacters > 0 && !isFullscreenImageVisible) {
+            modifier = Modifier.align(Alignment.BottomCenter),
+            scrubber = if (hasScrubber) {
                 { trackOffset ->
                     ReaderScrubber(
                         index = scrubIndex,

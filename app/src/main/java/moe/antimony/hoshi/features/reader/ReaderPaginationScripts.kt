@@ -43,13 +43,14 @@ internal object ReaderPaginationScripts {
     fun progressInvocation(): String =
         "window.hoshiReader.calculateProgress()"
 
-    fun chromeBackdropInvocation(topDepth: Int, bottomDepth: Int): String = """
+    fun chromeBackdropInvocation(backdrop: ReaderChromeBackdrop): String = """
         (() => {
             const root = document.documentElement;
-            root.toggleAttribute('data-hoshi-chrome-top', ${topDepth > 0});
-            root.toggleAttribute('data-hoshi-chrome-bottom', ${bottomDepth > 0});
-            root.style.setProperty('--hoshi-chrome-top-depth', '${topDepth}px');
-            root.style.setProperty('--hoshi-chrome-bottom-depth', '${bottomDepth}px');
+            root.toggleAttribute('data-hoshi-chrome-top', ${backdrop.topDepth > 0});
+            root.toggleAttribute('data-hoshi-chrome-bottom', ${backdrop.bottomDepth > 0});
+            root.style.setProperty('--hoshi-chrome-top-depth', '${backdrop.topDepth}px');
+            root.style.setProperty('--hoshi-chrome-bottom-depth', '${backdrop.bottomDepth}px');
+            root.toggleAttribute('data-hoshi-chrome-visible', ${backdrop.visible});
         })();
     """.trimIndent()
 

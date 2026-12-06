@@ -661,10 +661,12 @@ and copying an asset snapshot creates independent template caches.
   next touch, leaving native scrolling to the WebView.
 - Reader chrome honors the profile's top/bottom progress position in and out of
   focus mode. Always-visible top progress reserves the space needed by the single
-  focus label in both modes. The ordinary title and progress bubble overlays the
+  focus label in both modes. The ordinary title and progress overlay the
   viewport, so changing focus preserves the WebView size and pagination.
   While ordinary chrome is visible outside E-ink mode, the WebView softens the
-  edges covered by its measured top and bottom controls. This paint effect
+  edges covered by the top and bottom controls. Compose derives those depths
+  from the chrome layout and stable system insets. The WebView keeps the
+  backdrop geometry while focus mode makes it transparent. This paint effect
   leaves content geometry, native touch handling and lookup layers intact.
 - `ReaderPageCounter` reads the layout cache as soon as the viewport and layout
   are known, only in Pages and paginated modes; cache hits publish page progress

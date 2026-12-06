@@ -1,5 +1,6 @@
 package moe.antimony.hoshi.features.reader
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -8,14 +9,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
@@ -38,6 +44,52 @@ class ReaderScrubberChromeTest {
     @Test fun horizontalDragPreviewsCancelsAndCommitsOnce() = checkDrag(vertical = false)
 
     @Test fun verticalDragPreviewsCancelsAndCommitsOnce() = checkDrag(vertical = true)
+
+    @Test fun ordinaryTitleAndProgressDrawDirectlyOverTheReaderBackground() {
+        val background = Color(0xFF516679)
+        val settings = ReaderSettings()
+        val state = ReaderChromeState("Fixture", 50, 100)
+        composeRule.setContent {
+            Box(Modifier.fillMaxSize().background(background)) {
+                ReaderTopInfo(
+                    state, settings, ReaderProgressDisplay.characters(), readerChromeColors(settings, systemDark = false),
+                    onStatisticsToggle = null, statisticsTracking = false, onJumpBack = null,
+                    onJumpForward = null, onSasayakiToggle = null, sasayakiPlaying = false,
+                    visibility = readerChromeVisibility(false, false, false, false, false),
+                    metrics = readerTopChromeMetrics(), modifier = Modifier.testTag("reader-top-info"),
+                )
+            }
+        }
+        val topInfo = composeRule.onNodeWithTag("reader-top-info").captureToImage().toPixelMap()
+        assertEquals(background.toArgb(), topInfo[topInfo.width / 2, 3].toArgb())
+    }
+
+    @Test fun openingTheMenuKeepsTheBottomProgressInPlace() {
+        val menu = mutableStateOf(false)
+        val settings = ReaderSettings(showProgressTop = false, alwaysShowProgress = false)
+        val state = ReaderChromeState("Fixture", 50, 100)
+        val display = ReaderProgressDisplay.characters()
+        composeRule.setContent {
+            Box(Modifier.fillMaxSize()) {
+                ReaderBottomChrome(
+                    state = state, settings = settings, layout = readerChromeLayout(state, settings),
+                    progressDisplay = display, colors = readerChromeColors(settings, systemDark = false),
+                    onClose = {}, onMenu = { menu.value = !menu.value }, menuExpanded = menu.value,
+                    onDismissMenu = { menu.value = false }, onGoTo = {}, onDisplaySettings = {},
+                    onReadingSettings = {}, onStatistics = null, onSasayaki = null,
+                    metrics = readerBottomChromeMetrics(), modifier = Modifier.align(Alignment.BottomCenter),
+                    scrubber = {},
+                )
+            }
+        }
+        val progress = composeRule.onNodeWithText(state.progressText(settings, display))
+        val bounds = progress.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val menuLabel = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.reader_menu)
+        composeRule.onNodeWithContentDescription(menuLabel).performClick()
+        composeRule.runOnIdle { assertTrue(menu.value) }
+        composeRule.onAllNodesWithText(state.progressText(settings, display)).assertCountEquals(1)
+        assertEquals(bounds, progress.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
+    }
 
     private fun checkDrag(vertical: Boolean) {
         val book = generateBook()
@@ -180,6 +232,7 @@ class ReaderScrubberChromeTest {
         val state = ReaderChromeState("Fixture", 123456789, 987654321, 12345678, 87654321,
             backTargetCharacter = 12345678, forwardTargetCharacter = 234567890)
         val focus = mutableStateOf(false)
+        val alwaysShowProgress = mutableStateOf(true)
         val display = ReaderProgressDisplay.characters()
         composeRule.setContent {
             val topOverlay = if (focus.value) 0.dp else 72.dp
@@ -189,7 +242,8 @@ class ReaderScrubberChromeTest {
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().padding(top = minTop.dp).testTag("reader-text"))
                 ReaderTopInfo(
-                    state, settings, display, readerChromeColors(settings, systemDark = false),
+                    state, settings.copy(alwaysShowProgress = alwaysShowProgress.value), display,
+                    readerChromeColors(settings, systemDark = false),
                     onStatisticsToggle = {}, statisticsTracking = false, onJumpBack = {},
                     onJumpForward = {}, onSasayakiToggle = {}, sasayakiPlaying = false,
                     visibility = readerChromeVisibility(focus.value, true, true, true, true),
@@ -207,6 +261,11 @@ class ReaderScrubberChromeTest {
         assertTrue("Top progress bounds of $focused should fit above reader text at ${body.top}",
             focused.width > 0 && focused.bottom <= body.top)
         assertEquals(body, composeRule.onNodeWithTag("reader-text").fetchSemanticsNode().boundsInRoot)
+        composeRule.runOnIdle {
+            focus.value = false
+            alwaysShowProgress.value = false
+        }
+        assertTrue(label.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.height > normal.height)
     }
 
     private fun generateBook(): EpubBook {

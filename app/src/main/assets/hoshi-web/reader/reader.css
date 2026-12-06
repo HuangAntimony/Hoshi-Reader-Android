@@ -25,6 +25,12 @@ html[data-hoshi-chrome-bottom]::after {
     background: transparent !important;
     background: color-mix(in srgb, var(--hoshi-background-color) 58%, transparent) !important;
     backdrop-filter: blur(6px);
+    opacity: 0 !important;
+    will-change: opacity;
+}
+html[data-hoshi-chrome-visible][data-hoshi-chrome-top]::before,
+html[data-hoshi-chrome-visible][data-hoshi-chrome-bottom]::after {
+    opacity: 1 !important;
 }
 html[data-hoshi-chrome-top]::before {
     top: 0;

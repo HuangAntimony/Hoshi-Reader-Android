@@ -124,6 +124,8 @@ data class ReaderContentChromeInsets(
     val bottomDp: Int,
 )
 
+internal data class ReaderChromeBackdrop(val topDepth: Int, val bottomDepth: Int, val visible: Boolean)
+
 data class ReaderInfoBubbleMetrics(
     val horizontalPaddingDp: Int,
     val verticalPaddingDp: Int,
@@ -236,7 +238,7 @@ fun readerChromeLayout(
     )
 }
 
-fun readerShowsProgressInTopBubble(settings: ReaderSettings): Boolean =
+fun readerShowsProgressInTopInfo(settings: ReaderSettings): Boolean =
     settings.showProgressTop
 
 fun readerBottomSafeProgressText(
@@ -282,20 +284,8 @@ fun readerTopInfoOverlayPaddingDp(
     if (focusMode) {
         ReaderFocusTopOverlayPaddingDp
     } else {
-        maxOf(
-            if (topSystemInsetDp > 0) topSystemInsetDp else ReaderTopInfoFallbackPaddingDp,
-            settings.topSafeAreaDp.coerceReaderTopSafeAreaDp(),
-        )
+        maxOf(topSystemInsetDp, settings.topSafeAreaDp.coerceReaderTopSafeAreaDp())
     }
-
-fun readerShouldShowTitleAndProgress(
-    focusMode: Boolean,
-    currentStatusBarInsetDp: Int,
-    stableStatusBarInsetDp: Int,
-): Boolean =
-    !focusMode &&
-        currentStatusBarInsetDp > 0 &&
-        (stableStatusBarInsetDp <= 0 || currentStatusBarInsetDp >= stableStatusBarInsetDp)
 
 fun readerInfoBubbleMetrics(): ReaderInfoBubbleMetrics =
     ReaderInfoBubbleMetrics(
@@ -571,7 +561,6 @@ private fun ReaderStatisticsChromeState.readingTimeText(): String {
 
 private const val ReaderBottomChromeButtonSizeDp = 44
 private const val ReaderMenuButtonGapDp = 8
-private const val ReaderTopInfoFallbackPaddingDp = 52
 private const val ReaderWebViewTopPaddingDp = 4
 private const val ReaderFocusTopOverlayPaddingDp = 0
 private const val ReaderTopButtonOffsetYDp = 4

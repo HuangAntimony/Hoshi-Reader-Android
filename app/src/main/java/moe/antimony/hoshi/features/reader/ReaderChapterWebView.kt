@@ -647,6 +647,32 @@ internal class HoshiReaderWebView(context: Context) : HoshiWebView(context) {
         })
     }
 
+    private var appliedChromeBackdrop: Pair<Any, ReaderChromeBackdrop>? = null
+
+    fun syncChromeBackdrop(backdrop: ReaderChromeBackdrop, restoring: Boolean) {
+        val documentToken = tag ?: return
+        if (!acceptsReaderUpdates) return
+        val previous = appliedChromeBackdrop
+        if (restoring) {
+            if (previous?.second?.visible == true) {
+                publishChromeBackdrop(previous.second.copy(visible = false))
+            }
+            // The restore may replace the document or move within a continuous one.
+            appliedChromeBackdrop = null
+            return
+        }
+        val next = documentToken to backdrop
+        if (previous == next) return
+        appliedChromeBackdrop = next
+        publishChromeBackdrop(backdrop)
+    }
+
+    private fun publishChromeBackdrop(backdrop: ReaderChromeBackdrop) {
+        evaluateJavascript(ReaderPaginationScripts.chromeBackdropInvocation(backdrop)) {
+            postInvalidateOnAnimation()
+        }
+    }
+
     var onHighlightChanged: (HighlightColor, String, ReaderHighlightResult) -> Unit = { _, _, _ -> }
     var ttsEnabled: Boolean = false
         set(value) {

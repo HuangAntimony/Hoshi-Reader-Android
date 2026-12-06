@@ -253,8 +253,8 @@ class ReaderChromeTest {
     }
 
     @Test
-    fun topTitleBubbleUsesStableStatusAreaPaddingBeforeInsetsAnimateIn() {
-        assertEquals(52, readerTopInfoOverlayPaddingDp(topSystemInsetDp = 0, focusMode = false))
+    fun topTitleUsesTheReservedStatusAreaOrReaderPadding() {
+        assertEquals(30, readerTopInfoOverlayPaddingDp(topSystemInsetDp = 0, focusMode = false))
         assertEquals(44, readerTopInfoOverlayPaddingDp(topSystemInsetDp = 44, focusMode = false))
         assertEquals(52, readerTopInfoOverlayPaddingDp(topSystemInsetDp = 52, focusMode = false))
         assertEquals(
@@ -266,45 +266,6 @@ class ReaderChromeTest {
             ),
         )
         assertEquals(0, readerTopInfoOverlayPaddingDp(topSystemInsetDp = 52, focusMode = true))
-    }
-
-    @Test
-    fun topTitleBubbleWaitsForStatusBarRevealToSettleAfterFocusMode() {
-        assertFalse(
-            readerShouldShowTitleAndProgress(
-                focusMode = true,
-                currentStatusBarInsetDp = 52,
-                stableStatusBarInsetDp = 52,
-            ),
-        )
-        assertFalse(
-            readerShouldShowTitleAndProgress(
-                focusMode = false,
-                currentStatusBarInsetDp = 0,
-                stableStatusBarInsetDp = 52,
-            ),
-        )
-        assertFalse(
-            readerShouldShowTitleAndProgress(
-                focusMode = false,
-                currentStatusBarInsetDp = 24,
-                stableStatusBarInsetDp = 52,
-            ),
-        )
-        assertTrue(
-            readerShouldShowTitleAndProgress(
-                focusMode = false,
-                currentStatusBarInsetDp = 52,
-                stableStatusBarInsetDp = 52,
-            ),
-        )
-        assertTrue(
-            readerShouldShowTitleAndProgress(
-                focusMode = false,
-                currentStatusBarInsetDp = 44,
-                stableStatusBarInsetDp = 0,
-            ),
-        )
     }
 
     @Test
@@ -515,7 +476,7 @@ class ReaderChromeTest {
         val settings = ReaderSettings()
 
         val bottom = settings.copy(showProgressTop = false)
-        assertTrue(readerShowsProgressInTopBubble(settings))
+        assertTrue(readerShowsProgressInTopInfo(settings))
         assertFalse(readerChromeLayout(state, bottom).showProgressInBottomBar)
         assertEquals("", readerBottomSafeProgressText(state, settings))
         assertEquals("355 / 169325 0.21%", readerBottomSafeProgressText(state, bottom))
@@ -538,8 +499,8 @@ class ReaderChromeTest {
         val settings = ReaderSettings(alwaysShowProgress = false)
 
         assertEquals("", readerBottomSafeProgressText(state, settings))
-        assertTrue(readerShowsProgressInTopBubble(settings.copy(showProgressTop = true)))
-        assertFalse(readerShowsProgressInTopBubble(settings.copy(showProgressTop = false)))
+        assertTrue(readerShowsProgressInTopInfo(settings.copy(showProgressTop = true)))
+        assertFalse(readerShowsProgressInTopInfo(settings.copy(showProgressTop = false)))
         assertFalse(readerChromeLayout(state, settings.copy(showProgressTop = true)).showProgressInBottomBar)
         assertTrue(readerChromeLayout(state, settings.copy(showProgressTop = false)).showProgressInBottomBar)
     }
