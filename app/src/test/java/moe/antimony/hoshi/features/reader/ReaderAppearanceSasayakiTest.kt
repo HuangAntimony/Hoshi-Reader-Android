@@ -35,9 +35,9 @@ class ReaderAppearanceSasayakiTest {
     }
 
     @Test
-    fun appearanceHidesProgressPositionWhenProgressIsAlwaysShown() {
+    fun appearanceShowsProgressPositionWhenProgressIsAlwaysShown() {
         assertTrue(readerAppearanceShowsAlwaysShowProgress(ReaderSettings()))
-        assertTrue(!readerAppearanceShowsProgressPosition(ReaderSettings()))
+        assertTrue(readerAppearanceShowsProgressPosition(ReaderSettings()))
         assertTrue(
             readerAppearanceShowsProgressPosition(
                 ReaderSettings(alwaysShowProgress = false),

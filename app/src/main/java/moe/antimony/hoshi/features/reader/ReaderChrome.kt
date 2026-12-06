@@ -39,44 +39,19 @@ data class ReaderChromeState(
     ): String {
         val lines = mutableListOf<String>()
         if (settings.showProgress) {
-            progressLine(currentCharacter, totalCharacters, settings, progressDisplay, pageProgress?.let { it.current to it.total })
+            readerProgressLine(currentCharacter, totalCharacters, settings, progressDisplay,
+                pageProgress?.let { it.current to it.total }, pageCountsFailed)
                 .takeIf { it.isNotEmpty() }
                 ?.let(lines::add)
         }
         if (settings.showChapterProgress) {
-            progressLine(chapterCurrentCharacter, chapterTotalCharacters, settings, progressDisplay, pageProgress?.let { it.chapterCurrent to it.chapterTotal })
+            readerProgressLine(chapterCurrentCharacter, chapterTotalCharacters, settings, progressDisplay,
+                pageProgress?.let { it.chapterCurrent to it.chapterTotal }, pageCountsFailed)
                 .takeIf { it.isNotEmpty() }
                 ?.let { lines += "($it)" }
         }
         val separator = if (settings.alwaysShowProgress || settings.showProgressTop) " " else "\n"
         return lines.joinToString(separator)
-    }
-
-    private fun progressLine(
-        current: Int,
-        total: Int,
-        settings: ReaderSettings,
-        progressDisplay: ReaderProgressDisplay,
-        pages: Pair<Int, Int>?,
-    ): String {
-        val parts = mutableListOf<String>()
-        if (settings.usesPageCounts && !pageCountsFailed) {
-            parts += pages?.let { "${it.first} / ${it.second}" } ?: "…"
-        } else if (settings.progressCount != ReaderProgressCount.Off) {
-            parts += progressDisplay.countText(current)
-            if (total > 0) {
-                parts[parts.lastIndex] = progressDisplay.rangeText(current, total)
-            }
-        }
-        if (settings.showPercentage) {
-            val percent = if (total > 0) {
-                current.toDouble() / total.toDouble() * 100.0
-            } else {
-                0.0
-            }
-            parts += String.format(Locale.US, "%.2f%%", percent)
-        }
-        return parts.joinToString(separator = " ")
     }
 
     fun statisticsText(
@@ -94,6 +69,26 @@ data class ReaderChromeState(
         return parts.joinToString(separator = " ")
     }
 }
+
+internal fun readerProgressLine(
+    current: Int,
+    total: Int,
+    settings: ReaderSettings,
+    progressDisplay: ReaderProgressDisplay,
+    pages: Pair<Int, Int>?,
+    pageCountsFailed: Boolean,
+    full: Boolean = false,
+): String = buildList {
+    if (settings.usesPageCounts && !pageCountsFailed) {
+        add(pages?.let { "${it.first} / ${it.second}" } ?: "…")
+    } else if (full || settings.progressCount != ReaderProgressCount.Off) {
+        add(if (total > 0) progressDisplay.rangeText(current, total) else progressDisplay.countText(current))
+    }
+    if (full || settings.showPercentage) {
+        val percent = if (total > 0) current.toDouble() / total.toDouble() * 100.0 else 0.0
+        add(String.format(Locale.US, "%.2f%%", percent))
+    }
+}.joinToString(separator = " ")
 
 data class ReaderStatisticsChromeState(
     val readingSpeed: Int,
@@ -242,15 +237,24 @@ fun readerChromeLayout(
 }
 
 fun readerShowsProgressInTopBubble(settings: ReaderSettings): Boolean =
-    !settings.alwaysShowProgress && settings.showProgressTop
+    settings.showProgressTop
 
-@Suppress("UNUSED_PARAMETER")
 fun readerBottomSafeProgressText(
     state: ReaderChromeState,
     settings: ReaderSettings,
-    focusMode: Boolean = false,
     progressDisplay: ReaderProgressDisplay = ReaderProgressDisplay.characters(),
-): String = if (settings.alwaysShowProgress) state.progressText(settings, progressDisplay) else ""
+): String = if (settings.alwaysShowProgress && !settings.showProgressTop) {
+    state.progressText(settings, progressDisplay)
+} else ""
+
+internal fun readerTopSafeProgressText(
+    state: ReaderChromeState,
+    settings: ReaderSettings,
+    showTopInfo: Boolean,
+    progressDisplay: ReaderProgressDisplay = ReaderProgressDisplay.characters(),
+): String = if (settings.alwaysShowProgress && settings.showProgressTop && !showTopInfo) {
+    state.progressText(settings, progressDisplay)
+} else ""
 
 @Suppress("UNUSED_PARAMETER")
 fun readerContentChromeInsets(
@@ -260,10 +264,13 @@ fun readerContentChromeInsets(
     showStatisticsToggle: Boolean = false,
     focusMode: Boolean = false,
     topSystemInsetDp: Int = 0,
+    minimumTopDp: Int = 0,
 ): ReaderContentChromeInsets =
     ReaderContentChromeInsets(
-        topDp = (settings?.topSafeAreaDp ?: ReaderTopSafeAreaDefaultDp).coerceReaderTopSafeAreaDp() +
-            ReaderWebViewTopPaddingDp,
+        topDp = maxOf(
+            (settings?.topSafeAreaDp ?: ReaderTopSafeAreaDefaultDp).coerceReaderTopSafeAreaDp() + ReaderWebViewTopPaddingDp,
+            minimumTopDp,
+        ),
         bottomDp = (settings?.bottomSafeAreaDp ?: ReaderBottomSafeAreaDefaultDp).coerceReaderBottomSafeAreaDp(),
     )
 

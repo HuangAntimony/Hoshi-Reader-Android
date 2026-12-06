@@ -894,7 +894,6 @@ fun ReaderWebView(
         stateHolder.enterFocusModeForReaderInteraction()
         startStatisticsForProgressChangeIfNeeded()
         val savedPosition = stateHolder.recordDisplayedProgress(progress)
-        stateHolder.clearForwardHistoryAfterManualMovement()
         recordStatisticsAtDisplayedPosition()
         saveReaderPosition(savedPosition)
     }
@@ -903,7 +902,6 @@ fun ReaderWebView(
         stateHolder.enterFocusModeForReaderInteraction()
         startStatisticsForProgressChangeIfNeeded()
         stateHolder.recordDisplayedProgress(progress)
-        stateHolder.clearForwardHistoryAfterManualMovement()
         recordStatisticsAtDisplayedPosition()
     }
     fun acceptContinuousPosition(position: ReaderChapterPosition, restoreEpoch: Int, settled: Boolean) {
@@ -932,7 +930,10 @@ fun ReaderWebView(
             ReaderNavigationDirection.Backward -> ::goToPreviousChapter
         }
         currentWebView.navigatePage(direction, onLimit, ::displayPagedTurnProgress, ::saveDisplayedProgress,
-            onTurnAccepted = { beginParagraphPageTurn(direction) },
+            onTurnAccepted = {
+                stateHolder.clearForwardHistoryAfterManualMovement()
+                beginParagraphPageTurn(direction)
+            },
             onTurnCompleted = { updateParagraphPageCues(currentWebView) },
         )
         return true
@@ -1264,6 +1265,7 @@ fun ReaderWebView(
         fontLibraryState.revision, contentLanguageProfile, profileState.effectiveProfileId) { mutableStateOf(ReaderPageCounts()) }
     var pageLocation by remember(book, stateHolder.webViewRestoreEpoch) { mutableStateOf<Pair<Int, Int>?>(null) }
     val pageIndex = pageCounts.index.takeIf { effectiveSettings.usesPageCounts }
+    val scrubIndex = remember(book) { ReaderScrubIndex(book) }
     val chromeState = remember(
         book,
         readerPosition.displayedPosition,
@@ -2042,6 +2044,8 @@ fun ReaderWebView(
     val bottomChromeMetrics = readerBottomChromeMetrics(effectiveSettings.bottomSafeAreaDp)
     val currentStatusBarPadding = rememberCurrentStatusBarPadding()
     val stableStatusBarPadding = rememberStableStatusBarPadding()
+    val topCutoutPadding = readerTopCutoutPadding()
+    val safeTopProgressPadding = readerTopSafeProgressPadding(topChromeMetrics, stableStatusBarPadding, topCutoutPadding)
     val stableNavigationBarPadding = rememberStableNavigationBarPadding()
     val currentStatusBarPaddingDp = currentStatusBarPadding.value.roundToInt().coerceAtLeast(0)
     val stableStatusBarPaddingDp = stableStatusBarPadding.value.roundToInt().coerceAtLeast(0)
@@ -2094,16 +2098,22 @@ fun ReaderWebView(
     val reserveSasayakiTopToggle = remember(bookRoot, sasayakiSettings) {
         readerShouldReserveSasayakiTopToggle(bookRoot, sasayakiSettings)
     }
+    val topProgressContentInset = readerTopProgressContentInsetDp(
+        effectiveSettings,
+        readerTopSafeProgressText(chromeState, effectiveSettings, false, progressDisplay).isNotBlank(),
+        stableStatusBarPadding,
+        topCutoutPadding,
+    )
     val contentChromeInsets = readerContentChromeInsets(
         state = chromeState,
         settings = effectiveSettings,
         showSasayakiToggle = reserveSasayakiTopToggle || topPlaybackControl != null,
         showStatisticsToggle = effectiveSettings.showStatisticsToggle,
         focusMode = focusMode,
-        topSystemInsetDp = stableStatusBarPadding.value.roundToInt().coerceAtLeast(0),
+        minimumTopDp = topProgressContentInset,
     )
     val topInfoPadding = readerTopInfoOverlayPaddingDp(
-        topSystemInsetDp = currentStatusBarPaddingDp,
+        topSystemInsetDp = maxOf(currentStatusBarPaddingDp, topCutoutPadding.value.roundToInt()),
         focusMode = focusMode,
         settings = effectiveSettings,
     ).dp
@@ -2354,6 +2364,7 @@ fun ReaderWebView(
             sasayakiPlaying = topPlaybackControl?.isPlaying == true,
             visibility = topInfoVisibility,
             metrics = topChromeMetrics,
+            safeProgressOffset = safeTopProgressPadding - topInfoPadding,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = topInfoPadding)
@@ -2371,7 +2382,6 @@ fun ReaderWebView(
             progressDisplay = progressDisplay,
             colors = readerChromeColors(effectiveSettings, systemDarkTheme),
             metrics = bottomChromeMetrics,
-            focusMode = focusMode,
             sasayakiPlaybackControls = if (hasStartedTtsSession) sasayakiBottomPlaybackControls.copy(visible = sasayakiSettings.showReaderBottomPlaybackControls) else sasayakiBottomPlaybackControls,
             sasayakiPlaying = if (ttsAvailable) ttsState.playing else sasayakiPlayer?.isPlaying == true,
             onTapSafeArea = ::handleReaderTapOutside,
@@ -2381,6 +2391,8 @@ fun ReaderWebView(
             onRestartSentence = { if (ttsAvailable) ttsViewModel.playback.restartCurrentSentence() else sasayakiPlayer?.restartCurrentCue() },
             modifier = Modifier.align(Alignment.BottomCenter),
         )
+        val scrubOrigin = readerPosition.displayedPosition
+        val scrubRestoreEpoch = stateHolder.webViewRestoreEpoch
         if (chromeVisibility.showBottomChrome) ReaderBottomChrome(
             state = chromeState,
             settings = effectiveSettings,
@@ -2410,6 +2422,31 @@ fun ReaderWebView(
             },
             metrics = bottomChromeMetrics,
             modifier = Modifier.align(Alignment.BottomCenter),
+            scrubber = if (scrubIndex.totalCharacters > 0 && !isFullscreenImageVisible) {
+                {
+                    ReaderScrubber(
+                        index = scrubIndex,
+                        origin = scrubOrigin,
+                        originCharacter = chromeState.currentCharacter,
+                        restoreEpoch = scrubRestoreEpoch,
+                        settings = effectiveSettings,
+                        progressDisplay = progressDisplay,
+                        pageCounts = pageCounts,
+                        colors = readerChromeColors(effectiveSettings, systemDarkTheme),
+                        enabled = stateHolder.canAcceptReaderNavigationInput() && !bookDeleted && !applyingBookmark,
+                        onInput = pageMeasurementScheduler::onForegroundActivity,
+                        onJump = { target ->
+                            if (stateHolder.canAcceptReaderNavigationInput() && !stateHolder.focusMode &&
+                                !bookDeleted && !applyingBookmark && scrubRestoreEpoch == stateHolder.webViewRestoreEpoch &&
+                                scrubOrigin == stateHolder.readerPosition.displayedPosition && target != scrubOrigin
+                            ) {
+                                closeLookupPopupsAndSelection()
+                                jumpToPositionWithHistory(target)
+                            }
+                        },
+                    )
+                }
+            } else null,
         )
         if (showAppearance) {
             ReaderAppearanceSheet(

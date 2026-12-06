@@ -514,16 +514,16 @@ class ReaderChromeTest {
         )
         val settings = ReaderSettings()
 
-        assertFalse(readerShowsProgressInTopBubble(settings))
-        assertFalse(readerChromeLayout(state, settings.copy(showProgressTop = false)).showProgressInBottomBar)
-        assertEquals("355 / 169325 0.21%", readerBottomSafeProgressText(state, settings, focusMode = false))
-        assertEquals("355 / 169325 0.21%", readerBottomSafeProgressText(state, settings, focusMode = true))
+        val bottom = settings.copy(showProgressTop = false)
+        assertTrue(readerShowsProgressInTopBubble(settings))
+        assertFalse(readerChromeLayout(state, bottom).showProgressInBottomBar)
+        assertEquals("", readerBottomSafeProgressText(state, settings))
+        assertEquals("355 / 169325 0.21%", readerBottomSafeProgressText(state, bottom))
         assertEquals(
             "",
             readerBottomSafeProgressText(
                 state,
-                settings.copy(progressCount = ReaderProgressCount.Off, showPercentage = false),
-                focusMode = true,
+                bottom.copy(progressCount = ReaderProgressCount.Off, showPercentage = false),
             ),
         )
     }
@@ -537,11 +537,29 @@ class ReaderChromeTest {
         )
         val settings = ReaderSettings(alwaysShowProgress = false)
 
-        assertEquals("", readerBottomSafeProgressText(state, settings, focusMode = false))
+        assertEquals("", readerBottomSafeProgressText(state, settings))
         assertTrue(readerShowsProgressInTopBubble(settings.copy(showProgressTop = true)))
         assertFalse(readerShowsProgressInTopBubble(settings.copy(showProgressTop = false)))
         assertFalse(readerChromeLayout(state, settings.copy(showProgressTop = true)).showProgressInBottomBar)
         assertTrue(readerChromeLayout(state, settings.copy(showProgressTop = false)).showProgressInBottomBar)
+    }
+
+    @Test
+    fun topAlwaysVisibleProgressFallsBackOnlyWhileTheTopBubbleIsHidden() {
+        val state = ReaderChromeState("Book", 50, 100)
+        val settings = ReaderSettings()
+
+        assertEquals("", readerTopSafeProgressText(state, settings, showTopInfo = true))
+        assertEquals("50 / 100 50.00%", readerTopSafeProgressText(state, settings, showTopInfo = false))
+        assertEquals("", readerTopSafeProgressText(state, settings.copy(showProgressTop = false), showTopInfo = false))
+        assertEquals("", readerTopSafeProgressText(state, settings.copy(alwaysShowProgress = false), showTopInfo = false))
+
+        for (focusMode in listOf(true, false)) {
+            assertEquals(
+                ReaderContentChromeInsets(topDp = 66, bottomDp = 18),
+                readerContentChromeInsets(settings = settings, focusMode = focusMode, minimumTopDp = 66),
+            )
+        }
     }
 
     @Test

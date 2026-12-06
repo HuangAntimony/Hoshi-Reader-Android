@@ -371,11 +371,10 @@ private fun EpubBook.chapterIndexForHref(href: String): Int? {
 
 internal fun EpubBook.chapterPositionForCharacter(characterCount: Int): ReaderChapterPosition {
     val targetCharacter = characterCount.coerceIn(0, bookInfo.characterCount)
-    val chapterEntries = chapters.mapIndexedNotNull { index, chapter ->
-        bookInfo.chapterInfo[chapter.href]?.let { info -> index to info }
-    }
-    val (index, info) = chapterEntries.lastOrNull { (_, info) -> info.currentTotal <= targetCharacter }
-        ?: chapterEntries.firstOrNull()
+    val index = chapters.indexOfLast { chapter ->
+        bookInfo.chapterInfo[chapter.href]?.let { it.currentTotal <= targetCharacter } == true
+    }.takeIf { it >= 0 } ?: chapters.indexOfFirst { it.href in bookInfo.chapterInfo }
+    val info = chapters.getOrNull(index)?.let { bookInfo.chapterInfo[it.href] }
         ?: return ReaderChapterPosition(index = 0)
     val progress = if (info.chapterCount <= 0) {
         0.0

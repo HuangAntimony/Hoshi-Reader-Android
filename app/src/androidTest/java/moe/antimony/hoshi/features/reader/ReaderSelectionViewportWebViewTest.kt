@@ -624,6 +624,63 @@ class ReaderSelectionViewportWebViewTest {
     }
 
     @Test
+    fun continuousPanReturningToItsOriginCannotAlsoTap() {
+        val webView = createWebView()
+        try {
+            instrumentation.runOnMainSync {
+                var taps = 0
+                var pans = 0
+                val start = SystemClock.uptimeMillis()
+                webView.tag = "continuous-pan"
+                webView.bindReaderTouchListener("continuous-pan") {
+                    ContinuousScrollTouchListener(
+                        shouldIgnoreReaderGesture = { false },
+                        onTap = { _, _ -> taps++ },
+                        onScrollGesture = { pans++ },
+                    )
+                }
+                for (vertical in listOf(false, true)) {
+                    val down = start + (if (vertical) 200L else 0L)
+                    fun send(action: Int, elapsed: Long, x: Float = 100f, y: Float = 100f, batched: Boolean = false) {
+                        val event = MotionEvent.obtain(down, down + elapsed, action, x, y, 0)
+                        try {
+                            event.source = InputDevice.SOURCE_TOUCHSCREEN
+                            if (batched) event.addBatch(down + elapsed + 5, 100f, 100f, 1f, 1f, 0)
+                            webView.dispatchTouchEvent(event)
+                        } finally {
+                            event.recycle()
+                        }
+                    }
+                    send(MotionEvent.ACTION_DOWN, 0)
+                    if (vertical) {
+                        send(MotionEvent.ACTION_MOVE, 20, x = 60f, batched = true)
+                    } else {
+                        send(MotionEvent.ACTION_MOVE, 20, y = 140f)
+                        send(MotionEvent.ACTION_MOVE, 40)
+                    }
+                    send(MotionEvent.ACTION_UP, 80)
+                    assertEquals(0, taps)
+                }
+                assertEquals(2, pans)
+                val tap = SystemClock.uptimeMillis()
+                for ((action, time) in listOf(MotionEvent.ACTION_DOWN to tap, MotionEvent.ACTION_UP to tap + 50)) {
+                    val event = MotionEvent.obtain(tap, time, action, 100f, 100f, 0)
+                    try {
+                        event.source = InputDevice.SOURCE_TOUCHSCREEN
+                        webView.dispatchTouchEvent(event)
+                    } finally {
+                        event.recycle()
+                    }
+                }
+                assertEquals(1, taps)
+                assertEquals(2, pans)
+            }
+        } finally {
+            destroyFixture(webView)
+        }
+    }
+
+    @Test
     fun continuousNativeHandleAutoScrollsTheInsetBodyInBothWritingDirections() {
         val webView = createWebView()
         try {

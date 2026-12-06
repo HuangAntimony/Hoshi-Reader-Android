@@ -302,9 +302,7 @@ internal class ReaderWebViewStateHolder(
     }
 
     fun clearForwardHistoryAfterManualMovement() {
-        if (backHistory.isEmpty()) {
-            forwardHistory = emptyList()
-        }
+        forwardHistory = emptyList()
     }
 
     fun onRendererTerminated(event: ReaderRendererTermination): Boolean {

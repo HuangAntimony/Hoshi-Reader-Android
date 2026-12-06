@@ -652,6 +652,16 @@ and copying an asset snapshot creates independent template caches.
   at chapter boundaries); actual page callbacks are scoped to the restore epoch.
   `ReaderPageBridge` checks both the loaded and expected document tokens, including
   while chapter cues delay the next load and the old document remains attached.
+- The bottom chrome's `ReaderScrubber` previews book-relative character targets
+  using the TOC anchor labels and the available page index. The gesture owns its
+  unpublished target until release. `ReaderWebView` validates the origin and restore
+  epoch, then routes the changed target through the same history and bookmark path
+  as Go To. Accepted manual movement clears the forward branch of jump history.
+  `ContinuousScrollTouchListener` latches a pan across movement samples until the
+  next touch, leaving native scrolling to the WebView.
+- Reader chrome honors the profile's top/bottom progress position in and out of
+  focus mode. Always-visible top progress reserves the same safe space in both
+  modes so changing focus does not resize the WebView or invalidate pagination.
 - `ReaderPageCounter` reads the layout cache as soon as the viewport and layout
   are known, only in Pages and paginated modes; cache hits publish page progress
   before visible document restore. Only a cache miss waits for reader readiness

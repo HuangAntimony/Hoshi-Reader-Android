@@ -1403,52 +1403,49 @@ internal class ContinuousScrollTouchListener(
     private var downX = 0f
     private var downY = 0f
     private var downTime = 0L
-    private var currentGestureIgnored = false
+    private var currentGestureIgnored = true
     private var gestureDocumentToken: Any? = null
     private val focusTracker = ReaderContinuousScrollFocusTracker()
 
     override fun onTouch(view: View, event: MotionEvent): Boolean {
         val webView = view as? HoshiReaderWebView ?: return false
-        val documentChanged = event.actionMasked != MotionEvent.ACTION_DOWN &&
-            gestureDocumentToken != null && webView.tag != gestureDocumentToken
-        if (documentChanged || shouldIgnoreReaderGesture(event) || event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            gestureDocumentToken = webView.tag
+            downX = event.x
+            downY = event.y
+            downTime = event.eventTime
+            currentGestureIgnored = shouldIgnoreReaderGesture(event)
+            focusTracker.onDown()
+            return false
+        }
+        if (currentGestureIgnored || event.actionMasked == MotionEvent.ACTION_CANCEL ||
+            event.actionMasked == MotionEvent.ACTION_POINTER_DOWN || webView.tag != gestureDocumentToken ||
+            shouldIgnoreReaderGesture(event)
+        ) {
             currentGestureIgnored = true
             return false
         }
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                gestureDocumentToken = webView.tag
-                downX = event.x
-                downY = event.y
-                downTime = event.eventTime
-                currentGestureIgnored = false
-                focusTracker.onDown()
-            }
-            MotionEvent.ACTION_CANCEL -> {
-                currentGestureIgnored = false
-                focusTracker.onCancel()
-            }
             MotionEvent.ACTION_MOVE -> {
-                if (focusTracker.onMove(event.x - downX, event.y - downY)) {
+                val panStarted = (0 until event.historySize).any { sample ->
+                    focusTracker.onMove(event.getHistoricalX(sample) - downX, event.getHistoricalY(sample) - downY)
+                } || focusTracker.onMove(event.x - downX, event.y - downY)
+                if (panStarted) {
                     onScrollGesture()
                 }
             }
             MotionEvent.ACTION_UP -> {
-                focusTracker.onCancel()
-                if (currentGestureIgnored) {
-                    currentGestureIgnored = false
-                    return false
-                }
+                currentGestureIgnored = true
                 val dx = event.x - downX
                 val dy = event.y - downY
                 val elapsedMs = event.eventTime - downTime
                 if (
+                    !focusTracker.scrollGestureStarted &&
                     elapsedMs <= CONTINUOUS_READER_MAX_TAP_DURATION_MS &&
                     abs(dx) < CONTINUOUS_READER_TAP_SLOP &&
                     abs(dy) < CONTINUOUS_READER_TAP_SLOP
                 ) {
                     onTap(event.x, event.y)
-                    return false
                 }
             }
         }
@@ -1460,13 +1457,10 @@ private const val CONTINUOUS_READER_TAP_SLOP = 12f
 private const val CONTINUOUS_READER_MAX_TAP_DURATION_MS = 500L
 
 internal class ReaderContinuousScrollFocusTracker {
-    private var scrollGestureStarted = false
+    var scrollGestureStarted = false
+        private set
 
     fun onDown() {
-        scrollGestureStarted = false
-    }
-
-    fun onCancel() {
         scrollGestureStarted = false
     }
 

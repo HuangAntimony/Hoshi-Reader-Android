@@ -914,7 +914,7 @@ internal fun readerAppearanceShowsAlwaysShowProgress(settings: ReaderSettings): 
     settings.showProgress || settings.showChapterProgress
 
 internal fun readerAppearanceShowsProgressPosition(settings: ReaderSettings): Boolean =
-    readerAppearanceShowsAlwaysShowProgress(settings) && !settings.alwaysShowProgress
+    readerAppearanceShowsAlwaysShowProgress(settings)
 
 internal fun readerAppearanceTopSafeAreaSliderSteps(): Int =
     ((ReaderTopSafeAreaMaxDp - ReaderTopSafeAreaMinDp) / ReaderTopSafeAreaStepDp) - 1

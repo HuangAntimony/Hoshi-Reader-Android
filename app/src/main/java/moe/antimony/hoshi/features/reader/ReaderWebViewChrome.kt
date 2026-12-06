@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -61,9 +62,11 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.ceil
 import moe.antimony.hoshi.R
 
 @Composable
@@ -81,9 +84,11 @@ internal fun ReaderTopInfo(
     visibility: ReaderChromeVisibility,
     metrics: ReaderTopChromeMetrics,
     modifier: Modifier = Modifier,
+    safeProgressOffset: Dp = 0.dp,
 ) {
     val progress = state.progressText(settings, progressDisplay)
     val showProgressInTopInfo = readerShowsProgressInTopBubble(settings)
+    val safeProgress = readerTopSafeProgressText(state, settings, visibility.showTitleAndProgress, progressDisplay)
     val showBackJump = visibility.showBackJump && state.backTargetCharacter != null && onJumpBack != null
     val showForwardJump = visibility.showForwardJump && state.forwardTargetCharacter != null && onJumpForward != null
     val showStatisticsToggle = visibility.showStatisticsToggle && onStatisticsToggle != null
@@ -93,6 +98,7 @@ internal fun ReaderTopInfo(
         !showBackJump &&
         !showForwardJump &&
         !showSasayakiToggle &&
+        safeProgress.isBlank() &&
         (!visibility.showTitleAndProgress || progress.isBlank() || !showProgressInTopInfo)
     ) return
     Box(modifier = modifier.fillMaxWidth()) {
@@ -168,10 +174,24 @@ internal fun ReaderTopInfo(
                             text = progress,
                             color = Color(colors.infoText),
                             style = MaterialTheme.typography.labelMedium,
+                            maxLines = if (settings.alwaysShowProgress) 1 else Int.MAX_VALUE,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
             }
+        }
+        if (safeProgress.isNotBlank()) {
+            Text(
+                text = safeProgress,
+                color = Color(colors.infoText),
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(y = safeProgressOffset),
+            )
         }
         if (showStartControls) {
             Row(
@@ -357,6 +377,45 @@ internal fun rememberStableStatusBarPadding(): Dp {
 }
 
 @Composable
+internal fun readerTopCutoutPadding(): Dp {
+    val density = LocalDensity.current
+    return with(density) { WindowInsets.displayCutout.getTop(this).toDp() }
+}
+
+internal fun readerTopSafeProgressPadding(
+    metrics: ReaderTopChromeMetrics,
+    stableStatusBarPadding: Dp,
+    topCutoutPadding: Dp,
+): Dp {
+    val quickControlsBottom = metrics.topButtonOffsetYDp +
+        maxOf(metrics.topStatisticsButtonSizeDp, metrics.topSasayakiButtonSizeDp)
+    return maxOf(stableStatusBarPadding, topCutoutPadding, quickControlsBottom.dp) + 2.dp
+}
+
+@Composable
+internal fun readerTopProgressContentInsetDp(
+    settings: ReaderSettings,
+    progressVisible: Boolean,
+    stableStatusBarPadding: Dp,
+    topCutoutPadding: Dp,
+): Int {
+    if (!progressVisible) return 0
+    val typography = MaterialTheme.typography
+    val density = LocalDensity.current
+    val progressLineHeight = with(density) { typography.labelMedium.lineHeight.toDp() }
+    val safeSystemPadding = maxOf(stableStatusBarPadding, topCutoutPadding)
+    val focusBottom = readerTopSafeProgressPadding(
+        readerTopChromeMetrics(settings.topSafeAreaDp), stableStatusBarPadding, topCutoutPadding,
+    ) + progressLineHeight + 4.dp
+    val normalBottom = if (stableStatusBarPadding > 0.dp) {
+        val titleHeight = if (settings.showTitle) with(density) { typography.labelLarge.lineHeight.toDp() } else 0.dp
+        maxOf(safeSystemPadding, settings.topSafeAreaDp.coerceReaderTopSafeAreaDp().dp) +
+            progressLineHeight + titleHeight + (readerInfoBubbleMetrics().verticalPaddingDp * 2 + 4).dp
+    } else 0.dp
+    return ceil(maxOf(focusBottom, normalBottom).value).toInt()
+}
+
+@Composable
 internal fun rememberStableNavigationBarPadding(): Dp {
     val density = LocalDensity.current
     val currentBottom = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
@@ -388,6 +447,7 @@ internal fun BoxScope.ReaderBottomChrome(
     onTts: (() -> Unit)? = null,
     metrics: ReaderBottomChromeMetrics,
     modifier: Modifier = Modifier,
+    scrubber: (@Composable () -> Unit)? = null,
 ) {
     val bubbleMetrics = readerInfoBubbleMetrics()
     val progressLineHeight = with(LocalDensity.current) {
@@ -399,8 +459,9 @@ internal fun BoxScope.ReaderBottomChrome(
             bubbleMetrics.verticalPaddingDp.dp * 2 +
             2.dp,
     )
+    val scrubberHeight = if (scrubber == null) 0.dp else ReaderScrubberTouchHeight
     val bottomChromeHeight =
-        8.dp + controlsHeight + metrics.bottomPaddingDp.dp + metrics.bottomSafeAreaDp.dp
+        8.dp + scrubberHeight + controlsHeight + metrics.bottomPaddingDp.dp + metrics.bottomSafeAreaDp.dp
     if (menuExpanded) {
         Box(
             modifier = Modifier
@@ -434,7 +495,7 @@ internal fun BoxScope.ReaderBottomChrome(
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 8.dp)
+                .padding(top = 8.dp + scrubberHeight)
                 .height(controlsHeight)
                 .fillMaxWidth(),
         ) {
@@ -517,6 +578,7 @@ internal fun BoxScope.ReaderBottomChrome(
                 }
             }
         }
+        if (scrubber != null && !menuExpanded) scrubber()
     }
 }
 
@@ -527,7 +589,6 @@ internal fun ReaderBottomSafeProgress(
     progressDisplay: ReaderProgressDisplay,
     colors: ReaderChromeColors,
     metrics: ReaderBottomChromeMetrics,
-    focusMode: Boolean,
     sasayakiPlaybackControls: ReaderSasayakiBottomPlaybackControls,
     sasayakiPlaying: Boolean,
     onTapSafeArea: () -> Unit,
@@ -540,7 +601,6 @@ internal fun ReaderBottomSafeProgress(
     val progress = readerBottomSafeProgressText(
         state = state,
         settings = settings,
-        focusMode = focusMode,
         progressDisplay = progressDisplay,
     )
     Box(
