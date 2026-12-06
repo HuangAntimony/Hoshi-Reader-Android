@@ -2502,7 +2502,6 @@ fun ReaderWebView(
         if (showAppearance) {
             ReaderAppearanceSheet(
                 settings = readerSettings,
-                profileName = profileState.effectiveProfile.name,
                 progressDisplay = progressDisplay,
                 onSettingsChange = onReaderSettingsChange,
                 sasayakiSettings = sasayakiSettingsState,

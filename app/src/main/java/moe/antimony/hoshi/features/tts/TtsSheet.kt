@@ -27,7 +27,6 @@ import java.util.UUID
 import moe.antimony.hoshi.ui.HoshiMenuChoice
 import moe.antimony.hoshi.ui.HoshiVerticalMenu
 import moe.antimony.hoshi.R
-import moe.antimony.hoshi.features.reader.LocalCompactReaderSheet
 import moe.antimony.hoshi.features.reader.ReaderAudioPanelLayout
 import moe.antimony.hoshi.features.reader.ReaderAudioPlayerCard
 import moe.antimony.hoshi.features.reader.ReaderAudioTransport
@@ -114,7 +113,7 @@ private fun TtsLoadedPanel(viewModel: TtsViewModel, bookId: String?, onStart: ((
             labels = listOf(stringResource(R.string.tts_tab_voice), stringResource(R.string.tts_tab_dictionary), stringResource(R.string.settings_title)),
             selectedIndex = selectedTab, onSelected = { selectedTab = it },
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = if (onStart == null) 12.dp else 0.dp,
-                bottom = if (LocalCompactReaderSheet.current) 2.dp else 10.dp),
+                bottom = 2.dp),
         )
         if (currentTab == 1) {
             TtsDictionaryList(
@@ -188,8 +187,14 @@ private fun TtsPlaybackControls(
     onPrevious: () -> Unit, onNext: () -> Unit, onRepeat: () -> Unit, onToggle: () -> Unit,
 ) {
     ReaderAudioPlayerCard(
-        title = state.title.ifBlank { stringResource(R.string.tts_title) },
-        subtitle = if (state.preparing) stringResource(R.string.loading) else state.sentence?.text,
+        metadata = {
+            Text(
+                text = state.title.ifBlank { stringResource(R.string.tts_title) },
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
         transport = {
             ReaderAudioTransport(
                 playing = state.playing,
@@ -207,44 +212,25 @@ private fun TtsPlaybackControls(
             )
         },
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = hoshiSurfaces.group,
-                contentColor = hoshiSurfaces.content,
+        val sentence = state.sentence
+        if (state.preparing || sentence != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.RecordVoiceOver, null, Modifier.size(28.dp))
-                }
-            }
-            Column(Modifier.weight(1f)) {
-                if (state.title.isNotBlank()) {
-                    Text(stringResource(R.string.tts_title), style = MaterialTheme.typography.labelLarge)
-                }
+                if (state.preparing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                 Text(
-                    text = state.title.ifBlank { stringResource(R.string.tts_title) },
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1,
+                    text = sentence?.text ?: stringResource(R.string.loading),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                IconButton(onClick = onRepeat, enabled = state.started && sentence != null) {
+                    Icon(Icons.Rounded.Replay, stringResource(R.string.reader_restart_sentence))
+                }
             }
-            IconButton(onClick = onRepeat, enabled = state.started && state.sentence != null) {
-                Icon(Icons.Rounded.Replay, stringResource(R.string.reader_restart_sentence))
-            }
-            if (state.preparing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-        }
-        state.sentence?.text?.takeIf { it.isNotBlank() }?.let { sentence ->
-            Text(
-                text = sentence,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 8.dp),
-            )
         }
     }
 }

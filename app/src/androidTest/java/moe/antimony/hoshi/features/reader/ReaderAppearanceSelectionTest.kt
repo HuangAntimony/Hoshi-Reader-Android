@@ -63,7 +63,6 @@ class ReaderAppearanceSelectionTest {
                     if (sheet) {
                         ReaderAppearanceSheet(
                             settings = settings.value,
-                            profileName = "Selection test",
                             onSettingsChange = update,
                             sasayakiSettings = playback,
                             onRetrySasayakiSettings = {},

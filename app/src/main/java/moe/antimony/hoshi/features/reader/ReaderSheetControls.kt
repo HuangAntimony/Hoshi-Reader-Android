@@ -33,37 +33,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.ui.ErrorDetailsText
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
-
-@Composable
-internal fun ReaderSheetHeading(title: String, modifier: Modifier = Modifier, subtitle: String? = null) {
-    if (LocalCompactReaderSheet.current) {
-        Row(
-            modifier = modifier.fillMaxWidth().padding(bottom = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            if (!subtitle.isNullOrBlank()) {
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = hoshiSurfaces.muted,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        return
-    }
-    Column(modifier.padding(bottom = 12.dp)) {
-        Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-        if (!subtitle.isNullOrBlank()) {
-            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = hoshiSurfaces.muted)
-        }
-    }
-}
 
 @Composable
 internal fun ReaderSheetChoiceGroup(

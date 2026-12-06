@@ -2,16 +2,12 @@ package moe.antimony.hoshi.features.reader
 
 import android.app.Dialog
 import android.view.KeyEvent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialExpressiveTheme
@@ -23,10 +19,8 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -67,8 +61,6 @@ internal data class ReaderSheetStyle(
     val contentColor: Color,
     val scrimColor: Color,
 )
-
-internal val LocalCompactReaderSheet = compositionLocalOf { false }
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
@@ -119,8 +111,7 @@ internal fun ReaderBottomPanel(
                     first = true, last = false, color = outline, radius = 28.dp,
                 ) else Modifier
                 Box(handle, contentAlignment = Alignment.Center) {
-                    Box(Modifier.padding(horizontal = 8.dp, vertical = 8.dp).size(32.dp, 4.dp)
-                        .background(MaterialTheme.colorScheme.onSurfaceVariant, CircleShape))
+                    BottomSheetDefaults.DragHandle()
                 }
             },
             shape = shape,
@@ -133,10 +124,7 @@ internal fun ReaderBottomPanel(
             val body = if (eInkMode) size.hoshiGroupOutline(
                 first = false, last = false, color = outline, radius = 28.dp,
             ) else size
-            val compact = allowHalfHeight && sheetState.currentValue != SheetValue.Expanded
-            CompositionLocalProvider(LocalCompactReaderSheet provides compact) {
-                Column(body, content = content)
-            }
+            Column(body, content = content)
         }
     }
 }

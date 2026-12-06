@@ -48,7 +48,6 @@ internal fun ReaderStatisticsSheet(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
         ) {
-            ReaderSheetHeading(stringResource(R.string.reader_statistics))
             StatisticsPeriod(
                 title = stringResource(R.string.reader_statistics_session),
                 total = ReadingTotal(state.session.charactersRead, state.session.readingTime),

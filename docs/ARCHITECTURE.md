@@ -688,10 +688,9 @@ and copying an asset snapshot creates independent template caches.
   Theme, Appearance, Sasayaki and TTS share form composables with the corresponding
   Settings routes. Each host supplies its own navigation and the existing settings owners
   apply changes. Book-specific media, matching and transport actions belong to the reader.
-  `ReaderBottomPanel` publishes the settled sheet height to its form content.
-  At half height, headings share a line with the profile and audio panels show the title
-  beside the transport controls. `ReaderAudioPlayer.kt` adapts the detailed player
-  and settings layout to the available window size when expanded.
+  Sheet height controls how much content is visible. Forms use the same layout at
+  every height and start with their tabs, content, or playback controls.
+  `ReaderAudioPlayer.kt` arranges the player and settings side by side in wide windows.
   Sheet windows forward page and volume keys to the active reader handler. Audiobook
   imports lock sheet dismissal while their result is pending.
 - `ReaderPageCounter` reads the layout cache as soon as the viewport and layout

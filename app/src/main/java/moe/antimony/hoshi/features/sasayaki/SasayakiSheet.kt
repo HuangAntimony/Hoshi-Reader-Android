@@ -73,7 +73,6 @@ import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.SasayakiMatchData
 import moe.antimony.hoshi.epub.SasayakiPlaybackData
 import moe.antimony.hoshi.epub.SasayakiVolumeGainRange
-import moe.antimony.hoshi.features.reader.LocalCompactReaderSheet
 import moe.antimony.hoshi.features.reader.ReaderAudioPanelLayout
 import moe.antimony.hoshi.features.reader.ReaderAudioPlayerCard
 import moe.antimony.hoshi.features.reader.ReaderAudioSettingsGroup
@@ -83,7 +82,6 @@ import moe.antimony.hoshi.features.reader.ReaderColorPickerDialog
 import moe.antimony.hoshi.features.reader.ReaderColorSettingRow
 import moe.antimony.hoshi.features.reader.ReaderSheetCard
 import moe.antimony.hoshi.features.reader.ReaderSheetErrorMessage
-import moe.antimony.hoshi.features.reader.ReaderSheetHeading
 import moe.antimony.hoshi.features.reader.ReaderSheetSliderRow
 import moe.antimony.hoshi.features.reader.ReaderSheetSwitchRow
 import moe.antimony.hoshi.features.reader.ReaderSheetTabs
@@ -104,8 +102,8 @@ import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
 internal val SasayakiSpeedSliderRange = 0.5f..3.0f
 internal const val SasayakiSpeedSliderSteps = 49
-internal const val SasayakiAudiobookCoverWidthDp = 68
-internal const val SasayakiAudiobookCoverHeightDp = 68
+internal const val SasayakiAudiobookCoverWidthDp = 44
+internal const val SasayakiAudiobookCoverHeightDp = 44
 internal val SasayakiSheetTabRole = Role.Tab
 
 @Composable
@@ -200,16 +198,10 @@ internal fun SasayakiSheet(
                     )
                 }
             } else null) {
-                if (!showPlayer) {
-                    ReaderSheetHeading(
-                        title = stringResource(R.string.sasayaki_title),
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                    )
-                }
                 SasayakiSheetTabs(
                     selectedTab = selectedTab,
                     onSelectedTabChange = onSelectedTabChange,
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = if (LocalCompactReaderSheet.current) 2.dp else 10.dp),
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 2.dp),
                 )
                 when (selectedTab) {
                     SasayakiSheetTab.Resources -> SasayakiResourcesTab(
@@ -296,8 +288,43 @@ private fun SasayakiPlaybackHeader(
         currentChapter = currentChapter,
     )
     ReaderAudioPlayerCard(
-        title = headerInfo.title,
-        subtitle = headerInfo.chapterTitle ?: headerInfo.artist,
+        metadata = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SasayakiAudiobookCover(
+                    metadata = audiobookInfo.metadata,
+                    fallbackCoverFile = bookCoverFile,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = headerInfo.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    headerInfo.artist?.let { artist ->
+                        Text(
+                            text = artist,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    headerInfo.chapterTitle?.let { chapterTitle ->
+                        Text(
+                            text = chapterTitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        },
         transport = {
             ReaderAudioTransport(
                 playing = player.isPlaying,
@@ -315,43 +342,6 @@ private fun SasayakiPlaybackHeader(
             )
         },
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SasayakiAudiobookCover(
-                metadata = audiobookInfo.metadata,
-                fallbackCoverFile = bookCoverFile,
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = headerInfo.title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                headerInfo.artist?.let { artist ->
-                    Text(
-                        text = artist,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
-                headerInfo.chapterTitle?.let { chapterTitle ->
-                    Text(
-                        text = chapterTitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
-            }
-        }
         SasayakiPlaybackProgress(
             player = player,
             inspectedDurationSeconds = audiobookInfo.durationSeconds,

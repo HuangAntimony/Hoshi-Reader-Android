@@ -60,7 +60,6 @@ import moe.antimony.hoshi.features.reader.ReaderBottomPanel
 import moe.antimony.hoshi.features.reader.ReaderColorPickerDialog
 import moe.antimony.hoshi.features.reader.ReaderColorSettingRow
 import moe.antimony.hoshi.features.reader.ReaderSheetChoiceGroup
-import moe.antimony.hoshi.features.reader.ReaderSheetHeading
 import moe.antimony.hoshi.features.reader.ReaderSheetTheme
 import moe.antimony.hoshi.features.reader.readerColorBlue
 import moe.antimony.hoshi.features.reader.readerColorFromHexInput
@@ -135,9 +134,6 @@ internal fun DisplaySettingsSheet(
                 settings = settings,
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
                 modifier = Modifier.fillMaxWidth().weight(1f),
-                header = {
-                    ReaderSheetHeading(stringResource(R.string.settings_display))
-                },
             )
         }
     }
@@ -150,7 +146,6 @@ private fun DisplaySettingsContent(
     settings: AppDisplaySettings,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
-    header: (@Composable () -> Unit)? = null,
 ) {
     val systemDark = LocalSystemDarkTheme.current
 
@@ -160,7 +155,6 @@ private fun DisplaySettingsContent(
             .verticalScroll(scrollState)
             .padding(contentPadding),
     ) {
-        header?.invoke()
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 DisplaySwitchRow(

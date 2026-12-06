@@ -62,12 +62,12 @@ class ReaderStatisticsSheetTest {
         fun action(res: Int) = compose.onNodeWithContentDescription(context.getString(res))
         fun checkValue(text: String) = compose.onNodeWithText(text).performScrollTo().assertIsDisplayed()
         val list = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
-        val heading = label(R.string.reader_statistics)
+        val heading = label(R.string.reader_statistics_session)
         val halfScreenTop = heading.fetchSemanticsNode().boundsInRoot.top
         list.performTouchInput { swipeUp() }
         heading.performScrollTo()
         assertTrue(heading.fetchSemanticsNode().boundsInRoot.top < halfScreenTop / 2)
-        label(R.string.reader_statistics_session).assertIsDisplayed()
+        heading.assertIsDisplayed()
         checkValue("1m 0s")
         action(R.string.reader_statistics_start).performScrollTo().performClick()
         action(R.string.reader_statistics_pause).assertIsDisplayed()

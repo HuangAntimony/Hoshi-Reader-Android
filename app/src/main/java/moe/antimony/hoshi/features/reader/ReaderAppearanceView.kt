@@ -116,7 +116,6 @@ internal fun ReaderAppearanceScreen(
         ) { padding, (confirmedSettings, confirmedSasayakiSettings) ->
             ReaderAppearanceContent(
                 settings = confirmedSettings,
-                profileName = profileName,
                 onSettingsChange = onSettingsChange,
                 sasayakiSettings = confirmedSasayakiSettings,
                 onSasayakiSettingsChange = onSasayakiSettingsChange,
@@ -128,7 +127,6 @@ internal fun ReaderAppearanceScreen(
                     top = 8.dp,
                     bottom = 24.dp,
                 ),
-                showTitle = false,
                 modifier = Modifier.fillMaxSize().padding(padding),
             )
         }
@@ -138,7 +136,6 @@ internal fun ReaderAppearanceScreen(
 @Composable
 internal fun ReaderAppearanceSheet(
     settings: ReaderSettings,
-    profileName: String,
     progressDisplay: ReaderProgressDisplay = ReaderProgressDisplay.characters(),
     onSettingsChange: ((ReaderSettings) -> ReaderSettings) -> Unit,
     sasayakiSettings: SettingsLoadState<SasayakiSettings>,
@@ -159,7 +156,6 @@ internal fun ReaderAppearanceSheet(
         SettingsContent(sasayakiSettings, Modifier.fillMaxWidth().weight(1f), onRetrySasayakiSettings) { confirmedSasayakiSettings ->
             ReaderAppearanceContent(
                 settings = settings,
-                profileName = profileName,
                 progressDisplay = progressDisplay,
                 onSettingsChange = onSettingsChange,
                 sasayakiSettings = confirmedSasayakiSettings,
@@ -167,8 +163,7 @@ internal fun ReaderAppearanceSheet(
                 fontManager = fontManager,
                 viewModel = viewModel,
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
-                showTitle = true,
-                showDone = true,
+                background = readerSheetStyle().containerColor,
                 onDone = dismissWithDownloadCancel,
                 modifier = Modifier.fillMaxWidth().weight(1f),
             )
@@ -179,7 +174,6 @@ internal fun ReaderAppearanceSheet(
 @Composable
 private fun ReaderAppearanceContent(
     settings: ReaderSettings,
-    profileName: String,
     modifier: Modifier = Modifier,
     progressDisplay: ReaderProgressDisplay = ReaderProgressDisplay.characters(),
     onSettingsChange: ((ReaderSettings) -> ReaderSettings) -> Unit,
@@ -188,9 +182,8 @@ private fun ReaderAppearanceContent(
     fontManager: ReaderFontManager,
     viewModel: ReaderAppearanceViewModel,
     contentPadding: PaddingValues,
-    showTitle: Boolean = true,
-    showDone: Boolean = false,
-    onDone: () -> Unit = {},
+    background: Color = hoshiSurfaces.page,
+    onDone: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val fontUiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -237,23 +230,13 @@ private fun ReaderAppearanceContent(
     }
     var activeTab by rememberSaveable { mutableStateOf(AppearanceTab.Text) }
     val listState = rememberLazyListState()
-    val background = if (showTitle) readerSheetStyle().containerColor else hoshiSurfaces.page
-    val compact = LocalCompactReaderSheet.current
     Box(modifier = modifier.fillMaxWidth().background(background)) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = listState,
             contentPadding = contentPadding,
-            verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            if (showTitle) {
-                item {
-                    ReaderSheetHeading(
-                        title = stringResource(R.string.settings_appearance),
-                        subtitle = profileName,
-                    )
-                }
-            }
             stickyHeader {
                 ReaderSheetTabs(
                     labels = AppearanceTab.entries.map { stringResource(it.labelRes) },
@@ -824,7 +807,7 @@ private fun ReaderAppearanceContent(
                     }
                 }
             }
-            if (showDone) {
+            if (onDone != null) {
                 item {
                     Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.action_done))
@@ -1002,7 +985,7 @@ private fun AppearanceChoiceRow(
     selectedIndex: Int,
     onSelected: (Int) -> Unit,
 ) {
-    if (LocalCompactReaderSheet.current && options.size == 2) {
+    if (options.size == 2) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1047,18 +1030,15 @@ private fun ReaderFontRow(
                         .fillMaxWidth()
                         .clickable(enabled = enabled) { onMenuExpandedChange(true) }
                         .heightIn(min = 48.dp)
-                        .padding(horizontal = 16.dp, vertical = if (LocalCompactReaderSheet.current) 4.dp else 10.dp),
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (LocalCompactReaderSheet.current) {
-                        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        Text(selectedLabel, Modifier.widthIn(max = 168.dp), style = MaterialTheme.typography.bodyMedium,
-                            color = hoshiSurfaces.muted)
-                    } else Column(Modifier.weight(1f)) {
-                        Text(label, style = MaterialTheme.typography.labelLarge, color = hoshiSurfaces.muted)
-                        Text(selectedLabel, style = MaterialTheme.typography.titleMedium)
-                    }
+                    Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        selectedLabel, Modifier.widthIn(max = 168.dp),
+                        style = MaterialTheme.typography.bodyMedium, color = hoshiSurfaces.muted,
+                    )
                     if (enabled) Icon(Icons.Rounded.ExpandMore, null, tint = MaterialTheme.colorScheme.primary)
                 }
                 HoshiVerticalMenu(
@@ -1282,16 +1262,8 @@ private fun IntegerSliderRow(
 ) {
     var dragValue by remember { mutableStateOf<Int?>(null) }
     val shown = dragValue ?: value
-    val compact = LocalCompactReaderSheet.current
-    val largeValue = prominent && !compact
-    val verticalPadding = when {
-        compact -> 4.dp
-        prominent -> 14.dp
-        else -> 10.dp
-    }
     Column(
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = verticalPadding),
-        verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 4.dp),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1301,11 +1273,11 @@ private fun IntegerSliderRow(
             Text(
                 text = label,
                 modifier = Modifier.weight(1f),
-                style = if (largeValue) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyLarge,
             )
             Text(
                 text = "$shown$suffix",
-                style = if (largeValue) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
         }

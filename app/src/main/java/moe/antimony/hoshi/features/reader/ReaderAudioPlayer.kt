@@ -1,7 +1,6 @@
 package moe.antimony.hoshi.features.reader
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -27,7 +26,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
@@ -64,40 +62,29 @@ internal fun ReaderAudioPanelLayout(
 
 @Composable
 internal fun ReaderAudioPlayerCard(
-    title: String,
-    subtitle: String?,
+    metadata: @Composable () -> Unit,
     transport: @Composable () -> Unit,
-    expandedContent: @Composable ColumnScope.() -> Unit,
+    details: @Composable ColumnScope.() -> Unit,
 ) {
-    val compact = LocalCompactReaderSheet.current
     val colors = MaterialTheme.colorScheme
     val ink = LocalHoshiEInkMode.current
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = if (compact) 4.dp else 10.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
         shape = MaterialTheme.shapes.extraLarge,
         color = if (ink) hoshiSurfaces.group else colors.tertiaryContainer,
         contentColor = if (ink) hoshiSurfaces.content else colors.onTertiaryContainer,
         border = hoshiContainerBorder(),
     ) {
-        if (compact) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
             Row(
-                modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (!subtitle.isNullOrBlank()) {
-                        Text(subtitle, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
+                Column(Modifier.weight(1f)) { metadata() }
                 transport()
             }
-        } else {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                expandedContent()
-                Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) { transport() }
-            }
+            details()
         }
     }
 }
@@ -133,7 +120,7 @@ internal fun ReaderAudioTransport(
         ) { Icon(previousIcon, previousLabel) }
         val toggleShape = if (playing) IconButtonDefaults.mediumSquareShape else IconButtonDefaults.mediumRoundShape
         FilledIconButton(
-            onClick = onToggle, enabled = toggleEnabled, modifier = Modifier.size(width = if (LocalCompactReaderSheet.current) 48.dp else 72.dp, height = 48.dp),
+            onClick = onToggle, enabled = toggleEnabled, modifier = Modifier.size(48.dp),
             shapes = IconButtonDefaults.shapes(
                 shape = toggleShape,
                 pressedShape = if (ink) toggleShape else IconButtonDefaults.mediumPressedShape,
