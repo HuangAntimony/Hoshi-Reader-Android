@@ -21,12 +21,15 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 ### Changed
 
 - Settings menus mark the current choice, with an inverted selection in E-ink mode.
+- Theme switches now show their state on neutral rows, and single-choice settings keep the selected button visible when disabled in E-ink mode.
+- Use tabs to switch dictionary types and reading statistics ranges.
 - Long-press a book for a compact menu grouped by task, with manual sync in its own submenu and **Unread** marked as a reset action.
 - Choose the top or bottom of the reader for progress that stays visible in focus mode.
 - The reader’s larger Back and menu buttons follow your paper and text colors, including custom palettes, and the menu shortcuts open one by one from the menu button and close in reverse.
 - With E-ink mode off, text behind the reader’s top and bottom controls gradually softens and fades into the paper color.
 - The title at the top of the reader uses larger, bolder type and stronger contrast in the built-in palettes.
 - Tap or swipe between tabs in Contents, Appearance, Audiobook and Text-to-Speech. The reader and Settings share the same preference controls, including paper previews and full-width choices for text direction and reading mode in Appearance.
+- In Audiobook Resources, tap **Transcription** or **Subtitles** to switch matching methods. Swiping still moves between the main audiobook tabs.
 - Audiobook and text-to-speech players emphasize play and pause between two smaller skip controls. Long text-to-speech titles wrap across the card. When narration starts, a replay button appears beside the current sentence without shifting the controls. The player card, current chapter and playback errors use distinct theme colors.
 - Tap or drag anywhere on the audiobook timeline to seek. The played portion forms a wave during playback and flattens in place when you pause or drag. In E-ink mode, the wave stays still as the handle advances.
 - See the book title, book and chapter progress, and **Jump** together in a compact Contents header. Contents and Audiobook use shorter chapter rows with room for long titles to wrap. Both highlight the current chapter, and audiobook rows show the start time.

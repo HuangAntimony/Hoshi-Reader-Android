@@ -1,12 +1,10 @@
 package moe.antimony.hoshi.features.statistics
 
-import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import androidx.compose.material.icons.rounded.Settings
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,7 +15,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -441,72 +437,6 @@ internal fun statisticsDailyGoalProgress(
 
 internal fun formatStatisticsGroupedCount(value: Int): String =
     java.text.NumberFormat.getIntegerInstance().format(value)
-
-internal data class StatisticsSegmentedOption<T>(
-    val value: T,
-    val label: String,
-    val enabled: Boolean = true,
-)
-
-@Composable
-internal fun <T> StatisticsSegmentedControl(
-    options: List<StatisticsSegmentedOption<T>>,
-    selected: T,
-    onSelect: (T) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val eInkMode = LocalHoshiEInkMode.current
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
-        color = hoshiSurfaces.nested,
-        border = hoshiContainerBorder(),
-    ) {
-        Row(
-            modifier = Modifier
-                .height(36.dp)
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            options.forEach { option ->
-                val isSelected = option.value == selected
-                val itemShape = RoundedCornerShape(8.dp)
-                val background = if (isSelected) {
-                    hoshiSurfaces.selected
-                } else {
-                    Color.Transparent
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(itemShape)
-                        .background(background)
-                        .then(if (isSelected) Modifier.hoshiContainerOutline(itemShape) else Modifier)
-                        .clickable(enabled = option.enabled) { onSelect(option.value) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = option.label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = when {
-                            !option.enabled -> colors.onSurfaceVariant.copy(alpha = 0.45f)
-                            eInkMode && isSelected -> colors.surface
-                            else -> colors.onSurface
-                        },
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .padding(horizontal = if (options.size >= 5) 3.dp else 6.dp)
-                            .widthIn(min = 0.dp),
-                    )
-                }
-            }
-        }
-    }
-}
 
 internal fun formatInteger(value: Int): String =
     value.toString()

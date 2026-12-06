@@ -6,11 +6,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -19,9 +22,9 @@ import kotlin.math.ceil
 import kotlin.math.roundToLong
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.reader.ReaderSheetErrorMessage
-import moe.antimony.hoshi.features.reader.ReaderSheetChoiceGroup
 import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
 import moe.antimony.hoshi.ui.HoshiButton
+import moe.antimony.hoshi.ui.HoshiChoiceButtonGroup
 import moe.antimony.hoshi.ui.asString
 
 @Composable
@@ -30,24 +33,21 @@ internal fun SasayakiMatchModeControl(
     enabled: Boolean,
     onSelected: (SasayakiMatchMode) -> Unit,
     modifier: Modifier = Modifier,
-) = SasayakiOptionControl(SasayakiMatchMode.entries, selected, enabled, { it.labelRes }, onSelected, modifier)
-
-@Composable
-private fun <T> SasayakiOptionControl(
-    options: List<T>,
-    selected: T,
-    enabled: Boolean,
-    label: (T) -> Int,
-    onSelected: (T) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    ReaderSheetChoiceGroup(
-        labels = options.map { stringResource(label(it)) },
-        selectedIndex = options.indexOf(selected),
-        onSelected = { onSelected(options[it]) },
+    SecondaryTabRow(
+        selectedTabIndex = selected.ordinal,
         modifier = modifier,
-        enabled = enabled,
-    )
+        containerColor = Color.Transparent,
+    ) {
+        SasayakiMatchMode.entries.forEach { mode ->
+            Tab(
+                selected = mode == selected,
+                onClick = { onSelected(mode) },
+                enabled = enabled,
+                text = { Text(stringResource(mode.labelRes)) },
+            )
+        }
+    }
 }
 
 @Composable
@@ -72,13 +72,17 @@ internal fun SasayakiTranscriptionSection(
         Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (!currentTranscript || !state.transcriptComplete) {
                 Text(stringResource(R.string.sasayaki_transcription_performance), style = MaterialTheme.typography.labelLarge)
-                SasayakiOptionControl(
-                    SasayakiTranscriptionPreset.entries, preset, enabled && !state.controlsLocked,
-                    label = { when (it) {
-                        SasayakiTranscriptionPreset.Light -> R.string.sasayaki_transcription_light
-                        SasayakiTranscriptionPreset.Balanced -> R.string.sasayaki_transcription_balanced
-                        SasayakiTranscriptionPreset.Fast -> R.string.sasayaki_transcription_fast
-                    } }, onSelected = onPresetChange,
+                HoshiChoiceButtonGroup(
+                    labels = SasayakiTranscriptionPreset.entries.map {
+                        stringResource(when (it) {
+                            SasayakiTranscriptionPreset.Light -> R.string.sasayaki_transcription_light
+                            SasayakiTranscriptionPreset.Balanced -> R.string.sasayaki_transcription_balanced
+                            SasayakiTranscriptionPreset.Fast -> R.string.sasayaki_transcription_fast
+                        })
+                    },
+                    selectedIndex = preset.ordinal,
+                    onSelected = { onPresetChange(SasayakiTranscriptionPreset.entries[it]) },
+                    enabled = enabled && !state.controlsLocked,
                 )
                 Text(
                     stringResource(when (preset) {

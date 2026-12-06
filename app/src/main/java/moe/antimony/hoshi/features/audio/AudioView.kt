@@ -28,9 +28,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -70,6 +67,7 @@ import moe.antimony.hoshi.importing.OpenDocumentContent
 import moe.antimony.hoshi.ui.ErrorDetailsText
 import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.HoshiBlockingProgressOverlay
+import moe.antimony.hoshi.ui.HoshiChoiceButtonGroup
 import moe.antimony.hoshi.ui.ReorderDragHandle
 import moe.antimony.hoshi.ui.ReorderableGroup
 import moe.antimony.hoshi.ui.ReorderableLazyColumn
@@ -273,25 +271,12 @@ fun AudioSettingsView(
                                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                                 headlineContent = { Text(stringResource(R.string.audio_background_audio)) },
                                 supportingContent = {
-                                    SingleChoiceSegmentedButtonRow(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(top = 8.dp),
-                                    ) {
-                                        AudioPlaybackMode.entries.forEachIndexed { index, mode ->
-                                            SegmentedButton(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .height(58.dp),
-                                                selected = loadedSettings.playbackMode == mode,
-                                                onClick = { save { it.copy(playbackMode = mode) } },
-                                                shape = SegmentedButtonDefaults.itemShape(index, AudioPlaybackMode.entries.size),
-                                                icon = {},
-                                            ) {
-                                                Text(stringResource(mode.labelRes))
-                                            }
-                                        }
-                                    }
+                                    HoshiChoiceButtonGroup(
+                                        labels = AudioPlaybackMode.entries.map { stringResource(it.labelRes) },
+                                        selectedIndex = loadedSettings.playbackMode.ordinal,
+                                        onSelected = { index -> save { it.copy(playbackMode = AudioPlaybackMode.entries[index]) } },
+                                        modifier = Modifier.padding(top = 8.dp),
+                                    )
                                 },
                             )
                         }

@@ -1,8 +1,8 @@
 package moe.antimony.hoshi.features.statistics
 
+import moe.antimony.hoshi.ui.HoshiChoiceButtonGroup
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -90,13 +90,16 @@ internal fun StatisticsGoalPicker(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                StatisticsSegmentedControl(
-                    options = listOf(
-                        StatisticsSegmentedOption(DailyTargetType.Duration, stringResource(R.string.statistics_target_type_duration)),
-                        StatisticsSegmentedOption(DailyTargetType.Characters, stringResource(R.string.statistics_target_type_characters)),
+                HoshiChoiceButtonGroup(
+                    labels = listOf(
+                        stringResource(R.string.statistics_target_type_duration),
+                        stringResource(R.string.statistics_target_type_characters),
                     ),
-                    selected = type,
-                    onSelect = { onEvent(StatisticsEvent.SelectDailyTargetType(it)) },
+                    selectedIndex = if (type == DailyTargetType.Duration) 0 else 1,
+                    onSelected = { index ->
+                        val target = if (index == 0) DailyTargetType.Duration else DailyTargetType.Characters
+                        onEvent(StatisticsEvent.SelectDailyTargetType(target))
+                    },
                 )
                 key(type) {
                     val values = remember(type) {

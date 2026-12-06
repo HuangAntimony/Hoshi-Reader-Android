@@ -134,6 +134,11 @@ Names without an extension are searchable types, not necessarily filenames.
   adopt the language on normal generation/update without restarting playback;
   cached session buttons refresh when regenerated. Existing download requests
   and historical diagnostics retain their original text.
+- `ui/HoshiChoiceButtonGroup.kt` owns connected single-choice buttons, including
+  the outline and disabled selection colors in E-ink mode. `ui/HoshiTabRow.kt`
+  owns primary text tabs for content views and statistics ranges. Reader panels
+  attach a pager to their primary tabs. The audiobook Resources page uses fixed
+  secondary tabs for its matching methods so horizontal swipes stay with that pager.
 - `ui/HoshiVerticalMenu.kt` owns anchored vertical menus, group and item shapes,
   cascading submenus, and the E-ink palette and motion. Feature owners supply
   the selected value, enabled actions, grouping and callbacks. Use standard

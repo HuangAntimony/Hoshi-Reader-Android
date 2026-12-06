@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,10 +36,7 @@ import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalToggleButton
-import androidx.compose.material3.FilledTonalToggleButtonDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuScope
@@ -77,9 +73,8 @@ import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.BookSortOption
 import moe.antimony.hoshi.ui.HoshiAlertDialog
+import moe.antimony.hoshi.ui.HoshiChoiceButtonGroup
 import moe.antimony.hoshi.ui.HoshiFabMenuItem
-import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
-import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
 internal object BookshelfInkMotion : MotionScheme {
@@ -336,35 +331,12 @@ internal fun BookshelfViewSheet(
 
 @Composable
 private fun <T> ViewChoice(@StringRes title: Int, values: List<T>, selected: T, label: (T) -> Int, onSelect: (T) -> Unit) {
-    val colors = if (LocalHoshiEInkMode.current) {
-        val surfaces = hoshiSurfaces
-        FilledTonalToggleButtonDefaults.colors(
-            containerColor = surfaces.overlay,
-            contentColor = surfaces.content,
-            checkedContainerColor = surfaces.selected,
-            checkedContentColor = surfaces.onSelected,
-        )
-    } else FilledTonalToggleButtonDefaults.colors()
     Text(stringResource(title), Modifier.padding(top = 16.dp, bottom = 6.dp), style = MaterialTheme.typography.titleSmall)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        values.forEachIndexed { index, value ->
-            val checked = selected == value
-            FilledTonalToggleButton(
-                checked = checked,
-                onCheckedChange = { onSelect(value) },
-                modifier = Modifier.weight(1f),
-                colors = colors,
-                border = hoshiContainerBorder(),
-                shapes = when (index) {
-                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    values.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                },
-                contentPadding = PaddingValues(horizontal = 4.dp),
-                icon = if (checked) { { Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) } } else null,
-            ) { Text(stringResource(label(value))) }
-        }
-    }
+    HoshiChoiceButtonGroup(
+        labels = values.map { stringResource(label(it)) },
+        selectedIndex = values.indexOf(selected),
+        onSelected = { onSelect(values[it]) },
+    )
 }
 
 @Composable

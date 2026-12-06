@@ -29,6 +29,7 @@ import kotlinx.coroutines.cancel
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.sasayaki.SasayakiSettings
 import moe.antimony.hoshi.features.settings.SettingsLoadState
+import moe.antimony.hoshi.ui.HoshiTabRow
 import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -53,7 +54,7 @@ class ReaderAppearanceSelectionTest {
         val selected = mutableStateOf(0)
         composeRule.setContent {
             HoshiReaderTheme(darkTheme = false, eInkMode = false) {
-                ReaderSheetTabs(labels, selected.value, { selected.value = it }, Modifier.width(230.dp))
+                HoshiTabRow(labels, selected.value, { selected.value = it }, Modifier.width(230.dp))
             }
         }
         composeRule.waitForIdle()

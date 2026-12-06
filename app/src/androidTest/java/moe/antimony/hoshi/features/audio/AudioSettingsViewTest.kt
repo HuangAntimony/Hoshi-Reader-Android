@@ -1,11 +1,16 @@
 package moe.antimony.hoshi.features.audio
 
-import androidx.compose.material3.MaterialTheme
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isSelectable
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import moe.antimony.hoshi.LocalHoshiUiDependencies
+import moe.antimony.hoshi.MainActivity
+import moe.antimony.hoshi.R
+import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -14,22 +19,22 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AudioSettingsViewTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
     fun backgroundAudioSegmentsUseEqualSize() {
-        composeRule.setContent {
-            MaterialTheme {
-                AudioSettingsView(onClose = {})
+        composeRule.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                CompositionLocalProvider(LocalHoshiUiDependencies provides activity.uiDependencies) {
+                    HoshiReaderTheme { AudioSettingsView(onClose = {}) }
+                }
             }
         }
-
-        val interruptBounds = composeRule.onNode(hasText("Interrupt") and isSelectable())
-            .getUnclippedBoundsInRoot()
-        val lowerVolumeBounds = composeRule.onNode(hasText("Lower Volume") and isSelectable())
-            .getUnclippedBoundsInRoot()
-        val keepVolumeBounds = composeRule.onNode(hasText("Keep Volume") and isSelectable())
-            .getUnclippedBoundsInRoot()
+        val interrupt = composeRule.activity.getString(R.string.audio_playback_interrupt)
+        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithText(interrupt).fetchSemanticsNodes().isNotEmpty() }
+        val interruptBounds = composeRule.onNodeWithText(interrupt).getUnclippedBoundsInRoot()
+        val lowerVolumeBounds = composeRule.onNodeWithText(composeRule.activity.getString(R.string.audio_playback_duck)).getUnclippedBoundsInRoot()
+        val keepVolumeBounds = composeRule.onNodeWithText(composeRule.activity.getString(R.string.audio_playback_mix)).getUnclippedBoundsInRoot()
 
         assertEquals(lowerVolumeBounds.width, interruptBounds.width, 0.5f)
         assertEquals(lowerVolumeBounds.width, keepVolumeBounds.width, 0.5f)

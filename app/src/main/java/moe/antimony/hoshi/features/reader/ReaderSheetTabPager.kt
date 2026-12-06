@@ -21,6 +21,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import kotlin.enums.EnumEntries
 import kotlinx.coroutines.flow.filterNotNull
+import moe.antimony.hoshi.ui.HoshiTabRow
 
 internal val LocalReaderSheetTabContent = staticCompositionLocalOf { false }
 
@@ -51,7 +52,7 @@ internal fun <T : Enum<T>> ColumnScope.ReaderSheetTabPager(
     unselectedColor: Color = TabRowDefaults.primaryContentColor,
     content: @Composable (T) -> Unit,
 ) {
-    ReaderSheetTabs(
+    HoshiTabRow(
         labels = tabs.map { stringResource(labelRes(it)) },
         selectedIndex = pager.currentPage,
         onSelected = { pager.requestScrollToPage(it) },

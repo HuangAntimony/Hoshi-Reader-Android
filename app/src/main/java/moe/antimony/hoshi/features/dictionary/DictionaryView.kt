@@ -1,7 +1,9 @@
 package moe.antimony.hoshi.features.dictionary
 
+import moe.antimony.hoshi.ui.HoshiChoiceButtonGroup
 import moe.antimony.hoshi.ui.HoshiMenuAction
 import moe.antimony.hoshi.ui.HoshiMenuChoices
+import moe.antimony.hoshi.ui.HoshiTabRow
 import moe.antimony.hoshi.ui.HoshiVerticalMenu
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
@@ -16,7 +18,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,9 +44,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -473,33 +471,12 @@ fun DictionaryView(
                             }
                         }
                         Spacer(modifier = Modifier.height(18.dp))
-                        SingleChoiceSegmentedButtonRow(
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            DictionaryType.entries.forEachIndexed { index, type ->
-                                SegmentedButton(
-                                    selected = selectedType == type,
-                                    onClick = { dictionaryViewModel.selectType(type) },
-                                    enabled = !isBusy,
-                                    shape = SegmentedButtonDefaults.itemShape(
-                                        index = index,
-                                        count = DictionaryType.entries.size,
-                                    ),
-                                    colors = SegmentedButtonDefaults.colors(
-                                        activeContainerColor = colorScheme.secondaryContainer,
-                                        activeContentColor = colorScheme.onSecondaryContainer,
-                                        activeBorderColor = colorScheme.outline,
-                                        inactiveContainerColor = Color.Transparent,
-                                        inactiveContentColor = colorScheme.onSurface,
-                                        inactiveBorderColor = colorScheme.outline,
-                                    ),
-                                    contentPadding = PaddingValues(horizontal = 0.dp),
-                                    icon = {},
-                                ) {
-                                    Text(stringResource(type.displayNameRes))
-                                }
-                            }
-                        }
+                        HoshiTabRow(
+                            labels = DictionaryType.entries.map { stringResource(it.displayNameRes) },
+                            selectedIndex = selectedType.ordinal,
+                            onSelected = { dictionaryViewModel.selectType(DictionaryType.entries[it]) },
+                            enabled = !isBusy,
+                        )
                     }
                 },
             )
@@ -830,21 +807,13 @@ private fun DictionarySettingsView(
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         headlineContent = { Text(stringResource(R.string.dictionary_mode)) },
                         supportingContent = {
-                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                DictionaryCollapseMode.entries.forEachIndexed { index, mode ->
-                                    SegmentedButton(
-                                        selected = settings.collapseMode == mode,
-                                        onClick = { onSettingsChange { current -> current.copy(collapseMode = mode) } },
-                                        shape = SegmentedButtonDefaults.itemShape(
-                                            index = index,
-                                            count = DictionaryCollapseMode.entries.size,
-                                        ),
-                                        icon = {},
-                                    ) {
-                                        Text(stringResource(mode.labelRes))
-                                    }
-                                }
-                            }
+                            HoshiChoiceButtonGroup(
+                                labels = DictionaryCollapseMode.entries.map { stringResource(it.labelRes) },
+                                selectedIndex = settings.collapseMode.ordinal,
+                                onSelected = { index ->
+                                    onSettingsChange { it.copy(collapseMode = DictionaryCollapseMode.entries[index]) }
+                                },
+                            )
                         },
                     )
                     if (settings.collapseMode != DictionaryCollapseMode.ExpandAll) {

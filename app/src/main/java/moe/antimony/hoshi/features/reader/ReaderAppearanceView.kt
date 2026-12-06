@@ -68,6 +68,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.Locale
 import kotlin.math.round
 import kotlin.math.roundToInt
+import moe.antimony.hoshi.ui.HoshiChoiceButtonGroup
 import moe.antimony.hoshi.ui.HoshiMenuChoice
 import moe.antimony.hoshi.ui.HoshiMenuDivider
 import moe.antimony.hoshi.ui.HoshiVerticalMenu
@@ -981,7 +982,7 @@ private fun AppearanceChoiceRow(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(label, style = MaterialTheme.typography.titleMedium)
-        ReaderSheetChoiceGroup(labels = options, selectedIndex = selectedIndex, onSelected = onSelected)
+        HoshiChoiceButtonGroup(labels = options, selectedIndex = selectedIndex, onSelected = onSelected)
     }
 }
 

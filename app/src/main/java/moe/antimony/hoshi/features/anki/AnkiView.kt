@@ -1,5 +1,6 @@
 package moe.antimony.hoshi.features.anki
 
+import moe.antimony.hoshi.ui.HoshiChoiceButtonGroup
 import moe.antimony.hoshi.ui.HoshiMenuChoice
 import moe.antimony.hoshi.ui.HoshiMenuChoices
 import moe.antimony.hoshi.ui.HoshiVerticalMenu
@@ -11,7 +12,6 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.TextAutoSize
 import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
 import moe.antimony.hoshi.ui.HoshiButton as Button
 import androidx.compose.material3.ButtonDefaults
@@ -40,9 +39,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -60,7 +56,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddBox
@@ -524,29 +519,12 @@ fun AnkiAdvancedView(onClose: () -> Unit, modifier: Modifier = Modifier) {
                                     termDictionaries.forEachIndexed { dictionaryIndex, dictionary ->
                                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                                             Text(dictionary.index.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            SingleChoiceSegmentedButtonRow(
-                                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                                            ) {
-                                                DictionaryCategory.entries.forEachIndexed { index, category ->
-                                                    SegmentedButton(
-                                                        selected = dictionary.category == category,
-                                                        onClick = { dictionaryViewModel.setDictionaryCategory(dictionary, category) },
-                                                        shape = SegmentedButtonDefaults.itemShape(index, DictionaryCategory.entries.size),
-                                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-                                                        icon = {},
-                                                    ) {
-                                                        Text(
-                                                            text = stringResource(category.labelRes),
-                                                            autoSize = TextAutoSize.StepBased(
-                                                                minFontSize = 10.sp,
-                                                                maxFontSize = 14.sp,
-                                                                stepSize = 0.5.sp,
-                                                            ),
-                                                            maxLines = 1,
-                                                        )
-                                                    }
-                                                }
-                                            }
+                                            HoshiChoiceButtonGroup(
+                                                labels = DictionaryCategory.entries.map { stringResource(it.labelRes) },
+                                                selectedIndex = dictionary.category.ordinal,
+                                                onSelected = { dictionaryViewModel.setDictionaryCategory(dictionary, DictionaryCategory.entries[it]) },
+                                                modifier = Modifier.padding(top = 8.dp),
+                                            )
                                         }
                                         if (dictionaryIndex != termDictionaries.lastIndex) {
                                             AnkiDivider()

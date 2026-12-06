@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -43,11 +44,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -59,7 +62,6 @@ import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.reader.ReaderBottomPanel
 import moe.antimony.hoshi.features.reader.ReaderColorPickerDialog
 import moe.antimony.hoshi.features.reader.ReaderColorSettingRow
-import moe.antimony.hoshi.features.reader.ReaderSheetChoiceGroup
 import moe.antimony.hoshi.features.reader.ReaderSheetTheme
 import moe.antimony.hoshi.features.reader.readerColorBlue
 import moe.antimony.hoshi.features.reader.readerColorFromHexInput
@@ -75,6 +77,7 @@ import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
 import moe.antimony.hoshi.ui.ErrorDetailsText
 import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.HoshiButton
+import moe.antimony.hoshi.ui.HoshiChoiceButtonGroup
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
 import moe.antimony.hoshi.ui.theme.LocalSystemDarkTheme
@@ -175,7 +178,7 @@ private fun DisplaySettingsContent(
                 if (!settings.autoSwitch) {
                     val dark = resolveDisplaySettings(settings, systemDark).isDark
                     Text(stringResource(R.string.display_settings_eink_appearance), style = MaterialTheme.typography.titleMedium)
-                    ReaderSheetChoiceGroup(
+                    HoshiChoiceButtonGroup(
                         listOf(stringResource(R.string.reader_appearance_theme_light), stringResource(R.string.reader_appearance_theme_dark)),
                         selectedIndex = if (dark) 1 else 0,
                         onSelected = { viewModel.setEInkDarkTheme(it == 1) },
@@ -443,11 +446,12 @@ private fun DisplaySwitchRow(
 ) {
     val shapes = ListItemDefaults.segmentedShapes(index, 2)
     SegmentedListItem(
-        checked = checked,
-        onCheckedChange = onCheckedChange,
         enabled = enabled,
         shapes = shapes,
-        modifier = Modifier.hoshiContainerOutline(shapes.shape),
+        modifier = Modifier
+            .hoshiContainerOutline(shapes.shape)
+            .clip(shapes.shape)
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange),
         leadingContent = { Icon(icon, null) },
         supportingContent = detail?.let { { Text(it) } },
         trailingContent = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) },
