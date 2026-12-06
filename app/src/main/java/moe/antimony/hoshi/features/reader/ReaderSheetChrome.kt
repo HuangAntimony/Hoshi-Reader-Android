@@ -1,6 +1,7 @@
 package moe.antimony.hoshi.features.reader
 
 import android.app.Dialog
+import android.os.Build
 import android.view.KeyEvent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -119,7 +121,7 @@ internal fun ReaderBottomPanel(
             contentColor = sheetStyle.contentColor,
             scrimColor = sheetStyle.scrimColor,
         ) {
-            ForwardReaderSheetHardwareKeys()
+            ConfigureReaderSheetWindow()
             val size = Modifier.fillMaxSize()
             val body = if (eInkMode) size.hoshiGroupOutline(
                 first = false, last = false, color = outline, radius = 28.dp,
@@ -132,11 +134,17 @@ internal fun ReaderBottomPanel(
 internal val LocalReaderHardwareKeyHandler = staticCompositionLocalOf<((KeyEvent) -> Boolean)?> { null }
 
 @Composable
-private fun ForwardReaderSheetHardwareKeys() {
+private fun ConfigureReaderSheetWindow() {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
+    // The sheet has its own window. Let the moving sheet and reader draw behind the navigation bar.
+    SideEffect {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
+    }
+
     val handler = LocalReaderHardwareKeyHandler.current ?: return
-    // Material hosts the sheet in its own Dialog, which receives keys before the Activity can.
-    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-    val dialog = window?.callback as? Dialog ?: return
+    val dialog = window.callback as? Dialog ?: return
     DisposableEffect(dialog, handler) {
         dialog.setOnKeyListener { _, keyCode, event ->
             when (keyCode) {

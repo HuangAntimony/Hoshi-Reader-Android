@@ -691,8 +691,9 @@ and copying an asset snapshot creates independent template caches.
   Sheet height controls how much content is visible. Forms use the same layout at
   every height and start with their tabs, content, or playback controls.
   `ReaderAudioPlayer.kt` arranges the player and settings side by side in wide windows.
-  Sheet windows forward page and volume keys to the active reader handler. Audiobook
-  imports lock sheet dismissal while their result is pending.
+  The sheet window allows the moving sheet and reader to draw behind the system
+  navigation bar and forwards page and volume keys to the active reader handler.
+  Audiobook imports lock sheet dismissal while their result is pending.
 - `ReaderPageCounter` reads the layout cache as soon as the viewport and layout
   are known, only in Pages and paginated modes; cache hits publish page progress
   before visible document restore. Only a cache miss waits for reader readiness
