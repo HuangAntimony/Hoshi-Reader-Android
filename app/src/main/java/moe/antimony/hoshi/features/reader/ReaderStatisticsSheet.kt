@@ -101,12 +101,12 @@ internal fun ReaderStatisticsSheet(
                 item {
                     StatisticTile(stringResource(R.string.reader_statistics_time_to_finish_chapter),
                         formatDurationSeconds(secondsRemaining(currentChapterEndCharacter - currentCharacter,
-                            state.session.readingSpeed, progressDisplay)), Modifier.fillMaxWidth())
+                            state.session.readingSpeed, progressDisplay)), Modifier.fillMaxWidth(), estimate = true)
                 }
                 item {
                     StatisticTile(stringResource(R.string.reader_statistics_time_to_finish_book),
                         formatDurationSeconds(secondsRemaining(totalCharacters - currentCharacter,
-                            state.session.readingSpeed, progressDisplay)), Modifier.fillMaxWidth())
+                            state.session.readingSpeed, progressDisplay)), Modifier.fillMaxWidth(), estimate = true)
                 }
             }
         }
@@ -114,10 +114,19 @@ internal fun ReaderStatisticsSheet(
 }
 
 @Composable
-private fun StatisticTile(label: String, value: String, modifier: Modifier) {
-    Surface(modifier, shape = MaterialTheme.shapes.large, color = hoshiSurfaces.group, border = hoshiContainerBorder()) {
+private fun StatisticTile(label: String, value: String, modifier: Modifier, estimate: Boolean = false) {
+    val tintEstimate = estimate && !LocalHoshiEInkMode.current
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.large,
+        color = if (tintEstimate) colors.secondaryContainer else hoshiSurfaces.group,
+        contentColor = if (tintEstimate) colors.onSecondaryContainer else hoshiSurfaces.content,
+        border = hoshiContainerBorder(),
+    ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(label, style = MaterialTheme.typography.labelLarge, color = hoshiSurfaces.muted)
+            Text(label, style = MaterialTheme.typography.labelLarge,
+                color = if (tintEstimate) colors.onSecondaryContainer else hoshiSurfaces.muted)
             Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
         }
     }

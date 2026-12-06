@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
@@ -31,6 +30,7 @@ import moe.antimony.hoshi.features.reader.ReaderAudioPlayerCard
 import moe.antimony.hoshi.features.reader.ReaderAudioTransport
 import moe.antimony.hoshi.features.reader.ReaderBottomPanel
 import moe.antimony.hoshi.features.reader.ReaderColorPickerDialog
+import moe.antimony.hoshi.features.reader.ReaderSheetErrorMessage
 import moe.antimony.hoshi.features.reader.ReaderSheetCard
 import moe.antimony.hoshi.features.reader.ReaderSheetSwitchRow
 import moe.antimony.hoshi.features.reader.ReaderSheetTabs
@@ -137,9 +137,7 @@ private fun TtsLoadedPanel(viewModel: TtsViewModel, bookId: String?, onStart: ((
                     SharedReaderPlaybackSettings(settings, viewModel::readingSettings, { colorRow = it })
                 }
                 readingError?.let { failure ->
-                    SelectionContainer {
-                        Text(failure.message.asString(), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(20.dp))
-                    }
+                    ReaderSheetErrorMessage(failure.message.asString(), Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                 }
             }
         } else {
@@ -194,7 +192,7 @@ private fun TtsPlaybackControls(
         ) {
             Surface(
                 shape = MaterialTheme.shapes.large,
-                color = hoshiSurfaces.nested,
+                color = hoshiSurfaces.group,
                 contentColor = hoshiSurfaces.content,
             ) {
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {

@@ -19,6 +19,7 @@ import androidx.compose.material3.FilledTonalToggleButton
 import androidx.compose.material3.FilledTonalToggleButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -34,6 +35,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import moe.antimony.hoshi.ui.ErrorDetailsText
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
@@ -83,7 +85,12 @@ internal fun ReaderSheetChoiceGroup(
                             checkedContainerColor = hoshiSurfaces.selected,
                             checkedContentColor = hoshiSurfaces.onSelected,
                         )
-                    } else FilledTonalToggleButtonDefaults.colors(),
+                    } else FilledTonalToggleButtonDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ),
                     contentPadding = PaddingValues(horizontal = 12.dp),
                 ) { Text(label) }
             }
@@ -116,6 +123,21 @@ internal fun readerSliderColorsWithoutTicks() = SliderDefaults.colors(
     activeTickColor = Color.Transparent,
     inactiveTickColor = Color.Transparent,
 )
+
+@Composable
+internal fun ReaderSheetErrorMessage(message: String, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = colors.errorContainer,
+        contentColor = colors.onErrorContainer,
+    ) {
+        ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
+            ErrorDetailsText(message, Modifier.padding(12.dp))
+        }
+    }
+}
 
 @Composable
 internal fun ReaderSheetSliderRow(

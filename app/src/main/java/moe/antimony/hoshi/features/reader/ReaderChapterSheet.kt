@@ -87,8 +87,8 @@ internal fun ReaderGoToBookHeader(
         Card(
             shape = MaterialTheme.shapes.extraLarge,
             colors = CardDefaults.cardColors(
-                containerColor = if (eInkMode) hoshiSurfaces.group else colors.secondaryContainer,
-                contentColor = if (eInkMode) hoshiSurfaces.content else colors.onSecondaryContainer,
+                containerColor = if (eInkMode) hoshiSurfaces.group else colors.primaryContainer,
+                contentColor = if (eInkMode) hoshiSurfaces.content else colors.onPrimaryContainer,
             ),
             border = hoshiContainerBorder(),
         ) {
@@ -223,10 +223,10 @@ internal fun ReaderChapterListRow(
         modifier = Modifier.hoshiContainerOutline(if (row.isCurrent) shapes.selectedShape else shapes.shape),
         colors = ListItemDefaults.segmentedColors(
             containerColor = hoshiSurfaces.group,
-            selectedContainerColor = colors.primaryContainer,
-            selectedContentColor = colors.onPrimaryContainer,
-            selectedLeadingContentColor = colors.onPrimaryContainer,
-            selectedTrailingContentColor = colors.onPrimaryContainer,
+            selectedContainerColor = colors.secondaryContainer,
+            selectedContentColor = colors.onSecondaryContainer,
+            selectedLeadingContentColor = colors.onSecondaryContainer,
+            selectedTrailingContentColor = colors.onSecondaryContainer,
         ),
         contentPadding = PaddingValues(
             start = (16 + row.indentLevel.coerceAtMost(4) * 12).dp,

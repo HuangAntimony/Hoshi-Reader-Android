@@ -382,7 +382,7 @@ private fun AccentChoice(
     leadingIcon: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    val foreground = if (selected) colors.onPrimaryContainer else colors.onSurface
+    val foreground = if (selected) colors.onSecondaryContainer else colors.onSurface
     FilterChip(
         selected = selected,
         enabled = enabled,
@@ -392,14 +392,14 @@ private fun AccentChoice(
         border = null,
         colors = FilterChipDefaults.filterChipColors(
             containerColor = hoshiSurfaces.group,
-            selectedContainerColor = colors.primaryContainer,
+            selectedContainerColor = colors.secondaryContainer,
             labelColor = foreground,
             selectedLabelColor = foreground,
             iconColor = foreground,
             selectedLeadingIconColor = foreground,
             // A pending save locks input while the confirmed choice stays visible.
             disabledContainerColor = hoshiSurfaces.group,
-            disabledSelectedContainerColor = colors.primaryContainer,
+            disabledSelectedContainerColor = colors.secondaryContainer,
             disabledLabelColor = foreground,
             disabledLeadingIconColor = foreground,
         ),

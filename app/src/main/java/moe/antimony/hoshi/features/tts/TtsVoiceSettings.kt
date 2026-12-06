@@ -19,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.features.reader.ReaderSheetErrorMessage
 import moe.antimony.hoshi.features.reader.ReaderSheetCard
 import moe.antimony.hoshi.features.reader.ReaderSheetSliderRow
 import moe.antimony.hoshi.features.reader.ReaderSheetSwitchRow
@@ -86,7 +87,7 @@ internal fun TtsVoiceSettings(
             if (busy && preview == TtsPreviewState.Idle) TtsCatalogLoading(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp))
             failure?.let {
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    Text(it.message.asString(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                    ReaderSheetErrorMessage(it.message.asString())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (custom != null) TextButton(onClick = { onCustom(custom.id) }) { Text(stringResource(R.string.tts_configure_source)) }
                         if (source?.needsKey == true) TextButton(onClick = { onConfigure(source) }) { Text(stringResource(R.string.tts_configure_source)) }

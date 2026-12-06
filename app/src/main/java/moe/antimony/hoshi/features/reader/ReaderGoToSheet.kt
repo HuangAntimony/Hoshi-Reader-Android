@@ -389,11 +389,12 @@ private fun ReaderSearchResultsContent(
             modifier = modifier,
         )
         searching -> ReaderGoToLoadingState(modifier = modifier)
-        failure != null -> ReaderGoToEmptyState(
-            icon = Icons.Rounded.Search,
-            text = stringResource(R.string.reader_search_failed).withErrorDetails(failure),
-            modifier = modifier,
-        )
+        failure != null -> Box(
+            modifier = modifier.fillMaxSize().padding(16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            ReaderSheetErrorMessage(stringResource(R.string.reader_search_failed).withErrorDetails(failure))
+        }
         results.isEmpty() -> ReaderGoToEmptyState(
             icon = Icons.Rounded.Search,
             text = stringResource(R.string.reader_no_search_results),

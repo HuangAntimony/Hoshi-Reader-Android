@@ -30,6 +30,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -79,6 +80,7 @@ import moe.antimony.hoshi.features.reader.ReaderBottomPanel
 import moe.antimony.hoshi.features.reader.ReaderColorPickerDialog
 import moe.antimony.hoshi.features.reader.ReaderColorSettingRow
 import moe.antimony.hoshi.features.reader.ReaderSheetCard
+import moe.antimony.hoshi.features.reader.ReaderSheetErrorMessage
 import moe.antimony.hoshi.features.reader.ReaderSheetHeading
 import moe.antimony.hoshi.features.reader.ReaderSheetSliderRow
 import moe.antimony.hoshi.features.reader.ReaderSheetSwitchRow
@@ -352,7 +354,7 @@ private fun SasayakiAudiobookCover(
     val shape = if (coverBitmap == null) MaterialShapes.Cookie9Sided.toShape() else MaterialTheme.shapes.medium
     Box(
         modifier = frameModifier.clip(shape)
-            .background(hoshiSurfaces.nested)
+            .background(hoshiSurfaces.group)
             .hoshiContainerOutline(shape),
         contentAlignment = Alignment.Center,
     ) {
@@ -415,11 +417,11 @@ private fun SasayakiPlaybackProgress(
     }
 
     val ink = LocalHoshiEInkMode.current
-    val colors = MaterialTheme.colorScheme
+    val trackColor = LocalContentColor.current
     Slider(
         modifier = if (ink) Modifier.drawBehind {
             // The unplayed portion remains a thin solid line on monochrome displays.
-            drawLine(colors.onSurface, Offset(0f, center.y), Offset(size.width, center.y), strokeWidth = 1.dp.toPx())
+            drawLine(trackColor, Offset(0f, center.y), Offset(size.width, center.y), strokeWidth = 1.dp.toPx())
         } else Modifier,
         value = sliderValue.coerceIn(0f, rangeEnd),
         enabled = canSeek,
@@ -433,9 +435,9 @@ private fun SasayakiPlaybackProgress(
         },
         valueRange = 0f..rangeEnd,
         colors = SliderDefaults.colors(
-            thumbColor = colors.primary,
-            activeTrackColor = colors.primary,
-            inactiveTrackColor = if (ink) Color.Transparent else colors.surfaceContainerHighest,
+            thumbColor = trackColor,
+            activeTrackColor = trackColor,
+            inactiveTrackColor = if (ink) Color.Transparent else MaterialTheme.colorScheme.surface,
         ),
     )
     Row(
@@ -711,8 +713,8 @@ private fun SasayakiChapterRow(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
         shape = if (selected) MaterialTheme.shapes.large else MaterialTheme.shapes.medium,
-        color = if (selected && ink) hoshiSurfaces.selected else if (selected) colors.tertiaryContainer else hoshiSurfaces.group,
-        contentColor = if (selected && ink) hoshiSurfaces.onSelected else if (selected) colors.onTertiaryContainer else hoshiSurfaces.content,
+        color = if (selected && ink) hoshiSurfaces.selected else if (selected) colors.secondaryContainer else hoshiSurfaces.group,
+        contentColor = if (selected && ink) hoshiSurfaces.onSelected else if (selected) colors.onSecondaryContainer else hoshiSurfaces.content,
         border = hoshiContainerBorder(),
     ) {
         Row(
@@ -990,11 +992,7 @@ private fun SasayakiSettingsActionRow(
 
 @Composable
 private fun SasayakiErrorMessage(message: String) {
-    Text(
-        text = message,
-        color = MaterialTheme.colorScheme.error,
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-    )
+    ReaderSheetErrorMessage(message, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
 }
 
 private fun formatDuration(seconds: Double): String {

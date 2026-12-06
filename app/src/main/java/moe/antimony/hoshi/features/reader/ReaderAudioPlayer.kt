@@ -62,11 +62,13 @@ internal fun ReaderAudioPanelLayout(
 
 @Composable
 internal fun ReaderAudioPlayerCard(content: @Composable ColumnScope.() -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val ink = LocalHoshiEInkMode.current
     Surface(
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
         shape = MaterialTheme.shapes.extraLarge,
-        color = hoshiSurfaces.group,
-        contentColor = hoshiSurfaces.content,
+        color = if (ink) hoshiSurfaces.group else colors.tertiaryContainer,
+        contentColor = if (ink) hoshiSurfaces.content else colors.onTertiaryContainer,
         border = hoshiContainerBorder(),
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), content = content)
@@ -93,8 +95,8 @@ internal fun ReaderAudioTransport(
     val previousShape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp, topEnd = 8.dp, bottomEnd = 8.dp)
     val nextShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp, topStart = 8.dp, bottomStart = 8.dp)
     val skipColors = IconButtonDefaults.filledTonalIconButtonColors(
-        containerColor = hoshiSurfaces.nested,
-        contentColor = hoshiSurfaces.content,
+        containerColor = if (ink) hoshiSurfaces.group else colors.surface,
+        contentColor = if (ink) hoshiSurfaces.content else colors.onSurface,
     )
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         FilledTonalIconButton(
@@ -110,8 +112,8 @@ internal fun ReaderAudioTransport(
                 pressedShape = if (ink) toggleShape else IconButtonDefaults.mediumPressedShape,
             ),
             colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = colors.primary,
-                contentColor = colors.onPrimary,
+                containerColor = if (ink) hoshiSurfaces.selected else colors.tertiary,
+                contentColor = if (ink) hoshiSurfaces.onSelected else colors.onTertiary,
             ),
         ) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, toggleLabel, Modifier.size(30.dp)) }
         FilledTonalIconButton(

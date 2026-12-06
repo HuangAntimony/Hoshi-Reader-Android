@@ -20,11 +20,11 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.reader.ReaderSheetCard
+import moe.antimony.hoshi.features.reader.ReaderSheetErrorMessage
 import moe.antimony.hoshi.features.reader.ReaderSheetSwitchRow
 import moe.antimony.hoshi.features.reader.ReaderSheetTheme
 import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
 import moe.antimony.hoshi.features.settings.SettingsLoadState
-import moe.antimony.hoshi.ui.ErrorDetailsText
 import moe.antimony.hoshi.ui.asString
 
 enum class TtsSettingsSection(@param:StringRes val titleRes: Int) {
@@ -54,7 +54,7 @@ fun TtsSettingsView(
                         onCheckedChange = viewModel::enabled,
                     )
                 }
-                error?.let { ErrorDetailsText(it.message.asString(), Modifier.padding(horizontal = 20.dp)) }
+                error?.let { ReaderSheetErrorMessage(it.message.asString(), Modifier.padding(horizontal = 20.dp)) }
                 if (preferences.settings.enabled) {
                     ReaderSheetCard(verticalPadding = 4.dp, horizontalPadding = 0.dp) {
                         TtsSettingsSection.entries.forEach { section ->

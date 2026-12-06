@@ -21,12 +21,12 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 ### Changed
 
 - Choose the top or bottom of the reader for progress that stays visible in focus mode.
-- The reader’s matching **Back** and **⋯** buttons and compact menu items follow your paper and text colors, including custom palettes.
+- The reader’s buttons and menu follow your paper and text colors, including custom palettes. The expanded menu uses larger icons and labels with tighter spacing.
 - With E-ink mode off, text behind the reader’s top and bottom controls gradually softens and fades into the paper color.
 - The title at the top of the reader uses larger, bolder type and stronger contrast in the built-in palettes.
 - Preview paper colors and change reading, audiobook and text-to-speech preferences with the same controls in the reader and Settings.
-- Audiobook and text-to-speech players use neutral cards with the theme accent on play and pause, and on the played part of the audiobook timeline.
-- See book and chapter progress above the Contents tabs, with a **Jump** button beside the book title.
+- Audiobook and text-to-speech players use a contrasting theme color, with a separate highlight for the current chapter and a distinct background for playback errors.
+- See book and chapter progress on a highlighted card above the Contents tabs, with a **Jump** button beside the book title.
 - Switch between session, today and all-time totals in the reader’s Statistics panel.
 - Open AnkiConnect connection settings directly from **Settings → Anki**.
 - In continuous mode, you can scroll and select text across chapters, and the page stays still when you swipe past either end of the book. ([#110](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/110), [#185](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/185))

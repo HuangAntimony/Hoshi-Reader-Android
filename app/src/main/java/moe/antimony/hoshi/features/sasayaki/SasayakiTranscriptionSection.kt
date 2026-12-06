@@ -18,6 +18,7 @@ import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.roundToLong
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.features.reader.ReaderSheetErrorMessage
 import moe.antimony.hoshi.features.reader.ReaderSheetChoiceGroup
 import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
 import moe.antimony.hoshi.ui.HoshiButton
@@ -137,7 +138,7 @@ internal fun SasayakiTranscriptionSection(
                 }
             }
             state.error?.let { error ->
-                Text(error.asString(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                ReaderSheetErrorMessage(error.asString())
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (state.running) {

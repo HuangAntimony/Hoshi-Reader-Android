@@ -37,12 +37,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
+import androidx.compose.ui.unit.sp
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 
@@ -189,18 +193,38 @@ internal fun FloatingActionButtonMenuScope.HoshiFabMenuItem(
             alpha = 0.24f * shadowVisibility.value
         }
     }
-    val labelStyle = MaterialTheme.typography.labelLarge
+    val labelStyle = MaterialTheme.typography.titleMedium.copy(lineHeight = 22.sp)
     val itemSize = if (compactHeight == null) Modifier else {
         // Allow a wrapped label to take two lines at the user's font scale.
         val twoLines = with(LocalDensity.current) { labelStyle.lineHeight.toDp() * 2 }
         Modifier.heightIn(max = maxOf(compactHeight, twoLines))
     }
     FloatingActionButtonMenuItem(
-        text = { Text(stringResource(label), style = if (compactHeight == null) LocalTextStyle.current else labelStyle) },
-        icon = { Icon(image, null, if (compactHeight == null) Modifier else Modifier.size(20.dp)) },
+        text = {
+            Text(
+                stringResource(label),
+                modifier = if (compactHeight == null) Modifier else Modifier.useCompactMenuInset(atStart = false),
+                style = if (compactHeight == null) LocalTextStyle.current else labelStyle,
+            )
+        },
+        icon = {
+            val iconSize = if (compactHeight == null) Modifier else Modifier.useCompactMenuInset(atStart = true).size(26.dp)
+            Icon(image, contentDescription = null, modifier = iconSize)
+        },
         onClick = onClick,
         modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp).then(itemSize).then(decoration),
         containerColor = colors.container,
         contentColor = colors.content,
     )
+}
+
+// Material fixes both horizontal insets at 24 dp. Let each content slot use 8 dp
+// of its adjacent inset, retaining the item's native touch surface and expand animation.
+private fun Modifier.useCompactMenuInset(atStart: Boolean): Modifier = layout { measurable, constraints ->
+    val inset = 8.dp.roundToPx()
+    val child = measurable.measure(constraints.offset(horizontal = inset))
+    val width = constraints.constrainWidth((child.width - inset).coerceAtLeast(0))
+    layout(width, child.height) {
+        child.placeRelative(if (atStart) width - child.width else 0, 0)
+    }
 }
