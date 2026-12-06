@@ -23,7 +23,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -52,7 +53,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
@@ -63,6 +63,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -121,13 +122,8 @@ internal fun ReaderAppearanceScreen(
                 onSasayakiSettingsChange = onSasayakiSettingsChange,
                 fontManager = fontManager,
                 viewModel = viewModel,
-                contentPadding = PaddingValues(
-                    start = 24.dp,
-                    end = 24.dp,
-                    top = 8.dp,
-                    bottom = 24.dp,
-                ),
-                modifier = Modifier.fillMaxSize().padding(padding),
+                horizontalPadding = 24.dp,
+                modifier = Modifier.fillMaxSize().padding(padding).padding(top = 8.dp),
             )
         }
     }
@@ -162,7 +158,7 @@ internal fun ReaderAppearanceSheet(
                 onSasayakiSettingsChange = onSasayakiSettingsChange,
                 fontManager = fontManager,
                 viewModel = viewModel,
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
+                horizontalPadding = 20.dp,
                 background = readerSheetStyle().containerColor,
                 onDone = dismissWithDownloadCancel,
                 modifier = Modifier.fillMaxWidth().weight(1f),
@@ -181,7 +177,7 @@ private fun ReaderAppearanceContent(
     onSasayakiSettingsChange: ((SasayakiSettings) -> SasayakiSettings) -> Unit,
     fontManager: ReaderFontManager,
     viewModel: ReaderAppearanceViewModel,
-    contentPadding: PaddingValues,
+    horizontalPadding: Dp,
     background: Color = hoshiSurfaces.page,
     onDone: (() -> Unit)? = null,
 ) {
@@ -228,28 +224,8 @@ private fun ReaderAppearanceContent(
         }
         viewModel.acknowledgeSelection(selection)
     }
-    var activeTab by rememberSaveable { mutableStateOf(AppearanceTab.Text) }
-    val listState = rememberLazyListState()
     Box(modifier = modifier.fillMaxWidth().background(background)) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            state = listState,
-            contentPadding = contentPadding,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            stickyHeader {
-                ReaderSheetTabs(
-                    labels = AppearanceTab.entries.map { stringResource(it.labelRes) },
-                    selectedIndex = activeTab.ordinal,
-                    onSelected = { index ->
-                        if (index != activeTab.ordinal) {
-                            activeTab = AppearanceTab.entries[index]
-                            listState.requestScrollToItem(0)
-                        }
-                    },
-                    modifier = Modifier.background(background),
-                )
-            }
+        AppearanceTabPager(horizontalPadding) { activeTab ->
             if (activeTab == AppearanceTab.Text) {
                 item {
                     val colorScheme = MaterialTheme.colorScheme
@@ -962,6 +938,29 @@ private enum class AppearanceTab(@get:StringRes val labelRes: Int) {
     Progress(R.string.reader_appearance_progress),
     Display(R.string.reader_appearance_display),
     Popup(R.string.reader_appearance_popup),
+}
+
+@Composable
+private fun AppearanceTabPager(horizontalPadding: Dp, content: LazyListScope.(AppearanceTab) -> Unit) {
+    val tabs = AppearanceTab.entries
+    val pager = rememberPagerState { tabs.size }
+    Column(Modifier.fillMaxSize()) {
+        ReaderSheetTabs(
+            labels = tabs.map { stringResource(it.labelRes) },
+            selectedIndex = pager.currentPage,
+            onSelected = { pager.requestScrollToPage(it) },
+            modifier = Modifier.padding(horizontal = horizontalPadding),
+        )
+        HorizontalPager(state = pager, modifier = Modifier.weight(1f), key = { tabs[it].name }) { page ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = horizontalPadding, end = horizontalPadding, top = 8.dp, bottom = 24.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) { content(tabs[page]) }
+        }
+    }
 }
 
 private fun LazyListScope.appearanceControls(content: @Composable ColumnScope.() -> Unit) {

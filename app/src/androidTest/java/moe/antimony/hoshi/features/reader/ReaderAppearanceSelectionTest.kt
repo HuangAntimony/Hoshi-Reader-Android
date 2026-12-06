@@ -4,15 +4,20 @@ import android.content.Context
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
@@ -119,6 +124,14 @@ class ReaderAppearanceSelectionTest {
             fun selectTab(label: Int) {
                 node(label).performScrollTo().performClick().assertIsSelected()
             }
+
+            val pages = composeRule.onNode(
+                hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange),
+            )
+            pages.performTouchInput { swipe(Offset(width * .85f, 4.dp.toPx()), Offset(width * .15f, 4.dp.toPx())) }
+            node(R.string.reader_appearance_layout).assertIsSelected()
+            pages.performTouchInput { swipe(Offset(width * .15f, 4.dp.toPx()), Offset(width * .85f, 4.dp.toPx())) }
+            node(R.string.reader_appearance_text).assertIsSelected()
 
             node(R.string.reader_appearance_vertical).performScrollTo().assertIsOn()
             node(R.string.reader_appearance_horizontal).performClick().assertIsOn()
