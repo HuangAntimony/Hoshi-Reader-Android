@@ -30,6 +30,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Audiobook and text-to-speech players use a contrasting theme color, with a separate highlight for the current chapter and a distinct background for playback errors.
 - See book and chapter progress on a highlighted card above the Contents tabs, with a **Jump** button beside the book title.
 - Scroll through the current session, today’s totals and all-time totals in a single reader Statistics panel.
+- Reader panels open at half height. Swipe up to expand, then scroll back to the top and pull down to return to half height. Pull down again to close.
 - Open AnkiConnect connection settings directly from **Settings → Anki**.
 - In continuous mode, you can scroll and select text across chapters, and the page stays still when you swipe past either end of the book. ([#110](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/110), [#185](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/185))
 - Drag a slider to set the font size or page margins, or use + and − to adjust them one step at a time.
