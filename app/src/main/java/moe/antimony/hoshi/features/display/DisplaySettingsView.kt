@@ -2,25 +2,34 @@ package moe.antimony.hoshi.features.display
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import moe.antimony.hoshi.ui.theme.LocalSystemDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -34,18 +43,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlin.math.roundToInt
 import moe.antimony.hoshi.R
-import moe.antimony.hoshi.ui.ErrorDetailsText
 import moe.antimony.hoshi.features.reader.ReaderBottomPanel
 import moe.antimony.hoshi.features.reader.ReaderColorPickerDialog
 import moe.antimony.hoshi.features.reader.ReaderColorSettingRow
-import moe.antimony.hoshi.features.reader.readerColorFromHexInput
+import moe.antimony.hoshi.features.reader.ReaderSheetChoiceGroup
+import moe.antimony.hoshi.features.reader.ReaderSheetHeading
+import moe.antimony.hoshi.features.reader.ReaderSheetTheme
 import moe.antimony.hoshi.features.reader.readerColorBlue
+import moe.antimony.hoshi.features.reader.readerColorFromHexInput
 import moe.antimony.hoshi.features.reader.readerColorGreen
 import moe.antimony.hoshi.features.reader.readerColorRed
 import moe.antimony.hoshi.features.reader.readerSheetStyle
@@ -55,16 +72,15 @@ import moe.antimony.hoshi.features.reader.withReaderColorGreen
 import moe.antimony.hoshi.features.reader.withReaderColorRed
 import moe.antimony.hoshi.features.settings.SettingsContent
 import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
-import moe.antimony.hoshi.features.settings.GroupDivider
+import moe.antimony.hoshi.ui.ErrorDetailsText
 import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.HoshiButton
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
-import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
-import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
+import moe.antimony.hoshi.ui.theme.LocalSystemDarkTheme
 import moe.antimony.hoshi.ui.theme.hoshiColorScheme
+import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
-import kotlin.math.roundToInt
 
 @Composable
 internal fun DisplaySettingsScreen(
@@ -73,25 +89,27 @@ internal fun DisplaySettingsScreen(
     viewModel: DisplaySettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    SettingsDetailScaffold(
-        state = state.loadState,
-        title = stringResource(R.string.settings_display),
-        onClose = onClose,
-        modifier = modifier,
-        onRetry = viewModel::retryLoad,
-    ) { padding, settings ->
-        DisplaySettingsContent(
-            viewModel = viewModel,
-            state = state,
-            settings = settings,
-            contentPadding = PaddingValues(
-                start = 20.dp,
-                top = padding.calculateTopPadding() + 12.dp,
-                end = 20.dp,
-                bottom = 96.dp,
-            ),
-            modifier = Modifier.fillMaxSize(),
-        )
+    ReaderSheetTheme {
+        SettingsDetailScaffold(
+            state = state.loadState,
+            title = stringResource(R.string.settings_display),
+            onClose = onClose,
+            modifier = modifier,
+            onRetry = viewModel::retryLoad,
+        ) { padding, settings ->
+            DisplaySettingsContent(
+                viewModel = viewModel,
+                state = state,
+                settings = settings,
+                contentPadding = PaddingValues(
+                    start = 20.dp,
+                    top = padding.calculateTopPadding() + 12.dp,
+                    end = 20.dp,
+                    bottom = 96.dp,
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 }
 
@@ -117,12 +135,7 @@ internal fun DisplaySettingsSheet(
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 header = {
-                    Text(
-                        text = stringResource(R.string.settings_display),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(vertical = 8.dp),
-                    )
+                    ReaderSheetHeading(stringResource(R.string.settings_display))
                 },
             )
         }
@@ -148,51 +161,31 @@ private fun DisplaySettingsContent(
     ) {
         header?.invoke()
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            DisplaySettingsGroup {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 DisplaySwitchRow(
                     label = stringResource(R.string.display_settings_auto_switch),
-                    checked = settings.autoSwitch,
-                    interactionEnabled = !state.isSaving,
+                    checked = settings.autoSwitch, enabled = !state.isSaving, index = 0,
+                    icon = Icons.Rounded.BrightnessAuto,
                     onCheckedChange = { viewModel.setAutoSwitch(it, systemDark) },
                 )
-            }
-
-            DisplaySettingsGroup {
                 DisplaySwitchRow(
                     label = stringResource(R.string.display_settings_eink_mode),
-                    checked = settings.eInkMode,
-                    interactionEnabled = !state.isSaving,
+                    checked = settings.eInkMode, enabled = !state.isSaving, index = 1,
+                    icon = Icons.Rounded.Contrast,
+                    detail = if (settings.eInkMode) stringResource(R.string.display_settings_eink_explanation) else null,
                     onCheckedChange = viewModel::setEInkMode,
                 )
-                if (settings.eInkMode) {
-                    GroupDivider()
-                    Text(
-                        text = stringResource(R.string.display_settings_eink_explanation),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = hoshiSurfaces.muted,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    )
-                }
             }
-
             if (settings.eInkMode) {
                 if (!settings.autoSwitch) {
                     val dark = resolveDisplaySettings(settings, systemDark).isDark
-                    DisplaySettingsGroup(title = stringResource(R.string.display_settings_eink_appearance)) {
-                        DisplayChoiceRow(
-                            label = stringResource(R.string.reader_appearance_theme_light),
-                            selected = !dark,
-                            interactionEnabled = !state.isSaving,
-                            onClick = { viewModel.setEInkDarkTheme(false) },
-                        )
-                        GroupDivider()
-                        DisplayChoiceRow(
-                            label = stringResource(R.string.reader_appearance_theme_dark),
-                            selected = dark,
-                            interactionEnabled = !state.isSaving,
-                            onClick = { viewModel.setEInkDarkTheme(true) },
-                        )
-                    }
+                    Text(stringResource(R.string.display_settings_eink_appearance), style = MaterialTheme.typography.titleMedium)
+                    ReaderSheetChoiceGroup(
+                        listOf(stringResource(R.string.reader_appearance_theme_light), stringResource(R.string.reader_appearance_theme_dark)),
+                        selectedIndex = if (dark) 1 else 0,
+                        onSelected = { viewModel.setEInkDarkTheme(it == 1) },
+                        enabled = !state.isSaving,
+                    )
                 }
             } else {
                 for (slot in DisplayPaletteSlot.entries) {
@@ -273,16 +266,68 @@ private fun PaletteSlotSection(
     interactionEnabled: Boolean,
     onSelect: (DisplayPaletteSlot, DisplayPalettePreset) -> Unit,
 ) {
-    DisplaySettingsGroup(title = title) {
-        presets.forEachIndexed { index, preset ->
-            if (index > 0) GroupDivider()
-            DisplayChoiceRow(
-                label = stringResource(if (preset == DisplayPalettePreset.Custom) slot.customLabelRes else preset.labelRes),
-                selected = hasSelection && selection.preset == preset,
-                interactionEnabled = interactionEnabled,
-                previewColors = palettePreviewColors(slot, preset, selection),
-                onClick = { onSelect(slot, preset) },
-            )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val gap = 8.dp
+            val minWidth = with(LocalDensity.current) { 88.sp.toDp() }
+            val columns = ((maxWidth + gap) / (minWidth + gap)).toInt().coerceIn(1, presets.size)
+            val width = with(LocalDensity.current) {
+                ((constraints.maxWidth - gap.roundToPx() * (columns - 1)) / columns).toDp()
+            }
+            FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(gap),
+                verticalArrangement = Arrangement.spacedBy(gap)) {
+                presets.forEach { preset ->
+                    val selected = hasSelection && selection.preset == preset
+                    val (paper, ink, info) = palettePreviewColors(slot, preset, selection)
+                    Surface(
+                        selected = selected,
+                        onClick = { onSelect(slot, preset) },
+                        enabled = interactionEnabled,
+                        modifier = Modifier.width(width),
+                        shape = MaterialTheme.shapes.large,
+                        color = hoshiSurfaces.group,
+                        contentColor = hoshiSurfaces.content,
+                        border = BorderStroke(
+                            if (selected) 2.dp else 1.dp,
+                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        ),
+                    ) {
+                        Column {
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .background(Color(paper).compositeOver(MaterialTheme.colorScheme.surface))
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    stringResource(R.string.display_settings_paper_sample),
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = Color(ink),
+                                    fontFamily = FontFamily.Serif,
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Spacer(Modifier.size(16.dp, 2.dp).background(Color(info)))
+                                    Spacer(Modifier.size(10.dp, 2.dp).background(Color(info)))
+                                }
+                            }
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    stringResource(if (preset == DisplayPalettePreset.Custom) slot.customLabelRes else preset.labelRes),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (selected) Icon(Icons.Rounded.Check, null, Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -297,36 +342,25 @@ private fun AccentSection(
     onCustom: () -> Unit,
 ) {
     val matchingPreset = AccentPreset.entries.firstOrNull { it.color == settings.accentSeed }
-    DisplaySettingsGroup(title = stringResource(R.string.display_settings_accent)) {
-        DisplayChoiceRow(
-            label = stringResource(R.string.display_settings_accent_system),
-            selected = settings.accentSource == DisplayAccentSource.System,
-            interactionEnabled = interactionEnabled,
-            onClick = onSystem,
-        )
-        AccentPreset.entries.forEach { preset ->
-            GroupDivider()
-            DisplayChoiceRow(
-                label = stringResource(preset.labelRes),
-                selected = settings.accentSource == DisplayAccentSource.Custom && matchingPreset == preset,
-                interactionEnabled = interactionEnabled,
-                previewColor = preset.color,
-                onClick = { onPreset(preset.color) },
-            )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.display_settings_accent), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(selected = settings.accentSource == DisplayAccentSource.System,
+                onClick = onSystem, enabled = interactionEnabled,
+                label = { Text(stringResource(R.string.display_settings_accent_system)) })
+            AccentPreset.entries.forEach { preset ->
+                FilterChip(
+                    selected = settings.accentSource == DisplayAccentSource.Custom && matchingPreset == preset,
+                    onClick = { onPreset(preset.color) }, enabled = interactionEnabled,
+                    leadingIcon = { Box(Modifier.size(16.dp).background(Color(preset.color), RoundedCornerShape(50))) },
+                    label = { Text(stringResource(preset.labelRes)) },
+                )
+            }
+            FilterChip(selected = settings.accentSource == DisplayAccentSource.Custom && matchingPreset == null,
+                onClick = onCustom, enabled = interactionEnabled, leadingIcon = { Icon(Icons.Rounded.Palette, null, Modifier.size(16.dp)) },
+                label = { Text(stringResource(R.string.reader_appearance_theme_custom)) })
         }
-        GroupDivider()
-        DisplayChoiceRow(
-            label = stringResource(R.string.reader_appearance_theme_custom),
-            selected = settings.accentSource == DisplayAccentSource.Custom && matchingPreset == null,
-            interactionEnabled = interactionEnabled,
-            previewColor = settings.accentSeed,
-            onClick = onCustom,
-        )
-        GroupDivider()
-        AccentControlPreview(
-            seed = settings.accentSeed.takeIf { settings.accentSource == DisplayAccentSource.Custom },
-            dark = resolvedDark,
-        )
+        AccentControlPreview(seed = settings.accentSeed.takeIf { settings.accentSource == DisplayAccentSource.Custom }, dark = resolvedDark)
     }
 }
 
@@ -362,107 +396,26 @@ private fun AccentControlPreviewContent() {
 }
 
 @Composable
-private fun DisplaySettingsGroup(
-    title: String? = null,
-    content: @Composable () -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        title?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.titleSmall,
-                color = hoshiSurfaces.content,
-                modifier = Modifier.padding(start = 4.dp),
-            )
-        }
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            color = hoshiSurfaces.group,
-            contentColor = hoshiSurfaces.content,
-            border = hoshiContainerBorder(),
-            tonalElevation = 0.dp,
-        ) {
-            Column { content() }
-        }
-    }
-}
-
-@Composable
 private fun DisplaySwitchRow(
     label: String,
     checked: Boolean,
-    interactionEnabled: Boolean,
+    enabled: Boolean,
+    index: Int,
+    icon: ImageVector,
+    detail: String? = null,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = interactionEnabled) { onCheckedChange(!checked) }
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(label, modifier = Modifier.weight(1f), color = hoshiSurfaces.content)
-        Switch(
-            checked = checked,
-            onCheckedChange = { if (interactionEnabled) onCheckedChange(it) },
-        )
-    }
-}
-
-@Composable
-private fun DisplayChoiceRow(
-    label: String,
-    selected: Boolean,
-    interactionEnabled: Boolean,
-    onClick: () -> Unit,
-    previewColor: Long? = null,
-    previewColors: Triple<Long, Long, Long>? = null,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = interactionEnabled, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        when {
-            previewColors != null -> PaletteSwatch(previewColors)
-            previewColor != null -> ColorSwatch(previewColor)
-        }
-        if (previewColor != null || previewColors != null) Spacer(Modifier.size(10.dp))
-        Text(
-            text = label,
-            modifier = Modifier.weight(1f),
-            color = hoshiSurfaces.content,
-        )
-        RadioButton(selected = selected, onClick = null)
-    }
-}
-
-@Composable
-private fun PaletteSwatch(colors: Triple<Long, Long, Long>) {
-    Row(
-        modifier = Modifier
-            .size(width = 50.dp, height = 28.dp)
-            .hoshiContainerOutline(RoundedCornerShape(8.dp)),
-    ) {
-        Box(Modifier.weight(1f).height(28.dp).background(Color(colors.first)))
-        Box(Modifier.weight(1f).height(28.dp).background(Color(colors.second)))
-        Box(Modifier.weight(1f).height(28.dp).background(Color(colors.third)))
-    }
-}
-
-@Composable
-private fun ColorSwatch(color: Long) {
-    Surface(
-        modifier = Modifier.size(28.dp),
-        shape = RoundedCornerShape(14.dp),
-        color = Color(color),
-        border = BorderStroke(1.dp, hoshiSurfaces.outline),
-        tonalElevation = 0.dp,
-    ) {}
+    val shapes = ListItemDefaults.segmentedShapes(index, 2)
+    SegmentedListItem(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        enabled = enabled,
+        shapes = shapes,
+        modifier = Modifier.hoshiContainerOutline(shapes.shape),
+        leadingContent = { Icon(icon, null) },
+        supportingContent = detail?.let { { Text(it) } },
+        trailingContent = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) },
+    ) { Text(label) }
 }
 
 @Composable

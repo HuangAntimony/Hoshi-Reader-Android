@@ -1,6 +1,5 @@
 package moe.antimony.hoshi.features.reader
 
-import androidx.compose.ui.graphics.Color
 import moe.antimony.hoshi.features.display.AppDisplaySettings
 import moe.antimony.hoshi.features.display.DisplayPalettePreset
 import moe.antimony.hoshi.features.display.DisplayPaletteSlot
@@ -9,7 +8,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class ReaderSettingsTest {
     @Test
@@ -821,32 +819,6 @@ class ReaderSettingsTest {
         assertTrue(css.contains("svg.blurred {"))
         assertTrue(css.contains("filter: blur(24px) !important;"))
         assertTrue(css.contains("clip-path: inset(0);"))
-    }
-
-    @Test
-    fun twoOptionAppearanceSegmentsReserveEnoughWidthForContinuousLabel() {
-        assertEquals(120, segmentedControlWidthDp(optionCount = 2))
-        assertEquals(100, segmentedControlWidthDp(listOf("縦", "横")))
-        assertEquals(120, segmentedControlWidthDp(listOf("Top", "Bottom")))
-        assertEquals(180, segmentedControlWidthDp(listOf("Paginated", "Continuous")))
-        assertEquals(180, segmentedControlWidthDp(listOf("Block", "Sentences")))
-    }
-
-    @Test
-    fun eInkAppearanceSegmentsUseInverseSelectedColors() {
-        val colors = readerSegmentedControlColors(
-            eInkMode = true,
-            background = Color.White,
-            content = Color.Black,
-            surfaceVariant = Color.White,
-            primaryContainer = Color.Black,
-            onPrimaryContainer = Color.White,
-        )
-
-        assertEquals(Color.White, colors.container)
-        assertEquals(Color.Black, colors.selected)
-        assertEquals(Color.White, colors.selectedContent)
-        assertEquals(Color.Black, colors.unselectedContent)
     }
 
     private fun cssDeclarationsForSelector(css: String, selector: String): Map<String, String> =

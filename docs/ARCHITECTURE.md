@@ -676,6 +676,13 @@ and copying an asset snapshot creates independent template caches.
   presents ordinary chrome after WebView reports the backdrop ready to draw.
   Focus mode keeps the backdrop geometry and makes it transparent. This paint
   effect leaves content geometry, native touch handling and lookup layers intact.
+- `ReaderBottomPanel` hosts the reader menu destinations in Material modal sheets.
+  Theme, Appearance, Sasayaki and TTS share form composables with the corresponding
+  Settings routes. Each host supplies its own navigation and the existing settings owners
+  apply changes. Book-specific media, matching and transport actions belong to the reader.
+  `ReaderAudioPlayer.kt` lays out the player and settings for the available window size.
+  Sheet windows forward page and volume keys to the active reader handler. Audiobook
+  imports lock sheet dismissal while their result is pending.
 - `ReaderPageCounter` reads the layout cache as soon as the viewport and layout
   are known, only in Pages and paginated modes; cache hits publish page progress
   before visible document restore. Only a cache miss waits for reader readiness

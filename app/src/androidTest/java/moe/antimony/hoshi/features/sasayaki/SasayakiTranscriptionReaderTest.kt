@@ -9,7 +9,8 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasAnyAncestor
@@ -49,10 +50,11 @@ class SasayakiTranscriptionReaderTest {
 
     @Test fun transcriptionIsTheLeftmostDefaultMatchSource() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        val mode = mutableStateOf(SasayakiTranscriptionUiState().mode)
         compose.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 HoshiReaderTheme {
-                    SasayakiMatchModeControl(SasayakiTranscriptionUiState().mode, enabled = true, onSelected = {})
+                    SasayakiMatchModeControl(mode.value, enabled = true, onSelected = { mode.value = it })
                 }
             }
         }
@@ -60,7 +62,9 @@ class SasayakiTranscriptionReaderTest {
         val transcription = compose.onNodeWithText(context.getString(R.string.sasayaki_transcription))
         val subtitles = compose.onNodeWithText(context.getString(R.string.sasayaki_match_source_subtitles))
         assertTrue(transcription.fetchSemanticsNode().boundsInRoot.right <= subtitles.fetchSemanticsNode().boundsInRoot.left)
-        transcription.assertIsSelected()
+        transcription.assertIsOn()
+        subtitles.assertIsOff().performClick().assertIsOn()
+        transcription.assertIsOff()
     }
 
     @Test fun transcriptionRemainingTimeShowsSubMinuteLabelInBothLanguages() {

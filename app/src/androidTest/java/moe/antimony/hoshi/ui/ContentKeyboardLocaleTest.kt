@@ -7,7 +7,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.PlatformTextInputInterceptor
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -78,6 +83,7 @@ class ContentKeyboardLocaleTest {
     fun bookSearchUsesTheReaderProfileLanguage() {
         val activeLanguage = ContentLanguageProfile.Korean
         val book = EpubBook("Sample", language = "ja", chapters = emptyList())
+        var selectedTab by mutableStateOf(ReaderGoToTab.Chapters)
         setContent {
             ReaderGoToSheet(
                 book = book,
@@ -85,8 +91,8 @@ class ContentKeyboardLocaleTest {
                 currentPosition = ReaderChapterPosition(index = 0, progress = 0.0),
                 progressDisplay = readerProgressDisplay(activeLanguage),
                 highlights = emptyList(),
-                selectedTab = ReaderGoToTab.Search,
-                onSelectedTabChange = {},
+                selectedTab = selectedTab,
+                onSelectedTabChange = { selectedTab = it },
                 onChapterJump = { _, _ -> },
                 onCharacterJump = {},
                 onSearchResultJump = {},
@@ -96,6 +102,9 @@ class ContentKeyboardLocaleTest {
                 onDismiss = {},
             )
         }
+        compose.onNode(
+            hasText(text(R.string.reader_search)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab),
+        ).performClick().assertIsSelected()
         assertEditor("ko-KR", EditorInfo.IME_ACTION_SEARCH)
     }
 

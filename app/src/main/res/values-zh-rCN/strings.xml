@@ -380,6 +380,8 @@
     <string name="reader_jump_back">返回上一个跳转位置</string>
     <string name="reader_jump_forward">返回后一个跳转位置</string>
     <string name="reader_menu">阅读器菜单</string>
+    <string name="reader_contents_book_progress">全书 · %1$s</string>
+    <string name="reader_contents_chapter_progress">本章 · %1$s</string>
     <string name="reader_go_to">内容</string>
     <string name="reader_search" comment="Reader Contents panel tab label, distinct from dictionary search placeholder.">搜索</string>
     <string name="reader_search_in_book">在书中搜索</string>
@@ -758,8 +760,8 @@
     <string name="sasayaki_replay_cue">重播有声书句子</string>
     <string name="sasayaki_play_from_cue">从有声书句子播放</string>
     <string name="sasayaki_import_audiobook_failed">无法导入有声书。</string>
-    <string name="sasayaki_previous_cue">上一句</string>
-    <string name="sasayaki_next_cue">下一句</string>
+    <string name="sasayaki_previous_cue" comment="Move between audiobook subtitle cues.">上一句</string>
+    <string name="sasayaki_next_cue" comment="Move between audiobook subtitle cues.">下一句</string>
     <string name="sasayaki_copy_audiobook_to_storage">复制有声书到应用存储</string>
     <string name="sasayaki_copy_audiobook_to_storage_help">保留私有副本，而不是链接到所选外部媒体文件</string>
     <string name="sasayaki_delay">延迟</string>
@@ -783,7 +785,7 @@
     <string name="sasayaki_dark_theme">深色主题</string>
     <string name="sasayaki_auto_scroll">自动翻页</string>
     <string name="sasayaki_image_hold">图片停留</string>
-    <string name="sasayaki_image_hold_help">有声书自动翻页遇到插图页时暂停。设为 0 秒可跳过图片停留。</string>
+    <string name="sasayaki_image_hold_help">自动翻页时在插图页停留。设为 0 秒可跳过停留。</string>
     <string name="sasayaki_image_hold_off" comment="Sasayaki image hold slider value for zero seconds; intentionally matches other off labels.">关闭</string>
     <string name="sasayaki_seconds_decimal_format">%1$.1f 秒</string>
     <string name="sasayaki_auto_pause_on_lookup">查词时自动暂停</string>
@@ -897,6 +899,7 @@
     <string name="display_settings_load_failed">无法加载显示与阅读设置，请重试。</string>
     <string name="display_settings_save_failed">无法保存设置，已保留原来的设置。</string>
     <string name="display_settings_auto_switch">跟随系统自动切换</string>
+    <string name="display_settings_paper_sample">字</string>
     <string name="display_settings_light_palette">浅色配色</string>
     <string name="display_settings_dark_palette">深色配色</string>
     <string name="display_settings_palette_dark_sepia">深色棕褐</string>
@@ -1024,6 +1027,10 @@
     <string name="tts_playback_rate">Hoshi 播放速度</string>
     <string name="tts_rate_value">%1$.2f×</string>
     <string name="tts_enabled">启用 TTS</string>
+    <string name="tts_previous_sentence" comment="Move between synthesized text sentences.">上一句</string>
+    <string name="tts_next_sentence" comment="Move between synthesized text sentences.">下一句</string>
+    <string name="tts_play">播放朗读</string>
+    <string name="tts_pause">暂停朗读</string>
     <string name="tts_title">TTS</string>
     <string name="tts_dictionary">文本替换规则</string>
     <string name="tts_add_word">添加替换</string>

@@ -1,16 +1,10 @@
 package moe.antimony.hoshi.features.reader
 
-import moe.antimony.hoshi.ui.theme.hoshiSurfaces
-import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
-import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,20 +12,23 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,7 +52,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -72,14 +68,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.content.ContentLanguageProfile
-import moe.antimony.hoshi.ui.withErrorDetails
 import moe.antimony.hoshi.epub.EpubBook
 import moe.antimony.hoshi.epub.ReaderHighlight
 import moe.antimony.hoshi.ui.hoshiContentKeyboardOptions
+import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
 import moe.antimony.hoshi.ui.hoshiSingleLineTextFieldLineLimits
-import moe.antimony.hoshi.ui.hoshiTextFieldCursorBrush
 import moe.antimony.hoshi.ui.rememberInitiallyCenteredLazyListState
 import moe.antimony.hoshi.ui.rememberSyncedTextFieldState
+import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
+import moe.antimony.hoshi.ui.theme.hoshiSurfaces
+import moe.antimony.hoshi.ui.withErrorDetails
 
 internal enum class ReaderGoToTab {
     Chapters,
@@ -87,8 +85,6 @@ internal enum class ReaderGoToTab {
     Gallery,
     Search,
 }
-
-internal val ReaderGoToTabRole = Role.Tab
 
 internal fun readerGoToDefaultTab(): ReaderGoToTab = ReaderGoToTab.Chapters
 
@@ -150,12 +146,11 @@ internal fun ReaderGoToSheet(
             currentPosition = currentPosition,
             progressDisplay = progressDisplay,
             onJumpToCharacter = { showJumpDialog = true },
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+            modifier = Modifier.padding(horizontal = 16.dp),
         )
         ReaderGoToTabs(
             selectedTab = selectedTab,
             onSelectedTabChange = onSelectedTabChange,
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp),
         )
         when (selectedTab) {
             ReaderGoToTab.Chapters -> ReaderGoToChaptersTab(
@@ -244,45 +239,34 @@ private fun ReaderGoToTabs(
     onSelectedTabChange: (ReaderGoToTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .selectableGroup()
-            .background(hoshiSurfaces.nested, RoundedCornerShape(12.dp))
-            .hoshiContainerOutline(RoundedCornerShape(12.dp))
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        ReaderGoToTab.entries.forEach { tab ->
-            val selected = tab == selectedTab
-            val label = when (tab) {
-                ReaderGoToTab.Search -> stringResource(R.string.reader_search)
-                ReaderGoToTab.Chapters -> stringResource(R.string.reader_chapters)
-                ReaderGoToTab.Highlights -> stringResource(R.string.reader_highlights)
-                ReaderGoToTab.Gallery -> stringResource(R.string.reader_gallery)
-            }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .background(
-                        color = if (selected) hoshiSurfaces.selected else Color.Transparent,
-                        shape = RoundedCornerShape(10.dp),
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        PrimaryScrollableTabRow(
+            selectedTabIndex = selectedTab.ordinal,
+            minTabWidth = maxWidth / ReaderGoToTab.entries.size,
+            edgePadding = 0.dp,
+            containerColor = Color.Transparent,
+        ) {
+            ReaderGoToTab.entries.forEach { tab ->
+                val label = when (tab) {
+                    ReaderGoToTab.Chapters -> R.string.reader_chapters
+                    ReaderGoToTab.Highlights -> R.string.reader_highlights
+                    ReaderGoToTab.Gallery -> R.string.reader_gallery
+                    ReaderGoToTab.Search -> R.string.reader_search
+                }
+                Tab(
+                    selected = tab == selectedTab,
+                    onClick = { onSelectedTabChange(tab) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    selectedContentColor = MaterialTheme.colorScheme.primary,
+                    unselectedContentColor = hoshiSurfaces.muted,
+                ) {
+                    Text(
+                        text = stringResource(label),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (tab == selectedTab) FontWeight.Bold else FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
                     )
-                    .then(if (selected) Modifier.hoshiContainerOutline(RoundedCornerShape(10.dp)) else Modifier)
-                    .selectable(
-                        selected = selected,
-                        role = ReaderGoToTabRole,
-                        onClick = { onSelectedTabChange(tab) },
-                    )
-                    .padding(vertical = 7.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (selected) hoshiSurfaces.onSelected else hoshiSurfaces.muted,
-                )
+                }
             }
         }
     }
@@ -310,7 +294,7 @@ private fun ReaderSearchTab(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        ReaderCompactSearchField(
+        ReaderBookSearchField(
             query = searchState.query,
             contentLanguageProfile = contentLanguageProfile,
             onQueryChange = searchState::updateQuery,
@@ -322,7 +306,7 @@ private fun ReaderSearchTab(
                 )
             },
             focusRequester = focusRequester,
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
         ReaderSearchResultsContent(
             pageIndex = pageIndex,
@@ -339,7 +323,7 @@ private fun ReaderSearchTab(
 }
 
 @Composable
-private fun ReaderCompactSearchField(
+private fun ReaderBookSearchField(
     query: String,
     contentLanguageProfile: ContentLanguageProfile,
     onQueryChange: (String) -> Unit,
@@ -354,78 +338,35 @@ private fun ReaderCompactSearchField(
         scrollState = fieldScrollState,
     )
 
-    Surface(
+    OutlinedTextField(
+        state = fieldState,
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 40.dp),
-        shape = RoundedCornerShape(20.dp),
-        color = hoshiSurfaces.group,
-        border = hoshiContainerBorder(),
-        tonalElevation = 0.dp,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Search,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
-            )
-            ReaderCompactSearchInput(
-                fieldState = fieldState,
-                query = query,
-                contentLanguageProfile = contentLanguageProfile,
-                onSearch = onSearch,
-                fieldScrollState = fieldScrollState,
-                focusRequester = focusRequester,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun ReaderCompactSearchInput(
-    fieldState: TextFieldState,
-    query: String,
-    contentLanguageProfile: ContentLanguageProfile,
-    onSearch: () -> Unit,
-    fieldScrollState: ScrollState,
-    focusRequester: FocusRequester,
-    modifier: Modifier = Modifier,
-) {
-    Box(modifier = modifier) {
-        if (query.isBlank()) {
-            Text(
-                text = stringResource(R.string.reader_search_in_book),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-        BasicTextField(
-            state = fieldState,
-            lineLimits = hoshiSingleLineTextFieldLineLimits(),
-            scrollState = fieldScrollState,
-            keyboardOptions = hoshiContentKeyboardOptions(contentLanguageProfile, imeAction = ImeAction.Search),
-            onKeyboardAction = { onSearch() },
-            textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-            cursorBrush = hoshiTextFieldCursorBrush(MaterialTheme.colorScheme.onSurface),
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(focusRequester)
-                .onPreviewKeyEvent { event ->
-                    if (event.type == KeyEventType.KeyUp && event.key == Key.Enter) {
-                        onSearch()
-                        true
-                    } else {
-                        false
-                    }
-                },
-        )
-    }
+            .focusRequester(focusRequester)
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyUp && event.key == Key.Enter) {
+                    onSearch()
+                    true
+                } else {
+                    false
+                }
+            },
+        placeholder = { Text(stringResource(R.string.reader_search_in_book)) },
+        trailingIcon = {
+            FilledIconButton(onClick = onSearch, enabled = readerSearchQueryHasMatchableText(query)) {
+                Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.reader_search))
+            }
+        },
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = hoshiOutlinedTextFieldColors().copy(
+            focusedContainerColor = hoshiSurfaces.group,
+            unfocusedContainerColor = hoshiSurfaces.group,
+        ),
+        lineLimits = hoshiSingleLineTextFieldLineLimits(),
+        scrollState = fieldScrollState,
+        keyboardOptions = hoshiContentKeyboardOptions(contentLanguageProfile, imeAction = ImeAction.Search),
+        onKeyboardAction = { onSearch() },
+    )
 }
 
 @Composable
@@ -459,33 +400,25 @@ private fun ReaderSearchResultsContent(
             modifier = modifier,
         )
         else -> LazyColumn(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            modifier = modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
             resultsByChapter.forEach { (_, chapterResults) ->
                 val label = chapterResults.first().chapterLabel
                 item {
-                    Text(
-                        text = label.ifBlank { stringResource(R.string.reader_untitled_chapter) },
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
-                    )
-                    Text(
-                        text = pluralStringResource(
+                    ReaderContentsSectionHeading(
+                        title = label.ifBlank { stringResource(R.string.reader_untitled_chapter) },
+                        detail = pluralStringResource(
                             R.plurals.reader_search_result_count,
                             chapterResults.size,
                             chapterResults.size,
                         ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(bottom = 4.dp),
                     )
                 }
-                items(chapterResults) { result ->
+                itemsIndexed(chapterResults) { index, result ->
                     ReaderSearchResultRow(
+                        shapes = ListItemDefaults.segmentedShapes(index, chapterResults.size),
                         pageIndex = pageIndex,
                         result = result,
                         progressDisplay = progressDisplay,
@@ -493,7 +426,6 @@ private fun ReaderSearchResultsContent(
                         chapterLabel = label.ifBlank { stringResource(R.string.reader_untitled_chapter) },
                         onClick = { onJump(result) },
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
         }
@@ -502,6 +434,7 @@ private fun ReaderSearchResultsContent(
 
 @Composable
 private fun ReaderSearchResultRow(
+    shapes: ListItemShapes,
     result: ReaderSearchResult,
     progressDisplay: ReaderProgressDisplay,
     totalCharacters: Int,
@@ -509,29 +442,21 @@ private fun ReaderSearchResultRow(
     onClick: () -> Unit,
     pageIndex: ReaderPageIndex? = null,
 ) {
-    val positionText = progressDisplay.countWithPercentText(result.character, totalCharacters,
-        pageIndex?.pageAt(result.character, result.chapterIndex)?.toString())
-    Column(
+    val positionText = progressDisplay.countWithPercentText(
+        result.character,
+        totalCharacters,
+        pageIndex?.pageAt(result.character, result.chapterIndex)?.toString(),
+    )
+    SegmentedListItem(
+        onClick = onClick,
+        shapes = shapes,
+        colors = ListItemDefaults.segmentedColors(containerColor = hoshiSurfaces.group),
         modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .semantics {
-                contentDescription = "$chapterLabel $positionText ${result.snippet}"
-            }
-            .padding(vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+            .hoshiContainerOutline(shapes.shape)
+            .semantics { contentDescription = "$chapterLabel $positionText ${result.snippet}" },
+        supportingContent = { Text(positionText, style = MaterialTheme.typography.labelMedium) },
     ) {
-        Text(
-            text = result.highlightedSnippet(),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 4,
-        )
-        Text(
-            text = positionText,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Text(result.highlightedSnippet(), style = MaterialTheme.typography.bodyLarge, maxLines = 4)
     }
 }
 
@@ -541,7 +466,13 @@ private fun ReaderSearchResult.highlightedSnippet() =
         val start = snippet.codePointIndex(snippetMatchStart)
         val end = snippet.codePointIndex(snippetMatchEnd)
         append(snippet.substring(0, start))
-        withStyle(SpanStyle(background = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))) {
+        withStyle(
+            SpanStyle(
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                background = MaterialTheme.colorScheme.tertiaryContainer,
+                fontWeight = FontWeight.Bold,
+            ),
+        ) {
             append(snippet.substring(start, end))
         }
         append(snippet.substring(end))
@@ -567,11 +498,13 @@ private fun ReaderGoToChaptersTab(
         userScrollEnabled = centeredListState.contentVisible,
         modifier = modifier
             .fillMaxWidth()
-            .alpha(if (centeredListState.contentVisible) 1f else 0f)
-            .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            .alpha(if (centeredListState.contentVisible) 1f else 0f),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
-        items(rows) { row ->
+        itemsIndexed(rows) { index, row ->
             ReaderChapterListRow(
+                shapes = ListItemDefaults.segmentedShapes(index, rows.size),
                 pageIndex = pageIndex,
                 row = row,
                 progressDisplay = progressDisplay,
@@ -579,7 +512,6 @@ private fun ReaderGoToChaptersTab(
                     onJump(ReaderChapterPosition(index = row.spineIndex, progress = 0.0), row.fragment)
                 },
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
     }
 }
@@ -612,29 +544,25 @@ private fun ReaderGoToHighlightsTab(
         )
     } else {
         LazyColumn(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            modifier = modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
             sections.forEach { section ->
                 item {
-                    Text(
-                        text = section.label.ifBlank { stringResource(R.string.reader_untitled_chapter) },
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
+                    ReaderContentsSectionHeading(
+                        title = section.label.ifBlank { stringResource(R.string.reader_untitled_chapter) },
                     )
                 }
-                items(section.highlights) { highlight ->
+                itemsIndexed(section.highlights) { index, highlight ->
                     ReaderHighlightRow(
+                        shapes = ListItemDefaults.segmentedShapes(index, section.highlights.size),
                         highlight = highlight,
                         createdAtText = highlight.createdAtDisplayText(formatter),
                         positionText = pageIndex?.pageAt(highlight.character)?.toString() ?: progressDisplay.countText(highlight.character),
                         onJump = { onJump(highlight) },
                         onDelete = { onDelete(highlight) },
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
         }
@@ -642,29 +570,49 @@ private fun ReaderGoToHighlightsTab(
 }
 
 @Composable
-private fun ReaderGoToEmptyState(
+private fun ReaderContentsSectionHeading(title: String, detail: String? = null) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 12.dp, end = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = title,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+        )
+        if (detail != null) {
+            Text(text = detail, style = MaterialTheme.typography.labelMedium, color = hoshiSurfaces.muted)
+        }
+    }
+}
+
+@Composable
+internal fun ReaderGoToEmptyState(
     icon: ImageVector,
     text: String,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = text,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(top = 8.dp),
-        )
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ) {
+                Icon(imageVector = icon, contentDescription = null, modifier = Modifier.padding(12.dp))
+            }
+            Text(
+                text = text,
+                color = hoshiSurfaces.muted,
+                style = MaterialTheme.typography.titleMedium,
+            )
+        }
     }
 }
 

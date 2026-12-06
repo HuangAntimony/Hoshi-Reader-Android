@@ -382,6 +382,8 @@
     <string name="reader_jump_back">Return to previous jump position</string>
     <string name="reader_jump_forward">Return to later jump position</string>
     <string name="reader_menu">Reader Menu</string>
+    <string name="reader_contents_book_progress">Book · %1$s</string>
+    <string name="reader_contents_chapter_progress">Chapter · %1$s</string>
     <string name="reader_go_to">Contents</string>
     <string name="reader_search" comment="Reader Contents panel tab label, distinct from dictionary search placeholder.">Search</string>
     <string name="reader_search_in_book">Search in this book</string>
@@ -760,8 +762,8 @@
     <string name="sasayaki_replay_cue">Replay Sasayaki Cue</string>
     <string name="sasayaki_play_from_cue">Play From Sasayaki Cue</string>
     <string name="sasayaki_import_audiobook_failed">Unable to import audiobook.</string>
-    <string name="sasayaki_previous_cue">Previous Cue</string>
-    <string name="sasayaki_next_cue">Next Cue</string>
+    <string name="sasayaki_previous_cue" comment="Move between audiobook subtitle cues.">Previous Cue</string>
+    <string name="sasayaki_next_cue" comment="Move between audiobook subtitle cues.">Next Cue</string>
     <string name="sasayaki_copy_audiobook_to_storage">Copy Audiobook to App Storage</string>
     <string name="sasayaki_copy_audiobook_to_storage_help">Keep a private copy instead of linking to the selected external media file</string>
     <string name="sasayaki_delay">Delay</string>
@@ -785,7 +787,7 @@
     <string name="sasayaki_dark_theme">Dark Theme</string>
     <string name="sasayaki_auto_scroll">Auto-Scroll</string>
     <string name="sasayaki_image_hold">Image Hold</string>
-    <string name="sasayaki_image_hold_help">Pause on illustrated pages during Sasayaki auto-scroll. Set to 0s to skip image holds.</string>
+    <string name="sasayaki_image_hold_help">Pause on illustrated pages during auto-scroll. Set to 0s to skip image holds.</string>
     <string name="sasayaki_image_hold_off" comment="Sasayaki image hold slider value for zero seconds; intentionally matches other off labels.">Off</string>
     <string name="sasayaki_seconds_decimal_format">%1$.1fs</string>
     <string name="sasayaki_auto_pause_on_lookup">Auto-Pause on Lookup</string>
@@ -899,6 +901,7 @@
     <string name="display_settings_load_failed">Could not load display and reading settings. Please try again.</string>
     <string name="display_settings_save_failed">Could not save the settings. Your previous settings have been kept.</string>
     <string name="display_settings_auto_switch">Automatically Switch with System</string>
+    <string name="display_settings_paper_sample">Aa</string>
     <string name="display_settings_light_palette">Light Palette</string>
     <string name="display_settings_dark_palette">Dark Palette</string>
     <string name="display_settings_palette_dark_sepia">Dark Sepia</string>
@@ -1027,6 +1030,10 @@
     <string name="tts_playback_rate">Hoshi playback speed</string>
     <string name="tts_rate_value">%1$.2f×</string>
     <string name="tts_enabled">Enable TTS</string>
+    <string name="tts_previous_sentence" comment="Move between synthesized text sentences.">Previous sentence</string>
+    <string name="tts_next_sentence" comment="Move between synthesized text sentences.">Next sentence</string>
+    <string name="tts_play">Play TTS</string>
+    <string name="tts_pause">Pause TTS</string>
     <string name="tts_title">TTS</string>
     <string name="tts_dictionary">Text replacements</string>
     <string name="tts_add_word">Add replacement</string>
