@@ -31,7 +31,7 @@ class ReaderViewportWebViewTest {
     @get:Rule val composeRule = createComposeRule()
 
     @Test
-    fun chromeBackdropSoftensOnlyCoveredContentAndPassesTouchesThrough() {
+    fun chromeBackdropFadesContentAndKeepsEdgesSharp() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val assets = ReaderWebAssets.load(instrumentation.targetContext)
         lateinit var webView: HoshiReaderWebView
@@ -106,7 +106,7 @@ class ReaderViewportWebViewTest {
                 values.take(4).zipWithNext().all { (first, second) -> first < second } &&
                     values.drop(3).zipWithNext().all { (first, second) -> first > second }
 
-            fun hasSoftEdges(): Boolean {
+            fun hasFadedEdges(): Boolean {
                 val samples = samplePixels()
                 val opaqueEdges = listOf(samples.first(), samples.last()).all { (first, second) ->
                     first == pageColor && second == pageColor
@@ -116,29 +116,29 @@ class ReaderViewportWebViewTest {
                 val inverseWarmth = samples.map { (first, _) -> Color.blue(first) - Color.red(first) }
                 if (!opaqueEdges || contrast[3] <= 220 ||
                     !risesTowardCenter(contrast) || !risesTowardCenter(inverseWarmth)) return false
-                // A tint dims the whole stripe. Blur must soften the boundary between stripes as well.
-                val boundaryContrast = contrasts(samplePixels(left = 30, right = 34))
-                return boundaryContrast[2] * 2 < contrast[2] &&
-                    boundaryContrast[4] * 2 < contrast[4] && boundaryContrast[3] > 220
+                // Both sides keep their stripe color right up to the boundary.
+                return samplePixels(left = 30, right = 34) == samples
             }
-            composeRule.waitUntil(5_000) { hasSoftEdges() }
+            composeRule.waitUntil(5_000) { hasFadedEdges() }
             fun apply(visible: Boolean, restoring: Boolean = false) {
                 instrumentation.runOnMainSync { webView.syncChromeBackdrop(backdrop.copy(visible = visible), restoring) }
             }
             val backdropHeight = "getComputedStyle(document.documentElement,'::before').height"
+            val bottomBackdropHeight = "getComputedStyle(document.documentElement,'::after').height"
             apply(visible = false)
             composeRule.waitUntil(2_000) { contrasts().all { it > 220 } }
-            assertEquals("\"56px\"", evaluate(webView, backdropHeight))
+            assertEquals("\"80px\"", evaluate(webView, backdropHeight))
+            assertEquals("\"96px\"", evaluate(webView, bottomBackdropHeight))
             apply(visible = true)
-            composeRule.waitUntil(2_000) { hasSoftEdges() }
+            composeRule.waitUntil(2_000) { hasFadedEdges() }
             composeRule.runOnIdle { assertTrue(webView.chromeBackdropReady) }
             assertEquals("\"pattern\"", evaluate(webView, "document.elementFromPoint(42,16).id"))
             assertEquals(screenHeight, evaluate(webView, "innerHeight").toDouble(), 0.0)
             apply(visible = false)
             composeRule.waitUntil(2_000) { contrasts().all { it > 220 } }
-            assertEquals("\"56px\"", evaluate(webView, backdropHeight))
+            assertEquals("\"80px\"", evaluate(webView, backdropHeight))
             apply(visible = true)
-            composeRule.waitUntil(2_000) { hasSoftEdges() }
+            composeRule.waitUntil(2_000) { hasFadedEdges() }
             apply(visible = false, restoring = true)
             assertEquals("true", evaluate(webView, "document.documentElement.hasAttribute('data-hoshi-chrome-visible')"))
             apply(visible = false)

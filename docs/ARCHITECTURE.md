@@ -663,12 +663,10 @@ and copying an asset snapshot creates independent template caches.
   focus mode. Always-visible top progress reserves the space needed by the single
   focus label in both modes. The ordinary title and progress overlay the
   viewport, so changing focus preserves the WebView size and pagination.
-  While ordinary chrome is visible outside E-ink mode, the WebView softens the
-  edges covered by the top and bottom controls. Compose derives those depths
-  from the chrome layout and stable system insets. The backdrop blends blurred
-  text into the reader's background color. Both outer edges start in the
-  background color, which fades over blurred text before the blur fades into
-  the clear center.
+  While ordinary chrome is visible outside E-ink mode, the WebView covers
+  the page edges with the reader's background color. Compose derives the
+  backdrop depths from the chrome layout and stable system insets. Its opacity
+  fades toward the center and reduces contrast while keeping text edges sharp.
   Document setup and same-document restores stage the backdrop before the
   first visible frame. When leaving focus mode on a visible page, Compose
   presents ordinary chrome after WebView reports the backdrop ready to draw.

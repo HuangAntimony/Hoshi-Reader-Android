@@ -24,8 +24,17 @@ html[data-hoshi-chrome-bottom]::after {
     z-index: 2147483639 !important;
     opacity: 0 !important;
     will-change: opacity;
-    background: linear-gradient(var(--hoshi-chrome-fade-direction), var(--hoshi-background-color) 8px, transparent 88%) !important;
-    --hoshi-chrome-fade: linear-gradient(var(--hoshi-chrome-fade-direction), black 40%, #000e 56%, #0008 76%, #0002 92%, transparent);
+    background: var(--hoshi-background-color) !important;
+    --hoshi-chrome-fade-extension: 48px;
+    --hoshi-chrome-fade: linear-gradient(
+        var(--hoshi-chrome-fade-direction),
+        black 8px,
+        #000e 38%,
+        #000d 58%,
+        #0008 73%,
+        #0002 87%,
+        transparent 96%
+    );
     -webkit-mask-image: var(--hoshi-chrome-fade);
     mask-image: var(--hoshi-chrome-fade);
 }
@@ -35,14 +44,12 @@ html[data-hoshi-chrome-visible][data-hoshi-chrome-bottom]::after {
 }
 html[data-hoshi-chrome-top]::before {
     top: 0;
-    height: calc(var(--hoshi-chrome-top-depth) + 24px);
-    backdrop-filter: blur(5px);
+    height: calc(var(--hoshi-chrome-top-depth) + var(--hoshi-chrome-fade-extension));
     --hoshi-chrome-fade-direction: to bottom;
 }
 html[data-hoshi-chrome-bottom]::after {
     bottom: 0;
-    height: calc(var(--hoshi-chrome-bottom-depth) + 24px);
-    backdrop-filter: blur(5.5px);
+    height: calc(var(--hoshi-chrome-bottom-depth) + var(--hoshi-chrome-fade-extension));
     --hoshi-chrome-fade-direction: to top;
 }
 img.block-img {
