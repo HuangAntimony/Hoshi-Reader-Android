@@ -2238,7 +2238,6 @@ internal fun BookContextMenu(
                 HoshiSubmenu(
                     stringResource(R.string.bookshelf_mark), Icons.Rounded.TaskAlt, submenu == BookSubmenu.Mark,
                     index = organizationCount - 3, count = organizationCount,
-                    vibrant = true,
                     onExpandedChange = { submenu = if (it) BookSubmenu.Mark else null },
                 ) {
                     ReadingStateActions(readingState.canMarkRead, readingState.canMarkUnread, editDate = entry.metadata.completed?.value != null) { action ->
@@ -2261,7 +2260,6 @@ internal fun BookContextMenu(
                     HoshiSubmenu(
                         stringResource(R.string.bookshelf_sync), Icons.Rounded.Sync, submenu == BookSubmenu.Sync,
                         index = 0, count = transferCount,
-                        vibrant = true,
                         onExpandedChange = { submenu = if (it) BookSubmenu.Sync else null },
                     ) {
                         BookActionItem(R.string.action_import, Icons.Rounded.CloudDownload, index = 0, count = 2) {

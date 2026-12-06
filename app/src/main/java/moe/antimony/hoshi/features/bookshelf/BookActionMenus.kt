@@ -6,12 +6,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -96,5 +97,8 @@ internal fun ReadingStateActions(
     onMark: (BookshelfMarkAction) -> Unit,
 ) {
     BookActionItem(if (editDate) R.string.bookshelf_completion_date else R.string.bookshelf_read, Icons.Rounded.Check, index = 0, count = 2, enabled = editDate || canMarkRead) { onMark(BookshelfMarkAction.Read) }
-    BookActionItem(R.string.bookshelf_unread, Icons.Rounded.Close, index = 1, count = 2, enabled = canMarkUnread) { onMark(BookshelfMarkAction.Unread) }
+    BookActionItem(
+        R.string.bookshelf_unread, Icons.Rounded.RestartAlt, index = 1, count = 2,
+        enabled = canMarkUnread, contentColor = MaterialTheme.colorScheme.error,
+    ) { onMark(BookshelfMarkAction.Unread) }
 }

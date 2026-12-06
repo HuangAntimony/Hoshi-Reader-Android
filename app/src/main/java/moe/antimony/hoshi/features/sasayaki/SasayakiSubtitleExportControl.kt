@@ -42,7 +42,7 @@ internal fun SasayakiSubtitleExportControl(
         TextButton(enabled = match?.matches?.isNotEmpty() == true && !state.busy, onClick = { expanded = true }) {
             Text(stringResource(R.string.sasayaki_export_srt))
         }
-        HoshiVerticalMenu(expanded = expanded, onDismissRequest = { expanded = false }, vibrant = true) {
+        HoshiVerticalMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             val actions = listOf(
                 SasayakiSubtitleExportAction.Save to R.string.action_save,
                 SasayakiSubtitleExportAction.Share to R.string.action_share,

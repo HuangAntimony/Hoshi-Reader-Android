@@ -21,7 +21,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 ### Changed
 
 - Settings menus mark the current choice, with an inverted selection in E-ink mode.
-- Long-press a book to see organization, transfer and delete actions in separate groups, and choose a manual sync direction in a submenu.
+- Long-press a book for a compact menu grouped by task, with manual sync in its own submenu and **Unread** marked as a reset action.
 - Choose the top or bottom of the reader for progress that stays visible in focus mode.
 - The reader’s larger Back and menu buttons follow your paper and text colors, including custom palettes, and the menu shortcuts open one by one from the menu button and close in reverse.
 - With E-ink mode off, text behind the reader’s top and bottom controls gradually softens and fades into the paper color.

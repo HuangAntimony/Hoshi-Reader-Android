@@ -202,7 +202,6 @@ internal fun HoshiSubmenu(
     expanded: Boolean,
     index: Int,
     count: Int,
-    vibrant: Boolean = false,
     onExpandedChange: (Boolean) -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -224,7 +223,7 @@ internal fun HoshiSubmenu(
             anchor = MenuAnchorPosition.End,
             modifier = Modifier.padding(8.dp).widthIn(min = 160.dp),
         ) {
-            HoshiMenuGroup(vibrant = vibrant) {
+            HoshiMenuGroup {
                 HoshiMenuAction(
                     text = { Text(label) },
                     leadingIcon = leading,

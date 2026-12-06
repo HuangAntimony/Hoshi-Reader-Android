@@ -1048,6 +1048,7 @@ private fun ReaderFontRow(
                     expanded = menuExpanded,
                     onDismissRequest = { onMenuExpandedChange(false) },
                     modifier = Modifier.widthIn(min = 240.dp).heightIn(max = 480.dp),
+                    vibrant = true,
                     content = menuContent,
                 )
             }

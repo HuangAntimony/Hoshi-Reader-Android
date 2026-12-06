@@ -136,7 +136,8 @@ Names without an extension are searchable types, not necessarily filenames.
   and historical diagnostics retain their original text.
 - `ui/HoshiVerticalMenu.kt` owns anchored vertical menus, group and item shapes,
   cascading submenus, and the E-ink palette and motion. Feature owners supply
-  the selected value, enabled actions, grouping and callbacks. Book and shelf
+  the selected value, enabled actions, grouping and callbacks. Use standard
+  groups for commands and reserve vibrant groups for persistent choices. Book and shelf
   previews embed the same groups in their existing gesture-owned popup.
 - New/replacement icons use Material Icons, Material vector assets or established
   brand assets.
