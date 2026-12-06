@@ -139,6 +139,7 @@ internal fun ReaderGoToSheet(
     ReaderBottomPanel(
         sheetStyle = readerSheetStyle(),
         onDismiss = onDismiss,
+        allowHalfHeight = false,
     ) {
         ReaderGoToBookHeader(
             book = book,

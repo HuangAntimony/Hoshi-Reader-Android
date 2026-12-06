@@ -682,13 +682,16 @@ and copying an asset snapshot creates independent template caches.
   Focus mode keeps the backdrop geometry and makes it transparent. This paint
   effect leaves content geometry, native touch handling and lookup layers intact.
 - `ReaderBottomPanel` hosts the reader menu destinations in Material modal sheets.
-  Sheets open half-height. Material expands the sheet before scrolling its content.
-  Once content reaches the top, Material handles the remaining downward drag and
-  fling to settle the sheet at half-height or dismiss it.
+  Contents uses only the expanded height across all its tabs. Other reader panels
+  open at half height and expand before scrolling. Material handles downward drags
+  and flings after the content reaches its start.
   Theme, Appearance, Sasayaki and TTS share form composables with the corresponding
   Settings routes. Each host supplies its own navigation and the existing settings owners
   apply changes. Book-specific media, matching and transport actions belong to the reader.
-  `ReaderAudioPlayer.kt` lays out the player and settings for the available window size.
+  `ReaderBottomPanel` publishes the settled sheet height to its form content.
+  At half height, headings share a line with the profile and audio panels show the title
+  beside the transport controls. `ReaderAudioPlayer.kt` adapts the detailed player
+  and settings layout to the available window size when expanded.
   Sheet windows forward page and volume keys to the active reader handler. Audiobook
   imports lock sheet dismissal while their result is pending.
 - `ReaderPageCounter` reads the layout cache as soon as the viewport and layout

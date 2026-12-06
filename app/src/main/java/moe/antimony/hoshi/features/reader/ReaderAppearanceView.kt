@@ -238,12 +238,13 @@ private fun ReaderAppearanceContent(
     var activeTab by rememberSaveable { mutableStateOf(AppearanceTab.Text) }
     val listState = rememberLazyListState()
     val background = if (showTitle) readerSheetStyle().containerColor else hoshiSurfaces.page
+    val compact = LocalCompactReaderSheet.current
     Box(modifier = modifier.fillMaxWidth().background(background)) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = listState,
             contentPadding = contentPadding,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 8.dp),
         ) {
             if (showTitle) {
                 item {
@@ -1001,6 +1002,17 @@ private fun AppearanceChoiceRow(
     selectedIndex: Int,
     onSelected: (Int) -> Unit,
 ) {
+    if (LocalCompactReaderSheet.current && options.size == 2) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, Modifier.weight(.4f), style = MaterialTheme.typography.titleMedium)
+            ReaderSheetChoiceGroup(options, selectedIndex, onSelected, Modifier.weight(.6f))
+        }
+        return
+    }
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1034,11 +1046,16 @@ private fun ReaderFontRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(enabled = enabled) { onMenuExpandedChange(true) }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 16.dp, vertical = if (LocalCompactReaderSheet.current) 4.dp else 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Column(Modifier.weight(1f)) {
+                    if (LocalCompactReaderSheet.current) {
+                        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        Text(selectedLabel, Modifier.widthIn(max = 168.dp), style = MaterialTheme.typography.bodyMedium,
+                            color = hoshiSurfaces.muted)
+                    } else Column(Modifier.weight(1f)) {
                         Text(label, style = MaterialTheme.typography.labelLarge, color = hoshiSurfaces.muted)
                         Text(selectedLabel, style = MaterialTheme.typography.titleMedium)
                     }
@@ -1265,9 +1282,16 @@ private fun IntegerSliderRow(
 ) {
     var dragValue by remember { mutableStateOf<Int?>(null) }
     val shown = dragValue ?: value
+    val compact = LocalCompactReaderSheet.current
+    val largeValue = prominent && !compact
+    val verticalPadding = when {
+        compact -> 4.dp
+        prominent -> 14.dp
+        else -> 10.dp
+    }
     Column(
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = if (prominent) 14.dp else 10.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = verticalPadding),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 4.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1277,11 +1301,11 @@ private fun IntegerSliderRow(
             Text(
                 text = label,
                 modifier = Modifier.weight(1f),
-                style = if (prominent) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge,
+                style = if (largeValue) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge,
             )
             Text(
                 text = "$shown$suffix",
-                style = if (prominent) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleMedium,
+                style = if (largeValue) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
         }

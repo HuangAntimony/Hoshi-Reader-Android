@@ -27,6 +27,7 @@ import java.util.UUID
 import moe.antimony.hoshi.ui.HoshiMenuChoice
 import moe.antimony.hoshi.ui.HoshiVerticalMenu
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.features.reader.LocalCompactReaderSheet
 import moe.antimony.hoshi.features.reader.ReaderAudioPanelLayout
 import moe.antimony.hoshi.features.reader.ReaderAudioPlayerCard
 import moe.antimony.hoshi.features.reader.ReaderAudioTransport
@@ -112,7 +113,8 @@ private fun TtsLoadedPanel(viewModel: TtsViewModel, bookId: String?, onStart: ((
         if (section == null) ReaderSheetTabs(
             labels = listOf(stringResource(R.string.tts_tab_voice), stringResource(R.string.tts_tab_dictionary), stringResource(R.string.settings_title)),
             selectedIndex = selectedTab, onSelected = { selectedTab = it },
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = if (onStart == null) 12.dp else 0.dp, bottom = 10.dp),
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = if (onStart == null) 12.dp else 0.dp,
+                bottom = if (LocalCompactReaderSheet.current) 2.dp else 10.dp),
         )
         if (currentTab == 1) {
             TtsDictionaryList(
@@ -185,7 +187,26 @@ private fun TtsPlaybackControls(
     state: TtsPlaybackState, busy: Boolean,
     onPrevious: () -> Unit, onNext: () -> Unit, onRepeat: () -> Unit, onToggle: () -> Unit,
 ) {
-    ReaderAudioPlayerCard {
+    ReaderAudioPlayerCard(
+        title = state.title.ifBlank { stringResource(R.string.tts_title) },
+        subtitle = if (state.preparing) stringResource(R.string.loading) else state.sentence?.text,
+        transport = {
+            ReaderAudioTransport(
+                playing = state.playing,
+                previousIcon = Icons.Rounded.SkipPrevious,
+                nextIcon = Icons.Rounded.SkipNext,
+                previousLabel = stringResource(R.string.tts_previous_sentence),
+                toggleLabel = stringResource(if (state.playing) R.string.tts_pause else R.string.tts_play),
+                nextLabel = stringResource(R.string.tts_next_sentence),
+                previousEnabled = state.started && state.hasPrevious,
+                toggleEnabled = !busy && state.canStart,
+                nextEnabled = state.started && state.hasNext,
+                onPrevious = onPrevious,
+                onToggle = onToggle,
+                onNext = onNext,
+            )
+        },
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -223,22 +244,6 @@ private fun TtsPlaybackControls(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 8.dp),
-            )
-        }
-        Box(Modifier.fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.Center) {
-            ReaderAudioTransport(
-                playing = state.playing,
-                previousIcon = Icons.Rounded.SkipPrevious,
-                nextIcon = Icons.Rounded.SkipNext,
-                previousLabel = stringResource(R.string.tts_previous_sentence),
-                toggleLabel = stringResource(if (state.playing) R.string.tts_pause else R.string.tts_play),
-                nextLabel = stringResource(R.string.tts_next_sentence),
-                previousEnabled = state.started && state.hasPrevious,
-                toggleEnabled = !busy && state.canStart,
-                nextEnabled = state.started && state.hasNext,
-                onPrevious = onPrevious,
-                onToggle = onToggle,
-                onNext = onNext,
             )
         }
     }

@@ -73,6 +73,7 @@ import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.SasayakiMatchData
 import moe.antimony.hoshi.epub.SasayakiPlaybackData
 import moe.antimony.hoshi.epub.SasayakiVolumeGainRange
+import moe.antimony.hoshi.features.reader.LocalCompactReaderSheet
 import moe.antimony.hoshi.features.reader.ReaderAudioPanelLayout
 import moe.antimony.hoshi.features.reader.ReaderAudioPlayerCard
 import moe.antimony.hoshi.features.reader.ReaderAudioSettingsGroup
@@ -208,7 +209,7 @@ internal fun SasayakiSheet(
                 SasayakiSheetTabs(
                     selectedTab = selectedTab,
                     onSelectedTabChange = onSelectedTabChange,
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp),
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = if (LocalCompactReaderSheet.current) 2.dp else 10.dp),
                 )
                 when (selectedTab) {
                     SasayakiSheetTab.Resources -> SasayakiResourcesTab(
@@ -294,7 +295,26 @@ private fun SasayakiPlaybackHeader(
         fallbackBookTitle = bookTitle,
         currentChapter = currentChapter,
     )
-    ReaderAudioPlayerCard {
+    ReaderAudioPlayerCard(
+        title = headerInfo.title,
+        subtitle = headerInfo.chapterTitle ?: headerInfo.artist,
+        transport = {
+            ReaderAudioTransport(
+                playing = player.isPlaying,
+                previousIcon = Icons.Rounded.FastRewind,
+                nextIcon = Icons.Rounded.FastForward,
+                previousLabel = stringResource(R.string.sasayaki_previous_cue),
+                toggleLabel = stringResource(if (player.isPlaying) R.string.sasayaki_pause else R.string.sasayaki_play),
+                nextLabel = stringResource(R.string.sasayaki_next_cue),
+                previousEnabled = player.hasAudio,
+                toggleEnabled = player.hasAudio,
+                nextEnabled = player.hasAudio,
+                onPrevious = player::previousCue,
+                onToggle = player::togglePlayback,
+                onNext = player::nextCue,
+            )
+        },
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -450,22 +470,6 @@ private fun SasayakiPlaybackProgress(
             style = MaterialTheme.typography.labelLarge,
         )
         Text(text = formatDuration(duration), style = MaterialTheme.typography.labelLarge)
-    }
-    Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
-        ReaderAudioTransport(
-            playing = player.isPlaying,
-            previousIcon = Icons.Rounded.FastRewind,
-            nextIcon = Icons.Rounded.FastForward,
-            previousLabel = stringResource(R.string.sasayaki_previous_cue),
-            toggleLabel = stringResource(if (player.isPlaying) R.string.sasayaki_pause else R.string.sasayaki_play),
-            nextLabel = stringResource(R.string.sasayaki_next_cue),
-            previousEnabled = player.hasAudio,
-            toggleEnabled = player.hasAudio,
-            nextEnabled = player.hasAudio,
-            onPrevious = player::previousCue,
-            onToggle = player::togglePlayback,
-            onNext = player::nextCue,
-        )
     }
 }
 
