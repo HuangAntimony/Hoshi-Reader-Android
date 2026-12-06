@@ -26,7 +26,6 @@ import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -68,6 +67,8 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import moe.antimony.hoshi.ui.HoshiMenuChoices
+import moe.antimony.hoshi.ui.HoshiVerticalMenu
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.SasayakiMatchData
 import moe.antimony.hoshi.epub.SasayakiPlaybackData
@@ -93,7 +94,6 @@ import moe.antimony.hoshi.importing.localizedImportMessage
 import moe.antimony.hoshi.importing.validateImportFile
 import moe.antimony.hoshi.ui.HoshiBlockingProgressOverlay
 import moe.antimony.hoshi.ui.HoshiButton as Button
-import moe.antimony.hoshi.ui.HoshiDropdownMenu as DropdownMenu
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.rememberInitiallyCenteredLazyListState
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
@@ -975,15 +975,16 @@ private fun SasayakiSettingsActionRow(
             TextButton(onClick = { onExpandedChange(true) }) {
                 Text(selected.labelText())
             }
-            DropdownMenu(
+            HoshiVerticalMenu(
                 expanded = expanded,
                 onDismissRequest = { onExpandedChange(false) },
             ) {
-                SasayakiReaderSkipButtonAction.entries.forEach { action ->
-                    DropdownMenuItem(
-                        text = { Text(action.labelText()) },
-                        onClick = { onSelected(action) },
-                    )
+                HoshiMenuChoices(
+                    options = SasayakiReaderSkipButtonAction.entries,
+                    selected = { it == selected },
+                    label = { it.labelText() },
+                ) { action ->
+                    onSelected(action)
                 }
             }
         }

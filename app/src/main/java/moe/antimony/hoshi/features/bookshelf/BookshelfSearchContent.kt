@@ -11,7 +11,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.SearchOff
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,6 +23,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import moe.antimony.hoshi.ui.HoshiMenuGroup
+import moe.antimony.hoshi.ui.HoshiMenuPopup
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
@@ -55,10 +56,10 @@ internal fun BookshelfSearchHeading(
                 )
             } else Modifier,
         )
-        DropdownMenuPopup(expanded = menu, onDismissRequest = { menu = false }) {
-            BookActionGroup {
-                BookActionItem(R.string.bookshelf_rename_shelf, Icons.Rounded.Edit) { menu = false; onRename() }
-                BookActionItem(R.string.bookshelf_delete_shelf, Icons.Rounded.Delete, contentColor = MaterialTheme.colorScheme.error) {
+        HoshiMenuPopup(expanded = menu, onDismissRequest = { menu = false }) {
+            HoshiMenuGroup {
+                BookActionItem(R.string.bookshelf_rename_shelf, Icons.Rounded.Edit, index = 0, count = 2) { menu = false; onRename() }
+                BookActionItem(R.string.bookshelf_delete_shelf, Icons.Rounded.Delete, index = 1, count = 2, contentColor = MaterialTheme.colorScheme.error) {
                     menu = false
                     onDelete()
                 }

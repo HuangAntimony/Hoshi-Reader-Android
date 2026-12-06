@@ -24,6 +24,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.UUID
+import moe.antimony.hoshi.ui.HoshiMenuChoice
+import moe.antimony.hoshi.ui.HoshiVerticalMenu
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.reader.ReaderAudioPanelLayout
 import moe.antimony.hoshi.features.reader.ReaderAudioPlayerCard
@@ -40,7 +42,6 @@ import moe.antimony.hoshi.features.sasayaki.SharedReaderPlaybackSettings
 import moe.antimony.hoshi.features.settings.SettingsContent
 import moe.antimony.hoshi.features.settings.SettingsLoadState
 import moe.antimony.hoshi.ui.HoshiButton
-import moe.antimony.hoshi.ui.HoshiDropdownMenu as DropdownMenu
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
@@ -325,17 +326,19 @@ internal fun TtsChoice(
             }
             Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.ExpandMore, null, Modifier.size(20.dp), tint = hoshiSurfaces.muted)
-                DropdownMenu(expanded, onDismissRequest = { expanded = false }, modifier = Modifier.widthIn(max = 320.dp)
+                HoshiVerticalMenu(expanded, onDismissRequest = { expanded = false }, modifier = Modifier.widthIn(max = 320.dp)
                     .then(if (compact) Modifier.heightIn(max = 320.dp) else Modifier)) {
-                    choices.forEach { choice ->
-                        DropdownMenuItem(modifier = if (compact) Modifier.height(40.dp) else Modifier, text = {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(choice.label, style = MaterialTheme.typography.bodyMedium)
-                                choice.supporting?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = hoshiSurfaces.muted) }
-                            }
-                        },
-                            trailingIcon = { if (choice.id == selected) Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)) },
-                            onClick = { expanded = false; onSelected(choice.id) })
+                    choices.forEachIndexed { index, choice ->
+                        HoshiMenuChoice(
+                            label = choice.label,
+                            selected = choice.id == selected,
+                            index = index,
+                            count = choices.size,
+                            supportingText = choice.supporting?.let { { Text(it) } },
+                        ) {
+                            expanded = false
+                            onSelected(choice.id)
+                        }
                     }
                 }
             }

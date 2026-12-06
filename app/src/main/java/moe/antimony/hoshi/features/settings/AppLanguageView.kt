@@ -4,8 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Language
-import moe.antimony.hoshi.ui.HoshiDropdownMenu as DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -18,6 +16,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import moe.antimony.hoshi.ui.HoshiMenuChoices
+import moe.antimony.hoshi.ui.HoshiVerticalMenu
 import moe.antimony.hoshi.R
 
 @Composable
@@ -35,18 +35,17 @@ internal fun AppLanguageListItem(
                 TextButton(onClick = { expanded = true }) {
                     Text(stringResource(selected.labelRes))
                 }
-                DropdownMenu(
+                HoshiVerticalMenu(
                     expanded = expanded,
                     onDismissRequest = { expanded = false },
                 ) {
-                    AppLanguageMode.entries.forEach { mode ->
-                        DropdownMenuItem(
-                            text = { Text(stringResource(mode.labelRes)) },
-                            onClick = {
-                                expanded = false
-                                onSelected(mode)
-                            },
-                        )
+                    HoshiMenuChoices(
+                        options = AppLanguageMode.entries,
+                        selected = { it == selected },
+                        label = { stringResource(it.labelRes) },
+                    ) { mode ->
+                        expanded = false
+                        onSelected(mode)
                     }
                 }
             }

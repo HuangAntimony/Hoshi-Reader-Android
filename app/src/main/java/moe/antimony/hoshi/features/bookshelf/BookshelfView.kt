@@ -1,5 +1,9 @@
 package moe.antimony.hoshi.features.bookshelf
 
+import moe.antimony.hoshi.ui.HoshiMenuChoice
+import moe.antimony.hoshi.ui.HoshiMenuGroup
+import moe.antimony.hoshi.ui.HoshiMenuPopup
+import moe.antimony.hoshi.ui.HoshiSubmenu
 import moe.antimony.hoshi.features.sync.syncKey
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
@@ -59,14 +63,11 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.rounded.TaskAlt
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.ui.window.PopupProperties
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -77,7 +78,6 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Info
@@ -96,7 +96,6 @@ import moe.antimony.hoshi.ui.HoshiButton as Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -1872,18 +1871,6 @@ private fun BookshelfTopBar(
 }
 
 @Composable
-private fun SortMenuHeader(text: String) {
-    Text(
-        text = text,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
-@Composable
 internal fun BookshelfSectionHeader(
     title: String,
     count: Int,
@@ -2221,83 +2208,100 @@ internal fun BookContextMenu(
         submenu = null
         onDismiss()
     }
-    val next = Icons.AutoMirrored.Rounded.KeyboardArrowRight
-    val actions: @Composable () -> Unit = {
-        BookActionGroup(contentModifier = Modifier.alpha(if (submenu == null) 1f else 0.55f)) {
-            if (syncSettings.enabled && syncSettings.provider == SyncProvider.Ttu) {
-                if (syncSettings.mode == SyncMode.Manual) {
-                    BookActionItem(R.string.bookshelf_sync, Icons.Rounded.Sync, next) { submenu = BookSubmenu.Sync }
-                } else {
-                    BookActionItem(R.string.bookshelf_sync, Icons.Rounded.Sync) { onSyncBook(entry, null); onDismiss() }
-                }
-            }
-            if (syncSettings.enabled && syncSettings.provider == SyncProvider.Gdrive && entry.metadata.epub == null && !entry.metadata.epubRemoved) {
-                BookActionItem(R.string.action_download, Icons.Rounded.CloudDownload) { onDownloadBook(entry); onDismiss() }
-            }
-            if (!hideMove) {
-                BookSubmenuItem(
-                    R.string.bookshelf_move, Icons.Rounded.FolderOpen, submenu == BookSubmenu.Move,
-                    onOpen = { submenu = BookSubmenu.Move }, onBack = { submenu = null },
-                ) {
-                    MoveDestinationItems(
-                        shelves = shelves, canMoveTo = { it != currentShelfName },
-                        onMove = { onMoveBook(entry, it); dismiss() },
-                        onCreateShelf = { dismiss(); onCreateShelfForBook(entry) },
-                    )
-                }
-            }
-            BookSubmenuItem(
-                R.string.bookshelf_profile, Icons.Rounded.Person, submenu == BookSubmenu.Profile,
-                onOpen = { submenu = BookSubmenu.Profile }, onBack = { submenu = null },
-            ) {
-                ProfileDestinationItems(entry, profileState) { id -> onSetBookProfile(entry, id); dismiss() }
-            }
-            BookSubmenuItem(
-                R.string.bookshelf_mark, Icons.Rounded.TaskAlt, submenu == BookSubmenu.Mark,
-                onOpen = { submenu = BookSubmenu.Mark }, onBack = { submenu = null },
-            ) {
-                ReadingStateActions(readingState.canMarkRead, readingState.canMarkUnread, editDate = entry.metadata.completed?.value != null) { action ->
-                    when (action) {
-                        BookshelfMarkAction.Read -> onMarkReadCandidate(entry)
-                        BookshelfMarkAction.Unread -> onMarkUnreadCandidate(entry)
+    val menu: @Composable () -> Unit = {
+        val organizationCount = if (hideMove) 4 else 5
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()).padding(BookMenuShadowGutter),
+            verticalArrangement = Arrangement.spacedBy(MenuDefaults.GroupSpacing),
+        ) {
+            HoshiMenuGroup(index = 0, count = 3) {
+                if (!hideMove) {
+                    HoshiSubmenu(
+                        stringResource(R.string.bookshelf_move), Icons.Rounded.FolderOpen, submenu == BookSubmenu.Move,
+                        index = 0, count = organizationCount,
+                        onExpandedChange = { submenu = if (it) BookSubmenu.Move else null },
+                    ) {
+                        MoveDestinationItems(
+                            shelves = shelves, canMoveTo = { it != currentShelfName },
+                            onMove = { onMoveBook(entry, it); dismiss() },
+                            onCreateShelf = { dismiss(); onCreateShelfForBook(entry) },
+                        )
                     }
+                }
+                HoshiSubmenu(
+                    stringResource(R.string.bookshelf_profile), Icons.Rounded.Person, submenu == BookSubmenu.Profile,
+                    index = organizationCount - 4, count = organizationCount,
+                    onExpandedChange = { submenu = if (it) BookSubmenu.Profile else null },
+                ) {
+                    ProfileDestinationItems(entry, profileState) { id -> onSetBookProfile(entry, id); dismiss() }
+                }
+                HoshiSubmenu(
+                    stringResource(R.string.bookshelf_mark), Icons.Rounded.TaskAlt, submenu == BookSubmenu.Mark,
+                    index = organizationCount - 3, count = organizationCount,
+                    vibrant = true,
+                    onExpandedChange = { submenu = if (it) BookSubmenu.Mark else null },
+                ) {
+                    ReadingStateActions(readingState.canMarkRead, readingState.canMarkUnread, editDate = entry.metadata.completed?.value != null) { action ->
+                        when (action) {
+                            BookshelfMarkAction.Read -> onMarkReadCandidate(entry)
+                            BookshelfMarkAction.Unread -> onMarkUnreadCandidate(entry)
+                        }
+                        dismiss()
+                    }
+                }
+                BookActionItem(R.string.bookshelf_series_edit, Icons.Rounded.CollectionsBookmark, index = organizationCount - 2, count = organizationCount) { onEditSeries(entry); onDismiss() }
+                BookActionItem(R.string.action_rename, Icons.Rounded.Edit, index = organizationCount - 1, count = organizationCount) { onRenameCandidate(entry); onDismiss() }
+            }
+            val showSync = syncSettings.enabled && syncSettings.provider == SyncProvider.Ttu
+            val showDownload = syncSettings.enabled && syncSettings.provider == SyncProvider.Gdrive &&
+                entry.metadata.epub == null && !entry.metadata.epubRemoved
+            val transferCount = if (showSync || showDownload) 2 else 1
+            HoshiMenuGroup(index = 1, count = 3) {
+                if (showSync && syncSettings.mode == SyncMode.Manual) {
+                    HoshiSubmenu(
+                        stringResource(R.string.bookshelf_sync), Icons.Rounded.Sync, submenu == BookSubmenu.Sync,
+                        index = 0, count = transferCount,
+                        vibrant = true,
+                        onExpandedChange = { submenu = if (it) BookSubmenu.Sync else null },
+                    ) {
+                        BookActionItem(R.string.action_import, Icons.Rounded.CloudDownload, index = 0, count = 2) {
+                            onSyncBook(entry, SyncDirection.ImportFromTtu)
+                            dismiss()
+                        }
+                        BookActionItem(R.string.action_export, Icons.Rounded.Share, index = 1, count = 2) {
+                            onSyncBook(entry, SyncDirection.ExportToTtu)
+                            dismiss()
+                        }
+                    }
+                } else if (showSync) {
+                    BookActionItem(R.string.bookshelf_sync, Icons.Rounded.Sync, index = 0, count = transferCount) {
+                        onSyncBook(entry, null)
+                        dismiss()
+                    }
+                } else if (showDownload) {
+                    BookActionItem(R.string.action_download, Icons.Rounded.CloudDownload, index = 0, count = transferCount) {
+                        onDownloadBook(entry)
+                        dismiss()
+                    }
+                }
+                BookActionItem(R.string.action_export, Icons.Rounded.Share, index = transferCount - 1, count = transferCount,
+                    enabled = entry.metadata.epub != null) {
+                    onExportCandidate(entry)
                     dismiss()
                 }
             }
-            BookActionItem(R.string.bookshelf_series_edit, Icons.Rounded.CollectionsBookmark) { onEditSeries(entry); onDismiss() }
-            BookActionItem(R.string.action_rename, Icons.Rounded.Edit) { onRenameCandidate(entry); onDismiss() }
-            BookActionItem(R.string.action_export, Icons.Rounded.Share, enabled = entry.metadata.epub != null) {
-                onExportCandidate(entry)
-                onDismiss()
-            }
-            BookActionItem(R.string.action_delete, Icons.Rounded.Delete, contentColor = MaterialTheme.colorScheme.error) {
-                onDeleteCandidate(entry)
-                onDismiss()
-            }
-        }
-    }
-    val menu: @Composable () -> Unit = {
-        Box(Modifier.verticalScroll(rememberScrollState()).padding(BookMenuShadowGutter)) {
-            if (submenu == BookSubmenu.Sync) {
-                BookActionGroup {
-                    SortMenuHeader(text = stringResource(R.string.bookshelf_sync))
-                    HorizontalDivider()
-                    DropdownMenuItem(text = { Text(stringResource(R.string.action_import)) }, onClick = {
-                        onSyncBook(entry, SyncDirection.ImportFromTtu)
-                        dismiss()
-                    })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.action_export)) }, onClick = {
-                        onSyncBook(entry, SyncDirection.ExportToTtu)
-                        dismiss()
-                    })
+            HoshiMenuGroup(index = 2, count = 3) {
+                BookActionItem(R.string.action_delete, Icons.Rounded.Delete, contentColor = MaterialTheme.colorScheme.error) {
+                    onDeleteCandidate(entry)
+                    dismiss()
                 }
-            } else actions()
+            }
         }
     }
     if (preview != null) {
         BookFocusPopup(preview, expanded, focusable, onDismiss, menu)
     } else {
-        DropdownMenuPopup(expanded, onDismissRequest = onDismiss, properties = PopupProperties(focusable = focusable)) { menu() }
+        HoshiMenuPopup(expanded, onDismissRequest = onDismiss, properties = PopupProperties(focusable = focusable)) { menu() }
     }
 }
 
@@ -2312,8 +2316,8 @@ private fun RemoteBookContextMenu(
     if (preview == null) return
     BookFocusPopup(preview, expanded, focusable = true, onDismiss = onDismiss) {
         Box(Modifier.padding(BookMenuShadowGutter)) {
-            BookActionGroup {
-                BookActionItem(R.string.bookshelf_delete_remote_book, Icons.Rounded.Delete) {
+            HoshiMenuGroup {
+                BookActionItem(R.string.bookshelf_delete_remote_book, Icons.Rounded.Delete, contentColor = MaterialTheme.colorScheme.error) {
                     onDeleteCandidate(entry)
                     onDismiss()
                 }
@@ -2326,29 +2330,20 @@ private fun RemoteBookContextMenu(
 private fun ProfileDestinationItems(entry: BookEntry, profileState: ProfileState, onSelect: (String?) -> Unit) {
     val selectedId = selectedBookProfileId(entry.metadata.profileId, profileState)
     val automaticProfile = profileState.automaticBookProfile(entry.metadata.bookLanguage)
+    val count = profileState.profiles.size + 1
     @Composable
-    fun option(id: String?, label: String, detail: String) {
-        SelectableDropdownMenuItem(
-            selected = id == selectedId,
-            onClick = { onSelect(id) },
-            text = { Text(label) },
-            supportingText = { Text(detail, style = MaterialTheme.typography.bodySmall, color = hoshiSurfaces.muted) },
+    fun option(id: String?, label: String, detail: String, index: Int) {
+        HoshiMenuChoice(label, id == selectedId, index, count,
+            supportingText = { Text(detail) },
             leadingIcon = { Icon(Icons.Rounded.Person, null) },
-            selectedLeadingIcon = { Icon(Icons.Rounded.Check, null) },
-            shapes = MenuDefaults.itemShapes(),
-            colors = MenuDefaults.selectableItemColors(
-                containerColor = Color.Transparent,
-                selectedContainerColor = Color.Transparent,
-                selectedTextColor = hoshiSurfaces.content,
-                selectedLeadingIconColor = hoshiSurfaces.content,
-            ),
+            onClick = { onSelect(id) },
         )
     }
     option(null, stringResource(R.string.bookshelf_profile_automatic),
-        stringResource(R.string.bookshelf_profile_automatic_uses_format, automaticProfile.name))
-    profileState.profiles.forEach { profile ->
+        stringResource(R.string.bookshelf_profile_automatic_uses_format, automaticProfile.name), 0)
+    profileState.profiles.forEachIndexed { index, profile ->
         val language = ContentLanguageProfile.fromDictionaryLanguageId(profile.dictionaryLanguageId) ?: ContentLanguageProfile.Default
-        option(profile.id, profile.name, stringResource(language.displayNameRes))
+        option(profile.id, profile.name, stringResource(language.displayNameRes), index + 1)
     }
 }
 

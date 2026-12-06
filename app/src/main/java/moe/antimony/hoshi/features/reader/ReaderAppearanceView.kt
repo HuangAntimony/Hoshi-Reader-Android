@@ -27,20 +27,18 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -71,6 +69,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.Locale
 import kotlin.math.round
 import kotlin.math.roundToInt
+import moe.antimony.hoshi.ui.HoshiMenuChoice
+import moe.antimony.hoshi.ui.HoshiMenuDivider
+import moe.antimony.hoshi.ui.HoshiVerticalMenu
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.sasayaki.SasayakiSettings
 import moe.antimony.hoshi.features.settings.SettingsContent
@@ -83,7 +84,6 @@ import moe.antimony.hoshi.ui.ErrorDetailsText
 import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
 import moe.antimony.hoshi.ui.HoshiBlockingProgressOverlay
 import moe.antimony.hoshi.ui.HoshiButton as Button
-import moe.antimony.hoshi.ui.HoshiDropdownMenu as DropdownMenu
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
@@ -1044,7 +1044,7 @@ private fun ReaderFontRow(
                     }
                     if (enabled) Icon(Icons.Rounded.ExpandMore, null, tint = MaterialTheme.colorScheme.primary)
                 }
-                DropdownMenu(
+                HoshiVerticalMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { onMenuExpandedChange(false) },
                     modifier = Modifier.widthIn(min = 240.dp).heightIn(max = 480.dp),
@@ -1074,23 +1074,23 @@ private fun ReaderFontFamilyDropdownContent(
     rememberedVariants: Map<String, String>,
     onFamilySelected: (ReaderFontFamily) -> Unit,
 ) {
-    entries.forEach { entry ->
+    entries.forEachIndexed { index, entry ->
         when (entry) {
             is ReaderFontPickerEntry.Family -> {
                 val family = entry.family
                 ReaderFontDropdownItem(
+                    index = index,
+                    count = entries.size,
                     label = readerFontLabel(family.id, family.displayName),
                     selected = family.id == activeFamilyId,
                     downloadable = !family.preferredVariant(rememberedVariants[family.id]).isInstalled,
                     onClick = { onFamilySelected(family) },
                 )
             }
-            is ReaderFontPickerEntry.Header -> ReaderFontDropdownHeader(
-                stringResource(readerFontCategoryStringResource(entry.category)),
-            )
-            ReaderFontPickerEntry.Divider -> HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            )
+            is ReaderFontPickerEntry.Header -> MenuDefaults.DropdownMenuGroupLabel {
+                Text(stringResource(readerFontCategoryStringResource(entry.category)))
+            }
+            ReaderFontPickerEntry.Divider -> HoshiMenuDivider()
         }
     }
 }
@@ -1102,8 +1102,10 @@ private fun ReaderFontVariantDropdownContent(
     onVariantSelected: (ReaderFontVariant) -> Unit,
 ) {
     val context = LocalContext.current
-    family.variants.forEach { variant ->
+    family.variants.forEachIndexed { index, variant ->
         ReaderFontDropdownItem(
+            index = index,
+            count = family.variants.size,
             label = readerFontVariantLabel(variant, variant.weight),
             selected = variant.id == activeVariantId,
             downloadable = !variant.isInstalled,
@@ -1121,55 +1123,24 @@ private fun ReaderFontVariantDropdownContent(
 }
 
 @Composable
-private fun ReaderFontDropdownHeader(
-    title: String,
-) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.SemiBold,
-        color = LocalContentColor.current,
-        modifier = Modifier.padding(
-            start = 12.dp,
-            top = 8.dp,
-            end = 12.dp,
-            bottom = 0.dp,
-        ),
-    )
-}
-
-@Composable
 private fun ReaderFontDropdownItem(
+    index: Int,
+    count: Int,
     label: String,
     selected: Boolean,
     downloadable: Boolean,
     onClick: () -> Unit,
     supportingLabel: String? = null,
 ) {
-    DropdownMenuItem(
-        text = {
-            Column {
-                Text(
-                    text = label,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                )
-                supportingLabel?.let { size ->
-                    Text(
-                        text = stringResource(R.string.reader_appearance_font_download_size_format, size),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-        },
-        trailingIcon = {
-            when {
-                selected -> Icon(Icons.Rounded.Check, contentDescription = null)
-                downloadable -> Icon(
-                    Icons.Rounded.Download,
-                    contentDescription = stringResource(R.string.action_download),
-                )
-            }
-        },
+    HoshiMenuChoice(
+        label = label,
+        selected = selected,
+        index = index,
+        count = count,
+        supportingText = supportingLabel?.let { { Text(stringResource(R.string.reader_appearance_font_download_size_format, it)) } },
+        trailingContent = if (downloadable && !selected) {
+            { Icon(Icons.Rounded.Download, contentDescription = stringResource(R.string.action_download)) }
+        } else null,
         onClick = onClick,
     )
 }

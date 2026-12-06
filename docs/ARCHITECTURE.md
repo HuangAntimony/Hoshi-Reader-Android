@@ -134,6 +134,10 @@ Names without an extension are searchable types, not necessarily filenames.
   adopt the language on normal generation/update without restarting playback;
   cached session buttons refresh when regenerated. Existing download requests
   and historical diagnostics retain their original text.
+- `ui/HoshiVerticalMenu.kt` owns anchored vertical menus, group and item shapes,
+  cascading submenus, and the E-ink palette and motion. Feature owners supply
+  the selected value, enabled actions, grouping and callbacks. Book and shelf
+  previews embed the same groups in their existing gesture-owned popup.
 - New/replacement icons use Material Icons, Material vector assets or established
   brand assets.
 - `ReorderableLazyColumn` and `ReorderableLazyGrid` share drag input and the lifted

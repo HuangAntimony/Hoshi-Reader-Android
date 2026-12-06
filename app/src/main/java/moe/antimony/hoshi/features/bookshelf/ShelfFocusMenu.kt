@@ -21,12 +21,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,7 +40,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
@@ -52,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import moe.antimony.hoshi.ui.HoshiMenuGroup
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.ReorderHoldMenuPhase
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
@@ -142,29 +138,24 @@ internal fun ShelfFocusMenu(
     LaunchedEffect(showActions) { if (showActions && !eInk) menuAlpha.animateTo(1f, fade) }
     FocusedItemPopup(card, phase == ReorderHoldMenuPhase.Released, onDismiss, showActions = showActions, preview = preview) {
         val colors = MaterialTheme.colorScheme
-        Surface(
-            modifier = Modifier.width(200.dp)
+        Box(
+            Modifier.width(200.dp)
                 .then(if (showActions) Modifier else Modifier.clearAndSetSemantics {})
                 .graphicsLayer { alpha = menuAlpha.value },
-            shape = MaterialTheme.shapes.medium,
-            color = hoshiSurfaces.overlay,
-            contentColor = colors.onSurface,
-            border = hoshiContainerBorder(),
-            shadowElevation = if (eInk) 0.dp else MenuDefaults.ShadowElevation,
         ) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(renameLabel)) },
-                    leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
-                    onClick = { onDismiss(); onRename() },
-                )
-                val deleteColor = if (eInk) colors.onSurface else colors.error
-                if (onDelete != null) DropdownMenuItem(
-                    text = { Text(stringResource(deleteLabel)) },
-                    leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
-                    colors = MenuDefaults.itemColors(textColor = deleteColor, leadingIconColor = deleteColor),
-                    onClick = { onDismiss(); onDelete() },
-                )
+            HoshiMenuGroup {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    BookActionItem(renameLabel, Icons.Rounded.Edit, index = 0, count = if (onDelete == null) 1 else 2) {
+                        onDismiss()
+                        onRename()
+                    }
+                    if (onDelete != null) {
+                        BookActionItem(deleteLabel, Icons.Rounded.Delete, index = 1, count = 2, contentColor = colors.error) {
+                            onDismiss()
+                            onDelete()
+                        }
+                    }
+                }
             }
         }
     }
