@@ -235,7 +235,7 @@ private fun ReaderAppearanceContent(
             modifier = Modifier.fillMaxSize(),
             state = listState,
             contentPadding = contentPadding,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             stickyHeader {
                 ReaderSheetTabs(
@@ -985,17 +985,6 @@ private fun AppearanceChoiceRow(
     selectedIndex: Int,
     onSelected: (Int) -> Unit,
 ) {
-    if (options.size == 2) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(label, Modifier.weight(.4f), style = MaterialTheme.typography.titleMedium)
-            ReaderSheetChoiceGroup(options, selectedIndex, onSelected, Modifier.weight(.6f))
-        }
-        return
-    }
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1029,16 +1018,14 @@ private fun ReaderFontRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(enabled = enabled) { onMenuExpandedChange(true) }
-                        .heightIn(min = 48.dp)
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        selectedLabel, Modifier.widthIn(max = 168.dp),
-                        style = MaterialTheme.typography.bodyMedium, color = hoshiSurfaces.muted,
-                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(label, style = MaterialTheme.typography.labelLarge, color = hoshiSurfaces.muted)
+                        Text(selectedLabel, style = MaterialTheme.typography.titleMedium)
+                    }
                     if (enabled) Icon(Icons.Rounded.ExpandMore, null, tint = MaterialTheme.colorScheme.primary)
                 }
                 HoshiVerticalMenu(
@@ -1263,7 +1250,8 @@ private fun IntegerSliderRow(
     var dragValue by remember { mutableStateOf<Int?>(null) }
     val shown = dragValue ?: value
     Column(
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = if (prominent) 14.dp else 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1273,11 +1261,11 @@ private fun IntegerSliderRow(
             Text(
                 text = label,
                 modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyLarge,
+                style = if (prominent) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge,
             )
             Text(
                 text = "$shown$suffix",
-                style = MaterialTheme.typography.titleMedium,
+                style = if (prominent) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
         }

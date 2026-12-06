@@ -1,8 +1,6 @@
 package moe.antimony.hoshi.features.reader
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,8 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.ButtonGroupDefaults
@@ -33,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.ui.ErrorDetailsText
@@ -49,41 +46,38 @@ internal fun ReaderSheetChoiceGroup(
     enabled: Boolean = true,
 ) {
     if (labels.isEmpty()) return
-    BoxWithConstraints(modifier.fillMaxWidth()) {
-        val gap = 2.dp
-        val minWidth = (maxWidth - gap * (labels.size - 1)) / labels.size
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()).selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(gap),
-        ) {
-            labels.forEachIndexed { index, label ->
-                FilledTonalToggleButton(
-                    checked = selectedIndex == index,
-                    onCheckedChange = { onSelected(index) },
-                    enabled = enabled,
-                    modifier = Modifier.widthIn(min = minWidth.coerceAtLeast(48.dp)),
-                    shapes = when (index) {
-                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                        labels.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                    },
-                    border = hoshiContainerBorder(),
-                    colors = if (LocalHoshiEInkMode.current) {
-                        FilledTonalToggleButtonDefaults.colors(
-                            containerColor = hoshiSurfaces.overlay,
-                            contentColor = hoshiSurfaces.content,
-                            checkedContainerColor = hoshiSurfaces.selected,
-                            checkedContentColor = hoshiSurfaces.onSelected,
-                        )
-                    } else FilledTonalToggleButtonDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    ),
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                ) { Text(label) }
-            }
+    Row(
+        modifier = modifier.fillMaxWidth().selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        labels.forEachIndexed { index, label ->
+            FilledTonalToggleButton(
+                checked = selectedIndex == index,
+                onCheckedChange = { onSelected(index) },
+                enabled = enabled,
+                modifier = Modifier.weight(1f),
+                shapes = when (index) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    labels.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+                border = hoshiContainerBorder(),
+                colors = if (LocalHoshiEInkMode.current) {
+                    FilledTonalToggleButtonDefaults.colors(
+                        containerColor = hoshiSurfaces.overlay,
+                        contentColor = hoshiSurfaces.content,
+                        checkedContainerColor = hoshiSurfaces.selected,
+                        checkedContentColor = hoshiSurfaces.onSelected,
+                    )
+                } else FilledTonalToggleButtonDefaults.colors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+            ) { Text(label, textAlign = TextAlign.Center) }
         }
     }
 }
