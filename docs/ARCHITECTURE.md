@@ -766,6 +766,8 @@ and copying an asset snapshot creates independent template caches.
   queries the cached boundaries so page turns and statistics ticks do not rebuild
   the directory index. `EpubTocHrefIndex` indexes full paths and slash-delimited
   suffixes once, retaining the first spine match in either suffix direction.
+  The Contents sheet reuses `EpubBook.contentsEntries` in directory order and
+  selects the last entry starting at or before the current reading position.
   A copied or reparsed book owns fresh caches.
 - `EpubBook.imageReferenceCounts` lazily caches original image references across
   distinct linear, non-navigation spine documents for that book snapshot; first

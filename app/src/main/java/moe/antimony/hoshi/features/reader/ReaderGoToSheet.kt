@@ -69,6 +69,7 @@ import kotlinx.coroutines.withContext
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.content.ContentLanguageProfile
 import moe.antimony.hoshi.epub.EpubBook
+import moe.antimony.hoshi.epub.EpubContentsEntry
 import moe.antimony.hoshi.epub.ReaderHighlight
 import moe.antimony.hoshi.ui.hoshiContentKeyboardOptions
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
@@ -488,9 +489,10 @@ private fun ReaderGoToChaptersTab(
     pageIndex: ReaderPageIndex? = null,
 ) {
     val currentCharacter = book.characterCountAt(currentPosition.index, currentPosition.progress)
-    val rows = remember(book, currentCharacter) { book.chapterRows(currentCharacter) }
+    val rows = book.contentsEntries
+    val currentIndex = remember(book, currentCharacter) { readerCurrentChapterRowIndex(rows, currentCharacter) }
     val centeredListState = rememberInitiallyCenteredLazyListState(
-        targetIndex = readerCurrentChapterRowIndex(rows),
+        targetIndex = currentIndex,
         itemCount = rows.size,
     )
     LazyColumn(
@@ -507,6 +509,7 @@ private fun ReaderGoToChaptersTab(
                 shapes = ListItemDefaults.segmentedShapes(index, rows.size),
                 pageIndex = pageIndex,
                 row = row,
+                isCurrent = index == currentIndex,
                 progressDisplay = progressDisplay,
                 onClick = {
                     onJump(ReaderChapterPosition(index = row.spineIndex, progress = 0.0), row.fragment)
@@ -516,8 +519,8 @@ private fun ReaderGoToChaptersTab(
     }
 }
 
-internal fun readerCurrentChapterRowIndex(rows: List<ReaderChapterRow>): Int? =
-    rows.indexOfFirst(ReaderChapterRow::isCurrent).takeIf { it >= 0 }
+internal fun readerCurrentChapterRowIndex(rows: List<EpubContentsEntry>, currentCharacter: Int): Int? =
+    rows.indexOfLast { (it.characterStart ?: Int.MAX_VALUE) <= currentCharacter }.takeIf { it >= 0 }
 
 @Composable
 private fun ReaderGoToHighlightsTab(

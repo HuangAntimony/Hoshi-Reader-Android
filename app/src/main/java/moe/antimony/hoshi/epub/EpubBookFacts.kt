@@ -28,9 +28,12 @@ internal fun EpubBook.buildTocChapterStarts(): List<Int> =
     }.sorted()
 
 internal fun EpubBook.tocCharacterStart(href: String): Int? {
-    val chapter = chapters[tocHrefIndex.chapterIndex(href) ?: return null]
-    val info = bookInfo.chapterInfo[chapter.href] ?: return null
-    val fragment = href.substringAfter('#', "").ifBlank { null }
+    val spineIndex = tocHrefIndex.chapterIndex(href) ?: return null
+    return tocCharacterStart(spineIndex, href.substringAfter('#', "").ifBlank { null })
+}
+
+internal fun EpubBook.tocCharacterStart(spineIndex: Int, fragment: String?): Int? {
+    val info = bookInfo.chapterInfo[chapters[spineIndex].href] ?: return null
     val offset = fragment?.let { info.fragmentOffsets?.get(it) } ?: 0
     return (info.currentTotal + offset).coerceIn(info.currentTotal, info.currentTotal + info.chapterCount)
 }

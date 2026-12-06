@@ -2,6 +2,7 @@ package moe.antimony.hoshi.epub
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -16,6 +17,38 @@ class EpubTocIndexTest {
         assertEquals(count, book.tocChapterStarts.size)
         assertEquals(9_990, book.tocChapterStarts.last())
         assertTrue("Directory construction read ${chapters.reads} chapters", chapters.reads <= count * 3)
+    }
+
+    @Test
+    fun contentsEntriesResolveThroughTheIndexOncePerBookSnapshot() {
+        val count = 256
+        val original = book((0 until count).map { "Text/$it.xhtml" })
+        val chapters = CountingList(original.chapters)
+        val book = original.copy(chapters = chapters)
+
+        val entries = book.contentsEntries
+        assertEquals(count, entries.size)
+        assertEquals(count - 1, entries.last().spineIndex)
+        assertTrue("Contents construction read ${chapters.reads} chapters", chapters.reads <= count * 3)
+        val initialReads = chapters.reads
+        assertSame(entries, book.contentsEntries)
+        assertEquals(initialReads, chapters.reads)
+
+        val changed = book.copy(toc = listOf(EpubTocItem("New", "Text/2.xhtml#part")))
+        assertEquals(listOf(EpubContentsEntry("New", 2, "part", 22, 0)), changed.contentsEntries)
+    }
+
+    @Test
+    fun contentsVisitsChildrenOfMissingLinksAndFallsBackOnlyWhenNoLinksResolve() {
+        val original = book(listOf("one.xhtml", "Text/one.xhtml"))
+        val missing = EpubTocItem("Missing", "other.xhtml")
+        val nested = missing.copy(children = listOf(EpubTocItem("Part", "Text/one.xhtml#part")))
+
+        assertEquals(listOf(EpubContentsEntry("Part", 0, "part", 2, 1)), original.copy(toc = listOf(nested)).contentsEntries)
+        assertEquals(
+            listOf(EpubContentsEntry("one", 0, null, 0, 0), EpubContentsEntry("one", 1, null, 10, 0)),
+            original.copy(toc = listOf(missing)).contentsEntries,
+        )
     }
 
     @Test

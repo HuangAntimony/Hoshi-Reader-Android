@@ -43,9 +43,7 @@ import androidx.compose.ui.unit.dp
 import java.util.Locale
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.EpubBook
-import moe.antimony.hoshi.epub.EpubTocItem
-import moe.antimony.hoshi.epub.readerHrefBase
-import moe.antimony.hoshi.epub.tocCharacterStart
+import moe.antimony.hoshi.epub.EpubContentsEntry
 import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
 import moe.antimony.hoshi.ui.hoshiSingleLineTextFieldLineLimits
@@ -140,20 +138,21 @@ private fun readerContentsProgressText(
 
 @Composable
 internal fun ReaderChapterListRow(
-    row: ReaderChapterRow,
+    row: EpubContentsEntry,
+    isCurrent: Boolean,
     progressDisplay: ReaderProgressDisplay,
     shapes: ListItemShapes,
     onClick: () -> Unit,
     pageIndex: ReaderPageIndex? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    val count = row.characterCount
+    val count = row.characterStart
     val verticalPadding = readerSheetDensityMetrics().chapterRowVerticalPaddingDp.dp
     SegmentedListItem(
-        selected = row.isCurrent,
+        selected = isCurrent,
         onClick = onClick,
         shapes = shapes,
-        modifier = Modifier.hoshiContainerOutline(if (row.isCurrent) shapes.selectedShape else shapes.shape),
+        modifier = Modifier.hoshiContainerOutline(if (isCurrent) shapes.selectedShape else shapes.shape),
         colors = ListItemDefaults.segmentedColors(
             containerColor = hoshiSurfaces.group,
             selectedContainerColor = colors.secondaryContainer,
@@ -162,7 +161,7 @@ internal fun ReaderChapterListRow(
             selectedTrailingContentColor = colors.onSecondaryContainer,
         ),
         contentPadding = PaddingValues(
-            start = (16 + row.indentLevel.coerceAtMost(4) * 12).dp,
+            start = (16 + row.depth.coerceAtMost(4) * 12).dp,
             end = 16.dp,
             top = verticalPadding,
             bottom = verticalPadding,
@@ -180,7 +179,7 @@ internal fun ReaderChapterListRow(
         Text(
             text = row.label.ifBlank { stringResource(R.string.reader_untitled_chapter) },
             style = MaterialTheme.typography.bodyLarge,
-            fontWeight = if (row.isCurrent) FontWeight.Bold else FontWeight.Normal,
+            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
         )
     }
 }
@@ -273,64 +272,6 @@ internal fun JumpToCharacterDialog(
             }
         },
     )
-}
-
-internal data class ReaderChapterRow(
-    val label: String,
-    val spineIndex: Int,
-    val fragment: String?,
-    val characterCount: Int?,
-    val isCurrent: Boolean,
-    val indentLevel: Int,
-)
-
-internal fun EpubBook.chapterRows(currentCharacter: Int): List<ReaderChapterRow> {
-    val tocRows = toc.flatMap { item ->
-        flattenChapterRows(item, indentLevel = 0)
-    }
-    val rows = if (tocRows.isNotEmpty()) tocRows else chapters.mapIndexed { index, chapter ->
-        ReaderChapterRow(
-            label = chapter.href.substringAfterLast('/').substringBeforeLast('.').ifBlank { title },
-            spineIndex = index,
-            fragment = null,
-            characterCount = bookInfo.chapterInfo[chapter.href]?.currentTotal,
-            isCurrent = false,
-            indentLevel = 0,
-        )
-    }
-    val currentRowIndex = rows.indexOfLast { (it.characterCount ?: Int.MAX_VALUE) <= currentCharacter }
-    return rows.mapIndexed { index, row -> row.copy(isCurrent = index == currentRowIndex) }
-}
-
-private fun EpubBook.flattenChapterRows(
-    item: EpubTocItem,
-    indentLevel: Int,
-): List<ReaderChapterRow> {
-    val row = item.href?.let { href ->
-        val spineIndex = chapterIndexForHref(href) ?: return@let null
-        ReaderChapterRow(
-            label = item.label,
-            spineIndex = spineIndex,
-            fragment = href.substringAfter('#', "").ifBlank { null },
-            characterCount = tocCharacterStart(href),
-            isCurrent = false,
-            indentLevel = indentLevel,
-        )
-    }
-    return listOfNotNull(row) + item.children.flatMap { child ->
-        flattenChapterRows(child, indentLevel = indentLevel + 1)
-    }
-}
-
-private fun EpubBook.chapterIndexForHref(href: String): Int? {
-    val tocPath = href.readerHrefBase()
-    if (tocPath.isBlank()) return null
-    return chapters.indexOfFirst { chapter ->
-        val chapterPath = chapter.href.readerHrefBase()
-        tocPath == chapterPath ||
-            tocPath.endsWith("/$chapterPath") ||
-            chapterPath.endsWith("/$tocPath")
-    }.takeIf { it >= 0 }
 }
 
 internal fun EpubBook.chapterPositionForCharacter(characterCount: Int): ReaderChapterPosition {
