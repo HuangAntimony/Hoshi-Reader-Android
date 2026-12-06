@@ -216,22 +216,26 @@ private fun TtsPlaybackControls(
                 fontWeight = FontWeight.SemiBold,
             )
         }
-        state.sentence?.let { sentence ->
+        if (state.canStart) {
+            val sentence = state.sentence
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = sentence.text,
+                    text = sentence?.text.orEmpty(),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyMedium,
+                    minLines = 2,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (state.started) {
-                    IconButton(onClick = onRepeat) {
-                        Icon(Icons.Rounded.Replay, stringResource(R.string.reader_restart_sentence))
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    if (state.started && sentence != null) {
+                        IconButton(onClick = onRepeat) {
+                            Icon(Icons.Rounded.Replay, stringResource(R.string.reader_restart_sentence))
+                        }
                     }
                 }
             }
