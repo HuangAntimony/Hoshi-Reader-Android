@@ -2,9 +2,6 @@ package moe.antimony.hoshi.features.reader
 
 import android.app.Dialog
 import android.view.KeyEvent
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.rememberScrollableState
-import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -18,7 +15,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.rememberBottomSheetState
@@ -26,19 +22,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import moe.antimony.hoshi.ui.HoshiInkMotion
@@ -102,9 +91,8 @@ internal fun ReaderBottomPanel(
             initialValue = SheetValue.Hidden,
             confirmValueChange = { it != SheetValue.Hidden || canDismiss },
         )
-        val halfStop = remember(sheetState) { ReaderSheetHalfStop(sheetState) }
         ModalBottomSheet(
-            modifier = modifier.fillMaxHeight().onSizeChanged { halfStop.halfHeight = it.height / 2f },
+            modifier = modifier.fillMaxHeight(),
             onDismissRequest = { if (canDismiss) onDismiss() },
             sheetGesturesEnabled = dismissEnabled,
             properties = ModalBottomSheetProperties(
@@ -116,7 +104,7 @@ internal fun ReaderBottomPanel(
                 val handle = if (eInkMode) Modifier.fillMaxWidth().hoshiGroupOutline(
                     first = true, last = false, color = outline, radius = 28.dp,
                 ) else Modifier
-                Box(handle.readerSheetScroll(halfStop, dismissEnabled), contentAlignment = Alignment.Center) {
+                Box(handle, contentAlignment = Alignment.Center) {
                     BottomSheetDefaults.DragHandle()
                 }
             },
@@ -126,38 +114,12 @@ internal fun ReaderBottomPanel(
             scrimColor = sheetStyle.scrimColor,
         ) {
             ForwardReaderSheetHardwareKeys()
-            val size = Modifier.fillMaxSize().readerSheetScroll(halfStop, dismissEnabled)
+            val size = Modifier.fillMaxSize()
             val body = if (eInkMode) size.hoshiGroupOutline(
                 first = false, last = false, color = outline, radius = 28.dp,
             ) else size
             Column(body, content = content)
         }
-    }
-}
-
-@Composable
-private fun Modifier.readerSheetScroll(halfStop: ReaderSheetHalfStop, enabled: Boolean): Modifier =
-    // Headers, handles and empty tabs have no scrollable child to forward their drag.
-    nestedScroll(halfStop).scrollable(rememberScrollableState { 0f }, Orientation.Vertical, enabled = enabled)
-
-// Material consumes the list's remaining downward scroll. A pull from full height can
-// otherwise travel past the half-height anchor and dismiss before the finger lifts.
-@OptIn(ExperimentalMaterial3Api::class)
-private class ReaderSheetHalfStop(private val state: SheetState) : NestedScrollConnection {
-    var halfHeight = 0f
-
-    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-        if (source != NestedScrollSource.UserInput || available.y <= 0f || state.currentValue != SheetValue.Expanded) {
-            return Offset.Zero
-        }
-        val remaining = (halfHeight - state.requireOffset()).coerceAtLeast(0f)
-        return Offset(0f, (available.y - remaining).coerceAtLeast(0f))
-    }
-
-    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-        return if (state.currentValue == SheetValue.Expanded && state.requireOffset() >= halfHeight) {
-            Velocity(0f, available.y.coerceAtLeast(0f))
-        } else Velocity.Zero
     }
 }
 

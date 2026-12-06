@@ -683,8 +683,8 @@ and copying an asset snapshot creates independent template caches.
   effect leaves content geometry, native touch handling and lookup layers intact.
 - `ReaderBottomPanel` hosts the reader menu destinations in Material modal sheets.
   Sheets open half-height. Material expands the sheet before scrolling its content.
-  On the way down, content scrolls to its start first. A pull from the expanded
-  sheet stops at half-height, where another downward scroll can dismiss it.
+  Once content reaches the top, Material handles the remaining downward drag and
+  fling to settle the sheet at half-height or dismiss it.
   Theme, Appearance, Sasayaki and TTS share form composables with the corresponding
   Settings routes. Each host supplies its own navigation and the existing settings owners
   apply changes. Book-specific media, matching and transport actions belong to the reader.

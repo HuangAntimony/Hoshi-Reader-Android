@@ -83,8 +83,6 @@ class ReaderStatisticsSheetTest {
         compose.runOnIdle { assertEquals(1, trackingChanges) }
         heading.performScrollTo()
         list.performTouchInput { swipeDown(startY = height * .05f, endY = height * .92f) }
-        assertEquals(halfScreenTop, heading.fetchSemanticsNode().boundsInRoot.top, 2f)
-        list.performTouchInput { swipeDown() }
         heading.assertDoesNotExist()
     }
 }
