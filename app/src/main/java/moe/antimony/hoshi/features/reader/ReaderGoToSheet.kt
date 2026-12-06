@@ -107,7 +107,6 @@ internal fun ReaderGoToSheet(
     pageIndex: ReaderPageIndex? = null,
 ) {
     var showJumpDialog by remember { mutableStateOf(false) }
-    val coverBitmap = remember(book) { book.decodeCoverImageBitmap() }
     val searchState = remember(book) { ReaderSearchSheetState() }
     val searchEngine = remember(book) { ReaderSearchEngine(book) }
 
@@ -143,7 +142,6 @@ internal fun ReaderGoToSheet(
     ) {
         ReaderGoToBookHeader(
             book = book,
-            coverBitmap = coverBitmap,
             currentPosition = currentPosition,
             progressDisplay = progressDisplay,
             onJumpToCharacter = { showJumpDialog = true },

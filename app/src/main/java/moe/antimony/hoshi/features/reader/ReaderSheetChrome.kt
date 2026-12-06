@@ -41,8 +41,6 @@ import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 internal data class ReaderSheetDensityMetrics(
     val appearanceRowVerticalPaddingDp: Int,
     val chapterRowVerticalPaddingDp: Int,
-    val chapterHeaderCoverWidthDp: Int,
-    val chapterHeaderCoverHeightDp: Int,
     val sasayakiRowVerticalPaddingDp: Int,
     val sasayakiSliderVerticalPaddingDp: Int,
 )
@@ -51,8 +49,6 @@ internal fun readerSheetDensityMetrics(): ReaderSheetDensityMetrics =
     ReaderSheetDensityMetrics(
         appearanceRowVerticalPaddingDp = 6,
         chapterRowVerticalPaddingDp = 8,
-        chapterHeaderCoverWidthDp = 66,
-        chapterHeaderCoverHeightDp = 66,
         sasayakiRowVerticalPaddingDp = 6,
         sasayakiSliderVerticalPaddingDp = 6,
     )

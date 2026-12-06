@@ -1,9 +1,6 @@
 package moe.antimony.hoshi.features.reader
 
-import android.graphics.BitmapFactory
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,23 +9,17 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,12 +30,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -71,7 +58,6 @@ import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 @Composable
 internal fun ReaderGoToBookHeader(
     book: EpubBook,
-    coverBitmap: ImageBitmap?,
     currentPosition: ReaderChapterPosition,
     progressDisplay: ReaderProgressDisplay,
     onJumpToCharacter: () -> Unit,
@@ -79,7 +65,6 @@ internal fun ReaderGoToBookHeader(
 ) {
     val colors = MaterialTheme.colorScheme
     val eInkMode = LocalHoshiEInkMode.current
-    val metrics = readerSheetDensityMetrics()
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         // Keep the tabs and field usable when the keyboard or a short window shrinks the panel.
         val compact = maxHeight < 300.dp
@@ -95,40 +80,18 @@ internal fun ReaderGoToBookHeader(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = if (compact) 4.dp else 12.dp),
+                    .padding(horizontal = 16.dp, vertical = if (compact) 4.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (!compact) {
-                    ReaderChapterCover(
-                        coverBitmap = coverBitmap,
-                        modifier = Modifier.size(
-                            width = metrics.chapterHeaderCoverWidthDp.dp,
-                            height = metrics.chapterHeaderCoverHeightDp.dp,
-                        ),
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = book.title,
+                        style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = if (compact) 1 else 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = book.title,
-                            modifier = Modifier.weight(1f),
-                            style = if (compact) {
-                                MaterialTheme.typography.titleMedium
-                            } else {
-                                MaterialTheme.typography.titleLarge
-                            },
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = if (compact) 1 else 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Button(onClick = onJumpToCharacter, contentPadding = ButtonDefaults.SmallContentPadding) {
-                            Text(stringResource(R.string.reader_jump))
-                        }
-                    }
                     if (showProgress) {
                         val progress = book.contentsProgress(currentPosition, progressDisplay)
                         Text(
@@ -140,6 +103,9 @@ internal fun ReaderGoToBookHeader(
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
+                }
+                Button(onClick = onJumpToCharacter, contentPadding = ButtonDefaults.SmallContentPadding) {
+                    Text(stringResource(R.string.reader_jump))
                 }
             }
         }
@@ -173,39 +139,6 @@ private fun readerContentsProgressText(
 }
 
 @Composable
-internal fun ReaderChapterCover(
-    coverBitmap: ImageBitmap?,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
-        color = hoshiSurfaces.group,
-        contentColor = hoshiSurfaces.muted,
-        border = hoshiContainerBorder(),
-    ) {
-        if (coverBitmap == null) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(32.dp))
-            }
-        } else {
-            Image(
-                bitmap = coverBitmap,
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.padding(3.dp).clip(MaterialTheme.shapes.small),
-            )
-        }
-    }
-}
-
-internal fun EpubBook.decodeCoverImageBitmap(): ImageBitmap? =
-    coverHref
-        ?.let(::readResource)
-        ?.let { bytes -> runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull() }
-        ?.asImageBitmap()
-
-@Composable
 internal fun ReaderChapterListRow(
     row: ReaderChapterRow,
     progressDisplay: ReaderProgressDisplay,
@@ -234,9 +167,6 @@ internal fun ReaderChapterListRow(
             top = verticalPadding,
             bottom = verticalPadding,
         ),
-        leadingContent = if (row.isCurrent) {
-            { Icon(Icons.Rounded.Bookmark, contentDescription = null, modifier = Modifier.size(20.dp)) }
-        } else null,
         trailingContent = if (count != null) {
             {
                 Text(
