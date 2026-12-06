@@ -2,7 +2,6 @@ package moe.antimony.hoshi.features.bookshelf
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -45,7 +43,6 @@ import androidx.compose.material3.FilledTonalToggleButton
 import androidx.compose.material3.FilledTonalToggleButtonDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonMenu
-import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.FloatingActionButtonMenuScope
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -67,9 +64,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -83,9 +77,9 @@ import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.BookSortOption
 import moe.antimony.hoshi.ui.HoshiAlertDialog
+import moe.antimony.hoshi.ui.HoshiFabMenuItem
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
-import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
 internal object BookshelfInkMotion : MotionScheme {
@@ -123,19 +117,19 @@ internal fun BookshelfHomeControls(
         onMoreClick = { toggle(BookshelfFabMenu.Tools) },
         onDismiss = { onMenuChange(null) },
         moreItems = {
-            MenuAction(R.string.bookshelf_tool_select, Icons.Rounded.Checklist, toolsExpanded) { choose(onSelect) }
-            if (onResetOrder != null) MenuAction(R.string.bookshelf_order_reset, Icons.Rounded.Restore, toolsExpanded) { choose(onResetOrder) }
-            if (hasLoadedBooks) MenuAction(R.string.bookshelf_tool_view, Icons.Rounded.Tune, toolsExpanded) { choose(onView) }
+            HoshiFabMenuItem(R.string.bookshelf_tool_select, Icons.Rounded.Checklist, toolsExpanded) { choose(onSelect) }
+            if (onResetOrder != null) HoshiFabMenuItem(R.string.bookshelf_order_reset, Icons.Rounded.Restore, toolsExpanded) { choose(onResetOrder) }
+            if (hasLoadedBooks) HoshiFabMenuItem(R.string.bookshelf_tool_view, Icons.Rounded.Tune, toolsExpanded) { choose(onView) }
         },
         endExpanded = addExpanded,
         endButton = {
             MenuToggle(addExpanded, R.string.bookshelf_add_to_library, Icons.Rounded.Add) { toggle(BookshelfFabMenu.Add) }
         },
         endItems = {
-            MenuAction(R.string.bookshelf_import_files, Icons.Rounded.FileOpen, addExpanded) { choose(onImportFiles) }
-            MenuAction(R.string.bookshelf_import_folder, Icons.Rounded.FolderOpen, addExpanded) { choose(onImportFolder) }
+            HoshiFabMenuItem(R.string.bookshelf_import_files, Icons.Rounded.FileOpen, addExpanded) { choose(onImportFiles) }
+            HoshiFabMenuItem(R.string.bookshelf_import_folder, Icons.Rounded.FolderOpen, addExpanded) { choose(onImportFolder) }
             if (hasLoadedBooks && onCreateShelf != null) {
-                MenuAction(R.string.bookshelf_new_shelf, Icons.Rounded.CreateNewFolder, addExpanded) { choose(onCreateShelf) }
+                HoshiFabMenuItem(R.string.bookshelf_new_shelf, Icons.Rounded.CreateNewFolder, addExpanded) { choose(onCreateShelf) }
             }
         },
     )
@@ -204,35 +198,6 @@ private fun MenuToggle(expanded: Boolean, @StringRes label: Int, image: ImageVec
     }
 }
 
-@Composable
-private fun FloatingActionButtonMenuScope.MenuAction(
-    @StringRes label: Int,
-    image: ImageVector,
-    expanded: Boolean,
-    contentColor: Color = hoshiSurfaces.content,
-    onClick: () -> Unit,
-) {
-    val shadowVisibility = animateFloatAsState(
-        targetValue = if (expanded && !LocalHoshiEInkMode.current) 1f else 0f,
-        animationSpec = MaterialTheme.motionScheme.slowEffectsSpec(),
-        label = "Menu item shadow",
-    )
-    FloatingActionButtonMenuItem(
-        text = { Text(stringResource(label)) },
-        icon = { Icon(image, null) },
-        onClick = onClick,
-        modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
-            .dropShadow(CircleShape) {
-                radius = 6.dp.toPx()
-                offset = Offset(0f, 3.dp.toPx())
-                alpha = 0.24f * shadowVisibility.value
-            }
-            .hoshiContainerOutline(CircleShape),
-        containerColor = hoshiSurfaces.overlay,
-        contentColor = contentColor,
-    )
-}
-
 private enum class SelectionMenu { Actions, Move, Mark }
 
 @Composable
@@ -281,15 +246,15 @@ internal fun BookshelfSelectionControls(
                     }
                 }
             } else {
-                MenuAction(R.string.bookshelf_move, Icons.Rounded.FolderOpen, expanded) { menu = SelectionMenu.Move }
-                MenuAction(R.string.bookshelf_set_series, Icons.Rounded.CollectionsBookmark, expanded) {
+                HoshiFabMenuItem(R.string.bookshelf_move, Icons.Rounded.FolderOpen, expanded) { menu = SelectionMenu.Move }
+                HoshiFabMenuItem(R.string.bookshelf_set_series, Icons.Rounded.CollectionsBookmark, expanded) {
                     menu = null
                     onSetSeries()
                 }
                 if (canMarkRead || canMarkUnread || editDate) {
-                    MenuAction(R.string.bookshelf_mark, Icons.Rounded.TaskAlt, expanded) { menu = SelectionMenu.Mark }
+                    HoshiFabMenuItem(R.string.bookshelf_mark, Icons.Rounded.TaskAlt, expanded) { menu = SelectionMenu.Mark }
                 }
-                MenuAction(R.string.action_delete, Icons.Rounded.Delete, expanded, MaterialTheme.colorScheme.error) {
+                HoshiFabMenuItem(R.string.action_delete, Icons.Rounded.Delete, expanded) {
                     menu = null
                     onDelete()
                 }

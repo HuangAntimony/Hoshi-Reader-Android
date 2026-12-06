@@ -35,6 +35,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Search the whole library from the Books home using your profile’s suggested keyboard language and see matches grouped by shelf in your chosen layout.
 - Get a keyboard language suggestion from your profile when searching inside a book, naming books or shelves, or editing custom pronunciations.
 - Select books across shelves and search results, then use **⋯** to move, mark, or delete them together.
+- The **⋯** and **+** menus in Books use flat, more closely spaced shortcuts.
 - Import files or folders directly into a custom shelf with **+**, or create a destination shelf from **Move**.
 - **Library view** settings apply immediately, with options to reverse automatic sorting or hide the **Series** and **Completed** sections.
 - **Reading** starts expanded, **Completed** expands in place, and collapsed shelf and series sections show cover previews.

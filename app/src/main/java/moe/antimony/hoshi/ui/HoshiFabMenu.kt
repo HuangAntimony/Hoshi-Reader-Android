@@ -1,12 +1,10 @@
 package moe.antimony.hoshi.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,8 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -167,30 +163,14 @@ internal fun FloatingActionButtonMenuScope.HoshiFabMenuItem(
     @StringRes label: Int,
     image: ImageVector,
     expanded: Boolean,
-    addShadow: Boolean = true,
     onClick: () -> Unit,
 ) {
     val colors = hoshiFabMenuColors()
-    val shadowSpace = if (addShadow) Modifier.padding(horizontal = 4.dp, vertical = 3.dp) else Modifier
-    val decoration = if (colors.border != null) {
-        if (expanded) Modifier.border(colors.border, CircleShape) else Modifier
-    } else if (addShadow) {
-        val shadowVisibility = animateFloatAsState(
-            targetValue = if (expanded) 1f else 0f,
-            animationSpec = MaterialTheme.motionScheme.slowEffectsSpec(),
-            label = "Menu item shadow",
-        )
-        Modifier.dropShadow(CircleShape) {
-            radius = 6.dp.toPx()
-            offset = Offset(0f, 3.dp.toPx())
-            alpha = 0.24f * shadowVisibility.value
-        }
-    } else Modifier
     FloatingActionButtonMenuItem(
         text = { Text(stringResource(label)) },
         icon = { Icon(image, contentDescription = null) },
         onClick = onClick,
-        modifier = shadowSpace.then(decoration),
+        modifier = if (expanded && colors.border != null) Modifier.border(colors.border, CircleShape) else Modifier,
         containerColor = colors.container,
         contentColor = colors.content,
     )

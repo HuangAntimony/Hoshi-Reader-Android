@@ -803,7 +803,7 @@ private fun ReaderFabMenu(
                     ReaderMenuDestination.Tts -> R.string.tts_title to onTts
                 }
                 if (action != null) {
-                    HoshiFabMenuItem(label, readerBottomMenuIcon(destination), expanded, addShadow = false) {
+                    HoshiFabMenuItem(label, readerBottomMenuIcon(destination), expanded) {
                         if (expanded) action()
                     }
                 }
