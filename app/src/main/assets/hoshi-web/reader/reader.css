@@ -36,7 +36,7 @@ html[data-hoshi-chrome-bottom] > hoshi-chrome-blur::after {
     opacity: 0 !important;
     will-change: opacity;
     --hoshi-chrome-fade-extension: 48px;
-    background: linear-gradient(var(--hoshi-chrome-fade-direction), var(--hoshi-background-color) 4px, transparent) !important;
+    background: linear-gradient(var(--hoshi-chrome-fade-direction), var(--hoshi-background-color), transparent) !important;
 }
 html[data-hoshi-chrome-top] > hoshi-chrome-blur::before,
 html[data-hoshi-chrome-bottom] > hoshi-chrome-blur::after {

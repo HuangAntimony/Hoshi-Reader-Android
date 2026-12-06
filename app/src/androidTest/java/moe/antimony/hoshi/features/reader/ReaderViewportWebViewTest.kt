@@ -43,7 +43,6 @@ class ReaderViewportWebViewTest {
         composeRule.waitForIdle()
         val revealed = CountDownLatch(1)
         val settings = ReaderSettings(theme = ReaderTheme.Sepia)
-        val pageColor = settings.backgroundColor(systemDark = false).toInt()
         val backdrop = ReaderChromeBackdrop(topDepth = 32, bottomDepth = 48, visible = true)
         var requestedBackdrop = backdrop.copy(visible = false)
         val location = IntArray(2)
@@ -108,13 +107,12 @@ class ReaderViewportWebViewTest {
 
             fun hasFadedEdges(): Boolean {
                 val samples = samplePixels()
-                val opaqueEdges = listOf(samples.first(), samples.last()).all { (first, second) ->
-                    first == pageColor && second == pageColor
-                }
                 val contrast = contrasts(samples)
+                // The first 2–3 CSS pixels already reveal a little of the black and white stripes.
+                val edgesStartFading = contrast.first() in 1..12 && contrast.last() in 1..12
                 // The stripes are neutral; the sepia backdrop adds more warmth at either edge.
                 val inverseWarmth = samples.map { (first, _) -> Color.blue(first) - Color.red(first) }
-                if (!opaqueEdges || contrast[3] <= 220 ||
+                if (!edgesStartFading || contrast[3] <= 220 ||
                     !risesTowardCenter(contrast) || !risesTowardCenter(inverseWarmth)) return false
                 // A paper tint alone would leave the same contrast beside and away from the boundary.
                 val nearBoundary = contrasts(samplePixels(left = 31, right = 33))
