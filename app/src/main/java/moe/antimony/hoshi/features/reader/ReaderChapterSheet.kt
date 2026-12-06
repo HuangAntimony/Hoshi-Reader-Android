@@ -45,7 +45,6 @@ import androidx.compose.ui.unit.dp
 import java.util.Locale
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.EpubBook
-import moe.antimony.hoshi.epub.EpubContentsEntry
 import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
 import moe.antimony.hoshi.ui.hoshiSingleLineTextFieldLineLimits
@@ -140,27 +139,30 @@ private fun readerContentsProgressText(
 
 @Composable
 internal fun ReaderChapterListRow(
-    row: EpubContentsEntry,
+    title: String,
+    positionText: String?,
     isCurrent: Boolean,
-    progressDisplay: ReaderProgressDisplay,
     shapes: ListItemShapes,
     onClick: () -> Unit,
-    pageIndex: ReaderPageIndex? = null,
+    depth: Int = 0,
 ) {
     val colors = MaterialTheme.colorScheme
     val shape = if (isCurrent) shapes.selectedShape else shapes.shape
-    val titleColor = if (isCurrent) colors.onSecondaryContainer else colors.onSurface
+    val ink = LocalHoshiEInkMode.current
+    val selectedColor = if (ink) hoshiSurfaces.selected else colors.secondaryContainer
+    val selectedText = if (ink) hoshiSurfaces.onSelected else colors.onSecondaryContainer
+    val titleColor = if (isCurrent) selectedText else colors.onSurface
     val verticalPadding = readerSheetDensityMetrics().chapterRowVerticalPaddingDp.dp
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (isCurrent) colors.secondaryContainer else hoshiSurfaces.group)
+            .background(if (isCurrent) selectedColor else hoshiSurfaces.group)
             .hoshiContainerOutline(shape)
             .selectable(selected = isCurrent, role = Role.RadioButton, onClick = onClick)
             .heightIn(min = 48.dp)
             .padding(
-                start = (16 + row.depth.coerceAtMost(4) * 12).dp,
+                start = (16 + depth.coerceAtMost(4) * 12).dp,
                 end = 16.dp,
                 top = verticalPadding,
                 bottom = verticalPadding,
@@ -169,16 +171,15 @@ internal fun ReaderChapterListRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = row.label.ifBlank { stringResource(R.string.reader_untitled_chapter) },
+            text = title,
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyLarge,
             color = titleColor,
             fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
         )
-        row.characterStart?.let { count ->
+        positionText?.let { position ->
             Text(
-                text = pageIndex?.pageAt(count, row.spineIndex, preferSpineStart = true)?.toString()
-                    ?: progressDisplay.countText(count),
+                text = position,
                 style = MaterialTheme.typography.labelLarge,
                 color = if (isCurrent) titleColor else colors.onSurfaceVariant,
             )

@@ -699,6 +699,8 @@ and copying an asset snapshot creates independent template caches.
   release and gives thumb drags to Material. Outside the pager it uses the standard
   Material slider. The fixed audiobook timeline accepts drags across the whole track.
   `ReaderAudioPanelLayout` places the fixed player beside the tabs in wide windows.
+  Contents and Audiobook share `ReaderChapterListRow`. Each caller supplies its own
+  chapter selection, jump action and position label (book progress or audio start time).
   The sheet window allows the moving sheet and reader to draw behind the system
   navigation bar and forwards page and volume keys to the active reader handler.
   Audiobook imports lock sheet dismissal while their result is pending.

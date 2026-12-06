@@ -13,22 +13,21 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +38,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -75,6 +75,7 @@ import moe.antimony.hoshi.epub.SasayakiVolumeGainRange
 import moe.antimony.hoshi.features.reader.ReaderAudioPanelLayout
 import moe.antimony.hoshi.features.reader.ReaderAudioPlayerCard
 import moe.antimony.hoshi.features.reader.ReaderAudioSettingsGroup
+import moe.antimony.hoshi.features.reader.ReaderChapterListRow
 import moe.antimony.hoshi.features.reader.ReaderAudioTransport
 import moe.antimony.hoshi.features.reader.ReaderBottomPanel
 import moe.antimony.hoshi.features.reader.ReaderColorPickerDialog
@@ -135,7 +136,10 @@ internal fun SasayakiSheet(
     var importError by remember { mutableStateOf<String?>(null) }
     var skipActionMenuExpanded by remember { mutableStateOf(false) }
     var colorDialogRow by remember { mutableStateOf<SasayakiColorRow?>(null) }
-    val currentChapter = SasayakiAudiobookChapters.currentChapterAt(audiobookInfo.chapters, player.currentTime)
+    val chapters = audiobookInfo.chapters
+    val currentChapter by remember(player, chapters) {
+        derivedStateOf { SasayakiAudiobookChapters.currentChapterAt(chapters, player.currentTime) }
+    }
     val importFailedMessage = stringResource(R.string.sasayaki_import_audiobook_failed)
     val importer = rememberLauncherForActivityResult(OpenDocumentContent()) { uri ->
         if (uri == null || isImporting || transcriptionState.controlsLocked || subtitleMatching) return@rememberLauncherForActivityResult
@@ -655,8 +659,9 @@ private fun SasayakiChaptersTab(
         }
         return
     }
+    val currentIndex = remember(chapters, currentChapter) { sasayakiCurrentChapterListIndex(chapters, currentChapter) }
     val centeredListState = rememberInitiallyCenteredLazyListState(
-        targetIndex = sasayakiCurrentChapterListIndex(chapters, currentChapter),
+        targetIndex = currentIndex,
         itemCount = chapters.size,
     )
     LazyColumn(
@@ -665,12 +670,16 @@ private fun SasayakiChaptersTab(
         modifier = modifier
             .fillMaxWidth()
             .alpha(if (centeredListState.contentVisible) 1f else 0f),
-        contentPadding = PaddingValues(bottom = 28.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
-        items(chapters, key = { chapter -> chapter.index }) { chapter ->
-            SasayakiChapterRow(
-                chapter = chapter,
-                selected = chapter.index == currentChapter?.index,
+        itemsIndexed(chapters, key = { _, chapter -> chapter.index }) { index, chapter ->
+            val info = remember(chapter) { sasayakiChapterRowInfo(chapter) }
+            ReaderChapterListRow(
+                title = info.title ?: stringResource(R.string.sasayaki_unknown_chapter),
+                positionText = remember(info.startSeconds) { formatSasayakiChapterRowTime(info.startSeconds) },
+                isCurrent = index == currentIndex,
+                shapes = ListItemDefaults.segmentedShapes(index, chapters.size),
                 onClick = { onChapterJump(chapter) },
             )
         }
@@ -682,50 +691,6 @@ internal fun sasayakiCurrentChapterListIndex(
     currentChapter: SasayakiAudiobookChapter?,
 ): Int? = currentChapter?.let { current ->
     chapters.indexOfFirst { it.index == current.index }.takeIf { it >= 0 }
-}
-
-@Composable
-private fun SasayakiChapterRow(
-    chapter: SasayakiAudiobookChapter,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val rowInfo = sasayakiChapterRowInfo(chapter)
-    val ink = LocalHoshiEInkMode.current
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
-        shape = if (selected) MaterialTheme.shapes.large else MaterialTheme.shapes.medium,
-        color = if (selected && ink) hoshiSurfaces.selected else if (selected) colors.secondaryContainer else hoshiSurfaces.group,
-        contentColor = if (selected && ink) hoshiSurfaces.onSelected else if (selected) colors.onSecondaryContainer else hoshiSurfaces.content,
-        border = hoshiContainerBorder(),
-    ) {
-        Row(
-            modifier = Modifier.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (selected) Icon(Icons.Rounded.GraphicEq, null)
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = rowInfo.title ?: stringResource(R.string.sasayaki_unknown_chapter),
-                    style = if (selected) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (selected) Text(
-                    text = stringResource(R.string.sasayaki_current_chapter),
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
-            Text(
-                text = formatSasayakiChapterRowTime(rowInfo.startSeconds),
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-            )
-        }
-    }
 }
 
 @Composable

@@ -476,10 +476,13 @@ private fun ReaderGoToChaptersTab(
         itemsIndexed(rows) { index, row ->
             ReaderChapterListRow(
                 shapes = ListItemDefaults.segmentedShapes(index, rows.size),
-                pageIndex = pageIndex,
-                row = row,
+                title = row.label.ifBlank { stringResource(R.string.reader_untitled_chapter) },
+                positionText = row.characterStart?.let { count ->
+                    pageIndex?.pageAt(count, row.spineIndex, preferSpineStart = true)?.toString()
+                        ?: progressDisplay.countText(count)
+                },
+                depth = row.depth,
                 isCurrent = index == currentIndex,
-                progressDisplay = progressDisplay,
                 onClick = {
                     onJump(ReaderChapterPosition(index = row.spineIndex, progress = 0.0), row.fragment)
                 },
