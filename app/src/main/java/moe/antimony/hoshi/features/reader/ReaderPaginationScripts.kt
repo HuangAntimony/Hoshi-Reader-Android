@@ -46,6 +46,9 @@ internal object ReaderPaginationScripts {
     fun chromeBackdropInvocation(backdrop: ReaderChromeBackdrop): String = """
         (() => {
             const root = document.documentElement;
+            if (${backdrop.topDepth > 0 || backdrop.bottomDepth > 0} && !root.querySelector(':scope > hoshi-chrome-blur')) {
+                root.appendChild(document.createElementNS('http://www.w3.org/1999/xhtml', 'hoshi-chrome-blur'));
+            }
             root.toggleAttribute('data-hoshi-chrome-top', ${backdrop.topDepth > 0});
             root.toggleAttribute('data-hoshi-chrome-bottom', ${backdrop.bottomDepth > 0});
             root.style.setProperty('--hoshi-chrome-top-depth', '${backdrop.topDepth}px');

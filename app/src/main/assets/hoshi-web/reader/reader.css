@@ -13,8 +13,13 @@ __HOSHI_PARAGRAPH_SPACING_CSS__
     --hoshi-sasayaki-background-color: __HOSHI_SASAYAKI_BACKGROUND_COLOR__;
 }
 __HOSHI_LAYOUT_CSS__
+html > hoshi-chrome-blur {
+    display: contents !important;
+}
 html[data-hoshi-chrome-top]::before,
-html[data-hoshi-chrome-bottom]::after {
+html[data-hoshi-chrome-bottom]::after,
+html[data-hoshi-chrome-top] > hoshi-chrome-blur::before,
+html[data-hoshi-chrome-bottom] > hoshi-chrome-blur::after {
     content: "" !important;
     position: fixed !important;
     left: 0 !important;
@@ -24,27 +29,36 @@ html[data-hoshi-chrome-bottom]::after {
     z-index: 2147483639 !important;
     opacity: 0 !important;
     will-change: opacity;
-    background: var(--hoshi-background-color) !important;
     --hoshi-chrome-fade-extension: 48px;
-    --hoshi-chrome-fade: linear-gradient(
-        var(--hoshi-chrome-fade-direction),
-        black 8px,
-        #0009 50%,
-        transparent 96%
-    );
+    background: linear-gradient(var(--hoshi-chrome-fade-direction),
+        var(--hoshi-background-color) max(8px, 14%), transparent) !important;
+    backdrop-filter: blur(1.5px);
+    --hoshi-chrome-fade: linear-gradient(var(--hoshi-chrome-fade-direction), black 68%, transparent 96%);
     -webkit-mask-image: var(--hoshi-chrome-fade);
     mask-image: var(--hoshi-chrome-fade);
 }
+/* The wider blur sits under the paper tint and ends while the fine blur is still fully applied. */
+html[data-hoshi-chrome-top] > hoshi-chrome-blur::before,
+html[data-hoshi-chrome-bottom] > hoshi-chrome-blur::after {
+    z-index: 2147483638 !important;
+    background: transparent !important;
+    backdrop-filter: blur(5px);
+    --hoshi-chrome-fade: linear-gradient(var(--hoshi-chrome-fade-direction), black 32%, transparent 68%);
+}
 html[data-hoshi-chrome-visible][data-hoshi-chrome-top]::before,
-html[data-hoshi-chrome-visible][data-hoshi-chrome-bottom]::after {
+html[data-hoshi-chrome-visible][data-hoshi-chrome-bottom]::after,
+html[data-hoshi-chrome-visible][data-hoshi-chrome-top] > hoshi-chrome-blur::before,
+html[data-hoshi-chrome-visible][data-hoshi-chrome-bottom] > hoshi-chrome-blur::after {
     opacity: 1 !important;
 }
-html[data-hoshi-chrome-top]::before {
+html[data-hoshi-chrome-top]::before,
+html[data-hoshi-chrome-top] > hoshi-chrome-blur::before {
     top: 0;
     height: calc(var(--hoshi-chrome-top-depth) + var(--hoshi-chrome-fade-extension));
     --hoshi-chrome-fade-direction: to bottom;
 }
-html[data-hoshi-chrome-bottom]::after {
+html[data-hoshi-chrome-bottom]::after,
+html[data-hoshi-chrome-bottom] > hoshi-chrome-blur::after {
     bottom: 0;
     height: calc(var(--hoshi-chrome-bottom-depth) + var(--hoshi-chrome-fade-extension));
     --hoshi-chrome-fade-direction: to top;

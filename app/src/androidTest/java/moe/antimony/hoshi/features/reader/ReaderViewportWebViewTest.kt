@@ -31,7 +31,7 @@ class ReaderViewportWebViewTest {
     @get:Rule val composeRule = createComposeRule()
 
     @Test
-    fun chromeBackdropFadesContentAndKeepsEdgesSharp() {
+    fun chromeBackdropSoftensPageEdgesAndKeepsTheCenterSharp() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val assets = ReaderWebAssets.load(instrumentation.targetContext)
         lateinit var webView: HoshiReaderWebView
@@ -83,8 +83,8 @@ class ReaderViewportWebViewTest {
             val screenHeight = evaluate(webView, "innerHeight").toDouble()
             val scale = webView.width / screenWidth
             val sampleRows = listOf(
-                2.0, 14.0, 28.0, screenHeight / 2,
-                screenHeight - 31, screenHeight - 16, screenHeight - 3,
+                2.0, 20.0, 38.0, screenHeight / 2,
+                screenHeight - 45, screenHeight - 24, screenHeight - 3,
             )
             fun samplePixels(left: Int = 16, right: Int = 48): List<Pair<Int, Int>> {
                 val screenshot = instrumentation.uiAutomation.takeScreenshot()
@@ -116,8 +116,10 @@ class ReaderViewportWebViewTest {
                 val inverseWarmth = samples.map { (first, _) -> Color.blue(first) - Color.red(first) }
                 if (!opaqueEdges || contrast[3] <= 220 ||
                     !risesTowardCenter(contrast) || !risesTowardCenter(inverseWarmth)) return false
-                // Both sides keep their stripe color right up to the boundary.
-                return samplePixels(left = 30, right = 34) == samples
+                // A paper tint alone would leave the same contrast beside and away from the boundary.
+                val nearBoundary = contrasts(samplePixels(left = 31, right = 33))
+                return nearBoundary[2] + 12 < contrast[2] && nearBoundary[4] + 12 < contrast[4] &&
+                    nearBoundary[3] == contrast[3]
             }
             composeRule.waitUntil(5_000) { hasFadedEdges() }
             fun apply(visible: Boolean, restoring: Boolean = false) {
