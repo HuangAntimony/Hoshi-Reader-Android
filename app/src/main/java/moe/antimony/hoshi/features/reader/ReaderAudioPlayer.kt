@@ -1,6 +1,7 @@
 package moe.antimony.hoshi.features.reader
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -10,15 +11,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -29,7 +32,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
-import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
 @Composable
@@ -89,38 +91,40 @@ internal fun ReaderAudioTransport(
     onPrevious: () -> Unit,
     onToggle: () -> Unit,
     onNext: () -> Unit,
+    preparing: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val ink = LocalHoshiEInkMode.current
-    val previousShape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp, topEnd = 8.dp, bottomEnd = 8.dp)
-    val nextShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp, topStart = 8.dp, bottomStart = 8.dp)
-    val skipColors = IconButtonDefaults.filledTonalIconButtonColors(
-        containerColor = if (ink) hoshiSurfaces.group else colors.surface,
-        contentColor = if (ink) hoshiSurfaces.content else colors.onSurface,
+    val skipColors = IconButtonDefaults.iconButtonColors(
+        contentColor = if (ink) hoshiSurfaces.content else colors.onTertiaryContainer,
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        FilledTonalIconButton(
-            onClick = onPrevious, enabled = previousEnabled,
-            modifier = Modifier.size(48.dp).hoshiContainerOutline(previousShape),
-            shape = previousShape, colors = skipColors,
-        ) { Icon(previousIcon, previousLabel) }
-        val toggleShape = if (playing) IconButtonDefaults.mediumSquareShape else IconButtonDefaults.mediumRoundShape
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onPrevious, enabled = previousEnabled, modifier = Modifier.size(50.dp), colors = skipColors) {
+            Icon(previousIcon, previousLabel, Modifier.size(24.dp))
+        }
         FilledIconButton(
-            onClick = onToggle, enabled = toggleEnabled, modifier = Modifier.size(width = 72.dp, height = 48.dp),
+            onClick = onToggle,
+            enabled = toggleEnabled,
+            modifier = Modifier.size(63.dp),
             shapes = IconButtonDefaults.shapes(
-                shape = toggleShape,
-                pressedShape = if (ink) toggleShape else IconButtonDefaults.mediumPressedShape,
+                shape = CircleShape,
+                pressedShape = if (ink) CircleShape else IconButtonDefaults.mediumPressedShape,
             ),
             colors = IconButtonDefaults.filledIconButtonColors(
                 containerColor = if (ink) hoshiSurfaces.selected else colors.tertiary,
                 contentColor = if (ink) hoshiSurfaces.onSelected else colors.onTertiary,
             ),
-        ) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, toggleLabel, Modifier.size(30.dp)) }
-        FilledTonalIconButton(
-            onClick = onNext, enabled = nextEnabled,
-            modifier = Modifier.size(48.dp).hoshiContainerOutline(nextShape),
-            shape = nextShape, colors = skipColors,
-        ) { Icon(nextIcon, nextLabel) }
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                if (preparing && !ink) {
+                    CircularProgressIndicator(Modifier.size(51.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
+                }
+                Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, toggleLabel, Modifier.size(40.dp))
+            }
+        }
+        IconButton(onClick = onNext, enabled = nextEnabled, modifier = Modifier.size(50.dp), colors = skipColors) {
+            Icon(nextIcon, nextLabel, Modifier.size(24.dp))
+        }
     }
 }
 

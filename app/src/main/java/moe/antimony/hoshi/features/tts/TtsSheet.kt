@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,6 +44,7 @@ import moe.antimony.hoshi.features.settings.SettingsContent
 import moe.antimony.hoshi.features.settings.SettingsLoadState
 import moe.antimony.hoshi.ui.HoshiButton
 import moe.antimony.hoshi.ui.asString
+import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
@@ -192,50 +194,52 @@ private fun TtsPlaybackControls(
     onPrevious: () -> Unit, onNext: () -> Unit, onRepeat: () -> Unit, onToggle: () -> Unit,
 ) {
     ReaderAudioPlayerCard {
+        val hasTitle = state.title.isNotBlank()
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = hoshiSurfaces.group,
-                contentColor = hoshiSurfaces.content,
-            ) {
-                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.RecordVoiceOver, null, Modifier.size(28.dp))
-                }
+            Icon(Icons.Rounded.RecordVoiceOver, null, Modifier.size(18.dp))
+            Text(
+                stringResource(R.string.tts_title),
+                style = if (hasTitle) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleLarge,
+            )
+            if (state.preparing && LocalHoshiEInkMode.current) {
+                Text(stringResource(R.string.loading), style = MaterialTheme.typography.labelMedium)
             }
-            Column(Modifier.weight(1f)) {
-                if (state.title.isNotBlank()) {
-                    Text(stringResource(R.string.tts_title), style = MaterialTheme.typography.labelLarge)
-                }
+        }
+        if (hasTitle) {
+            Text(
+                text = state.title,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        state.sentence?.let { sentence ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    text = state.title.ifBlank { stringResource(R.string.tts_title) },
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1,
+                    text = sentence.text,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (state.started) {
+                    IconButton(onClick = onRepeat) {
+                        Icon(Icons.Rounded.Replay, stringResource(R.string.reader_restart_sentence))
+                    }
+                }
             }
-            IconButton(onClick = onRepeat, enabled = state.started && state.sentence != null) {
-                Icon(Icons.Rounded.Replay, stringResource(R.string.reader_restart_sentence))
-            }
-            if (state.preparing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-        }
-        val caption = state.sentence?.text?.takeIf { it.isNotBlank() }
-            ?: if (state.preparing) stringResource(R.string.loading) else null
-        caption?.let { sentence ->
-            Text(
-                text = sentence,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 8.dp),
-            )
         }
         Box(Modifier.fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.Center) {
             ReaderAudioTransport(
                 playing = state.playing,
+                preparing = state.preparing,
                 previousIcon = Icons.Rounded.SkipPrevious,
                 nextIcon = Icons.Rounded.SkipNext,
                 previousLabel = stringResource(R.string.tts_previous_sentence),
