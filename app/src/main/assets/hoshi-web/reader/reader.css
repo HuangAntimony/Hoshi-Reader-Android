@@ -29,10 +29,7 @@ html[data-hoshi-chrome-bottom]::after {
     --hoshi-chrome-fade: linear-gradient(
         var(--hoshi-chrome-fade-direction),
         black 8px,
-        #000e 38%,
-        #000d 58%,
-        #0008 73%,
-        #0002 87%,
+        #0009 50%,
         transparent 96%
     );
     -webkit-mask-image: var(--hoshi-chrome-fade);
