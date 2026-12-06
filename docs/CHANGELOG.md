@@ -28,12 +28,13 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - The title at the top of the reader uses larger, bolder type and stronger contrast in the built-in palettes.
 - Tap or swipe between tabs in Contents, Appearance, Audiobook and Text-to-Speech. The reader and Settings share the same preference controls, including paper previews and full-width choices for text direction and reading mode in Appearance.
 - Audiobook and text-to-speech players emphasize play and pause between two smaller skip controls. Long text-to-speech titles wrap across the card. When narration starts, a replay button appears beside the current sentence without shifting the controls. The player card, current chapter and playback errors use distinct theme colors.
+- Tap or drag anywhere on the audiobook timeline to seek. The played section shows a wave that moves during playback and holds still while you drag. E-ink mode uses a straight line.
 - See the book title, book and chapter progress, and **Jump** together in a compact Contents header. Contents and Audiobook use shorter chapter rows with room for long titles to wrap. Both highlight the current chapter, and audiobook rows show the start time.
 - Scroll through the current session, today’s totals and all-time totals in a single reader Statistics panel.
 - Contents opens full screen with a shorter pause for long chapter lists. Other reader panels open at half height, keep their controls in place as you expand them, and can close with a long downward swipe from the top of the content.
 - Open AnkiConnect connection settings directly from **Settings → Anki**.
 - In continuous mode, you can scroll and select text across chapters, and the page stays still when you swipe past either end of the book. ([#110](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/110), [#185](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/185))
-- Swipe across a settings slider inside a tab to switch tabs, drag its handle to adjust the value, or tap its track to set it directly. The fixed audiobook timeline accepts taps and drags anywhere on its track. In Appearance, + and − adjust font size and margins one step at a time.
+- Swipe across a settings slider inside a tab to switch tabs, drag its handle to adjust the value, or tap its track to set it directly. In Appearance, + and − adjust font size and margins one step at a time.
 - When you tap a word in the reader, the first dictionary definition appears while the rest of the entry loads, and tapping another word while the popup is open switches to it sooner.
 - Search the whole library from the Books home using your profile’s suggested keyboard language and see matches grouped by shelf in your chosen layout.
 - Get a keyboard language suggestion from your profile when searching inside a book, naming books or shelves, or editing custom pronunciations.

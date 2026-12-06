@@ -27,20 +27,23 @@ import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -85,7 +88,6 @@ import moe.antimony.hoshi.features.reader.ReaderSheetErrorMessage
 import moe.antimony.hoshi.features.reader.ReaderSheetSliderRow
 import moe.antimony.hoshi.features.reader.ReaderSheetSwitchRow
 import moe.antimony.hoshi.features.reader.ReaderSheetTabPager
-import moe.antimony.hoshi.features.reader.ReaderSheetSlider
 import moe.antimony.hoshi.features.reader.rememberReaderSheetPager
 import moe.antimony.hoshi.features.reader.readerSheetDensityMetrics
 import moe.antimony.hoshi.features.reader.readerSheetStyle
@@ -420,41 +422,63 @@ private fun SasayakiPlaybackProgress(
     )
     val canSeek = player.hasAudio && duration > 0.0
     val rangeEnd = duration.toFloat().coerceAtLeast(1f)
-    var isScrubbing by remember { mutableStateOf(false) }
-    var sliderValue by remember { mutableFloatStateOf(0f) }
+    val sliderState = remember(player, rangeEnd) { SliderState(trackRange = 0f..rangeEnd) }
+    var isScrubbing by remember(sliderState) { mutableStateOf(false) }
     val currentTime = player.currentTime
         .nonNegativeFiniteSeconds()
         .coerceAtMost(duration.takeIf { it > 0.0 } ?: Double.MAX_VALUE)
 
-    LaunchedEffect(currentTime, rangeEnd, isScrubbing) {
-        if (!isScrubbing) {
-            sliderValue = currentTime.toFloat().coerceIn(0f, rangeEnd)
-        }
-    }
+    if (!isScrubbing) sliderState.value = currentTime.toFloat()
 
     val ink = LocalHoshiEInkMode.current
     val trackColor = LocalContentColor.current
-    ReaderSheetSlider(
+    val colors = SliderDefaults.colors(
+        thumbColor = trackColor,
+        activeTrackColor = trackColor,
+        inactiveTrackColor = if (ink) Color.Transparent else MaterialTheme.colorScheme.surface,
+    )
+    Slider(
+        state = sliderState,
         modifier = if (ink) Modifier.drawBehind {
             // The unplayed portion remains a thin solid line on monochrome displays.
             drawLine(trackColor, Offset(0f, center.y), Offset(size.width, center.y), strokeWidth = 1.dp.toPx())
         } else Modifier,
-        value = sliderValue.coerceIn(0f, rangeEnd),
         enabled = canSeek,
         onValueChange = { value ->
             isScrubbing = true
-            sliderValue = value.coerceIn(0f, rangeEnd)
+            sliderState.value = value
         },
         onValueChangeFinished = {
-            if (canSeek) player.seekTo(sliderValue.toDouble())
+            if (canSeek) player.seekTo(sliderState.value.toDouble())
             isScrubbing = false
         },
-        valueRange = 0f..rangeEnd,
-        colors = SliderDefaults.colors(
-            thumbColor = trackColor,
-            activeTrackColor = trackColor,
-            inactiveTrackColor = if (ink) Color.Transparent else MaterialTheme.colorScheme.surface,
-        ),
+        colors = colors,
+        track = { state ->
+            if (ink || !canSeek) {
+                SliderDefaults.Track(sliderState = state, colors = colors, enabled = canSeek)
+            } else {
+                Box(contentAlignment = Alignment.Center) {
+                    SliderDefaults.Track(
+                        sliderState = state,
+                        colors = colors.copy(activeTrackColor = Color.Transparent),
+                        drawStopIndicator = { center ->
+                            drawCircle(trackColor, SliderDefaults.TrackStopIndicatorSize.toPx() / 2, center)
+                        },
+                    )
+                    LinearWavyProgressIndicator(
+                        progress = { state.coercedValueAsFraction },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = trackColor,
+                        trackColor = Color.Transparent,
+                        stopSize = 0.dp,
+                        amplitude = { 1f },
+                        waveSpeed = if (player.isPlaying && !state.isDragging && !isScrubbing) {
+                            WavyProgressIndicatorDefaults.LinearDeterminateWavelength
+                        } else 0.dp,
+                    )
+                }
+            }
+        },
     )
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -462,7 +486,7 @@ private fun SasayakiPlaybackProgress(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = formatDuration(if (isScrubbing) sliderValue.toDouble() else currentTime),
+            text = formatDuration(if (isScrubbing) sliderState.value.toDouble() else currentTime),
             style = MaterialTheme.typography.labelLarge,
         )
         Text(text = formatDuration(duration), style = MaterialTheme.typography.labelLarge)
