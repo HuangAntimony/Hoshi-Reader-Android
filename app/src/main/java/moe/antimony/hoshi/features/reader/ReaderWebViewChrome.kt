@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
@@ -37,8 +38,11 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TravelExplore
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material3.FloatingActionButtonMenu
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -70,6 +74,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.ceil
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.ui.HoshiFabAction
+import moe.antimony.hoshi.ui.HoshiFabMenuItem
+import moe.antimony.hoshi.ui.HoshiFabMenuToggle
+import moe.antimony.hoshi.ui.HoshiInkMotion
 
 @Composable
 internal fun ReaderTopInfo(
@@ -455,6 +463,8 @@ internal fun BoxScope.ReaderBottomChrome(
     val bubbleMetrics = readerInfoBubbleMetrics()
     val infoHeight = readerBottomChromeInfoHeight(layout)
     val controlsHeight = readerBottomChromeControlsHeight(layout, metrics, scrubber != null)
+    val buttonSize = metrics.buttonSizeDp.dp
+    val fabScheme = rememberReaderFabColorScheme(settings)
     val bottomChromeHeight =
         8.dp + controlsHeight + metrics.bottomPaddingDp.dp + metrics.bottomSafeAreaDp.dp
     if (menuExpanded) {
@@ -463,19 +473,6 @@ internal fun BoxScope.ReaderBottomChrome(
                 .align(Alignment.Center)
                 .fillMaxSize()
                 .clickable(onClick = onDismissMenu),
-        )
-        ReaderMenuCard(
-            colors = colors,
-            metrics = metrics,
-            onGoTo = onGoTo,
-            onDisplaySettings = onDisplaySettings,
-            onReadingSettings = onReadingSettings,
-            onStatistics = onStatistics,
-            onSasayaki = onSasayaki,
-            onTts = onTts,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = metrics.horizontalPaddingDp.dp, bottom = metrics.menuBottomOffsetDp.dp),
         )
     }
     Box(
@@ -521,34 +518,31 @@ internal fun BoxScope.ReaderBottomChrome(
                     scrubber(trackOffset, !menuExpanded)
                 }
             }
-            Row(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (settings.showReaderBackButton) {
-                    ReaderGlassButton(colors = colors, metrics = metrics, eInkMode = settings.eInkMode, onClick = onClose) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.action_back),
-                            modifier = Modifier.size(metrics.primaryIconSizeDp.dp),
-                            tint = Color(colors.buttonContent),
-                        )
-                    }
-                }
-                Spacer(Modifier.weight(1f))
-                ReaderGlassButton(colors = colors, metrics = metrics, eInkMode = settings.eInkMode, onClick = onMenu) {
-                    Icon(
-                        imageVector = Icons.Rounded.Tune,
-                        contentDescription = stringResource(R.string.reader_menu),
-                        modifier = Modifier.size(metrics.secondaryIconSizeDp.dp),
-                        tint = Color(colors.buttonContent),
+            if (settings.showReaderBackButton) {
+                MaterialTheme(colorScheme = fabScheme) {
+                    HoshiFabAction(
+                        label = R.string.action_back,
+                        image = Icons.AutoMirrored.Rounded.ArrowBack,
+                        modifier = Modifier.align(Alignment.BottomStart).size(buttonSize),
+                        onClick = onClose,
                     )
                 }
             }
         }
     }
+    // Material's FAB menu already supplies 16 dp at its trailing and bottom edges.
+    val materialInset = 16.dp
+    ReaderFabMenu(
+        colorScheme = fabScheme,
+        expanded = menuExpanded, onToggle = onMenu, eInkMode = settings.eInkMode,
+        buttonSize = buttonSize, controlsHeight = controlsHeight,
+        onGoTo = onGoTo, onDisplaySettings = onDisplaySettings, onReadingSettings = onReadingSettings,
+        onStatistics = onStatistics, onSasayaki = onSasayaki, onTts = onTts,
+        modifier = Modifier.align(Alignment.BottomEnd).statusBarsPadding().padding(
+            end = (metrics.horizontalPaddingDp.dp - materialInset).coerceAtLeast(0.dp),
+            bottom = ((metrics.bottomSafeAreaDp + metrics.bottomPaddingDp).dp - materialInset).coerceAtLeast(0.dp),
+        ),
+    )
 }
 
 @Composable
@@ -726,128 +720,49 @@ private fun ReaderBottomSafePlaybackButton(
 }
 
 @Composable
-private fun ReaderMenuCard(
-    colors: ReaderChromeColors,
-    metrics: ReaderBottomChromeMetrics,
+private fun ReaderFabMenu(
+    colorScheme: ColorScheme,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    eInkMode: Boolean,
+    buttonSize: Dp,
+    controlsHeight: Dp,
     onGoTo: () -> Unit,
     onDisplaySettings: () -> Unit,
     onReadingSettings: () -> Unit,
     onStatistics: (() -> Unit)?,
     onSasayaki: (() -> Unit)?,
-    onTts: (() -> Unit)? = null,
+    onTts: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier
-            .width(metrics.menuWidthDp.dp)
-            .readerChromeShadow(
-                elevationDp = colors.bubbleShadowElevationDp,
-                shadowColor = Color(colors.bubbleShadowColor),
-                shape = RoundedCornerShape(28.dp),
-            )
-            .readerChromeOutline(
-                outlineColor = Color(colors.bubbleOutline),
-                shape = RoundedCornerShape(28.dp),
-            )
-            .readerChromeInnerShadow(
-                shadowColor = Color(colors.bubbleInnerShadowColor),
-                shape = RoundedCornerShape(28.dp),
-            ),
-        shape = RoundedCornerShape(28.dp),
-        color = Color(colors.menuContainer),
-        border = BorderStroke(readerBubbleBorderWidthDp(colors).dp, Color(colors.menuBorder)),
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
+    MaterialExpressiveTheme(
+        colorScheme = colorScheme,
+        motionScheme = if (eInkMode) HoshiInkMotion else MotionScheme.expressive(),
+        typography = MaterialTheme.typography,
     ) {
-        Column(
-            modifier = Modifier.padding(vertical = metrics.menuVerticalPaddingDp.dp),
+        FloatingActionButtonMenu(
+            expanded = expanded,
+            modifier = modifier,
+            button = {
+                // Reserve the height of the center labels above the toggle, keeping its bottom fixed.
+                Box(Modifier.padding(top = (controlsHeight - buttonSize).coerceAtLeast(0.dp))) {
+                    HoshiFabMenuToggle(expanded, R.string.reader_menu, Icons.Rounded.MoreHoriz, buttonSize = buttonSize, onClick = onToggle)
+                }
+            },
         ) {
             readerBottomMenuVisualOrder(
-                showStatistics = onStatistics != null,
-                showSasayaki = onSasayaki != null,
-                showTts = onTts != null,
-            ).forEachIndexed { index, destination ->
-                if (index > 0) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = metrics.menuItemHorizontalPaddingDp.dp),
-                        color = Color(colors.menuBorder),
-                    )
+                showStatistics = onStatistics != null, showSasayaki = onSasayaki != null, showTts = onTts != null,
+            ).forEach { destination ->
+                val (label, action) = when (destination) {
+                    ReaderMenuDestination.Display -> R.string.settings_display to onDisplaySettings
+                    ReaderMenuDestination.ReadingSettings -> R.string.settings_appearance to onReadingSettings
+                    ReaderMenuDestination.GoTo -> R.string.reader_go_to to onGoTo
+                    ReaderMenuDestination.Statistics -> R.string.reader_statistics to onStatistics
+                    ReaderMenuDestination.Sasayaki -> R.string.sasayaki_title to onSasayaki
+                    ReaderMenuDestination.Tts -> R.string.tts_title to onTts
                 }
-                when (destination) {
-                    ReaderMenuDestination.Display -> ReaderMenuItem(
-                        text = stringResource(R.string.settings_display),
-                        icon = {
-                            Icon(
-                                imageVector = readerBottomMenuIcon(ReaderMenuDestination.Display),
-                                contentDescription = null,
-                                tint = Color(colors.menuContent),
-                            )
-                        },
-                        colors = colors,
-                        metrics = metrics,
-                        onClick = onDisplaySettings,
-                    )
-
-                    ReaderMenuDestination.ReadingSettings -> ReaderMenuItem(
-                        text = stringResource(R.string.settings_appearance),
-                        icon = {
-                            Icon(
-                                imageVector = readerBottomMenuIcon(ReaderMenuDestination.ReadingSettings),
-                                contentDescription = null,
-                                tint = Color(colors.menuContent),
-                            )
-                        },
-                        colors = colors,
-                        metrics = metrics,
-                        onClick = onReadingSettings,
-                    )
-
-                    ReaderMenuDestination.GoTo -> ReaderMenuItem(
-                        text = stringResource(R.string.reader_go_to),
-                        icon = {
-                            Icon(
-                                imageVector = readerBottomMenuIcon(ReaderMenuDestination.GoTo),
-                                contentDescription = null,
-                                tint = Color(colors.menuContent),
-                            )
-                        },
-                        colors = colors,
-                        metrics = metrics,
-                        onClick = onGoTo,
-                    )
-
-                    ReaderMenuDestination.Statistics -> ReaderMenuItem(
-                        text = stringResource(R.string.reader_statistics),
-                        icon = {
-                            Icon(
-                                imageVector = readerBottomMenuIcon(ReaderMenuDestination.Statistics),
-                                contentDescription = null,
-                                tint = Color(colors.menuContent),
-                            )
-                        },
-                        colors = colors,
-                        metrics = metrics,
-                        onClick = onStatistics ?: return@forEachIndexed,
-                    )
-
-                    ReaderMenuDestination.Tts -> ReaderMenuItem(
-                        text = stringResource(R.string.tts_title),
-                        icon = { Icon(readerBottomMenuIcon(ReaderMenuDestination.Tts), contentDescription = null, tint = Color(colors.menuContent)) },
-                        colors = colors, metrics = metrics, onClick = onTts ?: return@forEachIndexed,
-                    )
-                    ReaderMenuDestination.Sasayaki -> ReaderMenuItem(
-                        text = stringResource(R.string.sasayaki_title),
-                        icon = {
-                            Icon(
-                                imageVector = readerBottomMenuIcon(ReaderMenuDestination.Sasayaki),
-                                contentDescription = null,
-                                tint = Color(colors.menuContent),
-                            )
-                        },
-                        colors = colors,
-                        metrics = metrics,
-                        onClick = onSasayaki ?: return@forEachIndexed,
-                    )
+                if (action != null) {
+                    HoshiFabMenuItem(label, readerBottomMenuIcon(destination), expanded, compactHeight = buttonSize, onClick = action)
                 }
             }
         }
@@ -863,56 +778,6 @@ internal fun readerBottomMenuIcon(destination: ReaderMenuDestination): ImageVect
         ReaderMenuDestination.Tts -> Icons.Rounded.GraphicEq
         ReaderMenuDestination.Sasayaki -> Icons.Rounded.GraphicEq
     }
-
-@Composable
-private fun ReaderMenuItem(
-    text: String,
-    icon: @Composable () -> Unit,
-    colors: ReaderChromeColors,
-    metrics: ReaderBottomChromeMetrics,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(
-                horizontal = metrics.menuItemHorizontalPaddingDp.dp,
-                vertical = metrics.menuItemVerticalPaddingDp.dp,
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(metrics.menuItemSpacingDp.dp),
-    ) {
-        Box(
-            modifier = Modifier.size(metrics.menuItemIconBoxSizeDp.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            icon()
-        }
-        Text(
-            text = text,
-            color = Color(colors.menuContent),
-            style = MaterialTheme.typography.titleMedium,
-        )
-    }
-}
-
-@Composable
-private fun ReaderGlassButton(
-    colors: ReaderChromeColors,
-    metrics: ReaderBottomChromeMetrics,
-    eInkMode: Boolean,
-    onClick: () -> Unit,
-    content: @Composable RowScope.() -> Unit,
-) {
-    ReaderRoundButton(
-        colors = if (eInkMode) colors else colors.copy(buttonOutline = 0L, buttonInnerShadowColor = 0L),
-        sizeDp = metrics.buttonSizeDp,
-        border = if (eInkMode) BorderStroke(readerButtonBorderWidthDp(colors).dp, Color(colors.buttonBorder)) else null,
-        onClick = onClick,
-        content = content,
-    )
-}
 
 @Composable
 private fun ReaderRoundButton(

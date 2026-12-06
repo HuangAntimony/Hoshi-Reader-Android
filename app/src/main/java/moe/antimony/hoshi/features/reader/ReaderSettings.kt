@@ -230,23 +230,28 @@ data class ReaderSettings(
             } ?: (!eInkMode && theme == ReaderTheme.Custom),
         )
 
-    fun textColorCss(systemDark: Boolean): String {
-        displaySettings?.let { global ->
-            val resolved = resolveDisplaySettings(global, systemDark)
-            return resolved.textColor.toDisplayCssColor(
-                includeAlpha = !resolved.eInkMode && resolved.palette == DisplayPalettePreset.Custom,
-            )
-        }
+    internal fun textColor(systemDark: Boolean): Long {
+        displaySettings?.let { return resolveDisplaySettings(it, systemDark).textColor }
         if (eInkMode) {
-            return if (usesDarkInterface(systemDark)) "#fff" else "#000"
+            return if (usesDarkInterface(systemDark)) 0xFFFFFFFF else 0xFF000000
         }
         return when (theme) {
-            ReaderTheme.System -> if (systemDark) "#fff" else if (systemLightSepia) "#332A1B" else "#000"
-            ReaderTheme.Light -> "#000"
-            ReaderTheme.Dark -> "#fff"
-            ReaderTheme.Sepia -> if (sepiaInvertInDark && systemDark) "#F2E2C9" else "#332A1B"
-            ReaderTheme.Custom -> customTextColor.toReaderCssColor(includeAlpha = true)
+            ReaderTheme.System -> if (systemDark) 0xFFFFFFFF else if (systemLightSepia) 0xFF332A1B else 0xFF000000
+            ReaderTheme.Light -> 0xFF000000
+            ReaderTheme.Dark -> 0xFFFFFFFF
+            ReaderTheme.Sepia -> if (sepiaInvertInDark && systemDark) 0xFFF2E2C9 else 0xFF332A1B
+            ReaderTheme.Custom -> customTextColor
         }
+    }
+
+    fun textColorCss(systemDark: Boolean): String {
+        displaySettings?.let {
+            val resolved = resolveDisplaySettings(it, systemDark)
+            return resolved.textColor.toDisplayCssColor(!resolved.eInkMode && resolved.palette == DisplayPalettePreset.Custom)
+        }
+        val color = textColor(systemDark)
+        return if (!eInkMode && theme == ReaderTheme.Custom) color.toReaderCssColor(includeAlpha = true)
+            else color.toDisplayCssColor(includeAlpha = false)
     }
 }
 

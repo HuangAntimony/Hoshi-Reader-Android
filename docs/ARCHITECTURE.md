@@ -663,6 +663,9 @@ and copying an asset snapshot creates independent template caches.
   focus mode. Always-visible top progress reserves the space needed by the single
   focus label in both modes. The ordinary title and progress overlay the
   viewport, so changing focus preserves the WebView size and pagination.
+  Reader menu items use the toggle height, with room for larger text. The
+  back button and menu use the effective paper and text colors, including
+  custom palettes. E-ink uses outlined items and a solid inverse toggle.
   While ordinary chrome is visible outside E-ink mode, the WebView covers
   the page edges with the reader's background color. Compose derives the
   backdrop depths from the chrome layout and stable system insets. A wide blur

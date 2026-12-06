@@ -21,6 +21,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 ### Changed
 
 - Choose the top or bottom of the reader for progress that stays visible in focus mode.
+- The reader’s matching **Back** and **⋯** buttons and compact menu items follow your paper and text colors, including custom palettes.
 - With E-ink mode off, text behind the reader’s top and bottom controls gradually softens and fades into the paper color.
 - The title at the top of the reader uses larger, bolder type and stronger contrast in the built-in palettes.
 - Open AnkiConnect connection settings directly from **Settings → Anki**.
