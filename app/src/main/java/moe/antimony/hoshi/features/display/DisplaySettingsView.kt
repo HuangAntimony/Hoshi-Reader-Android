@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -345,23 +346,64 @@ private fun AccentSection(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.display_settings_accent), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = settings.accentSource == DisplayAccentSource.System,
-                onClick = onSystem, enabled = interactionEnabled,
-                label = { Text(stringResource(R.string.display_settings_accent_system)) })
+            AccentChoice(
+                label = stringResource(R.string.display_settings_accent_system),
+                selected = settings.accentSource == DisplayAccentSource.System,
+                enabled = interactionEnabled,
+                onClick = onSystem,
+            )
             AccentPreset.entries.forEach { preset ->
-                FilterChip(
+                AccentChoice(
+                    label = stringResource(preset.labelRes),
                     selected = settings.accentSource == DisplayAccentSource.Custom && matchingPreset == preset,
-                    onClick = { onPreset(preset.color) }, enabled = interactionEnabled,
+                    enabled = interactionEnabled,
+                    onClick = { onPreset(preset.color) },
                     leadingIcon = { Box(Modifier.size(16.dp).background(Color(preset.color), RoundedCornerShape(50))) },
-                    label = { Text(stringResource(preset.labelRes)) },
                 )
             }
-            FilterChip(selected = settings.accentSource == DisplayAccentSource.Custom && matchingPreset == null,
-                onClick = onCustom, enabled = interactionEnabled, leadingIcon = { Icon(Icons.Rounded.Palette, null, Modifier.size(16.dp)) },
-                label = { Text(stringResource(R.string.reader_appearance_theme_custom)) })
+            AccentChoice(
+                label = stringResource(R.string.reader_appearance_theme_custom),
+                selected = settings.accentSource == DisplayAccentSource.Custom && matchingPreset == null,
+                enabled = interactionEnabled,
+                onClick = onCustom,
+                leadingIcon = { Icon(Icons.Rounded.Palette, null, Modifier.size(16.dp)) },
+            )
         }
         AccentControlPreview(seed = settings.accentSeed.takeIf { settings.accentSource == DisplayAccentSource.Custom }, dark = resolvedDark)
     }
+}
+
+@Composable
+private fun AccentChoice(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    leadingIcon: (@Composable () -> Unit)? = null,
+) {
+    val colors = MaterialTheme.colorScheme
+    val foreground = if (selected) colors.onPrimaryContainer else colors.onSurface
+    FilterChip(
+        selected = selected,
+        enabled = enabled,
+        onClick = onClick,
+        label = { Text(label) },
+        leadingIcon = leadingIcon,
+        border = null,
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = hoshiSurfaces.group,
+            selectedContainerColor = colors.primaryContainer,
+            labelColor = foreground,
+            selectedLabelColor = foreground,
+            iconColor = foreground,
+            selectedLeadingIconColor = foreground,
+            // A pending save locks input while the confirmed choice stays visible.
+            disabledContainerColor = hoshiSurfaces.group,
+            disabledSelectedContainerColor = colors.primaryContainer,
+            disabledLabelColor = foreground,
+            disabledLeadingIconColor = foreground,
+        ),
+    )
 }
 
 @Composable

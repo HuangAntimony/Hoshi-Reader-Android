@@ -3,12 +3,15 @@ package moe.antimony.hoshi.features.display
 import android.content.Context
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -88,6 +91,7 @@ class DisplaySettingsViewTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val preview = composeRule.onNodeWithText(context.getString(R.string.display_settings_accent_preview))
         val blue = composeRule.onNodeWithText(context.getString(R.string.display_settings_accent_blue))
+        val purple = composeRule.onNodeWithText(context.getString(R.string.display_settings_accent_purple))
         try {
             composeRule.setContent {
                 val settings by confirmed.collectAsState()
@@ -100,10 +104,13 @@ class DisplaySettingsViewTest {
             preview.performScrollTo().assertIsDisplayed()
             val previewBounds = preview.getUnclippedBoundsInRoot()
             val blueBounds = blue.getUnclippedBoundsInRoot()
+            val idlePurple = purple.captureToImage().asAndroidBitmap()
 
             blue.performClick()
 
             composeRule.runOnIdle { assertTrue(model.uiState.value.isSaving) }
+            purple.assertIsNotEnabled()
+            assertTrue("Saving must preserve the other chip's appearance", idlePurple.sameAs(purple.captureToImage().asAndroidBitmap()))
             preview.assertIsDisplayed()
             assertEquals(previewBounds, preview.getUnclippedBoundsInRoot())
             assertEquals(blueBounds, blue.getUnclippedBoundsInRoot())
