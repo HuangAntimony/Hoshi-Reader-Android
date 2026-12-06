@@ -63,6 +63,7 @@ internal fun SasayakiTranscriptionSection(
     onDismissClear: () -> Unit,
     onConfirmClear: () -> Unit,
     modifier: Modifier = Modifier,
+    showDialogs: Boolean = true,
 ) {
     val currentTranscript = state.hasTranscript && state.transcriptMatchesSource
     val showAudioProgress = state.duration > 0 && (state.running || currentTranscript) &&
@@ -161,7 +162,7 @@ internal fun SasayakiTranscriptionSection(
             }
         }
     }
-    if (state.stage == SasayakiTranscriptionStage.AwaitingDownload) {
+    if (showDialogs && state.stage == SasayakiTranscriptionStage.AwaitingDownload) {
         AlertDialog(
             onDismissRequest = onPause,
             title = { Text(stringResource(R.string.sasayaki_transcription_download_title)) },
@@ -177,7 +178,7 @@ internal fun SasayakiTranscriptionSection(
             },
         )
     }
-    if (state.showClearConfirmation) {
+    if (showDialogs && state.showClearConfirmation) {
         AlertDialog(
             onDismissRequest = onDismissClear,
             title = { Text(stringResource(R.string.sasayaki_transcription_clear_confirmation)) },

@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
@@ -944,20 +943,14 @@ private fun AppearanceTabPager(horizontalPadding: Dp, content: LazyListScope.(Ap
     val tabs = AppearanceTab.entries
     val pager = rememberPagerState { tabs.size }
     Column(Modifier.fillMaxSize()) {
-        ReaderSheetTabs(
-            labels = tabs.map { stringResource(it.labelRes) },
-            selectedIndex = pager.currentPage,
-            onSelected = { pager.requestScrollToPage(it) },
-            modifier = Modifier.padding(horizontal = horizontalPadding),
-        )
-        HorizontalPager(state = pager, modifier = Modifier.weight(1f), key = { tabs[it].name }) { page ->
+        ReaderSheetTabPager(tabs, pager, { it.labelRes }, Modifier.padding(horizontal = horizontalPadding)) { tab ->
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = horizontalPadding, end = horizontalPadding, top = 8.dp, bottom = 24.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) { content(tabs[page]) }
+            ) { content(tab) }
         }
     }
 }
@@ -1226,7 +1219,7 @@ private fun SliderRow(
             Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             Text(value, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         }
-        AppearanceSlider(
+        ReaderSheetSlider(
             value = sliderValue.coerceIn(valueRange.start, valueRange.endInclusive),
             onValueChange = onValueChange,
             valueRange = valueRange,
@@ -1274,7 +1267,7 @@ private fun IntegerSliderRow(
             ) {
                 Icon(Icons.Rounded.Remove, stringResource(R.string.action_decrease))
             }
-            AppearanceSlider(
+            ReaderSheetSlider(
                 value = shown.coerceIn(range).toFloat(),
                 onValueChange = { dragValue = it.roundToInt() },
                 onValueChangeFinished = {

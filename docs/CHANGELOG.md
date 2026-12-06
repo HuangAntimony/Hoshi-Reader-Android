@@ -26,14 +26,14 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - The reader’s larger Back and menu buttons follow your paper and text colors, including custom palettes, and the menu shortcuts open one by one from the menu button and close in reverse.
 - With E-ink mode off, text behind the reader’s top and bottom controls gradually softens and fades into the paper color.
 - The title at the top of the reader uses larger, bolder type and stronger contrast in the built-in palettes.
-- Switch tabs in quick succession and change reading, audiobook and text-to-speech preferences with the same controls in the reader and Settings. In Appearance, swipe between the five tabs, preview paper colors and choose text direction and reading mode in full-width button groups below their labels.
+- Tap or swipe between tabs in Contents, Appearance, Audiobook and Text-to-Speech. The reader and Settings share the same preference controls, including paper previews and full-width choices for text direction and reading mode in Appearance.
 - Audiobook and text-to-speech players use a contrasting theme color, with a separate highlight for the current chapter and a distinct background for playback errors.
 - See the book title, book and chapter progress, and **Jump** together in a compact Contents header. Shorter chapter rows show more entries at once, with a highlight for the current chapter and room for long titles to wrap.
 - Scroll through the current session, today’s totals and all-time totals in a single reader Statistics panel.
 - Contents opens full screen with a shorter pause for long chapter lists. Other reader panels open at half height, keep their controls in place as you expand them, and can close with a long downward swipe from the top of the content.
 - Open AnkiConnect connection settings directly from **Settings → Anki**.
 - In continuous mode, you can scroll and select text across chapters, and the page stays still when you swipe past either end of the book. ([#110](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/110), [#185](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/185))
-- In Appearance, drag a slider handle or tap its track to change a setting. Swiping across the track switches tabs, and + and − adjust font size and margins one step at a time.
+- In Appearance, Audiobook and Text-to-Speech, swipe across a slider track to switch tabs, drag the handle to adjust the value, or tap the track to set it directly. In Appearance, + and − adjust font size and margins one step at a time.
 - When you tap a word in the reader, the first dictionary definition appears while the rest of the entry loads, and tapping another word while the popup is open switches to it sooner.
 - Search the whole library from the Books home using your profile’s suggested keyboard language and see matches grouped by shelf in your chosen layout.
 - Get a keyboard language suggestion from your profile when searching inside a book, naming books or shelves, or editing custom pronunciations.

@@ -8,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -20,7 +21,7 @@ internal fun rememberInitiallyCenteredLazyListState(
 ): InitiallyCenteredLazyListState {
     val listState = rememberLazyListState()
     var targetCapture by remember { mutableStateOf(InitialLazyListTargetCapture()) }
-    var hasFinishedPositioning by remember { mutableStateOf(false) }
+    var hasFinishedPositioning by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(targetIndex, itemCount) {
         targetCapture = captureInitialLazyListTarget(
@@ -30,6 +31,7 @@ internal fun rememberInitiallyCenteredLazyListState(
         )
     }
     LaunchedEffect(listState, targetCapture) {
+        if (hasFinishedPositioning) return@LaunchedEffect
         val index = targetCapture.targetIndex ?: return@LaunchedEffect
         finishInitialLazyListPositioning(
             position = {

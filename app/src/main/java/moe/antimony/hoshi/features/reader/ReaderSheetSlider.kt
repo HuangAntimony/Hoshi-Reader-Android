@@ -29,13 +29,14 @@ import androidx.compose.ui.util.lerp
 private val ThumbCenter = VerticalAlignmentLine(::minOf)
 
 @Composable
-internal fun AppearanceSlider(
+internal fun ReaderSheetSlider(
     value: Float,
     onValueChange: (Float) -> Unit,
     valueRange: ClosedFloatingPointRange<Float>,
-    steps: Int,
+    steps: Int = 0,
     colors: SliderColors,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onValueChangeFinished: (() -> Unit)? = null,
 ) {
     val slider = remember(steps, valueRange) { SliderState(value, steps, valueRange) }
@@ -59,6 +60,7 @@ internal fun AppearanceSlider(
     Layout(modifier = modifier, content = {
         Slider(
             state = slider,
+            enabled = enabled,
             onValueChange = onValueChange,
             onValueChangeFinished = onValueChangeFinished,
             interactionSource = interactions,
@@ -66,6 +68,7 @@ internal fun AppearanceSlider(
             thumb = {
                 SliderDefaults.Thumb(
                     interactionSource = interactions,
+                    enabled = enabled,
                     colors = colors,
                     modifier = Modifier.layout { measurable, constraints ->
                         val thumb = measurable.measure(constraints)
@@ -92,8 +95,8 @@ internal fun AppearanceSlider(
             control.place(0, 0)
             // A down inside the gap goes directly to Material's thumb. Outside it the pager
             // and vertical list can take a drag, even when it later crosses the thumb.
-            if (left.width > 0) left.place(0, 0)
-            if (right.width > 0) right.place(rightStart, 0)
+            if (enabled && left.width > 0) left.place(0, 0)
+            if (enabled && right.width > 0) right.place(rightStart, 0)
         }
     }
 }

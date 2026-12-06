@@ -19,7 +19,6 @@ import androidx.compose.material3.FilledTonalToggleButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.ProvideTextStyle
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -185,7 +184,7 @@ internal fun ReaderSheetSliderRow(
             Text(label, modifier = Modifier.weight(1f))
             Text(valueText, fontWeight = FontWeight.SemiBold)
         }
-        Slider(
+        ReaderSheetSlider(
             value = value,
             onValueChange = onValueChange,
             valueRange = range,

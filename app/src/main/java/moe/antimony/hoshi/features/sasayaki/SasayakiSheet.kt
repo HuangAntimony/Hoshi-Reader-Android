@@ -32,7 +32,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -84,7 +83,9 @@ import moe.antimony.hoshi.features.reader.ReaderSheetCard
 import moe.antimony.hoshi.features.reader.ReaderSheetErrorMessage
 import moe.antimony.hoshi.features.reader.ReaderSheetSliderRow
 import moe.antimony.hoshi.features.reader.ReaderSheetSwitchRow
-import moe.antimony.hoshi.features.reader.ReaderSheetTabs
+import moe.antimony.hoshi.features.reader.ReaderSheetTabPager
+import moe.antimony.hoshi.features.reader.ReaderSheetSlider
+import moe.antimony.hoshi.features.reader.rememberReaderSheetPager
 import moe.antimony.hoshi.features.reader.readerSheetDensityMetrics
 import moe.antimony.hoshi.features.reader.readerSheetStyle
 import moe.antimony.hoshi.importing.ImportFileType
@@ -186,8 +187,10 @@ internal fun SasayakiSheet(
                 .fillMaxWidth()
                 .weight(1f),
         ) {
+            val tabs = SasayakiSheetTab.entries
+            val pager = rememberReaderSheetPager(tabs, selectedTab, onSelectedTabChange)
             val showPlayer = sasayakiShouldShowPlaybackHeader(player.hasAudio)
-            ReaderAudioPanelLayout(modifier = Modifier.fillMaxSize(), player = if (showPlayer) {
+            ReaderAudioPanelLayout(modifier = Modifier.fillMaxSize(), pager = pager, player = if (showPlayer) {
                 {
                     SasayakiPlaybackHeader(
                         player = player,
@@ -198,57 +201,57 @@ internal fun SasayakiSheet(
                     )
                 }
             } else null) {
-                SasayakiSheetTabs(
-                    selectedTab = selectedTab,
-                    onSelectedTabChange = onSelectedTabChange,
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 2.dp),
-                )
-                when (selectedTab) {
-                    SasayakiSheetTab.Resources -> SasayakiResourcesTab(
-                        bookTitle = bookTitle,
-                        subtitleExportViewModel = subtitleExportViewModel,
-                        player = player,
-                        settings = settings,
-                        subtitleMatchData = subtitleMatchData,
-                        matchDependencies = matchDependencies,
-                        importError = importError,
-                        isImporting = isImporting,
-                        transcriptionState = transcriptionState,
-                        subtitleMatching = subtitleMatching,
-                        onMatchModeChange = transcriptionViewModel::selectMode,
-                        onSubtitleMatchingChange = { subtitleMatching = it },
-                        onStartTranscription = { transcriptionViewModel.start(settings.transcriptionPreset) },
-                        onPauseTranscription = transcriptionViewModel::pause,
-                        onConfirmDownload = transcriptionViewModel::confirmDownload,
-                        onRequestClearTranscription = transcriptionViewModel::requestClear,
-                        onDismissClearTranscription = transcriptionViewModel::dismissClear,
-                        onConfirmClearTranscription = transcriptionViewModel::confirmClear,
-                        onAudioAction = {
-                            if (player.hasAudio) {
-                                player.clearAudio()
-                            } else {
-                                importer.launch(ImportFileType.SasayakiAudiobook.mimeTypes)
-                            }
-                        },
-                        onSettingsChange = onSettingsChange,
-                        onSubtitleMatchUpdated = onSubtitleMatchUpdated,
-                        modifier = Modifier.weight(1f),
-                    )
-                    SasayakiSheetTab.Chapters -> SasayakiChaptersTab(
-                        chapters = audiobookInfo.chapters,
-                        currentChapter = currentChapter,
-                        onChapterJump = { chapter -> player.seekTo(chapter.startSeconds) },
-                        modifier = Modifier.weight(1f),
-                    )
-                    SasayakiSheetTab.Settings -> SasayakiSettingsTab(
-                        player = player,
-                        settings = settings,
-                        skipActionMenuExpanded = skipActionMenuExpanded,
-                        onSkipActionMenuExpandedChange = { skipActionMenuExpanded = it },
-                        onSettingsChange = onSettingsChange,
-                        onColorRowClick = { colorDialogRow = it },
-                        modifier = Modifier.weight(1f),
-                    )
+                ReaderSheetTabPager(
+                    tabs, pager, { it.labelRes }, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 2.dp),
+                ) { tab ->
+                    when (tab) {
+                        SasayakiSheetTab.Resources -> SasayakiResourcesTab(
+                            active = pager.settledPage == tab.ordinal,
+                            bookTitle = bookTitle,
+                            subtitleExportViewModel = subtitleExportViewModel,
+                            player = player,
+                            settings = settings,
+                            subtitleMatchData = subtitleMatchData,
+                            matchDependencies = matchDependencies,
+                            importError = importError,
+                            isImporting = isImporting,
+                            transcriptionState = transcriptionState,
+                            subtitleMatching = subtitleMatching,
+                            onMatchModeChange = transcriptionViewModel::selectMode,
+                            onSubtitleMatchingChange = { subtitleMatching = it },
+                            onStartTranscription = { transcriptionViewModel.start(settings.transcriptionPreset) },
+                            onPauseTranscription = transcriptionViewModel::pause,
+                            onConfirmDownload = transcriptionViewModel::confirmDownload,
+                            onRequestClearTranscription = transcriptionViewModel::requestClear,
+                            onDismissClearTranscription = transcriptionViewModel::dismissClear,
+                            onConfirmClearTranscription = transcriptionViewModel::confirmClear,
+                            onAudioAction = {
+                                if (player.hasAudio) {
+                                    player.clearAudio()
+                                } else {
+                                    importer.launch(ImportFileType.SasayakiAudiobook.mimeTypes)
+                                }
+                            },
+                            onSettingsChange = onSettingsChange,
+                            onSubtitleMatchUpdated = onSubtitleMatchUpdated,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        SasayakiSheetTab.Chapters -> SasayakiChaptersTab(
+                            chapters = audiobookInfo.chapters,
+                            currentChapter = currentChapter,
+                            onChapterJump = { chapter -> player.seekTo(chapter.startSeconds) },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        SasayakiSheetTab.Settings -> SasayakiSettingsTab(
+                            player = player,
+                            settings = settings,
+                            skipActionMenuExpanded = skipActionMenuExpanded,
+                            onSkipActionMenuExpandedChange = { skipActionMenuExpanded = it },
+                            onSettingsChange = onSettingsChange,
+                            onColorRowClick = { colorDialogRow = it },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
             if (isImporting) {
@@ -428,7 +431,7 @@ private fun SasayakiPlaybackProgress(
 
     val ink = LocalHoshiEInkMode.current
     val trackColor = LocalContentColor.current
-    Slider(
+    ReaderSheetSlider(
         modifier = if (ink) Modifier.drawBehind {
             // The unplayed portion remains a thin solid line on monochrome displays.
             drawLine(trackColor, Offset(0f, center.y), Offset(size.width, center.y), strokeWidth = 1.dp.toPx())
@@ -464,21 +467,8 @@ private fun SasayakiPlaybackProgress(
 }
 
 @Composable
-private fun SasayakiSheetTabs(
-    selectedTab: SasayakiSheetTab,
-    onSelectedTabChange: (SasayakiSheetTab) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    ReaderSheetTabs(
-        labels = SasayakiSheetTab.entries.map { stringResource(it.labelRes) },
-        selectedIndex = selectedTab.ordinal,
-        onSelected = { onSelectedTabChange(SasayakiSheetTab.entries[it]) },
-        modifier = modifier,
-    )
-}
-
-@Composable
 private fun SasayakiResourcesTab(
+    active: Boolean,
     bookTitle: String,
     subtitleExportViewModel: SasayakiSubtitleExportViewModel,
     player: SasayakiPlayer,
@@ -558,6 +548,7 @@ private fun SasayakiResourcesTab(
                 onMatchingChange = onSubtitleMatchingChange,
             )
             SasayakiMatchMode.Transcription -> SasayakiTranscriptionSection(
+                showDialogs = active,
                 state = transcriptionState,
                 preset = settings.transcriptionPreset,
                 onPresetChange = { onSettingsChange { current -> current.copy(transcriptionPreset = it) } },

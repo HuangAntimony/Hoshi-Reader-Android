@@ -12,7 +12,7 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -35,7 +35,7 @@ import moe.antimony.hoshi.features.reader.ReaderColorPickerDialog
 import moe.antimony.hoshi.features.reader.ReaderSheetErrorMessage
 import moe.antimony.hoshi.features.reader.ReaderSheetCard
 import moe.antimony.hoshi.features.reader.ReaderSheetSwitchRow
-import moe.antimony.hoshi.features.reader.ReaderSheetTabs
+import moe.antimony.hoshi.features.reader.ReaderSheetTabPager
 import moe.antimony.hoshi.features.reader.readerSheetStyle
 import moe.antimony.hoshi.features.sasayaki.SasayakiColorRow
 import moe.antimony.hoshi.features.sasayaki.SharedReaderPlaybackSettings
@@ -79,50 +79,26 @@ private fun TtsLoadedPanel(viewModel: TtsViewModel, bookId: String?, onStart: ((
     val preview by viewModel.previewState.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val readingError by viewModel.readingError.collectAsStateWithLifecycle()
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    val currentTab = section?.ordinal ?: selectedTab
+    val tabs = TtsSettingsSection.entries
+    val pager = if (section == null) rememberPagerState { tabs.size } else null
     var editor by remember { mutableStateOf<TtsWord?>(null) }
     var customEditor by remember { mutableStateOf<TtsCustomSource?>(null) }
     var configureSource by remember { mutableStateOf<TtsOnlineSource?>(null) }
     val context = LocalContext.current
     val sample = stringResource(preferences.settings.sampleRes())
-    if (currentTab == 0) {
+    if (section == TtsSettingsSection.Voice || pager?.settledPage == TtsSettingsSection.Voice.ordinal) {
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
     }
     DisposableEffect(viewModel) { onDispose { viewModel.stopPreview() } }
-    ReaderAudioPanelLayout(modifier, player = onStart?.let { start ->
-        {
-            TtsPlaybackControls(
-                state = playback,
-                busy = busy,
-                onPrevious = { viewModel.stopPreview(); viewModel.playback.previous() },
-                onNext = { viewModel.stopPreview(); viewModel.playback.next() },
-                onRepeat = { viewModel.stopPreview(); viewModel.playback.repeat() },
-                onToggle = {
-                    viewModel.stopPreview()
-                    when {
-                        playback.playing -> viewModel.playback.pause()
-                        playback.started -> viewModel.playback.play()
-                        else -> start()
-                    }
-                },
-            )
-        }
-    }) {
-        if (section == null) ReaderSheetTabs(
-            labels = listOf(stringResource(R.string.tts_tab_voice), stringResource(R.string.tts_tab_dictionary), stringResource(R.string.settings_title)),
-            selectedIndex = selectedTab, onSelected = { selectedTab = it },
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = if (onStart == null) 12.dp else 0.dp,
-                bottom = 2.dp),
-        )
-        if (currentTab == 1) {
+    val tabContent: @Composable (TtsSettingsSection) -> Unit = { tab ->
+        if (tab == TtsSettingsSection.Replacements) {
             TtsDictionaryList(
                 words = preferences.words.filter { bookId == null || it.bookId == null || it.bookId == bookId },
                 onAdd = { editor = TtsWord(UUID.randomUUID().toString(), "", "") },
-                onEdit = { editor = it }, modifier = Modifier.weight(1f),
+                onEdit = { editor = it }, modifier = Modifier.fillMaxSize(),
             )
-        } else if (currentTab == 2) {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
+        } else if (tab == TtsSettingsSection.Reading) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
                 SettingsContent(readingSettingsState, Modifier.fillMaxWidth().padding(20.dp), viewModel::retryReadingSettings) { settings ->
                     ReaderSheetCard(verticalPadding = 8.dp, horizontalPadding = 0.dp) {
                         ReaderSheetSwitchRow(stringResource(R.string.tts_use_ruby), preferences.settings.useRubyReadings,
@@ -155,10 +131,39 @@ private fun TtsLoadedPanel(viewModel: TtsViewModel, bookId: String?, onStart: ((
                 onSystemSettings = {
                     try { context.startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
                     catch (_: android.content.ActivityNotFoundException) { context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
-                }, modifier = Modifier.weight(1f), onCustom = { id ->
+                }, modifier = Modifier.fillMaxSize(), onCustom = { id ->
                     customEditor = preferences.settings.customSources.firstOrNull { it.id == id }
                         ?: TtsCustomSource("custom:${UUID.randomUUID()}")
                 }, catalogLoading = catalogLoading)
+        }
+    }
+    ReaderAudioPanelLayout(modifier, pager = pager, player = onStart?.let { start ->
+        {
+            TtsPlaybackControls(
+                state = playback,
+                busy = busy,
+                onPrevious = { viewModel.stopPreview(); viewModel.playback.previous() },
+                onNext = { viewModel.stopPreview(); viewModel.playback.next() },
+                onRepeat = { viewModel.stopPreview(); viewModel.playback.repeat() },
+                onToggle = {
+                    viewModel.stopPreview()
+                    when {
+                        playback.playing -> viewModel.playback.pause()
+                        playback.started -> viewModel.playback.play()
+                        else -> start()
+                    }
+                },
+            )
+        }
+    }) {
+        if (pager != null) {
+            ReaderSheetTabPager(
+                tabs, pager, { it.titleRes },
+                Modifier.padding(start = 20.dp, end = 20.dp, top = if (onStart == null) 12.dp else 0.dp, bottom = 2.dp),
+                content = tabContent,
+            )
+        } else {
+            tabContent(requireNotNull(section))
         }
     }
     customEditor?.let { source ->

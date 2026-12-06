@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -144,42 +145,47 @@ internal fun ReaderGoToSheet(
             onJumpToCharacter = { showJumpDialog = true },
             modifier = Modifier.padding(horizontal = 16.dp),
         )
-        ReaderGoToTabs(
-            selectedTab = selectedTab,
-            onSelectedTabChange = onSelectedTabChange,
-        )
-        when (selectedTab) {
-            ReaderGoToTab.Chapters -> ReaderGoToChaptersTab(
-                pageIndex = pageIndex,
-                book = book,
-                currentPosition = currentPosition,
-                progressDisplay = progressDisplay,
-                onJump = onChapterJump,
-                modifier = Modifier.weight(1f),
-            )
-            ReaderGoToTab.Highlights -> ReaderGoToHighlightsTab(
-                progressDisplay = progressDisplay,
-                pageIndex = pageIndex,
-                book = book,
-                highlights = highlights,
-                onJump = onHighlightJump,
-                onDelete = onHighlightDelete,
-                modifier = Modifier.weight(1f),
-            )
-            ReaderGoToTab.Search -> ReaderSearchTab(
-                pageIndex = pageIndex,
-                searchState = searchState,
-                contentLanguageProfile = contentLanguageProfile,
-                progressDisplay = progressDisplay,
-                totalCharacters = book.bookInfo.characterCount,
-                onJump = onSearchResultJump,
-                modifier = Modifier.weight(1f),
-            )
-            ReaderGoToTab.Gallery -> ReaderGalleryTab(
-                book = book,
-                onImageSelected = onGalleryImageSelected,
-                modifier = Modifier.weight(1f),
-            )
+        val tabs = ReaderGoToTab.entries
+        val pager = rememberReaderSheetPager(tabs, selectedTab, onSelectedTabChange)
+        ReaderSheetTabPager(
+            tabs = tabs, pager = pager, labelRes = { it.labelRes },
+            labelStyle = MaterialTheme.typography.labelLarge, selectedWeight = FontWeight.Bold,
+            unselectedColor = hoshiSurfaces.muted,
+        ) { tab ->
+            when (tab) {
+                ReaderGoToTab.Chapters -> ReaderGoToChaptersTab(
+                    pageIndex = pageIndex,
+                    book = book,
+                    currentPosition = currentPosition,
+                    progressDisplay = progressDisplay,
+                    onJump = onChapterJump,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                ReaderGoToTab.Highlights -> ReaderGoToHighlightsTab(
+                    progressDisplay = progressDisplay,
+                    pageIndex = pageIndex,
+                    book = book,
+                    highlights = highlights,
+                    onJump = onHighlightJump,
+                    onDelete = onHighlightDelete,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                ReaderGoToTab.Search -> ReaderSearchTab(
+                    active = pager.settledPage == tab.ordinal,
+                    pageIndex = pageIndex,
+                    searchState = searchState,
+                    contentLanguageProfile = contentLanguageProfile,
+                    progressDisplay = progressDisplay,
+                    totalCharacters = book.bookInfo.characterCount,
+                    onJump = onSearchResultJump,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                ReaderGoToTab.Gallery -> ReaderGalleryTab(
+                    book = book,
+                    onImageSelected = onGalleryImageSelected,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
     }
 
@@ -230,24 +236,8 @@ internal class ReaderSearchSheetState {
 }
 
 @Composable
-private fun ReaderGoToTabs(
-    selectedTab: ReaderGoToTab,
-    onSelectedTabChange: (ReaderGoToTab) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    ReaderSheetTabs(
-        labels = ReaderGoToTab.entries.map { stringResource(it.labelRes) },
-        selectedIndex = selectedTab.ordinal,
-        onSelected = { onSelectedTabChange(ReaderGoToTab.entries[it]) },
-        modifier = modifier,
-        labelStyle = MaterialTheme.typography.labelLarge,
-        selectedWeight = FontWeight.Bold,
-        unselectedColor = hoshiSurfaces.muted,
-    )
-}
-
-@Composable
 private fun ReaderSearchTab(
+    active: Boolean,
     searchState: ReaderSearchSheetState,
     contentLanguageProfile: ContentLanguageProfile,
     progressDisplay: ReaderProgressDisplay,
@@ -260,11 +250,15 @@ private fun ReaderSearchTab(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    LaunchedEffect(Unit) {
-        readerSearchTabActivationAction(
+    var fieldFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(active) {
+        if (active) readerSearchTabActivationAction(
             requestFocus = { focusRequester.requestFocus() },
             showKeyboard = { keyboardController?.show() },
-        )
+        ) else if (fieldFocused) {
+            focusManager.clearFocus()
+            keyboardController?.hide()
+        }
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -280,7 +274,8 @@ private fun ReaderSearchTab(
                 )
             },
             focusRequester = focusRequester,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                .onFocusChanged { fieldFocused = it.isFocused },
         )
         ReaderSearchResultsContent(
             pageIndex = pageIndex,
