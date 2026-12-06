@@ -3,6 +3,9 @@ package moe.antimony.hoshi.features.reader
 import android.app.Dialog
 import android.os.Build
 import android.view.KeyEvent
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -29,6 +32,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
@@ -36,6 +40,7 @@ import moe.antimony.hoshi.ui.HoshiInkMotion
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiGroupOutline
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
+import kotlin.math.abs
 
 @Immutable
 internal data class ReaderSheetDensityMetrics(
@@ -108,7 +113,7 @@ internal fun ReaderBottomPanel(
                 val handle = if (eInkMode) Modifier.fillMaxWidth().hoshiGroupOutline(
                     first = true, last = false, color = outline, radius = 28.dp,
                 ) else Modifier
-                Box(handle, contentAlignment = Alignment.Center) {
+                Box(handle.keepSideSwipesInSheet(), contentAlignment = Alignment.Center) {
                     BottomSheetDefaults.DragHandle()
                 }
             },
@@ -122,7 +127,28 @@ internal fun ReaderBottomPanel(
             val body = if (eInkMode) size.hoshiGroupOutline(
                 first = false, last = false, color = outline, radius = 28.dp,
             ) else size
-            Column(body, content = content)
+            Column(body.keepSideSwipesInSheet(), content = content)
+        }
+    }
+}
+
+private fun Modifier.keepSideSwipesInSheet() = pointerInput(Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val slop = viewConfiguration.touchSlop
+        while (true) {
+            // Children see the Main pass first, so pagers and sliders can claim their own drag.
+            val change = awaitPointerEvent().changes.singleOrNull() ?: break
+            if (!change.pressed || change.id != down.id || change.isConsumed) break
+            val delta = change.position - down.position
+            val dx = abs(delta.x)
+            val dy = abs(delta.y)
+            if (maxOf(dx, dy) < slop) continue
+            if (dx > dy) {
+                change.consume()
+                drag(change.id) { it.consume() }
+            }
+            break
         }
     }
 }
