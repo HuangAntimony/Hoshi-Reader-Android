@@ -28,10 +28,10 @@ class ReaderChromeTest {
                 lightPalette = moe.antimony.hoshi.features.display.DisplayPaletteSelection(preset),
                 darkPalette = moe.antimony.hoshi.features.display.DisplayPaletteSelection(preset),
             )
-            assertEquals(
-                readerChromeColors(ReaderSettings(displaySettings = display), false).infoText,
-                moe.antimony.hoshi.features.display.resolveDisplaySettings(display, false).infoColor,
-            )
+            val colors = readerChromeColors(ReaderSettings(displaySettings = display), false)
+            assertEquals(moe.antimony.hoshi.features.display.resolveDisplaySettings(display, false).infoColor, colors.infoText)
+            assertEquals(colors.buttonContent, colors.titleText)
+            assertNotEquals(colors.infoText, colors.titleText)
         }
     }
 
@@ -61,7 +61,9 @@ class ReaderChromeTest {
                     customInfoColor = 0x80332211,
                 ),
             ))
-        assertEquals(0x80332211L, readerChromeColors(settings, systemDark = false).infoText)
+        val colors = readerChromeColors(settings, systemDark = false)
+        assertEquals(0x80332211L, colors.infoText)
+        assertEquals(colors.infoText, colors.titleText)
     }
 
     @Test

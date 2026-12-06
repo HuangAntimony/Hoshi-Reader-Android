@@ -46,13 +46,15 @@ class ReaderScrubberChromeTest {
     @Test fun verticalDragPreviewsCancelsAndCommitsOnce() = checkDrag(vertical = true)
 
     @Test fun ordinaryTitleAndProgressDrawDirectlyOverTheReaderBackground() {
-        val background = Color(0xFF516679)
-        val settings = ReaderSettings()
+        val settings = ReaderSettings(theme = ReaderTheme.Sepia, showProgressTop = true)
+        val background = Color(settings.backgroundColor(systemDark = false))
         val state = ReaderChromeState("Fixture", 50, 100)
+        val display = ReaderProgressDisplay.characters()
+        val colors = readerChromeColors(settings, systemDark = false)
         composeRule.setContent {
             Box(Modifier.fillMaxSize().background(background)) {
                 ReaderTopInfo(
-                    state, settings, ReaderProgressDisplay.characters(), readerChromeColors(settings, systemDark = false),
+                    state, settings, display, colors,
                     onStatisticsToggle = null, statisticsTracking = false, onJumpBack = null,
                     onJumpForward = null, onSasayakiToggle = null, sasayakiPlaying = false,
                     visibility = readerChromeVisibility(false, false, false, false, false),
@@ -62,33 +64,62 @@ class ReaderScrubberChromeTest {
         }
         val topInfo = composeRule.onNodeWithTag("reader-top-info").captureToImage().toPixelMap()
         assertEquals(background.toArgb(), topInfo[topInfo.width / 2, 3].toArgb())
+        val title = composeRule.onNodeWithText(state.title)
+        val titleBounds = title.fetchSemanticsNode().boundsInRoot
+        val progressBounds = composeRule.onNodeWithText(state.progressText(settings, display))
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(titleBounds.height > progressBounds.height && titleBounds.bottom <= progressBounds.top)
+        val pixels = title.captureToImage().toPixelMap()
+        assertTrue("The title should use the strong foreground", (0 until pixels.height).any { y ->
+            (0 until pixels.width).any { x -> pixels[x, y].toArgb() == colors.titleText.toInt() }
+        })
     }
 
-    @Test fun openingTheMenuKeepsTheBottomProgressInPlace() {
+    @Test fun openingTheMenuKeepsBottomProgressAndScrubberInPlace() {
         val menu = mutableStateOf(false)
         val settings = ReaderSettings(showProgressTop = false, alwaysShowProgress = false)
-        val state = ReaderChromeState("Fixture", 50, 100)
+        val book = generateBook()
+        val index = ReaderScrubIndex(book)
+        val origin = ReaderChapterPosition(0, 0.5)
+        val character = book.characterCountAt(origin.index, origin.progress)
+        val state = ReaderChromeState(book.title, character, index.totalCharacters)
         val display = ReaderProgressDisplay.characters()
+        val colors = readerChromeColors(settings, systemDark = false)
         composeRule.setContent {
             Box(Modifier.fillMaxSize()) {
                 ReaderBottomChrome(
                     state = state, settings = settings, layout = readerChromeLayout(state, settings),
-                    progressDisplay = display, colors = readerChromeColors(settings, systemDark = false),
+                    progressDisplay = display, colors = colors,
                     onClose = {}, onMenu = { menu.value = !menu.value }, menuExpanded = menu.value,
                     onDismissMenu = { menu.value = false }, onGoTo = {}, onDisplaySettings = {},
                     onReadingSettings = {}, onStatistics = null, onSasayaki = null,
                     metrics = readerBottomChromeMetrics(), modifier = Modifier.align(Alignment.BottomCenter),
-                    scrubber = {},
+                    scrubber = { trackOffset, inputEnabled ->
+                        Box(Modifier.fillMaxSize().testTag("reader-menu-scrubber")) {
+                            ReaderScrubber(
+                                index, origin, character, 0, settings, display, ReaderPageCounts(), colors,
+                                enabled = inputEnabled, onInput = {}, onJump = { error("Unexpected scrub jump") },
+                                trackOffset = trackOffset,
+                            )
+                        }
+                    },
                 )
             }
         }
         val progress = composeRule.onNodeWithText(state.progressText(settings, display))
         val bounds = progress.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val scrubber = composeRule.onNodeWithTag("reader-menu-scrubber")
+        val scrubberBounds = scrubber.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val menuLabel = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.reader_menu)
         composeRule.onNodeWithContentDescription(menuLabel).performClick()
         composeRule.runOnIdle { assertTrue(menu.value) }
         composeRule.onAllNodesWithText(state.progressText(settings, display)).assertCountEquals(1)
         assertEquals(bounds, progress.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
+        assertEquals(scrubberBounds, scrubber.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
+        composeRule.onNodeWithTag(ReaderScrubberTrackTag).assertDoesNotExist()
+        scrubber.performTouchInput { down(center); up() }
+        composeRule.runOnIdle { assertTrue(!menu.value) }
+        composeRule.onNodeWithTag(ReaderScrubberTrackTag).assertIsDisplayed()
     }
 
     private fun checkDrag(vertical: Boolean) {
@@ -112,10 +143,10 @@ class ReaderScrubberChromeTest {
                     menuExpanded = false, onDismissMenu = {}, onGoTo = {}, onDisplaySettings = {},
                     onReadingSettings = {}, onStatistics = null, onSasayaki = null,
                     metrics = readerBottomChromeMetrics(), modifier = Modifier.align(Alignment.BottomCenter),
-                    scrubber = { trackOffset ->
+                    scrubber = { trackOffset, inputEnabled ->
                         ReaderScrubber(
                             index, position, character, holder.webViewRestoreEpoch, settings, display,
-                            ReaderPageCounts(), colors, holder.canAcceptReaderNavigationInput(), onInput = {},
+                            ReaderPageCounts(), colors, inputEnabled && holder.canAcceptReaderNavigationInput(), onInput = {},
                             trackOffset = trackOffset,
                             onJump = { target ->
                                 commits += target

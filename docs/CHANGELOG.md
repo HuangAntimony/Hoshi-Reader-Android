@@ -21,7 +21,8 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 ### Changed
 
 - Choose the top or bottom of the reader for progress that stays visible in focus mode.
-- With E-ink mode off, the reader blurs text behind its top and bottom controls when you show them.
+- With E-ink mode off, text behind the reader’s controls softly blurs and fades into the page.
+- The title at the top of the reader uses larger, bolder type and stronger contrast in the built-in palettes.
 - Open AnkiConnect connection settings directly from **Settings → Anki**.
 - In continuous mode, you can scroll and select text across chapters, and the page stays still when you swipe past either end of the book. ([#110](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/110), [#185](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/185))
 - Drag a slider to set the font size or page margins, or use + and − to adjust them one step at a time.

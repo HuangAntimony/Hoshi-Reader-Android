@@ -60,11 +60,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlin.math.ceil
 import moe.antimony.hoshi.R
 
@@ -142,9 +145,10 @@ internal fun ReaderTopInfo(
                     if (settings.showTitle) {
                         Text(
                             text = state.title,
-                            color = Color(colors.infoText),
-                            style = MaterialTheme.typography.labelLarge,
+                            color = Color(colors.titleText),
+                            style = readerTopTitleStyle(),
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(
                                 start = resolvedTitlePadding,
                                 end = resolvedTitlePadding,
@@ -377,12 +381,20 @@ internal fun readerTopProgressContentInsetDp(progressTop: Dp): Int {
 }
 
 @Composable
+private fun readerTopTitleStyle(): TextStyle = MaterialTheme.typography.titleMedium.copy(
+    fontSize = 17.sp,
+    lineHeight = 22.sp,
+    fontWeight = FontWeight.SemiBold,
+)
+
+@Composable
 internal fun readerTopChromeInfoHeight(showTitle: Boolean, showProgress: Boolean): Dp {
     if (!showTitle && !showProgress) return 0.dp
-    val typography = MaterialTheme.typography
+    val titleLineHeight = readerTopTitleStyle().lineHeight
+    val progressLineHeight = MaterialTheme.typography.labelMedium.lineHeight
     return with(LocalDensity.current) {
-        val titleHeight = if (showTitle) typography.labelLarge.lineHeight.toDp() else 0.dp
-        val progressHeight = if (showProgress) typography.labelMedium.lineHeight.toDp() else 0.dp
+        val titleHeight = if (showTitle) titleLineHeight.toDp() else 0.dp
+        val progressHeight = if (showProgress) progressLineHeight.toDp() else 0.dp
         titleHeight + progressHeight + (2 * readerInfoBubbleMetrics().verticalPaddingDp).dp
     }
 }
@@ -438,7 +450,7 @@ internal fun BoxScope.ReaderBottomChrome(
     onTts: (() -> Unit)? = null,
     metrics: ReaderBottomChromeMetrics,
     modifier: Modifier = Modifier,
-    scrubber: (@Composable (Dp) -> Unit)? = null,
+    scrubber: (@Composable (trackOffset: Dp, inputEnabled: Boolean) -> Unit)? = null,
 ) {
     val bubbleMetrics = readerInfoBubbleMetrics()
     val infoHeight = readerBottomChromeInfoHeight(layout)
@@ -505,10 +517,8 @@ internal fun BoxScope.ReaderBottomChrome(
                     if (layout.bottomCenterLineCount > 0) {
                         ReaderBottomInfoText(state, settings, layout, progressDisplay, colors)
                     }
-                    if (!menuExpanded) {
-                        val trackOffset = if (infoHeight > 0.dp) controlsHeight / 2 - infoHeight - 8.dp else 0.dp
-                        scrubber(trackOffset)
-                    }
+                    val trackOffset = if (infoHeight > 0.dp) controlsHeight / 2 - infoHeight - 8.dp else 0.dp
+                    scrubber(trackOffset, !menuExpanded)
                 }
             }
             Row(

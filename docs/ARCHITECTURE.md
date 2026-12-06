@@ -665,9 +665,14 @@ and copying an asset snapshot creates independent template caches.
   viewport, so changing focus preserves the WebView size and pagination.
   While ordinary chrome is visible outside E-ink mode, the WebView softens the
   edges covered by the top and bottom controls. Compose derives those depths
-  from the chrome layout and stable system insets. The WebView keeps the
-  backdrop geometry while focus mode makes it transparent. This paint effect
-  leaves content geometry, native touch handling and lookup layers intact.
+  from the chrome layout and stable system insets. The backdrop blends blurred
+  text into the reader's background color and fades from both screen edges
+  toward unobscured text in the center.
+  Document setup and same-document restores stage the backdrop before the
+  first visible frame. When leaving focus mode on a visible page, Compose
+  presents ordinary chrome after WebView reports the backdrop ready to draw.
+  Focus mode keeps the backdrop geometry and makes it transparent. This paint
+  effect leaves content geometry, native touch handling and lookup layers intact.
 - `ReaderPageCounter` reads the layout cache as soon as the viewport and layout
   are known, only in Pages and paginated modes; cache hits publish page progress
   before visible document restore. Only a cache miss waits for reader readiness

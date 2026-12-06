@@ -111,6 +111,7 @@ data class ReaderChromeColors(
     val bubbleShadowColor: Long,
     val bubbleInnerShadowColor: Long,
     val infoText: Long,
+    val titleText: Long = buttonContent,
 )
 
 data class ReaderChromeLayout(
@@ -543,12 +544,14 @@ fun readerChromeColors(settings: ReaderSettings, systemDark: Boolean): ReaderChr
             infoText = 0xB3111111,
         )
     }
-    return if (display != null) {
-        colors.copy(infoText = display.infoColor)
-    } else if (!resolvedSettings.eInkMode && resolvedSettings.theme == ReaderTheme.Custom) {
-        colors.copy(infoText = resolvedSettings.customInfoColor)
-    } else {
-        colors
+    return when {
+        resolvedSettings.eInkMode -> colors
+        display?.palette == DisplayPalettePreset.Custom ->
+            colors.copy(infoText = display.infoColor, titleText = display.infoColor)
+        display != null -> colors.copy(infoText = display.infoColor)
+        resolvedSettings.theme == ReaderTheme.Custom ->
+            colors.copy(infoText = resolvedSettings.customInfoColor, titleText = resolvedSettings.customInfoColor)
+        else -> colors
     }
 }
 

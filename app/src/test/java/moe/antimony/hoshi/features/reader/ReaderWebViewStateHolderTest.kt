@@ -260,7 +260,10 @@ class ReaderWebViewStateHolderTest {
 
         assertEquals(0, restoreCompletedCount)
 
-        afterVisible { true }
+        var finishReveal: (() -> Unit)? = null
+        afterVisible { finishReveal = it }
+        assertEquals(0, restoreCompletedCount)
+        requireNotNull(finishReveal).invoke()
 
         assertEquals(1, restoreCompletedCount)
     }
@@ -281,9 +284,9 @@ class ReaderWebViewStateHolderTest {
 
         assertTrue(events.isEmpty())
 
-        afterVisible {
+        afterVisible { onShown ->
             events += "visible"
-            true
+            onShown()
         }
 
         assertEquals(listOf("visible", "evaluate", "save 0.42", "restored"), events)
@@ -300,16 +303,16 @@ class ReaderWebViewStateHolderTest {
             onRestoreCompleted = { events += "restored" },
             beforeVisible = { show, completeAfterVisible ->
                 events += "sasayaki"
-                if (show()) {
+                show {
                     events += "save"
                     completeAfterVisible()
                 }
             },
         )
 
-        completion {
+        completion { onShown ->
             events += "visible"
-            true
+            onShown()
         }
 
         assertEquals(listOf("sasayaki", "visible", "save", "restored"), events)
@@ -326,7 +329,7 @@ class ReaderWebViewStateHolderTest {
             onRestoreCompleted = { events += "restored" },
             beforeVisible = { show, completeAfterVisible ->
                 events += "sasayaki"
-                if (show()) {
+                show {
                     events += "save"
                     completeAfterVisible()
                 }
@@ -335,7 +338,6 @@ class ReaderWebViewStateHolderTest {
 
         completion {
             events += "stale"
-            false
         }
 
         assertEquals(listOf("sasayaki", "stale"), events)

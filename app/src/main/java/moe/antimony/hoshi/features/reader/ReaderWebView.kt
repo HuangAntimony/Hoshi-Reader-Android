@@ -1450,7 +1450,7 @@ fun ReaderWebView(
                 object : WebView.VisualStateCallback() {
                     override fun onComplete(requestId: Long) {
                         restoredWebView.post {
-                            if (show()) {
+                            show {
                                 if (pendingSasayakiRestoreCue?.cue?.id == pending.cue.id) {
                                     commitSasayakiRestoreLanding(progress)
                                     pendingSasayakiRestoreCue = null
@@ -1467,16 +1467,32 @@ fun ReaderWebView(
         restoredWebView: WebView,
         pendingTargetMedia: PendingReaderPlaybackTargetRestore,
     ): ReaderRestoreBeforeVisibleAction = restore@{ show, completeAfterVisible ->
+        val documentToken = restoredWebView.tag
+        val restoreEpoch = stateHolder.webViewRestoreEpoch
+        fun finishTargetAfterVisible(
+            result: ReaderPlaybackTargetRestoreResult,
+            onAccepted: () -> Unit = {},
+        ) {
+            if (pendingTargetMedia.canPresent()) {
+                onAccepted()
+                completePendingReaderPlaybackTargetRestore(pendingTargetMedia, result)
+            } else {
+                completePendingReaderPlaybackTargetRestore(pendingTargetMedia, ReaderPlaybackTargetRestoreResult(false))
+            }
+            completeAfterVisible()
+        }
         fun abandonIfObsolete(): Boolean {
             if (pendingTargetMedia.canPresent()) return false
             completePendingReaderPlaybackTargetRestore(pendingTargetMedia, ReaderPlaybackTargetRestoreResult(false))
-            if (show()) completeAfterVisible()
+            show(completeAfterVisible)
             return true
         }
         if (abandonIfObsolete()) return@restore
         val inspect = if (pendingTargetMedia.inspectMedia)
             ReaderPaginationScripts.sasayakiMediaStopsBeforeCueInvocation(pendingTargetMedia.range) else "[]"
         restoredWebView.evaluateJavascript(inspect) { mediaStopsResult ->
+            if (restoredWebView !== webView || restoredWebView.tag != documentToken ||
+                stateHolder.webViewRestoreEpoch != restoreEpoch) return@evaluateJavascript
             if (abandonIfObsolete()) return@evaluateJavascript
             val stops = decodeSasayakiMediaStops(mediaStopsResult)
             if (stops.isEmpty()) {
@@ -1493,15 +1509,10 @@ fun ReaderWebView(
                             override fun onComplete(requestId: Long) {
                                 restoredWebView.post {
                                     if (abandonIfObsolete()) return@post
-                                    if (show()) {
-                                        commitSasayakiRestoreLanding(progress)
-                                        completePendingReaderPlaybackTargetRestore(
-                                            pending = pendingTargetMedia,
-                                            result = ReaderPlaybackTargetRestoreResult(
-                                                restoredCue = true,
-                                            ),
-                                        )
-                                        completeAfterVisible()
+                                    show {
+                                        finishTargetAfterVisible(ReaderPlaybackTargetRestoreResult(restoredCue = true)) {
+                                            commitSasayakiRestoreLanding(progress)
+                                        }
                                     }
                                 }
                             }
@@ -1525,17 +1536,15 @@ fun ReaderWebView(
                             override fun onComplete(requestId: Long) {
                                 restoredWebView.post {
                                     if (abandonIfObsolete()) return@post
-                                    if (show()) {
-                                        completePendingReaderPlaybackTargetRestore(
-                                            pending = pendingTargetMedia,
-                                            result = ReaderPlaybackTargetRestoreResult(
+                                    show {
+                                        finishTargetAfterVisible(
+                                            ReaderPlaybackTargetRestoreResult(
                                                 restoredCue = false,
                                                 firstStopWasShown = true,
                                                 firstStopProgress = progress,
                                                 remainingStops = stops.drop(1),
                                             ),
                                         )
-                                        completeAfterVisible()
                                     }
                                 }
                             }
@@ -2025,23 +2034,6 @@ fun ReaderWebView(
         }
     }
     val isFullscreenImageVisible = fullscreenImage != null
-    LaunchedEffect(context, view, focusMode, isFullscreenImageVisible) {
-        val activity = context.findActivity()
-        val controller = activity?.window?.let { window ->
-            WindowCompat.getInsetsController(window, view)
-        } ?: return@LaunchedEffect
-        val visibility = readerSystemBarVisibility(focusMode, isFullscreenImageVisible)
-        if (visibility.showStatusBar) {
-            controller.show(WindowInsetsCompat.Type.statusBars())
-        } else {
-            controller.hide(WindowInsetsCompat.Type.statusBars())
-        }
-        if (visibility.showNavigationBar) {
-            controller.show(WindowInsetsCompat.Type.navigationBars())
-        } else {
-            controller.hide(WindowInsetsCompat.Type.navigationBars())
-        }
-    }
 
     val topChromeMetrics = readerTopChromeMetrics(effectiveSettings.topSafeAreaDp)
     val bottomChromeMetrics = readerBottomChromeMetrics(effectiveSettings.bottomSafeAreaDp)
@@ -2115,7 +2107,6 @@ fun ReaderWebView(
         focusMode = false,
         settings = effectiveSettings,
     ).dp
-    val topInfoPadding = if (focusMode) 0.dp else ordinaryTopPadding
     val chromeLayout = readerChromeLayout(
         chromeState,
         effectiveSettings,
@@ -2123,13 +2114,6 @@ fun ReaderWebView(
         showSasayakiToggle = reserveSasayakiTopToggle || topPlaybackControl != null,
         showStatisticsToggle = effectiveSettings.showStatisticsToggle,
         focusMode = focusMode,
-    )
-    val chromeVisibility = readerChromeVisibility(
-        focusMode = focusMode,
-        hasStatisticsToggle = effectiveSettings.showStatisticsToggle,
-        hasSasayakiToggle = topPlaybackControl != null,
-        hasBackJump = stateHolder.backTargetPosition != null,
-        hasForwardJump = stateHolder.forwardTargetPosition != null,
     )
     val hasScrubber = scrubIndex.totalCharacters > 0 && !isFullscreenImageVisible
     val topProgress = if (readerShowsProgressInTopInfo(effectiveSettings)) {
@@ -2157,11 +2141,39 @@ fun ReaderWebView(
         (8.dp + readerBottomChromeControlsHeight(chromeLayout, bottomChromeMetrics, hasScrubber) +
             bottomChromeMetrics.bottomPaddingDp.dp).value.roundToInt()
     } else 0
+    val readerBackdrop = ReaderChromeBackdrop(topBackdropDepth, bottomBackdropDepth, canBlurChrome && !focusMode)
+    val backdropView = webView as? HoshiReaderWebView
+    // During restore the spinner is the backdrop; the document prepares its effects before reveal.
+    val awaitingBackdrop = readerBackdrop.visible && !stateHolder.isWebViewRestoring &&
+        backdropView?.chromeBackdropReady != true
+    val displayInFocusMode = focusMode || awaitingBackdrop
+    LaunchedEffect(context, view, displayInFocusMode, isFullscreenImageVisible) {
+        val activity = context.findActivity()
+        val controller = activity?.window?.let { window ->
+            WindowCompat.getInsetsController(window, view)
+        } ?: return@LaunchedEffect
+        val visibility = readerSystemBarVisibility(displayInFocusMode, isFullscreenImageVisible)
+        if (visibility.showStatusBar) {
+            controller.show(WindowInsetsCompat.Type.statusBars())
+        } else {
+            controller.hide(WindowInsetsCompat.Type.statusBars())
+        }
+        if (visibility.showNavigationBar) {
+            controller.show(WindowInsetsCompat.Type.navigationBars())
+        } else {
+            controller.hide(WindowInsetsCompat.Type.navigationBars())
+        }
+    }
+    val topInfoPadding = if (displayInFocusMode) 0.dp else ordinaryTopPadding
+    val chromeVisibility = readerChromeVisibility(
+        focusMode = displayInFocusMode,
+        hasStatisticsToggle = effectiveSettings.showStatisticsToggle,
+        hasSasayakiToggle = topPlaybackControl != null,
+        hasBackJump = stateHolder.backTargetPosition != null,
+        hasForwardJump = stateHolder.forwardTargetPosition != null,
+    )
     SideEffect {
-        (webView as? HoshiReaderWebView)?.syncChromeBackdrop(
-            ReaderChromeBackdrop(topBackdropDepth, bottomBackdropDepth, canBlurChrome && chromeVisibility.showBottomChrome),
-            restoring = stateHolder.isWebViewRestoring,
-        )
+        backdropView?.syncChromeBackdrop(readerBackdrop, restoring = stateHolder.isWebViewRestoring)
     }
     val restoreLoadingPresentation = readerRestoreLoadingPresentation(stateHolder.isWebViewRestoring)
     Box(
@@ -2239,6 +2251,9 @@ fun ReaderWebView(
                     val generation = stateHolder.webViewGeneration
                     val restoreEpoch = stateHolder.webViewRestoreEpoch
                     val restoreChapterIndex = readerPosition.loadPosition.index
+                    val isRestoreCurrent = {
+                        generation == stateHolder.webViewGeneration && restoreEpoch == stateHolder.webViewRestoreEpoch
+                    }
                     key(generation) {
                         ChapterWebView(
                             book = book,
@@ -2251,7 +2266,7 @@ fun ReaderWebView(
                                 }
                             },
                             onPageChanged = { page ->
-                                if (generation == stateHolder.webViewGeneration && restoreEpoch == stateHolder.webViewRestoreEpoch) {
+                                if (isRestoreCurrent()) {
                                     pageLocation = restoreChapterIndex to page
                                 }
                             },
@@ -2273,11 +2288,12 @@ fun ReaderWebView(
                                 }
                             },
                             isWebViewRestoring = stateHolder.isWebViewRestoring,
-                            webViewRestoreEpoch = stateHolder.webViewRestoreEpoch,
+                            webViewRestoreEpoch = restoreEpoch,
+                            isRestoreCurrent = isRestoreCurrent,
                             onRestoreStarted = stateHolder::markWebViewRestoring,
                             onBeforeDocumentLoad = { pageMeasurementScheduler.setReaderReady(false) },
                             onRestoreCompleted = {
-                                if (generation == stateHolder.webViewGeneration && restoreEpoch == stateHolder.webViewRestoreEpoch) {
+                                if (isRestoreCurrent()) {
                                     stateHolder.markWebViewRestored()
                                     if (applyingBookmark) {
                                         applyingBookmark = false
@@ -2336,6 +2352,11 @@ fun ReaderWebView(
                             readerPopupFrames = readerLookupPopupPayloads,
                             fontManager = fontManager,
                             documentCache = if (effectiveSettings.viewMode == ReaderViewMode.Continuous) appContainer.readerBookDocumentCache else null,
+                            chromeBackdrop = {
+                                readerBackdrop.copy(
+                                    visible = !effectiveSettings.eInkMode && fullscreenImage == null && !stateHolder.focusMode,
+                                )
+                            },
                             systemDark = systemDarkTheme,
                             onBeforeRestoreVisible = { restoredWebView ->
                                 sasayakiRestoreBeforeVisibleAction(
@@ -2400,7 +2421,7 @@ fun ReaderWebView(
         )
         ReaderFocusModeToggleArea(
             metrics = bottomChromeMetrics,
-            focusMode = focusMode,
+            focusMode = displayInFocusMode,
             onToggleFocusMode = ::handleReaderTapOutside,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
@@ -2451,7 +2472,7 @@ fun ReaderWebView(
             metrics = bottomChromeMetrics,
             modifier = Modifier.align(Alignment.BottomCenter),
             scrubber = if (hasScrubber) {
-                { trackOffset ->
+                { trackOffset, inputEnabled ->
                     ReaderScrubber(
                         index = scrubIndex,
                         origin = scrubOrigin,
@@ -2461,11 +2482,11 @@ fun ReaderWebView(
                         progressDisplay = progressDisplay,
                         pageCounts = pageCounts,
                         colors = readerChromeColors(effectiveSettings, systemDarkTheme),
-                        enabled = stateHolder.canAcceptReaderNavigationInput() && !bookDeleted && !applyingBookmark,
+                        enabled = inputEnabled && stateHolder.canAcceptReaderNavigationInput() && !bookDeleted && !applyingBookmark,
                         onInput = pageMeasurementScheduler::onForegroundActivity,
                         trackOffset = trackOffset,
                         onJump = { target ->
-                            if (stateHolder.canAcceptReaderNavigationInput() && !stateHolder.focusMode &&
+                            if (!stateHolder.showReaderMenu && stateHolder.canAcceptReaderNavigationInput() && !stateHolder.focusMode &&
                                 !bookDeleted && !applyingBookmark && scrubRestoreEpoch == stateHolder.webViewRestoreEpoch &&
                                 scrubOrigin == stateHolder.readerPosition.displayedPosition && target != scrubOrigin
                             ) {
