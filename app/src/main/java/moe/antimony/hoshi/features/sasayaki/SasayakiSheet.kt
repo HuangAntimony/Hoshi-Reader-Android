@@ -30,7 +30,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -353,7 +352,7 @@ private fun SasayakiAudiobookCover(
     val shape = if (coverBitmap == null) MaterialShapes.Cookie9Sided.toShape() else MaterialTheme.shapes.medium
     Box(
         modifier = frameModifier.clip(shape)
-            .background(hoshiSurfaces.group)
+            .background(hoshiSurfaces.nested)
             .hoshiContainerOutline(shape),
         contentAlignment = Alignment.Center,
     ) {
@@ -416,11 +415,11 @@ private fun SasayakiPlaybackProgress(
     }
 
     val ink = LocalHoshiEInkMode.current
-    val trackColor = LocalContentColor.current
+    val colors = MaterialTheme.colorScheme
     Slider(
         modifier = if (ink) Modifier.drawBehind {
             // The unplayed portion remains a thin solid line on monochrome displays.
-            drawLine(trackColor, Offset(0f, center.y), Offset(size.width, center.y), strokeWidth = 1.dp.toPx())
+            drawLine(colors.onSurface, Offset(0f, center.y), Offset(size.width, center.y), strokeWidth = 1.dp.toPx())
         } else Modifier,
         value = sliderValue.coerceIn(0f, rangeEnd),
         enabled = canSeek,
@@ -434,9 +433,9 @@ private fun SasayakiPlaybackProgress(
         },
         valueRange = 0f..rangeEnd,
         colors = SliderDefaults.colors(
-            thumbColor = trackColor,
-            activeTrackColor = trackColor,
-            inactiveTrackColor = if (ink) Color.Transparent else MaterialTheme.colorScheme.surface,
+            thumbColor = colors.primary,
+            activeTrackColor = colors.primary,
+            inactiveTrackColor = if (ink) Color.Transparent else colors.surfaceContainerHighest,
         ),
     )
     Row(

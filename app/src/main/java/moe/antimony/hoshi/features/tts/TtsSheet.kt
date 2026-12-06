@@ -194,7 +194,7 @@ private fun TtsPlaybackControls(
         ) {
             Surface(
                 shape = MaterialTheme.shapes.large,
-                color = hoshiSurfaces.group,
+                color = hoshiSurfaces.nested,
                 contentColor = hoshiSurfaces.content,
             ) {
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {

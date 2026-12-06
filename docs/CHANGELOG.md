@@ -25,6 +25,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - With E-ink mode off, text behind the reader’s top and bottom controls gradually softens and fades into the paper color.
 - The title at the top of the reader uses larger, bolder type and stronger contrast in the built-in palettes.
 - Preview paper colors and change reading, audiobook and text-to-speech preferences with the same controls in the reader and Settings.
+- Audiobook and text-to-speech players use neutral cards with the theme accent on play and pause, and on the played part of the audiobook timeline.
 - See book and chapter progress above the Contents tabs, with a **Jump** button beside the book title.
 - Switch between session, today and all-time totals in the reader’s Statistics panel.
 - Open AnkiConnect connection settings directly from **Settings → Anki**.
