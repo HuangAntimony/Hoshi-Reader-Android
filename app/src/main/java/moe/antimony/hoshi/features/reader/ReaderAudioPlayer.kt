@@ -61,31 +61,17 @@ internal fun ReaderAudioPanelLayout(
 }
 
 @Composable
-internal fun ReaderAudioPlayerCard(
-    metadata: @Composable () -> Unit,
-    transport: @Composable () -> Unit,
-    details: @Composable ColumnScope.() -> Unit,
-) {
+internal fun ReaderAudioPlayerCard(content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     val ink = LocalHoshiEInkMode.current
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
         shape = MaterialTheme.shapes.extraLarge,
         color = if (ink) hoshiSurfaces.group else colors.tertiaryContainer,
         contentColor = if (ink) hoshiSurfaces.content else colors.onTertiaryContainer,
         border = hoshiContainerBorder(),
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) { metadata() }
-                transport()
-            }
-            details()
-        }
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), content = content)
     }
 }
 
@@ -120,7 +106,7 @@ internal fun ReaderAudioTransport(
         ) { Icon(previousIcon, previousLabel) }
         val toggleShape = if (playing) IconButtonDefaults.mediumSquareShape else IconButtonDefaults.mediumRoundShape
         FilledIconButton(
-            onClick = onToggle, enabled = toggleEnabled, modifier = Modifier.size(48.dp),
+            onClick = onToggle, enabled = toggleEnabled, modifier = Modifier.size(width = 72.dp, height = 48.dp),
             shapes = IconButtonDefaults.shapes(
                 shape = toggleShape,
                 pressedShape = if (ink) toggleShape else IconButtonDefaults.mediumPressedShape,

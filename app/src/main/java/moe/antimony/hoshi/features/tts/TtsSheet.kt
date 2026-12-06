@@ -159,7 +159,7 @@ private fun TtsLoadedPanel(viewModel: TtsViewModel, bookId: String?, onStart: ((
         if (pager != null) {
             ReaderSheetTabPager(
                 tabs, pager, { it.titleRes },
-                Modifier.padding(start = 20.dp, end = 20.dp, top = if (onStart == null) 12.dp else 0.dp, bottom = 2.dp),
+                Modifier.padding(start = 20.dp, end = 20.dp, top = if (onStart == null) 12.dp else 0.dp, bottom = 10.dp),
                 content = tabContent,
             )
         } else {
@@ -191,16 +191,49 @@ private fun TtsPlaybackControls(
     state: TtsPlaybackState, busy: Boolean,
     onPrevious: () -> Unit, onNext: () -> Unit, onRepeat: () -> Unit, onToggle: () -> Unit,
 ) {
-    ReaderAudioPlayerCard(
-        metadata = {
+    ReaderAudioPlayerCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = hoshiSurfaces.group,
+                contentColor = hoshiSurfaces.content,
+            ) {
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.RecordVoiceOver, null, Modifier.size(28.dp))
+                }
+            }
+            Column(Modifier.weight(1f)) {
+                if (state.title.isNotBlank()) {
+                    Text(stringResource(R.string.tts_title), style = MaterialTheme.typography.labelLarge)
+                }
+                Text(
+                    text = state.title.ifBlank { stringResource(R.string.tts_title) },
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(onClick = onRepeat, enabled = state.started && state.sentence != null) {
+                Icon(Icons.Rounded.Replay, stringResource(R.string.reader_restart_sentence))
+            }
+            if (state.preparing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        }
+        val caption = state.sentence?.text?.takeIf { it.isNotBlank() }
+            ?: if (state.preparing) stringResource(R.string.loading) else null
+        caption?.let { sentence ->
             Text(
-                text = state.title.ifBlank { stringResource(R.string.tts_title) },
-                style = MaterialTheme.typography.titleMedium,
+                text = sentence,
+                style = MaterialTheme.typography.bodyMedium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 8.dp),
             )
-        },
-        transport = {
+        }
+        Box(Modifier.fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.Center) {
             ReaderAudioTransport(
                 playing = state.playing,
                 previousIcon = Icons.Rounded.SkipPrevious,
@@ -215,27 +248,6 @@ private fun TtsPlaybackControls(
                 onToggle = onToggle,
                 onNext = onNext,
             )
-        },
-    ) {
-        val sentence = state.sentence
-        if (state.preparing || sentence != null) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (state.preparing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                Text(
-                    text = sentence?.text ?: stringResource(R.string.loading),
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                IconButton(onClick = onRepeat, enabled = state.started && sentence != null) {
-                    Icon(Icons.Rounded.Replay, stringResource(R.string.reader_restart_sentence))
-                }
-            }
         }
     }
 }

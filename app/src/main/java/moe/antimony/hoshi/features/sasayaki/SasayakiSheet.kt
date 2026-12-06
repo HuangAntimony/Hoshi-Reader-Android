@@ -103,8 +103,8 @@ import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
 internal val SasayakiSpeedSliderRange = 0.5f..3.0f
 internal const val SasayakiSpeedSliderSteps = 49
-internal const val SasayakiAudiobookCoverWidthDp = 44
-internal const val SasayakiAudiobookCoverHeightDp = 44
+internal const val SasayakiAudiobookCoverWidthDp = 68
+internal const val SasayakiAudiobookCoverHeightDp = 68
 internal val SasayakiSheetTabRole = Role.Tab
 
 @Composable
@@ -202,7 +202,7 @@ internal fun SasayakiSheet(
                 }
             } else null) {
                 ReaderSheetTabPager(
-                    tabs, pager, { it.labelRes }, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 2.dp),
+                    tabs, pager, { it.labelRes }, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp),
                 ) { tab ->
                     when (tab) {
                         SasayakiSheetTab.Resources -> SasayakiResourcesTab(
@@ -290,45 +290,49 @@ private fun SasayakiPlaybackHeader(
         fallbackBookTitle = bookTitle,
         currentChapter = currentChapter,
     )
-    ReaderAudioPlayerCard(
-        metadata = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SasayakiAudiobookCover(
-                    metadata = audiobookInfo.metadata,
-                    fallbackCoverFile = bookCoverFile,
+    ReaderAudioPlayerCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SasayakiAudiobookCover(
+                metadata = audiobookInfo.metadata,
+                fallbackCoverFile = bookCoverFile,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = headerInfo.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Column(modifier = Modifier.weight(1f)) {
+                headerInfo.artist?.let { artist ->
                     Text(
-                        text = headerInfo.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        text = artist,
+                        style = MaterialTheme.typography.bodyMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
                     )
-                    headerInfo.artist?.let { artist ->
-                        Text(
-                            text = artist,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    headerInfo.chapterTitle?.let { chapterTitle ->
-                        Text(
-                            text = chapterTitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                }
+                headerInfo.chapterTitle?.let { chapterTitle ->
+                    Text(
+                        text = chapterTitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
                 }
             }
-        },
-        transport = {
+        }
+        SasayakiPlaybackProgress(
+            player = player,
+            inspectedDurationSeconds = audiobookInfo.durationSeconds,
+        )
+        Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
             ReaderAudioTransport(
                 playing = player.isPlaying,
                 previousIcon = Icons.Rounded.FastRewind,
@@ -343,12 +347,7 @@ private fun SasayakiPlaybackHeader(
                 onToggle = player::togglePlayback,
                 onNext = player::nextCue,
             )
-        },
-    ) {
-        SasayakiPlaybackProgress(
-            player = player,
-            inspectedDurationSeconds = audiobookInfo.durationSeconds,
-        )
+        }
     }
 }
 
