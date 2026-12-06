@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -139,8 +140,7 @@ internal fun ShelfFocusMenu(
     FocusedItemPopup(card, phase == ReorderHoldMenuPhase.Released, onDismiss, showActions = showActions, preview = preview) {
         val colors = MaterialTheme.colorScheme
         Box(
-            Modifier.width(200.dp)
-                .then(if (showActions) Modifier else Modifier.clearAndSetSemantics {})
+            (if (showActions) Modifier else Modifier.clearAndSetSemantics {})
                 .graphicsLayer { alpha = menuAlpha.value },
         ) {
             HoshiMenuGroup {
@@ -227,7 +227,7 @@ private fun FocusedItemPopup(
                         preview,
                         outline = bookFrame,
                     )
-                    Box { actions() }
+                    Box(Modifier.width(IntrinsicSize.Max)) { actions() }
                 },
             ) { (previewItem, actionsItem), constraints ->
                 val width = constraints.maxWidth
