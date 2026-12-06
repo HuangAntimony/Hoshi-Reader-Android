@@ -415,8 +415,8 @@
     <string name="reader_statistics_session">本次</string>
     <string name="reader_statistics_today" comment="Reader statistics section title, intentionally matching dashboard today label.">今天</string>
     <string name="reader_statistics_all_time">全部</string>
-    <string name="reader_statistics_time_to_finish_book">读完本书还需：</string>
-    <string name="reader_statistics_time_to_finish_chapter">读完本章还需：</string>
+    <string name="reader_statistics_time_to_finish_book">全书剩余时间</string>
+    <string name="reader_statistics_time_to_finish_chapter">本章剩余时间</string>
     <string name="reader_statistics_characters_read">已读字符：</string>
     <string name="reader_statistics_words_read">已读单词：</string>
     <string name="reader_statistics_reading_speed">阅读速度：</string>

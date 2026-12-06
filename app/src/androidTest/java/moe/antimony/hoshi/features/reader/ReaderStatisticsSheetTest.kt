@@ -7,8 +7,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -26,7 +28,7 @@ class ReaderStatisticsSheetTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
-    fun timeRangeSelectsItsOwnTotalsAndOnlySessionControlsTracking() {
+    fun scrollsThroughAllThreePeriodsAndTogglesSessionTracking() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         var trackingChanges = 0
         compose.setContent {
@@ -52,16 +54,21 @@ class ReaderStatisticsSheetTest {
             }
         }
         fun label(res: Int) = compose.onNodeWithText(context.getString(res))
-        compose.onNodeWithText("1m 0s").assertIsDisplayed()
-        label(R.string.reader_statistics_start).performClick()
-        label(R.string.reader_statistics_pause).assertIsDisplayed()
-        label(R.string.reader_statistics_today).performClick()
-        compose.onNodeWithText("4m 0s").assertIsDisplayed()
-        label(R.string.reader_statistics_pause).assertDoesNotExist()
-        label(R.string.reader_statistics_all_time).performClick()
-        compose.onNodeWithText("30m 0s").assertIsDisplayed()
-        label(R.string.reader_statistics_session).performClick()
-        label(R.string.reader_statistics_pause).assertIsDisplayed()
+        fun action(res: Int) = compose.onNodeWithContentDescription(context.getString(res))
+        fun checkValue(text: String) = compose.onNodeWithText(text).performScrollTo().assertIsDisplayed()
+        label(R.string.reader_statistics_session).assertIsDisplayed()
+        checkValue("1m 0s")
+        action(R.string.reader_statistics_start).performScrollTo().performClick()
+        action(R.string.reader_statistics_pause).assertIsDisplayed()
+        label(R.string.reader_statistics_time_to_finish_chapter).performScrollTo().assertIsDisplayed()
+        label(R.string.reader_statistics_time_to_finish_book).performScrollTo().assertIsDisplayed()
+        label(R.string.reader_statistics_today).performScrollTo().assertIsDisplayed()
+        checkValue("4m 0s")
+        checkValue("90")
+        label(R.string.reader_statistics_all_time).performScrollTo().assertIsDisplayed()
+        checkValue("30m 0s")
+        checkValue("300")
+        action(R.string.reader_statistics_pause).performScrollTo().assertIsDisplayed()
         compose.runOnIdle { assertEquals(1, trackingChanges) }
         pressBack()
         label(R.string.reader_statistics).assertDoesNotExist()

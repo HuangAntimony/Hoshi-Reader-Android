@@ -2,24 +2,26 @@ package moe.antimony.hoshi.features.reader
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.Button
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -41,74 +43,105 @@ internal fun ReaderStatisticsSheet(
     onToggleTracking: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var period by rememberSaveable { mutableIntStateOf(0) }
-    val total = when (period) {
-        0 -> ReadingTotal(state.session.charactersRead, state.session.readingTime)
-        1 -> state.today
-        else -> state.allTime
-    }
     ReaderBottomPanel(readerSheetStyle(), onDismiss) {
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        Column(
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
         ) {
-            item {
-                ReaderSheetHeading(stringResource(R.string.reader_statistics))
-                ReaderSheetChoiceGroup(
-                    listOf(
-                        stringResource(R.string.reader_statistics_session),
-                        stringResource(R.string.reader_statistics_today),
-                        stringResource(R.string.reader_statistics_all_time),
-                    ),
-                    selectedIndex = period,
-                    onSelected = { period = it },
+            ReaderSheetHeading(stringResource(R.string.reader_statistics))
+            StatisticsPeriod(
+                title = stringResource(R.string.reader_statistics_session),
+                total = ReadingTotal(state.session.charactersRead, state.session.readingTime),
+                display = progressDisplay,
+                trackingAction = {
+                    FilledIconButton(onClick = onToggleTracking, modifier = Modifier.size(56.dp), shape = CircleShape) {
+                        Icon(
+                            imageVector = if (state.isTracking) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = stringResource(
+                                if (state.isTracking) R.string.reader_statistics_pause else R.string.reader_statistics_start,
+                            ),
+                            modifier = Modifier.size(32.dp),
+                        )
+                    }
+                },
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                StatisticTile(
+                    stringResource(R.string.reader_statistics_time_to_finish_chapter),
+                    formatDurationSeconds(secondsRemaining(currentChapterEndCharacter - currentCharacter, state.session.readingSpeed, progressDisplay)),
+                    Modifier.weight(1f).fillMaxHeight(), estimate = true,
+                )
+                StatisticTile(
+                    stringResource(R.string.reader_statistics_time_to_finish_book),
+                    formatDurationSeconds(secondsRemaining(totalCharacters - currentCharacter, state.session.readingSpeed, progressDisplay)),
+                    Modifier.weight(1f).fillMaxHeight(), estimate = true,
                 )
             }
-            item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.extraLarge,
-                    color = if (LocalHoshiEInkMode.current) hoshiSurfaces.group else MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = if (LocalHoshiEInkMode.current) hoshiSurfaces.content else MaterialTheme.colorScheme.onPrimaryContainer,
-                    border = hoshiContainerBorder(),
-                ) {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(stringResource(R.string.statistics_reading_time), style = MaterialTheme.typography.labelLarge)
-                        Text(formatDurationSeconds(total.readingTime), style = MaterialTheme.typography.displaySmall,
-                            fontWeight = FontWeight.SemiBold)
-                        if (period == 0) {
-                            Button(onClick = onToggleTracking) {
-                                Icon(if (state.isTracking) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null)
-                                Text(stringResource(if (state.isTracking) R.string.reader_statistics_pause else R.string.reader_statistics_start),
-                                    modifier = Modifier.padding(start = 8.dp))
-                            }
-                        }
-                    }
-                }
-            }
-            item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatisticTile(
-                        stringResource(if (progressDisplay.usesWords) R.string.reader_statistics_words_read else R.string.statistics_characters_read),
-                        progressDisplay.countText(total.charactersRead), Modifier.weight(1f),
+            StatisticsPeriod(
+                title = stringResource(R.string.reader_statistics_today),
+                total = state.today,
+                display = progressDisplay,
+                modifier = Modifier.padding(top = 16.dp),
+            )
+            StatisticsPeriod(
+                title = stringResource(R.string.reader_statistics_all_time),
+                total = state.allTime,
+                display = progressDisplay,
+                modifier = Modifier.padding(top = 16.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatisticsPeriod(
+    title: String,
+    total: ReadingTotal,
+    display: ReaderProgressDisplay,
+    modifier: Modifier = Modifier,
+    trackingAction: (@Composable () -> Unit)? = null,
+) {
+    val colors = MaterialTheme.colorScheme
+    val eInk = LocalHoshiEInkMode.current
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = if (eInk) hoshiSurfaces.group else colors.primaryContainer,
+            contentColor = if (eInk) hoshiSurfaces.content else colors.onPrimaryContainer,
+            border = hoshiContainerBorder(),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.statistics_reading_time), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        formatDurationSeconds(total.readingTime),
+                        style = MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.SemiBold,
                     )
-                    StatisticTile(stringResource(R.string.reader_statistics_reading_speed),
-                        progressDisplay.speedText(total.readingSpeed), Modifier.weight(1f))
                 }
+                trackingAction?.invoke()
             }
-            if (period == 0) {
-                item {
-                    StatisticTile(stringResource(R.string.reader_statistics_time_to_finish_chapter),
-                        formatDurationSeconds(secondsRemaining(currentChapterEndCharacter - currentCharacter,
-                            state.session.readingSpeed, progressDisplay)), Modifier.fillMaxWidth(), estimate = true)
-                }
-                item {
-                    StatisticTile(stringResource(R.string.reader_statistics_time_to_finish_book),
-                        formatDurationSeconds(secondsRemaining(totalCharacters - currentCharacter,
-                            state.session.readingSpeed, progressDisplay)), Modifier.fillMaxWidth(), estimate = true)
-                }
-            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatisticTile(
+                stringResource(if (display.usesWords) R.string.reader_statistics_words_read else R.string.statistics_characters_read),
+                display.countText(total.charactersRead),
+                Modifier.weight(1f),
+            )
+            StatisticTile(
+                stringResource(R.string.reader_statistics_reading_speed),
+                display.speedText(total.readingSpeed),
+                Modifier.weight(1f),
+            )
         }
     }
 }
@@ -124,8 +157,8 @@ private fun StatisticTile(label: String, value: String, modifier: Modifier, esti
         contentColor = if (tintEstimate) colors.onSecondaryContainer else hoshiSurfaces.content,
         border = hoshiContainerBorder(),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(label, style = MaterialTheme.typography.labelLarge,
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+            Text(label, style = MaterialTheme.typography.titleMedium,
                 color = if (tintEstimate) colors.onSecondaryContainer else hoshiSurfaces.muted)
             Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
         }
