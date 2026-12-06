@@ -82,6 +82,7 @@ import moe.antimony.hoshi.epub.SasayakiMatchData
 import moe.antimony.hoshi.epub.SasayakiPlaybackData
 import moe.antimony.hoshi.epub.SasayakiVolumeGainRange
 import moe.antimony.hoshi.features.reader.ReaderAudioPanelLayout
+import moe.antimony.hoshi.features.reader.ReaderAudioPlayButtonSize
 import moe.antimony.hoshi.features.reader.ReaderAudioPlayerCard
 import moe.antimony.hoshi.features.reader.ReaderAudioSettingsGroup
 import moe.antimony.hoshi.features.reader.ReaderChapterListRow
@@ -115,6 +116,9 @@ internal const val SasayakiSpeedSliderSteps = 49
 internal const val SasayakiAudiobookCoverWidthDp = 68
 internal const val SasayakiAudiobookCoverHeightDp = 68
 internal val SasayakiSheetTabRole = Role.Tab
+
+// The SystemUI media timeline pairs these dimensions with a 48dp play button.
+private val AudiobookTimelineScale = ReaderAudioPlayButtonSize / 48.dp
 
 @Composable
 internal fun SasayakiSheet(
@@ -466,7 +470,7 @@ private fun SasayakiPlaybackProgress(
                 SliderDefaults.Thumb(interactionSource = interactions, colors = colors, enabled = canSeek)
             } else {
                 Spacer(
-                    Modifier.size(width = 4.dp, height = 16.dp)
+                    Modifier.size(width = 4.dp * AudiobookTimelineScale, height = 16.dp * AudiobookTimelineScale)
                         .background(if (canSeek) trackColor else Color.Transparent, CircleShape),
                 )
             }
@@ -498,11 +502,11 @@ private fun SasayakiPlaybackProgress(
 
 @Composable
 private fun SasayakiWaveTrack(state: SliderState, color: Color, moving: Boolean) {
-    val strokeWidth = with(LocalDensity.current) { 2.dp.toPx() }
+    val strokeWidth = with(LocalDensity.current) { (2.dp * AudiobookTimelineScale).toPx() }
     val stroke = remember(strokeWidth) { Stroke(width = strokeWidth, cap = StrokeCap.Round) }
     LinearWavyProgressIndicator(
         progress = { state.coercedValueAsFraction },
-        modifier = Modifier.fillMaxWidth().height(5.dp),
+        modifier = Modifier.fillMaxWidth().height(5.dp * AudiobookTimelineScale),
         color = color,
         trackColor = color.copy(alpha = color.alpha * 0.3f),
         stroke = stroke,
@@ -510,8 +514,8 @@ private fun SasayakiWaveTrack(state: SliderState, color: Color, moving: Boolean)
         gapSize = 0.dp,
         stopSize = 0.dp,
         amplitude = { if (moving) 1f else 0f },
-        wavelength = 20.dp,
-        waveSpeed = if (moving) 8.dp else 0.dp,
+        wavelength = 20.dp * AudiobookTimelineScale,
+        waveSpeed = if (moving) 8.dp * AudiobookTimelineScale else 0.dp,
     )
 }
 

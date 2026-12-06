@@ -34,6 +34,8 @@ import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
+internal val ReaderAudioPlayButtonSize = 63.dp
+
 @Composable
 internal fun ReaderAudioPanelLayout(
     modifier: Modifier = Modifier,
@@ -105,7 +107,7 @@ internal fun ReaderAudioTransport(
         FilledIconButton(
             onClick = onToggle,
             enabled = toggleEnabled,
-            modifier = Modifier.size(63.dp),
+            modifier = Modifier.size(ReaderAudioPlayButtonSize),
             shapes = IconButtonDefaults.shapes(
                 shape = CircleShape,
                 pressedShape = if (ink) CircleShape else IconButtonDefaults.mediumPressedShape,
