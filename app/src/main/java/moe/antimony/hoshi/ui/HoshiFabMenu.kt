@@ -6,7 +6,6 @@ import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -16,12 +15,13 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.FloatingActionButtonMenuScope
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.SmallExtendedFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleFloatingActionButton
@@ -37,16 +37,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.offset
-import androidx.compose.ui.unit.sp
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 
@@ -117,7 +112,6 @@ internal fun HoshiFabMenuToggle(
     @StringRes label: Int,
     image: ImageVector,
     @StringRes backLabel: Int? = null,
-    buttonSize: Dp? = null,
     outlineWidth: Dp = FabOutlineWidth,
     onClick: () -> Unit,
 ) {
@@ -129,11 +123,11 @@ internal fun HoshiFabMenuToggle(
     if (colors.border != null) {
         val progress = if (expanded) 1f else 0f
         val shape = if (expanded) CircleShape else closedFabShape
-        Box(Modifier.size(buttonSize ?: containerSize(0f)), contentAlignment = Alignment.TopEnd) {
+        Box(Modifier.size(containerSize(0f)), contentAlignment = Alignment.TopEnd) {
             Surface(
                 checked = expanded,
                 onCheckedChange = { onClick() },
-                modifier = Modifier.size(buttonSize ?: containerSize(progress)),
+                modifier = Modifier.size(containerSize(progress)),
                 shape = shape,
                 color = if (expanded) colors.content else colors.container,
                 contentColor = if (expanded) colors.container else colors.content,
@@ -150,7 +144,7 @@ internal fun HoshiFabMenuToggle(
     ToggleFloatingActionButton(
         checked = expanded,
         onCheckedChange = { onClick() },
-        containerSize = if (buttonSize == null) containerSize else { _ -> buttonSize },
+        containerSize = containerSize,
         containerColor = ToggleFloatingActionButtonDefaults.containerColor(colors.container, scheme.primary),
     ) {
         val progress = checkedProgress.coerceIn(0f, 1f)
@@ -175,7 +169,6 @@ internal fun FloatingActionButtonMenuScope.HoshiFabMenuItem(
     @StringRes label: Int,
     image: ImageVector,
     expanded: Boolean,
-    compactHeight: Dp? = null,
     onClick: () -> Unit,
 ) {
     val colors = hoshiFabMenuColors()
@@ -193,38 +186,34 @@ internal fun FloatingActionButtonMenuScope.HoshiFabMenuItem(
             alpha = 0.24f * shadowVisibility.value
         }
     }
-    val labelStyle = MaterialTheme.typography.titleMedium.copy(lineHeight = 22.sp)
-    val itemSize = if (compactHeight == null) Modifier else {
-        // Allow a wrapped label to take two lines at the user's font scale.
-        val twoLines = with(LocalDensity.current) { labelStyle.lineHeight.toDp() * 2 }
-        Modifier.heightIn(max = maxOf(compactHeight, twoLines))
-    }
     FloatingActionButtonMenuItem(
-        text = {
-            Text(
-                stringResource(label),
-                modifier = if (compactHeight == null) Modifier else Modifier.useCompactMenuInset(atStart = false),
-                style = if (compactHeight == null) LocalTextStyle.current else labelStyle,
-            )
-        },
-        icon = {
-            val iconSize = if (compactHeight == null) Modifier else Modifier.useCompactMenuInset(atStart = true).size(26.dp)
-            Icon(image, contentDescription = null, modifier = iconSize)
-        },
+        text = { Text(stringResource(label)) },
+        icon = { Icon(image, contentDescription = null) },
         onClick = onClick,
-        modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp).then(itemSize).then(decoration),
+        modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp).then(decoration),
         containerColor = colors.container,
         contentColor = colors.content,
     )
 }
 
-// Material fixes both horizontal insets at 24 dp. Let each content slot use 8 dp
-// of its adjacent inset, retaining the item's native touch surface and expand animation.
-private fun Modifier.useCompactMenuInset(atStart: Boolean): Modifier = layout { measurable, constraints ->
-    val inset = 8.dp.roundToPx()
-    val child = measurable.measure(constraints.offset(horizontal = inset))
-    val width = constraints.constrainWidth((child.width - inset).coerceAtLeast(0))
-    layout(width, child.height) {
-        child.placeRelative(if (atStart) width - child.width else 0, 0)
-    }
+@Composable
+internal fun HoshiSmallExtendedFab(
+    @StringRes label: Int,
+    image: ImageVector,
+    onClick: () -> Unit,
+) {
+    val colors = hoshiFabMenuColors()
+    val shape = FloatingActionButtonDefaults.smallExtendedFabShape
+    SmallExtendedFloatingActionButton(
+        text = { Text(stringResource(label)) },
+        icon = { Icon(image, contentDescription = null) },
+        onClick = onClick,
+        modifier = colors.border?.let { Modifier.border(it, shape) } ?: Modifier,
+        shape = shape,
+        containerColor = colors.container,
+        contentColor = colors.content,
+        elevation = if (colors.border == null) FloatingActionButtonDefaults.elevation() else {
+            FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp)
+        },
+    )
 }

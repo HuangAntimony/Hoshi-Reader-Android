@@ -2442,7 +2442,8 @@ fun ReaderWebView(
         )
         val scrubOrigin = readerPosition.displayedPosition
         val scrubRestoreEpoch = stateHolder.webViewRestoreEpoch
-        if (chromeVisibility.showBottomChrome) ReaderBottomChrome(
+        ReaderBottomChrome(
+            visible = chromeVisibility.showBottomChrome,
             state = chromeState,
             settings = effectiveSettings,
             layout = chromeLayout,

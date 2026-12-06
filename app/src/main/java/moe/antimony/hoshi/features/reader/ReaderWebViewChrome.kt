@@ -1,5 +1,8 @@
 package moe.antimony.hoshi.features.reader
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,8 +26,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
@@ -39,8 +44,8 @@ import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.animateFloatingActionButton
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Icon
@@ -75,9 +80,9 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.ceil
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.HoshiFabAction
-import moe.antimony.hoshi.ui.HoshiFabMenuItem
 import moe.antimony.hoshi.ui.HoshiFabMenuToggle
 import moe.antimony.hoshi.ui.HoshiInkMotion
+import moe.antimony.hoshi.ui.HoshiSmallExtendedFab
 
 @Composable
 internal fun ReaderTopInfo(
@@ -458,6 +463,7 @@ internal fun BoxScope.ReaderBottomChrome(
     onTts: (() -> Unit)? = null,
     metrics: ReaderBottomChromeMetrics,
     modifier: Modifier = Modifier,
+    visible: Boolean = true,
     scrubber: (@Composable (trackOffset: Dp, inputEnabled: Boolean) -> Unit)? = null,
 ) {
     val bubbleMetrics = readerInfoBubbleMetrics()
@@ -467,7 +473,10 @@ internal fun BoxScope.ReaderBottomChrome(
     val fabScheme = rememberReaderFabColorScheme(settings)
     val bottomChromeHeight =
         8.dp + controlsHeight + metrics.bottomPaddingDp.dp + metrics.bottomSafeAreaDp.dp
-    if (menuExpanded) {
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
+    val showFabs = visible && (settings.eInkMode || entered)
+    if (visible && menuExpanded) {
         Box(
             modifier = Modifier
                 .align(Alignment.Center)
@@ -491,7 +500,7 @@ internal fun BoxScope.ReaderBottomChrome(
                 .height(controlsHeight)
                 .fillMaxWidth(),
         ) {
-            if (layout.bottomCenterLineCount > 0 && scrubber == null) {
+            if (visible && layout.bottomCenterLineCount > 0 && scrubber == null) {
                 ReaderChromeInfoSurface(
                     colors = colors,
                     eInkMode = settings.eInkMode,
@@ -506,7 +515,7 @@ internal fun BoxScope.ReaderBottomChrome(
                     )
                 }
             }
-            if (scrubber != null) {
+            if (visible && scrubber != null) {
                 Box(
                     modifier = Modifier.fillMaxSize().padding(horizontal = (metrics.buttonSizeDp + 8).dp),
                     contentAlignment = Alignment.BottomCenter,
@@ -518,29 +527,32 @@ internal fun BoxScope.ReaderBottomChrome(
                     scrubber(trackOffset, !menuExpanded)
                 }
             }
-            if (settings.showReaderBackButton) {
+            ReaderFabVisibility(
+                visible = showFabs && settings.showReaderBackButton,
+                eInkMode = settings.eInkMode,
+                alignment = Alignment.BottomStart,
+                modifier = Modifier.align(Alignment.BottomStart),
+            ) {
                 MaterialTheme(colorScheme = fabScheme) {
                     HoshiFabAction(
                         label = R.string.action_back,
                         image = Icons.AutoMirrored.Rounded.ArrowBack,
-                        modifier = Modifier.align(Alignment.BottomStart).size(buttonSize),
-                        onClick = onClose,
+                        modifier = Modifier.size(buttonSize),
+                        onClick = { if (showFabs && settings.showReaderBackButton) onClose() },
                     )
                 }
             }
         }
     }
-    // Material's FAB menu already supplies 16 dp at its trailing and bottom edges.
-    val materialInset = 16.dp
     ReaderFabMenu(
         colorScheme = fabScheme,
-        expanded = menuExpanded, onToggle = onMenu, eInkMode = settings.eInkMode,
-        buttonSize = buttonSize, controlsHeight = controlsHeight,
+        visible = showFabs, expanded = showFabs && menuExpanded, onToggle = onMenu, eInkMode = settings.eInkMode,
+        bottomRowClearance = controlsHeight - buttonSize,
         onGoTo = onGoTo, onDisplaySettings = onDisplaySettings, onReadingSettings = onReadingSettings,
         onStatistics = onStatistics, onSasayaki = onSasayaki, onTts = onTts,
         modifier = Modifier.align(Alignment.BottomEnd).statusBarsPadding().padding(
-            end = (metrics.horizontalPaddingDp.dp - materialInset).coerceAtLeast(0.dp),
-            bottom = ((metrics.bottomSafeAreaDp + metrics.bottomPaddingDp).dp - materialInset).coerceAtLeast(0.dp),
+            end = metrics.horizontalPaddingDp.dp,
+            bottom = (metrics.bottomSafeAreaDp + metrics.bottomPaddingDp).dp,
         ),
     )
 }
@@ -720,13 +732,40 @@ private fun ReaderBottomSafePlaybackButton(
 }
 
 @Composable
+private fun ReaderFabVisibility(
+    visible: Boolean,
+    eInkMode: Boolean,
+    alignment: Alignment,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    if (eInkMode) {
+        if (visible) Box(modifier) { content() }
+    } else {
+        val motion = MotionScheme.expressive()
+        var hasSize by remember { mutableStateOf(false) }
+        Box(
+            modifier.onSizeChanged { hasSize = it.width > 0 }.animateFloatingActionButton(
+                visible = visible,
+                alignment = alignment,
+                scaleAnimationSpec = motion.fastSpatialSpec(),
+                alphaAnimationSpec = motion.fastEffectsSpec(),
+            ),
+        ) {
+            // Material measures the FAB at zero when its exit finishes.
+            if (visible || hasSize) content()
+        }
+    }
+}
+
+@Composable
 private fun ReaderFabMenu(
     colorScheme: ColorScheme,
+    visible: Boolean,
     expanded: Boolean,
     onToggle: () -> Unit,
     eInkMode: Boolean,
-    buttonSize: Dp,
-    controlsHeight: Dp,
+    bottomRowClearance: Dp,
     onGoTo: () -> Unit,
     onDisplaySettings: () -> Unit,
     onReadingSettings: () -> Unit,
@@ -740,29 +779,44 @@ private fun ReaderFabMenu(
         motionScheme = if (eInkMode) HoshiInkMotion else MotionScheme.expressive(),
         typography = MaterialTheme.typography,
     ) {
-        FloatingActionButtonMenu(
-            expanded = expanded,
-            modifier = modifier,
-            button = {
-                // Reserve the height of the center labels above the toggle, keeping its bottom fixed.
-                Box(Modifier.padding(top = (controlsHeight - buttonSize).coerceAtLeast(0.dp))) {
-                    HoshiFabMenuToggle(expanded, R.string.reader_menu, Icons.Rounded.MoreHoriz, buttonSize = buttonSize, onClick = onToggle)
+        Column(modifier = modifier, horizontalAlignment = Alignment.End) {
+            AnimatedVisibility(
+                visible = expanded,
+                modifier = Modifier.weight(1f, fill = false),
+                enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+                exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+            ) {
+                // Keep the standard close-button gap unless enlarged progress text needs more room.
+                val toggleGap = maxOf(8.dp, bottomRowClearance)
+                val scroll = rememberScrollState()
+                // Reserve the gap outside a scrolling list. A fitting list can draw its shadow into it.
+                val viewportGap = if (scroll.maxValue > 0) toggleGap else 0.dp
+                Column(
+                    modifier = Modifier.padding(bottom = viewportGap).verticalScroll(scroll)
+                        .padding(top = 8.dp, bottom = toggleGap - viewportGap),
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    readerBottomMenuVisualOrder(
+                        showStatistics = onStatistics != null, showSasayaki = onSasayaki != null, showTts = onTts != null,
+                    ).forEach { destination ->
+                        val (label, action) = when (destination) {
+                            ReaderMenuDestination.Display -> R.string.settings_display to onDisplaySettings
+                            ReaderMenuDestination.ReadingSettings -> R.string.settings_appearance to onReadingSettings
+                            ReaderMenuDestination.GoTo -> R.string.reader_go_to to onGoTo
+                            ReaderMenuDestination.Statistics -> R.string.reader_statistics to onStatistics
+                            ReaderMenuDestination.Sasayaki -> R.string.sasayaki_title to onSasayaki
+                            ReaderMenuDestination.Tts -> R.string.tts_title to onTts
+                        }
+                        if (action != null) {
+                            HoshiSmallExtendedFab(label, readerBottomMenuIcon(destination), onClick = action)
+                        }
+                    }
                 }
-            },
-        ) {
-            readerBottomMenuVisualOrder(
-                showStatistics = onStatistics != null, showSasayaki = onSasayaki != null, showTts = onTts != null,
-            ).forEach { destination ->
-                val (label, action) = when (destination) {
-                    ReaderMenuDestination.Display -> R.string.settings_display to onDisplaySettings
-                    ReaderMenuDestination.ReadingSettings -> R.string.settings_appearance to onReadingSettings
-                    ReaderMenuDestination.GoTo -> R.string.reader_go_to to onGoTo
-                    ReaderMenuDestination.Statistics -> R.string.reader_statistics to onStatistics
-                    ReaderMenuDestination.Sasayaki -> R.string.sasayaki_title to onSasayaki
-                    ReaderMenuDestination.Tts -> R.string.tts_title to onTts
-                }
-                if (action != null) {
-                    HoshiFabMenuItem(label, readerBottomMenuIcon(destination), expanded, compactHeight = buttonSize, onClick = action)
+            }
+            ReaderFabVisibility(visible, eInkMode, Alignment.BottomEnd) {
+                HoshiFabMenuToggle(expanded, R.string.reader_menu, Icons.Rounded.MoreHoriz) {
+                    if (visible) onToggle()
                 }
             }
         }

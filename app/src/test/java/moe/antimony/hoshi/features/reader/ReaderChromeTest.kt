@@ -618,10 +618,10 @@ class ReaderChromeTest {
     }
 
     @Test
-    fun bottomChromeUsesCompactOverlayControlsWithoutContentInset() {
+    fun bottomChromeUsesStandardFabsWithoutContentInset() {
         val metrics = readerBottomChromeMetrics()
 
-        assertEquals(44, metrics.buttonSizeDp)
+        assertEquals(56, metrics.buttonSizeDp)
         assertEquals(28, metrics.primaryIconSizeDp)
         assertEquals(28, metrics.secondaryIconSizeDp)
         assertEquals(8, metrics.trailingButtonSpacingDp)

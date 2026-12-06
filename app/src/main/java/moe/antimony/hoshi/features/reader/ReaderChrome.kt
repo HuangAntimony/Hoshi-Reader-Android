@@ -562,7 +562,7 @@ private fun ReaderStatisticsChromeState.readingTimeText(): String {
     return "$hours:${minutes.toString().padStart(2, '0')}"
 }
 
-private const val ReaderBottomChromeButtonSizeDp = 44
+private const val ReaderBottomChromeButtonSizeDp = 56
 private const val ReaderMenuButtonGapDp = 8
 private const val ReaderWebViewTopPaddingDp = 4
 private const val ReaderFocusTopOverlayPaddingDp = 0
