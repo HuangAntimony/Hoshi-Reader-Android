@@ -666,8 +666,9 @@ and copying an asset snapshot creates independent template caches.
   While ordinary chrome is visible outside E-ink mode, the WebView softens the
   edges covered by the top and bottom controls. Compose derives those depths
   from the chrome layout and stable system insets. The backdrop blends blurred
-  text into the reader's background color and fades from both screen edges
-  toward unobscured text in the center.
+  text into the reader's background color. Both outer edges start in the
+  background color, which fades over blurred text before the blur fades into
+  the clear center.
   Document setup and same-document restores stage the backdrop before the
   first visible frame. When leaving focus mode on a visible page, Compose
   presents ordinary chrome after WebView reports the backdrop ready to draw.
