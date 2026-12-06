@@ -41,7 +41,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -1227,7 +1226,7 @@ private fun SliderRow(
             Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             Text(value, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         }
-        Slider(
+        AppearanceSlider(
             value = sliderValue.coerceIn(valueRange.start, valueRange.endInclusive),
             onValueChange = onValueChange,
             valueRange = valueRange,
@@ -1275,7 +1274,7 @@ private fun IntegerSliderRow(
             ) {
                 Icon(Icons.Rounded.Remove, stringResource(R.string.action_decrease))
             }
-            Slider(
+            AppearanceSlider(
                 value = shown.coerceIn(range).toFloat(),
                 onValueChange = { dragValue = it.roundToInt() },
                 onValueChangeFinished = {

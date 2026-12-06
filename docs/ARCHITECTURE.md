@@ -693,7 +693,8 @@ and copying an asset snapshot creates independent template caches.
   Contents, Appearance, Sasayaki and TTS share `ReaderSheetTabs`. A tab switch
   scrolls the strip only as far as needed to reveal the selected label.
   Appearance uses one pager for tab taps and horizontal swipes in both hosts.
-  Each page owns its vertical list position.
+  Each page owns its vertical list position. `AppearanceSlider` leaves track drags to the pager
+  and list while Material handles drags starting at the thumb.
   `ReaderAudioPlayer.kt` arranges the player and settings side by side in wide windows.
   The sheet window allows the moving sheet and reader to draw behind the system
   navigation bar and forwards page and volume keys to the active reader handler.
