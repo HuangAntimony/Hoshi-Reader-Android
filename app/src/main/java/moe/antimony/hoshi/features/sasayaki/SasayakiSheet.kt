@@ -6,22 +6,18 @@ import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
@@ -31,13 +27,9 @@ import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -55,15 +47,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -82,7 +68,6 @@ import moe.antimony.hoshi.epub.SasayakiMatchData
 import moe.antimony.hoshi.epub.SasayakiPlaybackData
 import moe.antimony.hoshi.epub.SasayakiVolumeGainRange
 import moe.antimony.hoshi.features.reader.ReaderAudioPanelLayout
-import moe.antimony.hoshi.features.reader.ReaderAudioPlayButtonSize
 import moe.antimony.hoshi.features.reader.ReaderAudioPlayerCard
 import moe.antimony.hoshi.features.reader.ReaderAudioSettingsGroup
 import moe.antimony.hoshi.features.reader.ReaderChapterListRow
@@ -106,7 +91,6 @@ import moe.antimony.hoshi.ui.HoshiBlockingProgressOverlay
 import moe.antimony.hoshi.ui.HoshiButton as Button
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.rememberInitiallyCenteredLazyListState
-import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
@@ -116,9 +100,6 @@ internal const val SasayakiSpeedSliderSteps = 49
 internal const val SasayakiAudiobookCoverWidthDp = 68
 internal const val SasayakiAudiobookCoverHeightDp = 68
 internal val SasayakiSheetTabRole = Role.Tab
-
-// The SystemUI media timeline pairs these dimensions with a 48dp play button.
-private val AudiobookTimelineScale = ReaderAudioPlayButtonSize / 48.dp
 
 @Composable
 internal fun SasayakiSheet(
@@ -440,22 +421,10 @@ private fun SasayakiPlaybackProgress(
 
     if (!isScrubbing) sliderState.value = currentTime.toFloat()
 
-    val ink = LocalHoshiEInkMode.current
-    val trackColor = LocalContentColor.current
-    val interactions = remember { MutableInteractionSource() }
-    val colors = SliderDefaults.colors(
-        thumbColor = trackColor,
-        activeTrackColor = trackColor,
-        inactiveTrackColor = if (ink) Color.Transparent else MaterialTheme.colorScheme.surface,
-    )
-    Slider(
+    SasayakiTimelineSlider(
         state = sliderState,
-        modifier = if (ink) Modifier.drawBehind {
-            // The unplayed portion remains a thin solid line on monochrome displays.
-            drawLine(trackColor, Offset(0f, center.y), Offset(size.width, center.y), strokeWidth = 1.dp.toPx())
-        } else Modifier,
         enabled = canSeek,
-        interactionSource = interactions,
+        showWave = canSeek && player.isPlaying && !sliderState.isDragging && !isScrubbing,
         onValueChange = { value ->
             isScrubbing = true
             sliderState.value = value
@@ -463,28 +432,6 @@ private fun SasayakiPlaybackProgress(
         onValueChangeFinished = {
             if (canSeek) player.seekTo(sliderState.value.toDouble())
             isScrubbing = false
-        },
-        colors = colors,
-        thumb = {
-            if (ink) {
-                SliderDefaults.Thumb(interactionSource = interactions, colors = colors, enabled = canSeek)
-            } else {
-                Spacer(
-                    Modifier.size(width = 4.dp * AudiobookTimelineScale, height = 16.dp * AudiobookTimelineScale)
-                        .background(if (canSeek) trackColor else Color.Transparent, CircleShape),
-                )
-            }
-        },
-        track = { state ->
-            if (ink) {
-                SliderDefaults.Track(sliderState = state, colors = colors, enabled = canSeek)
-            } else {
-                SasayakiWaveTrack(
-                    state = state,
-                    color = if (canSeek) trackColor else colors.disabledActiveTrackColor,
-                    moving = canSeek && player.isPlaying && !state.isDragging && !isScrubbing,
-                )
-            }
         },
     )
     Row(
@@ -498,25 +445,6 @@ private fun SasayakiPlaybackProgress(
         )
         Text(text = formatDuration(duration), style = MaterialTheme.typography.labelLarge)
     }
-}
-
-@Composable
-private fun SasayakiWaveTrack(state: SliderState, color: Color, moving: Boolean) {
-    val strokeWidth = with(LocalDensity.current) { (2.dp * AudiobookTimelineScale).toPx() }
-    val stroke = remember(strokeWidth) { Stroke(width = strokeWidth, cap = StrokeCap.Round) }
-    LinearWavyProgressIndicator(
-        progress = { state.coercedValueAsFraction },
-        modifier = Modifier.fillMaxWidth().height(5.dp * AudiobookTimelineScale),
-        color = color,
-        trackColor = color.copy(alpha = color.alpha * 0.3f),
-        stroke = stroke,
-        trackStroke = stroke,
-        gapSize = 0.dp,
-        stopSize = 0.dp,
-        amplitude = { if (moving) 1f else 0f },
-        wavelength = 20.dp * AudiobookTimelineScale,
-        waveSpeed = if (moving) 8.dp * AudiobookTimelineScale else 0.dp,
-    )
 }
 
 @Composable
