@@ -39,7 +39,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -2098,12 +2100,10 @@ fun ReaderWebView(
     val reserveSasayakiTopToggle = remember(bookRoot, sasayakiSettings) {
         readerShouldReserveSasayakiTopToggle(bookRoot, sasayakiSettings)
     }
-    val topProgressContentInset = readerTopProgressContentInsetDp(
-        effectiveSettings,
-        readerTopSafeProgressText(chromeState, effectiveSettings, false, progressDisplay).isNotBlank(),
-        stableStatusBarPadding,
-        topCutoutPadding,
-    )
+    val topProgressContentInset =
+        if (readerTopSafeProgressText(chromeState, effectiveSettings, false, progressDisplay).isNotBlank()) {
+            readerTopProgressContentInsetDp(safeTopProgressPadding)
+        } else 0
     val contentChromeInsets = readerContentChromeInsets(
         state = chromeState,
         settings = effectiveSettings,
@@ -2140,6 +2140,27 @@ fun ReaderWebView(
                 stableStatusBarInsetDp = stableStatusBarPaddingDp,
             ),
     )
+    var topChromeHeightPx by remember { mutableIntStateOf(0) }
+    var bottomChromeHeightPx by remember { mutableIntStateOf(0) }
+    val showChromeBackdrop = chromeVisibility.showBottomChrome && !isFullscreenImageVisible && !effectiveSettings.eInkMode
+    val showTopBackdrop = showChromeBackdrop && topInfoVisibility.showTitleAndProgress &&
+        (effectiveSettings.showTitle || (effectiveSettings.showProgressTop &&
+            chromeState.progressText(effectiveSettings, progressDisplay).isNotBlank()))
+    val topBackdropDepth = with(LocalDensity.current) {
+        if (showTopBackdrop) (topChromeHeightPx.toDp() - contentChromeInsets.topDp.dp).value.roundToInt().coerceAtLeast(0)
+        else 0
+    }
+    val bottomBackdropDepth = with(LocalDensity.current) {
+        if (showChromeBackdrop) (bottomChromeHeightPx.toDp() - contentChromeInsets.bottomDp.dp).value.roundToInt().coerceAtLeast(0)
+        else 0
+    }
+    val backdropRestoreEpoch = stateHolder.webViewRestoreEpoch
+    val readerRestoring = stateHolder.isWebViewRestoring
+    LaunchedEffect(webView, backdropRestoreEpoch, readerRestoring, topBackdropDepth, bottomBackdropDepth) {
+        if (!readerRestoring) {
+            webView?.evaluateJavascript(ReaderPaginationScripts.chromeBackdropInvocation(topBackdropDepth, bottomBackdropDepth), null)
+        }
+    }
     val restoreLoadingPresentation = readerRestoreLoadingPresentation(stateHolder.isWebViewRestoring)
     Box(
         modifier = modifier
@@ -2367,6 +2388,7 @@ fun ReaderWebView(
             safeProgressOffset = safeTopProgressPadding - topInfoPadding,
             modifier = Modifier
                 .align(Alignment.TopCenter)
+                .onSizeChanged { topChromeHeightPx = it.height }
                 .padding(top = topInfoPadding)
                 .padding(horizontal = 15.dp),
         )
@@ -2421,9 +2443,9 @@ fun ReaderWebView(
                 null
             },
             metrics = bottomChromeMetrics,
-            modifier = Modifier.align(Alignment.BottomCenter),
+            modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { bottomChromeHeightPx = it.height },
             scrubber = if (scrubIndex.totalCharacters > 0 && !isFullscreenImageVisible) {
-                {
+                { trackOffset ->
                     ReaderScrubber(
                         index = scrubIndex,
                         origin = scrubOrigin,
@@ -2435,6 +2457,7 @@ fun ReaderWebView(
                         colors = readerChromeColors(effectiveSettings, systemDarkTheme),
                         enabled = stateHolder.canAcceptReaderNavigationInput() && !bookDeleted && !applyingBookmark,
                         onInput = pageMeasurementScheduler::onForegroundActivity,
+                        trackOffset = trackOffset,
                         onJump = { target ->
                             if (stateHolder.canAcceptReaderNavigationInput() && !stateHolder.focusMode &&
                                 !bookDeleted && !applyingBookmark && scrubRestoreEpoch == stateHolder.webViewRestoreEpoch &&

@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -34,6 +36,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -123,6 +126,7 @@ internal fun ReaderScrubber(
     enabled: Boolean,
     onInput: () -> Unit,
     onJump: (ReaderChapterPosition) -> Unit,
+    trackOffset: Dp = 0.dp,
 ) {
     if (index.totalCharacters <= 0) return
     val vertical = settings.verticalWriting
@@ -130,16 +134,17 @@ internal fun ReaderScrubber(
     val preview = previewCharacter?.let { index.previewAt(it, settings, progressDisplay, pageCounts) }
     val currentOnInput by rememberUpdatedState(onInput)
     val currentOnJump by rememberUpdatedState(onJump)
-    BoxWithConstraints(Modifier.fillMaxWidth().height(ReaderScrubberTouchHeight), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val restingWidth = minOf(maxWidth, 180.dp)
         val expandedWidth = minOf(maxWidth, 480.dp)
         val expandedWidthPx = with(LocalDensity.current) { expandedWidth.toPx() }
         val trackWidth = if (preview != null) expandedWidth else restingWidth
-        val trackHeight = if (preview != null) 12.dp else 6.dp
+        val trackHeight = if (preview != null) 8.dp else 5.dp
         val fill = (previewCharacter ?: originCharacter).toFloat() / index.totalCharacters
         val color = Color(colors.infoText)
         Box(
-            Modifier.width(trackWidth).height(trackHeight).clip(CircleShape).background(color.copy(alpha = 0.25f)),
+            Modifier.offset(y = trackOffset).width(trackWidth).height(trackHeight)
+                .clip(CircleShape).background(color.copy(alpha = 0.25f)),
             contentAlignment = if (vertical) AbsoluteAlignment.CenterRight else AbsoluteAlignment.CenterLeft,
         ) {
             Box(Modifier.fillMaxWidth(fill.coerceIn(0f, 1f)).fillMaxHeight().background(color))

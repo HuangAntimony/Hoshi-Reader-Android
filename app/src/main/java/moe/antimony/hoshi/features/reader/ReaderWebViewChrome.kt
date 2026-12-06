@@ -393,26 +393,11 @@ internal fun readerTopSafeProgressPadding(
 }
 
 @Composable
-internal fun readerTopProgressContentInsetDp(
-    settings: ReaderSettings,
-    progressVisible: Boolean,
-    stableStatusBarPadding: Dp,
-    topCutoutPadding: Dp,
-): Int {
-    if (!progressVisible) return 0
-    val typography = MaterialTheme.typography
-    val density = LocalDensity.current
-    val progressLineHeight = with(density) { typography.labelMedium.lineHeight.toDp() }
-    val safeSystemPadding = maxOf(stableStatusBarPadding, topCutoutPadding)
-    val focusBottom = readerTopSafeProgressPadding(
-        readerTopChromeMetrics(settings.topSafeAreaDp), stableStatusBarPadding, topCutoutPadding,
-    ) + progressLineHeight + 4.dp
-    val normalBottom = if (stableStatusBarPadding > 0.dp) {
-        val titleHeight = if (settings.showTitle) with(density) { typography.labelLarge.lineHeight.toDp() } else 0.dp
-        maxOf(safeSystemPadding, settings.topSafeAreaDp.coerceReaderTopSafeAreaDp().dp) +
-            progressLineHeight + titleHeight + (readerInfoBubbleMetrics().verticalPaddingDp * 2 + 4).dp
-    } else 0.dp
-    return ceil(maxOf(focusBottom, normalBottom).value).toInt()
+internal fun readerTopProgressContentInsetDp(progressTop: Dp): Int {
+    val lineHeight = MaterialTheme.typography.labelMedium.lineHeight
+    val lineHeightDp = with(LocalDensity.current) { lineHeight.toDp() }
+    // The ordinary title bubble is an overlay. Reserve space for the focus label.
+    return ceil((progressTop + lineHeightDp + 4.dp).value).toInt()
 }
 
 @Composable
@@ -447,21 +432,20 @@ internal fun BoxScope.ReaderBottomChrome(
     onTts: (() -> Unit)? = null,
     metrics: ReaderBottomChromeMetrics,
     modifier: Modifier = Modifier,
-    scrubber: (@Composable () -> Unit)? = null,
+    scrubber: (@Composable (Dp) -> Unit)? = null,
 ) {
     val bubbleMetrics = readerInfoBubbleMetrics()
     val progressLineHeight = with(LocalDensity.current) {
         MaterialTheme.typography.labelMedium.lineHeight.toDp()
     }
-    val controlsHeight = maxOf(
-        metrics.buttonSizeDp.dp,
-        progressLineHeight * layout.bottomCenterLineCount +
-            bubbleMetrics.verticalPaddingDp.dp * 2 +
-            2.dp,
-    )
-    val scrubberHeight = if (scrubber == null) 0.dp else ReaderScrubberTouchHeight
+    val showScrubber = scrubber != null && !menuExpanded
+    val infoHeight = progressLineHeight * layout.bottomCenterLineCount
+    val centerHeight = if (scrubber != null) {
+        maxOf(ReaderScrubberTouchHeight, infoHeight + if (layout.bottomCenterLineCount > 0) 20.dp else 0.dp)
+    } else infoHeight + bubbleMetrics.verticalPaddingDp.dp * 2 + 2.dp
+    val controlsHeight = maxOf(metrics.buttonSizeDp.dp, centerHeight)
     val bottomChromeHeight =
-        8.dp + scrubberHeight + controlsHeight + metrics.bottomPaddingDp.dp + metrics.bottomSafeAreaDp.dp
+        8.dp + controlsHeight + metrics.bottomPaddingDp.dp + metrics.bottomSafeAreaDp.dp
     if (menuExpanded) {
         Box(
             modifier = Modifier
@@ -495,11 +479,11 @@ internal fun BoxScope.ReaderBottomChrome(
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 8.dp + scrubberHeight)
+                .padding(top = 8.dp)
                 .height(controlsHeight)
                 .fillMaxWidth(),
         ) {
-            if (layout.bottomCenterLineCount > 0) {
+            if (layout.bottomCenterLineCount > 0 && !showScrubber) {
                 Surface(
                     modifier = Modifier
                         .align(Alignment.Center)
@@ -522,33 +506,25 @@ internal fun BoxScope.ReaderBottomChrome(
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
                 ) {
-                    Column(
+                    ReaderBottomInfoText(
+                        state, settings, layout, progressDisplay, colors,
                         modifier = Modifier.padding(
                             horizontal = bubbleMetrics.horizontalPaddingDp.dp,
                             vertical = bubbleMetrics.verticalPaddingDp.dp,
                         ),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        if (layout.showStatisticsInBottomBar) {
-                            Text(
-                                text = state.statisticsText(settings, progressDisplay),
-                                color = Color(colors.infoText),
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                            )
-                        }
-                        if (layout.showProgressInBottomBar) {
-                            Text(
-                                text = state.progressText(settings, progressDisplay),
-                                color = Color(colors.infoText),
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 2,
-                                softWrap = false,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
+                    )
+                }
+            }
+            if (showScrubber) {
+                Box(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = (metrics.buttonSizeDp + 8).dp),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    if (layout.bottomCenterLineCount > 0) {
+                        ReaderBottomInfoText(state, settings, layout, progressDisplay, colors)
                     }
+                    val trackOffset = if (infoHeight > 0.dp) controlsHeight / 2 - infoHeight - 8.dp else 0.dp
+                    scrubber(trackOffset)
                 }
             }
             Row(
@@ -578,7 +554,38 @@ internal fun BoxScope.ReaderBottomChrome(
                 }
             }
         }
-        if (scrubber != null && !menuExpanded) scrubber()
+    }
+}
+
+@Composable
+private fun ReaderBottomInfoText(
+    state: ReaderChromeState,
+    settings: ReaderSettings,
+    layout: ReaderChromeLayout,
+    progressDisplay: ReaderProgressDisplay,
+    colors: ReaderChromeColors,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        if (layout.showStatisticsInBottomBar) {
+            Text(
+                text = state.statisticsText(settings, progressDisplay),
+                color = Color(colors.infoText),
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+            )
+        }
+        if (layout.showProgressInBottomBar) {
+            Text(
+                text = state.progressText(settings, progressDisplay),
+                color = Color(colors.infoText),
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 2,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 

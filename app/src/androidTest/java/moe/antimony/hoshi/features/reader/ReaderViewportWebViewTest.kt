@@ -31,6 +31,64 @@ class ReaderViewportWebViewTest {
     @get:Rule val composeRule = createComposeRule()
 
     @Test
+    fun chromeBackdropSoftensOnlyCoveredContentAndPassesTouchesThrough() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val assets = ReaderWebAssets.load(instrumentation.targetContext)
+        lateinit var webView: WebView
+        composeRule.setContent {
+            AndroidView(modifier = Modifier.fillMaxSize(), factory = { context ->
+                WebView(context).also { webView = it; it.settings.javaScriptEnabled = true }
+            })
+        }
+        composeRule.waitForIdle()
+        val loaded = CountDownLatch(1)
+        val location = IntArray(2)
+        try {
+            instrumentation.runOnMainSync {
+                webView.getLocationOnScreen(location)
+                val styles = ReaderContentStyles.styleTag(ReaderSettings(), readerCssTemplate = assets.readerCss)
+                webView.webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView, url: String) { loaded.countDown() }
+                }
+                webView.loadDataWithBaseURL(null, """
+                    <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+                    $styles
+                    <div id="pattern" style="position:fixed;inset:0;background:repeating-linear-gradient(90deg,black 0 4px,white 4px 8px)"></div>
+                """.trimIndent(), "text/html", "utf-8", null)
+            }
+            assertTrue(loaded.await(10, TimeUnit.SECONDS))
+            val screenWidth = evaluate(webView, "innerWidth").toDouble()
+            val screenHeight = evaluate(webView, "innerHeight").toDouble()
+            val scale = webView.width / screenWidth
+            fun contrasts(): List<Int> {
+                val screenshot = instrumentation.uiAutomation.takeScreenshot()
+                try {
+                    return listOf(16.0, screenHeight / 2, screenHeight - 16).map { y ->
+                        fun intensity(x: Int): Int = Color.red(screenshot.getPixel(
+                            location[0] + (x * scale).toInt(), location[1] + (y * scale).toInt(),
+                        ))
+                        abs(intensity(42) - intensity(46))
+                    }
+                } finally {
+                    screenshot.recycle()
+                }
+            }
+            composeRule.waitUntil(8_000) { contrasts().all { it > 220 } }
+            evaluate(webView, ReaderPaginationScripts.chromeBackdropInvocation(topDepth = 32, bottomDepth = 48))
+            composeRule.waitUntil(8_000) { contrasts().let { it[0] < 85 && it[1] > 220 && it[2] < 85 } }
+            assertEquals("\"pattern\"", evaluate(webView, "document.elementFromPoint(42,16).id"))
+            assertEquals(screenHeight, evaluate(webView, "innerHeight").toDouble(), 0.0)
+            evaluate(webView, ReaderPaginationScripts.chromeBackdropInvocation(topDepth = 0, bottomDepth = 0))
+            composeRule.waitUntil(8_000) { contrasts().all { it > 220 } }
+        } finally {
+            instrumentation.runOnMainSync {
+                (webView.parent as? ViewGroup)?.removeView(webView)
+                webView.destroy()
+            }
+        }
+    }
+
+    @Test
     fun publisherRootLimitsDoNotShrinkReaderViewport() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val assets = ReaderWebAssets.load(instrumentation.targetContext)

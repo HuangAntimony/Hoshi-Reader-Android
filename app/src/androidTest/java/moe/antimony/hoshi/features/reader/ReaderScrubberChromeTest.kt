@@ -12,13 +12,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.EpubBook
 import moe.antimony.hoshi.epub.EpubBookParser
 import org.junit.Assert.assertEquals
@@ -57,10 +60,11 @@ class ReaderScrubberChromeTest {
                     menuExpanded = false, onDismissMenu = {}, onGoTo = {}, onDisplaySettings = {},
                     onReadingSettings = {}, onStatistics = null, onSasayaki = null,
                     metrics = readerBottomChromeMetrics(), modifier = Modifier.align(Alignment.BottomCenter),
-                    scrubber = {
+                    scrubber = { trackOffset ->
                         ReaderScrubber(
                             index, position, character, holder.webViewRestoreEpoch, settings, display,
                             ReaderPageCounts(), colors, holder.canAcceptReaderNavigationInput(), onInput = {},
+                            trackOffset = trackOffset,
                             onJump = { target ->
                                 commits += target
                                 holder.jumpToWithHistory(target)
@@ -72,6 +76,9 @@ class ReaderScrubberChromeTest {
         }
 
         val track = composeRule.onNodeWithTag(ReaderScrubberTrackTag)
+        val menuLabel = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.reader_menu)
+        val menuCenter = composeRule.onNodeWithContentDescription(menuLabel).fetchSemanticsNode().boundsInRoot.center.y
+        assertEquals(menuCenter, track.fetchSemanticsNode().boundsInRoot.center.y, 1f)
         fun dragToNextChapter() {
             track.performTouchInput { down(center) }
             composeRule.waitUntil(5_000) { composeRule.onAllNodesWithText("Opening").fetchSemanticsNodes().size == 1 }
@@ -124,11 +131,11 @@ class ReaderScrubberChromeTest {
         composeRule.setContent {
             val settings = ReaderSettings(showProgressTop = top.value, bottomSafeAreaDp = 40)
             val colors = readerChromeColors(settings, systemDark = false)
-            val topInset = readerTopProgressContentInsetDp(settings, top.value, 24.dp, 30.dp)
-            val insets = readerContentChromeInsets(settings = settings, minimumTopDp = topInset)
             val topOverlay = if (focus.value) 0.dp else 30.dp
             val metrics = readerTopChromeMetrics(settings.topSafeAreaDp)
             val safeProgress = readerTopSafeProgressPadding(metrics, 24.dp, 30.dp)
+            val topInset = if (top.value) readerTopProgressContentInsetDp(safeProgress) else 0
+            val insets = readerContentChromeInsets(settings = settings, minimumTopDp = topInset)
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().padding(top = insets.topDp.dp, bottom = insets.bottomDp.dp).testTag("reader-text"))
                 ReaderTopInfo(
@@ -151,12 +158,15 @@ class ReaderScrubberChromeTest {
         val centeredProgress = composeRule.onNodeWithText(progress)
         composeRule.onAllNodesWithText(progress).assertCountEquals(1)
         val ordinaryBody = body.fetchSemanticsNode().boundsInRoot
-        assertTrue(centeredProgress.fetchSemanticsNode().boundsInRoot.bottom <= ordinaryBody.top)
+        centeredProgress.assertIsDisplayed()
         composeRule.runOnIdle { focus.value = true }
         composeRule.onAllNodesWithText(progress).assertCountEquals(1)
         val focused = centeredProgress.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         assertEquals(ordinaryBody, body.fetchSemanticsNode().boundsInRoot)
         assertTrue(focused.bottom <= ordinaryBody.top)
+        val gap = ordinaryBody.top - focused.bottom
+        assertTrue("Focus progress should leave only a small gap above the text, got ${gap}px",
+            gap <= with(composeRule.density) { 6.dp.toPx() })
         assertTrue(composeRule.onNodeWithText("20").fetchSemanticsNode().boundsInRoot.bottom <= focused.top)
         assertTrue(composeRule.onNodeWithText("90").fetchSemanticsNode().boundsInRoot.bottom <= focused.top)
 
@@ -165,17 +175,17 @@ class ReaderScrubberChromeTest {
         assertTrue(centeredProgress.fetchSemanticsNode().boundsInRoot.top >= body.fetchSemanticsNode().boundsInRoot.bottom)
     }
 
-    @Test fun longAlwaysVisibleTopProgressFitsAboveTheTextOnANarrowWindow() {
+    @Test fun longAlwaysVisibleTopProgressStaysOnOneLineOnANarrowWindow() {
         val settings = ReaderSettings(showChapterProgress = true, topSafeAreaDp = 72)
         val state = ReaderChromeState("Fixture", 123456789, 987654321, 12345678, 87654321,
             backTargetCharacter = 12345678, forwardTargetCharacter = 234567890)
         val focus = mutableStateOf(false)
         val display = ReaderProgressDisplay.characters()
         composeRule.setContent {
-            val minTop = readerTopProgressContentInsetDp(settings, true, 30.dp, 0.dp)
             val topOverlay = if (focus.value) 0.dp else 72.dp
             val metrics = readerTopChromeMetrics(settings.topSafeAreaDp)
             val safeProgress = readerTopSafeProgressPadding(metrics, 30.dp, 0.dp)
+            val minTop = readerTopProgressContentInsetDp(safeProgress)
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().padding(top = minTop.dp).testTag("reader-text"))
                 ReaderTopInfo(
@@ -189,13 +199,14 @@ class ReaderScrubberChromeTest {
             }
         }
         val label = composeRule.onNodeWithText(state.progressText(settings, display))
+        val normal = label.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val body = composeRule.onNodeWithTag("reader-text").fetchSemanticsNode().boundsInRoot
-        for (focused in listOf(false, true)) {
-            composeRule.runOnIdle { focus.value = focused }
-            val progress = label.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-            assertTrue("Top progress bounds of $progress should fit above reader text at ${body.top}",
-                progress.width > 0 && progress.bottom <= body.top)
-        }
+        composeRule.runOnIdle { focus.value = true }
+        val focused = label.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertEquals(normal.height, focused.height, 1f)
+        assertTrue("Top progress bounds of $focused should fit above reader text at ${body.top}",
+            focused.width > 0 && focused.bottom <= body.top)
+        assertEquals(body, composeRule.onNodeWithTag("reader-text").fetchSemanticsNode().boundsInRoot)
     }
 
     private fun generateBook(): EpubBook {
