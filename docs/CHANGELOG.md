@@ -33,7 +33,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Contents opens full screen with a shorter pause for long chapter lists. Other reader panels open at half height, keep their controls in place as you expand them, and can close with a long downward swipe from the top of the content.
 - Open AnkiConnect connection settings directly from **Settings → Anki**.
 - In continuous mode, you can scroll and select text across chapters, and the page stays still when you swipe past either end of the book. ([#110](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/110), [#185](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/185))
-- In Appearance, Audiobook and Text-to-Speech, swipe across a slider track to switch tabs, drag the handle to adjust the value, or tap the track to set it directly. In Appearance, + and − adjust font size and margins one step at a time.
+- Swipe across a settings slider inside a tab to switch tabs, drag its handle to adjust the value, or tap its track to set it directly. The fixed audiobook timeline accepts taps and drags anywhere on its track. In Appearance, + and − adjust font size and margins one step at a time.
 - When you tap a word in the reader, the first dictionary definition appears while the rest of the entry loads, and tapping another word while the popup is open switches to it sooner.
 - Search the whole library from the Books home using your profile’s suggested keyboard language and see matches grouped by shelf in your chosen layout.
 - Get a keyboard language suggestion from your profile when searching inside a book, naming books or shelves, or editing custom pronunciations.

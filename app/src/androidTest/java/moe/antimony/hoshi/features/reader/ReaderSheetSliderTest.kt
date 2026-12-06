@@ -1,12 +1,14 @@
 package moe.antimony.hoshi.features.reader
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -36,11 +38,46 @@ class ReaderSheetSliderTest {
     @Test fun trackSwipeDoesNotChangeValue() = checkGestures(LayoutDirection.Ltr)
     @Test fun mirroredTrackSwipeDoesNotChangeValue() = checkGestures(LayoutDirection.Rtl)
 
-    @Test fun playbackTrackSwipeChangesTabWithoutSeeking() = checkGestures(LayoutDirection.Ltr, fixedPlayer = true)
+    @Test fun fixedPlayerDragsStayOutsideThePager() {
+        val position = mutableFloatStateOf(5f)
+        var seeks = 0
+        val selected = mutableStateOf(Tab.Chapters)
+        compose.setContent {
+            val tabs = Tab.entries
+            val pager = rememberReaderSheetPager(tabs, selected.value) { selected.value = it }
+            ReaderAudioPanelLayout(modifier = Modifier.width(280.dp), player = {
+                Spacer(Modifier.fillMaxWidth().height(32.dp).testTag("header"))
+                ReaderSheetSlider(
+                    value = position.floatValue,
+                    onValueChange = { position.floatValue = it },
+                    onValueChangeFinished = { seeks++ },
+                    valueRange = 0f..10f, steps = 9, colors = SliderDefaults.colors(),
+                    modifier = Modifier.fillMaxWidth().testTag("playback"),
+                )
+            }) {
+                ReaderSheetTabPager(tabs, pager, { it.label }) { Box(Modifier.fillMaxSize()) }
+            }
+        }
+        compose.onNodeWithTag("header").performTouchInput {
+            swipe(Offset(width * .9f, centerY), Offset(width * .2f, centerY))
+        }
+        compose.runOnIdle {
+            assertEquals(Tab.Chapters, selected.value)
+            assertEquals(0, seeks)
+        }
+        compose.onNodeWithTag("playback").performTouchInput {
+            swipe(Offset(width * .9f, centerY), Offset(width * .2f, centerY))
+        }
+        compose.runOnIdle {
+            assertEquals(Tab.Chapters, selected.value)
+            assertEquals(2f, position.floatValue, 0f)
+            assertEquals(1, seeks)
+        }
+    }
 
     private enum class Tab(val label: Int) { Chapters(R.string.reader_chapters), Settings(R.string.settings_title) }
 
-    private fun checkGestures(direction: LayoutDirection, fixedPlayer: Boolean = false) {
+    private fun checkGestures(direction: LayoutDirection) {
         val value = mutableFloatStateOf(5f)
         var finishes = 0
         lateinit var pager: PagerState
@@ -49,30 +86,23 @@ class ReaderSheetSliderTest {
             CompositionLocalProvider(LocalLayoutDirection provides direction) {
                 val tabs = Tab.entries
                 pager = rememberReaderSheetPager(tabs, selected.value) { selected.value = it }
-                val slider: @Composable (String) -> Unit = { tag ->
-                    ReaderSheetSlider(
-                        value = value.floatValue,
-                        onValueChange = { value.floatValue = it },
-                        onValueChangeFinished = { finishes++ },
-                        valueRange = 0f..10f, steps = 9, colors = SliderDefaults.colors(),
-                        modifier = Modifier.fillMaxWidth().testTag(tag),
-                    )
-                }
-                ReaderAudioPanelLayout(
-                    modifier = Modifier.width(280.dp),
-                    player = if (fixedPlayer) ({ slider("player") }) else null,
-                    pager = pager,
-                ) {
+                Column(Modifier.width(280.dp)) {
                     ReaderSheetTabPager(tabs, pager, { it.label }) { tab ->
                         Box(Modifier.fillMaxSize()) {
-                            if (!fixedPlayer) slider(tab.name)
+                            ReaderSheetSlider(
+                                value = value.floatValue,
+                                onValueChange = { value.floatValue = it },
+                                onValueChangeFinished = { finishes++ },
+                                valueRange = 0f..10f, steps = 9, colors = SliderDefaults.colors(),
+                                modifier = Modifier.fillMaxWidth().testTag(tab.name),
+                            )
                         }
                     }
                 }
             }
         }
         fun fraction(f: Float) = if (direction == LayoutDirection.Ltr) f else 1f - f
-        val first = compose.onNodeWithTag(if (fixedPlayer) "player" else Tab.Chapters.name)
+        val first = compose.onNodeWithTag(Tab.Chapters.name)
         first.performTouchInput {
             swipe(Offset(width * fraction(.93f), centerY), Offset(width * fraction(.07f), centerY))
         }
@@ -83,7 +113,7 @@ class ReaderSheetSliderTest {
             assertEquals(0, finishes)
         }
 
-        val second = compose.onNodeWithTag(if (fixedPlayer) "player" else Tab.Settings.name)
+        val second = compose.onNodeWithTag(Tab.Settings.name)
         second.performTouchInput { click(Offset(width * fraction(.8f), centerY)) }
         compose.runOnIdle {
             assertEquals(8f, value.floatValue, 0f)

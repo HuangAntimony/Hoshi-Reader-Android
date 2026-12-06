@@ -8,10 +8,12 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -19,6 +21,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import kotlin.enums.EnumEntries
 import kotlinx.coroutines.flow.filterNotNull
+
+internal val LocalReaderSheetTabContent = staticCompositionLocalOf { false }
 
 @Composable
 internal fun <T : Enum<T>> rememberReaderSheetPager(
@@ -57,6 +61,6 @@ internal fun <T : Enum<T>> ColumnScope.ReaderSheetTabPager(
         unselectedColor = unselectedColor,
     )
     HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), key = { tabs[it].name }) { page ->
-        content(tabs[page])
+        CompositionLocalProvider(LocalReaderSheetTabContent provides true) { content(tabs[page]) }
     }
 }

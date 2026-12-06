@@ -39,6 +39,19 @@ internal fun ReaderSheetSlider(
     enabled: Boolean = true,
     onValueChangeFinished: (() -> Unit)? = null,
 ) {
+    if (!LocalReaderSheetTabContent.current) {
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = modifier,
+            enabled = enabled,
+            valueRange = valueRange,
+            steps = steps,
+            onValueChangeFinished = onValueChangeFinished,
+            colors = colors,
+        )
+        return
+    }
     val slider = remember(steps, valueRange) { SliderState(value, steps, valueRange) }
     slider.value = value
     val interactions = remember { MutableInteractionSource() }

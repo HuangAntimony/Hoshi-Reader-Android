@@ -137,7 +137,7 @@ private fun TtsLoadedPanel(viewModel: TtsViewModel, bookId: String?, onStart: ((
                 }, catalogLoading = catalogLoading)
         }
     }
-    ReaderAudioPanelLayout(modifier, pager = pager, player = onStart?.let { start ->
+    ReaderAudioPanelLayout(modifier, player = onStart?.let { start ->
         {
             TtsPlaybackControls(
                 state = playback,

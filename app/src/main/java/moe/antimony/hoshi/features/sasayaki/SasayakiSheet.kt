@@ -190,7 +190,7 @@ internal fun SasayakiSheet(
             val tabs = SasayakiSheetTab.entries
             val pager = rememberReaderSheetPager(tabs, selectedTab, onSelectedTabChange)
             val showPlayer = sasayakiShouldShowPlaybackHeader(player.hasAudio)
-            ReaderAudioPanelLayout(modifier = Modifier.fillMaxSize(), pager = pager, player = if (showPlayer) {
+            ReaderAudioPanelLayout(modifier = Modifier.fillMaxSize(), player = if (showPlayer) {
                 {
                     SasayakiPlaybackHeader(
                         player = player,

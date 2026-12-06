@@ -694,10 +694,11 @@ and copying an asset snapshot creates independent template caches.
   horizontal swipes. The strip follows the current page, and each page owns its vertical
   scroll position. Contents and Sasayaki report the settled tab to the reader. The
   Search page requests input focus when selected.
-  `ReaderSheetSlider` lets the pager or list take a drag that starts on the track.
-  A track tap updates the value on release, and Material handles drags starting at the thumb.
-  `ReaderAudioPanelLayout` keeps playback controls in place while switching tabs. A swipe
-  across the player drives the same pager. Wide windows show the player beside the tabs.
+  `ReaderSheetTabPager` confines swipe navigation to its page content. Inside a page,
+  `ReaderSheetSlider` gives track drags to the pager or list, handles track taps on
+  release and gives thumb drags to Material. Outside the pager it uses the standard
+  Material slider. The fixed audiobook timeline accepts drags across the whole track.
+  `ReaderAudioPanelLayout` places the fixed player beside the tabs in wide windows.
   The sheet window allows the moving sheet and reader to draw behind the system
   navigation bar and forwards page and volume keys to the active reader handler.
   Audiobook imports lock sheet dismissal while their result is pending.

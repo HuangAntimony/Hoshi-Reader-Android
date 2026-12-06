@@ -1,10 +1,5 @@
 package moe.antimony.hoshi.features.reader
 
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.ScrollableDefaults
-import androidx.compose.foundation.gestures.scrollable
-import androidx.compose.foundation.pager.PagerDefaults
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -31,7 +26,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
@@ -42,24 +36,16 @@ import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 internal fun ReaderAudioPanelLayout(
     modifier: Modifier = Modifier,
     player: (@Composable () -> Unit)?,
-    pager: PagerState?,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (player == null) {
         Column(modifier, content = content)
         return
     }
-    // The fixed player can drive the same pages as the content beneath it.
-    val playerGestures = if (pager == null) Modifier else Modifier.scrollable(
-        state = pager,
-        orientation = Orientation.Horizontal,
-        reverseDirection = ScrollableDefaults.reverseDirection(LocalLayoutDirection.current, Orientation.Horizontal, false),
-        flingBehavior = PagerDefaults.flingBehavior(pager),
-    )
     BoxWithConstraints(modifier) {
         if (maxWidth >= 600.dp) {
             Row(Modifier.fillMaxWidth()) {
-                Column(Modifier.weight(.85f).then(playerGestures).verticalScroll(rememberScrollState())) { player() }
+                Column(Modifier.weight(.85f).verticalScroll(rememberScrollState())) { player() }
                 Column(Modifier.weight(1f), content = content)
             }
         } else {
@@ -67,7 +53,7 @@ internal fun ReaderAudioPanelLayout(
             Column {
                 // In short windows the player can scroll independently of the selected tab.
                 Column(Modifier.heightIn(max = playerHeightLimit)
-                    .then(playerGestures).verticalScroll(rememberScrollState())) { player() }
+                    .verticalScroll(rememberScrollState())) { player() }
                 content()
             }
         }
