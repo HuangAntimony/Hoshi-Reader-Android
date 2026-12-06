@@ -21,7 +21,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 ### Changed
 
 - Choose the top or bottom of the reader for progress that stays visible in focus mode.
-- The reader’s Back and menu buttons animate into view at a larger size, and the labeled shortcuts share their paper and text colors, including custom palettes.
+- The reader’s larger Back and menu buttons follow your paper and text colors, including custom palettes, and the menu shortcuts open one by one from the menu button and close in reverse.
 - With E-ink mode off, text behind the reader’s top and bottom controls gradually softens and fades into the paper color.
 - The title at the top of the reader uses larger, bolder type and stronger contrast in the built-in palettes.
 - Preview paper colors and change reading, audiobook and text-to-speech preferences with the same controls in the reader and Settings.

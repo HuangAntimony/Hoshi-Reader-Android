@@ -15,13 +15,11 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.FloatingActionButtonMenuScope
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.SmallExtendedFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleFloatingActionButton
@@ -169,12 +167,14 @@ internal fun FloatingActionButtonMenuScope.HoshiFabMenuItem(
     @StringRes label: Int,
     image: ImageVector,
     expanded: Boolean,
+    addShadow: Boolean = true,
     onClick: () -> Unit,
 ) {
     val colors = hoshiFabMenuColors()
+    val shadowSpace = if (addShadow) Modifier.padding(horizontal = 4.dp, vertical = 3.dp) else Modifier
     val decoration = if (colors.border != null) {
         if (expanded) Modifier.border(colors.border, CircleShape) else Modifier
-    } else {
+    } else if (addShadow) {
         val shadowVisibility = animateFloatAsState(
             targetValue = if (expanded) 1f else 0f,
             animationSpec = MaterialTheme.motionScheme.slowEffectsSpec(),
@@ -185,35 +185,13 @@ internal fun FloatingActionButtonMenuScope.HoshiFabMenuItem(
             offset = Offset(0f, 3.dp.toPx())
             alpha = 0.24f * shadowVisibility.value
         }
-    }
+    } else Modifier
     FloatingActionButtonMenuItem(
         text = { Text(stringResource(label)) },
         icon = { Icon(image, contentDescription = null) },
         onClick = onClick,
-        modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp).then(decoration),
+        modifier = shadowSpace.then(decoration),
         containerColor = colors.container,
         contentColor = colors.content,
-    )
-}
-
-@Composable
-internal fun HoshiSmallExtendedFab(
-    @StringRes label: Int,
-    image: ImageVector,
-    onClick: () -> Unit,
-) {
-    val colors = hoshiFabMenuColors()
-    val shape = FloatingActionButtonDefaults.smallExtendedFabShape
-    SmallExtendedFloatingActionButton(
-        text = { Text(stringResource(label)) },
-        icon = { Icon(image, contentDescription = null) },
-        onClick = onClick,
-        modifier = colors.border?.let { Modifier.border(it, shape) } ?: Modifier,
-        shape = shape,
-        containerColor = colors.container,
-        contentColor = colors.content,
-        elevation = if (colors.border == null) FloatingActionButtonDefaults.elevation() else {
-            FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp)
-        },
     )
 }
