@@ -26,7 +26,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - The reader’s larger Back and menu buttons follow your paper and text colors, including custom palettes, and the menu shortcuts open one by one from the menu button and close in reverse.
 - With E-ink mode off, text behind the reader’s top and bottom controls gradually softens and fades into the paper color.
 - The title at the top of the reader uses larger, bolder type and stronger contrast in the built-in palettes.
-- Preview paper colors and change reading, audiobook and text-to-speech preferences with the same controls in the reader and Settings. In Appearance, text direction and reading mode use full-width button groups below their labels.
+- Switch tabs in quick succession and change reading, audiobook and text-to-speech preferences with the same controls in the reader and Settings. In Appearance, preview paper colors and choose text direction and reading mode in full-width button groups below their labels.
 - Audiobook and text-to-speech players use a contrasting theme color, with a separate highlight for the current chapter and a distinct background for playback errors.
 - See the book title, book and chapter progress, and **Jump** together in a compact Contents header. Shorter chapter rows show more entries at once, with a highlight for the current chapter and room for long titles to wrap.
 - Scroll through the current session, today’s totals and all-time totals in a single reader Statistics panel.

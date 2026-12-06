@@ -1,14 +1,13 @@
 package moe.antimony.hoshi.features.reader
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,10 +24,8 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,7 +38,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -80,11 +76,11 @@ import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import moe.antimony.hoshi.ui.withErrorDetails
 
-internal enum class ReaderGoToTab {
-    Chapters,
-    Highlights,
-    Gallery,
-    Search,
+internal enum class ReaderGoToTab(@get:StringRes val labelRes: Int) {
+    Chapters(R.string.reader_chapters),
+    Highlights(R.string.reader_highlights),
+    Gallery(R.string.reader_gallery),
+    Search(R.string.reader_search),
 }
 
 internal fun readerGoToDefaultTab(): ReaderGoToTab = ReaderGoToTab.Chapters
@@ -239,37 +235,15 @@ private fun ReaderGoToTabs(
     onSelectedTabChange: (ReaderGoToTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        PrimaryScrollableTabRow(
-            selectedTabIndex = selectedTab.ordinal,
-            minTabWidth = maxWidth / ReaderGoToTab.entries.size,
-            edgePadding = 0.dp,
-            containerColor = Color.Transparent,
-        ) {
-            ReaderGoToTab.entries.forEach { tab ->
-                val label = when (tab) {
-                    ReaderGoToTab.Chapters -> R.string.reader_chapters
-                    ReaderGoToTab.Highlights -> R.string.reader_highlights
-                    ReaderGoToTab.Gallery -> R.string.reader_gallery
-                    ReaderGoToTab.Search -> R.string.reader_search
-                }
-                Tab(
-                    selected = tab == selectedTab,
-                    onClick = { onSelectedTabChange(tab) },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    selectedContentColor = MaterialTheme.colorScheme.primary,
-                    unselectedContentColor = hoshiSurfaces.muted,
-                ) {
-                    Text(
-                        text = stringResource(label),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (tab == selectedTab) FontWeight.Bold else FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                    )
-                }
-            }
-        }
-    }
+    ReaderSheetTabs(
+        labels = ReaderGoToTab.entries.map { stringResource(it.labelRes) },
+        selectedIndex = selectedTab.ordinal,
+        onSelected = { onSelectedTabChange(ReaderGoToTab.entries[it]) },
+        modifier = modifier,
+        labelStyle = MaterialTheme.typography.labelLarge,
+        selectedWeight = FontWeight.Bold,
+        unselectedColor = hoshiSurfaces.muted,
+    )
 }
 
 @Composable

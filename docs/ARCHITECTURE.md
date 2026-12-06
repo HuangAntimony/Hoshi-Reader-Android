@@ -690,6 +690,8 @@ and copying an asset snapshot creates independent template caches.
   apply changes. Book-specific media, matching and transport actions belong to the reader.
   Sheet height controls how much content is visible. Forms use the same layout at
   every height and start with their tabs, content, or playback controls.
+  Contents, Appearance, Sasayaki and TTS share `ReaderSheetTabs`. A tab switch
+  scrolls the strip only as far as needed to reveal the selected label.
   `ReaderAudioPlayer.kt` arranges the player and settings side by side in wide windows.
   The sheet window allows the moving sheet and reader to draw behind the system
   navigation bar and forwards page and volume keys to the active reader handler.

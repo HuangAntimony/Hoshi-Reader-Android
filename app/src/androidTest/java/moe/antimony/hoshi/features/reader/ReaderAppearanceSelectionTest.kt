@@ -1,14 +1,19 @@
 package moe.antimony.hoshi.features.reader
 
 import android.content.Context
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -37,6 +42,28 @@ class ReaderAppearanceSelectionTest {
     @Test fun darkSettingsSelections() = checkSelections(sheet = false, dark = true, eInk = false)
     @Test fun lightEInkSettingsSelections() = checkSelections(sheet = false, dark = false, eInk = true)
     @Test fun darkEInkSheetSelections() = checkSelections(sheet = true, dark = true, eInk = true)
+
+    @Test fun overflowingTabsAcceptSuccessiveTapsDuringIndicatorAnimation() {
+        val labels = listOf("Text", "Layout", "Progress", "Display", "Popup")
+        val selected = mutableStateOf(0)
+        composeRule.setContent {
+            HoshiReaderTheme(darkTheme = false, eInkMode = false) {
+                ReaderSheetTabs(labels, selected.value, { selected.value = it }, Modifier.width(230.dp))
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.onNodeWithText("Progress").performTouchInput { click() }
+            composeRule.mainClock.advanceTimeBy(64)
+            composeRule.onNodeWithText("Progress").assertIsSelected()
+            composeRule.onNodeWithText("Layout").performTouchInput { click() }
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.onNodeWithText("Layout").assertIsSelected()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
 
     private fun checkSelections(sheet: Boolean, dark: Boolean, eInk: Boolean) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
