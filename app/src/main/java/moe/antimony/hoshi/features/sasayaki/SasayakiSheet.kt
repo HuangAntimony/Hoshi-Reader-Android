@@ -6,18 +6,22 @@ import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
@@ -38,7 +42,6 @@ import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,9 +58,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -432,6 +438,7 @@ private fun SasayakiPlaybackProgress(
 
     val ink = LocalHoshiEInkMode.current
     val trackColor = LocalContentColor.current
+    val interactions = remember { MutableInteractionSource() }
     val colors = SliderDefaults.colors(
         thumbColor = trackColor,
         activeTrackColor = trackColor,
@@ -444,6 +451,7 @@ private fun SasayakiPlaybackProgress(
             drawLine(trackColor, Offset(0f, center.y), Offset(size.width, center.y), strokeWidth = 1.dp.toPx())
         } else Modifier,
         enabled = canSeek,
+        interactionSource = interactions,
         onValueChange = { value ->
             isScrubbing = true
             sliderState.value = value
@@ -453,30 +461,25 @@ private fun SasayakiPlaybackProgress(
             isScrubbing = false
         },
         colors = colors,
+        thumb = {
+            if (ink) {
+                SliderDefaults.Thumb(interactionSource = interactions, colors = colors, enabled = canSeek)
+            } else {
+                Spacer(
+                    Modifier.size(width = 4.dp, height = 16.dp)
+                        .background(if (canSeek) trackColor else Color.Transparent, CircleShape),
+                )
+            }
+        },
         track = { state ->
-            if (ink || !canSeek) {
+            if (ink) {
                 SliderDefaults.Track(sliderState = state, colors = colors, enabled = canSeek)
             } else {
-                Box(contentAlignment = Alignment.Center) {
-                    SliderDefaults.Track(
-                        sliderState = state,
-                        colors = colors.copy(activeTrackColor = Color.Transparent),
-                        drawStopIndicator = { center ->
-                            drawCircle(trackColor, SliderDefaults.TrackStopIndicatorSize.toPx() / 2, center)
-                        },
-                    )
-                    LinearWavyProgressIndicator(
-                        progress = { state.coercedValueAsFraction },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = trackColor,
-                        trackColor = Color.Transparent,
-                        stopSize = 0.dp,
-                        amplitude = { 1f },
-                        waveSpeed = if (player.isPlaying && !state.isDragging && !isScrubbing) {
-                            WavyProgressIndicatorDefaults.LinearDeterminateWavelength
-                        } else 0.dp,
-                    )
-                }
+                SasayakiWaveTrack(
+                    state = state,
+                    color = if (canSeek) trackColor else colors.disabledActiveTrackColor,
+                    moving = canSeek && player.isPlaying && !state.isDragging && !isScrubbing,
+                )
             }
         },
     )
@@ -491,6 +494,25 @@ private fun SasayakiPlaybackProgress(
         )
         Text(text = formatDuration(duration), style = MaterialTheme.typography.labelLarge)
     }
+}
+
+@Composable
+private fun SasayakiWaveTrack(state: SliderState, color: Color, moving: Boolean) {
+    val strokeWidth = with(LocalDensity.current) { 2.dp.toPx() }
+    val stroke = remember(strokeWidth) { Stroke(width = strokeWidth, cap = StrokeCap.Round) }
+    LinearWavyProgressIndicator(
+        progress = { state.coercedValueAsFraction },
+        modifier = Modifier.fillMaxWidth().height(5.dp),
+        color = color,
+        trackColor = color.copy(alpha = color.alpha * 0.3f),
+        stroke = stroke,
+        trackStroke = stroke,
+        gapSize = 0.dp,
+        stopSize = 0.dp,
+        amplitude = { if (moving) 1f else 0f },
+        wavelength = 20.dp,
+        waveSpeed = if (moving) 8.dp else 0.dp,
+    )
 }
 
 @Composable
