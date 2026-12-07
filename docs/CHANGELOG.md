@@ -7,6 +7,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Added
 
+- Hold and drag the reader’s progress bar to preview destinations and chapter titles, including illustrated chapter openers, or hide it under **Appearance → Progress**.
 - Create AnkiConnect cards while the server is offline, then send or remove them from **Settings → Anki → Waiting to Send**.
 - Choose **Grid**, **List**, or **Spines** in **Library view**, and swipe across spines to preview covers.
 - Browse automatically grouped **Series** that follow your library sort, with recognized volume numbers shown on book spines.
@@ -19,13 +20,35 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Changed
 
+- Settings menus mark the current choice, with an inverted selection in E-ink mode.
+- Theme switches now show their state on neutral rows, and single-choice settings keep the selected button visible when disabled in E-ink mode.
+- Use tabs to switch dictionary types and reading statistics ranges.
+- Long-press a book for a compact menu grouped by task, with manual sync in its own submenu and **Unread** marked as a reset action.
+- Choose the top or bottom of the reader for progress that stays visible in focus mode.
+- With progress set to the bottom, the reader shows book and chapter progress on separate lines below the bar.
+- The reader’s larger Back and menu buttons sit farther above the bottom safe area and follow your paper and text colors, including custom palettes.
+- Progress and reading statistics use larger text while the reader controls are visible.
+- Tapping the reader menu button opens or closes its shortcuts one by one, and choosing a shortcut closes the menu immediately as its panel opens.
+- In E-ink mode, the floating menus in Books and the reader use outlined buttons and a solid close button, with heavier outlines on the two main Books buttons.
+- With E-ink mode off, text behind the reader’s top and bottom controls gradually softens and fades into the paper color.
+- The title at the top of the reader uses larger, bolder type and stronger contrast in the built-in palettes.
+- Each tab in the reader’s Appearance panel now ends with its last setting.
+- Tap or swipe between tabs in Contents, Appearance, Audiobook and Text-to-Speech. The reader and Settings share the same preference controls, including paper previews and full-width choices for text direction and reading mode in Appearance.
+- In Audiobook Resources, tap **Transcription** or **Subtitles** to switch matching methods. Swiping still moves between the main audiobook tabs.
+- Audiobook and text-to-speech players emphasize play and pause between two smaller skip controls. Long text-to-speech titles wrap across the card. When narration starts, a replay button appears beside the current sentence without shifting the controls. The player card, current chapter and playback errors use distinct theme colors.
+- Tap or drag anywhere on the audiobook timeline to seek. The played portion forms a wave during playback and flattens in place when you pause or drag. In E-ink mode, the wave stays still as the handle advances.
+- See the book title, book and chapter progress, and **Jump** together in a compact Contents header. Contents and Audiobook use shorter chapter rows with room for long titles to wrap. Both highlight the current chapter, and audiobook rows show the start time.
+- Scroll through the current session, today’s totals and all-time totals in a single reader Statistics panel.
+- Contents opens full screen with a shorter pause for long chapter lists. Other reader panels open at half height and keep their controls in place as you expand them. Sideways swipes keep the panel at its current height, and a long downward swipe from the top of the content can close it.
+- In E-ink mode, reader panel outlines follow the panel edge as it expands behind the status bar or moves down.
 - Open AnkiConnect connection settings directly from **Settings → Anki**.
 - In continuous mode, you can scroll and select text across chapters, and the page stays still when you swipe past either end of the book. ([#110](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/110), [#185](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/185))
-- Drag a slider to set the font size or page margins, or use + and − to adjust them one step at a time.
+- Swipe across a settings slider inside a tab to switch tabs, drag its handle to adjust the value, or tap its track to set it directly. In Appearance, + and − adjust font size and margins one step at a time.
 - When you tap a word in the reader, the first dictionary definition appears while the rest of the entry loads, and tapping another word while the popup is open switches to it sooner.
 - Search the whole library from the Books home using your profile’s suggested keyboard language and see matches grouped by shelf in your chosen layout.
 - Get a keyboard language suggestion from your profile when searching inside a book, naming books or shelves, or editing custom pronunciations.
 - Select books across shelves and search results, then use **⋯** to move, mark, or delete them together.
+- The **⋯** and **+** menus in Books use flat, more closely spaced shortcuts.
 - Import files or folders directly into a custom shelf with **+**, or create a destination shelf from **Move**.
 - **Library view** settings apply immediately, with options to reverse automatic sorting or hide the **Series** and **Completed** sections.
 - **Reading** starts expanded, **Completed** expands in place, and collapsed shelf and series sections show cover previews.
@@ -37,6 +60,8 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Fixed
 
+- After you go back to an earlier reading position and turn a page or scroll, the reader clears the old forward history.
+- A continuous scroll gesture that returns to where it started no longer triggers a tap.
 - Going back after a dictionary link opens another word keeps each lookup's entries with the correct word.
 - The Dictionary tab reloads the latest lookup if Android stops its WebView renderer.
 - Hoshi Drive setup recognizes empty shelves as library data and protects a newly connected library from old local deletion records during automatic setup.

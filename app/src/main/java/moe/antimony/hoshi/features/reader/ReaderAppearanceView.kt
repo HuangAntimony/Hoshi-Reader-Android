@@ -1,58 +1,51 @@
 package moe.antimony.hoshi.features.reader
 
-import moe.antimony.hoshi.ui.theme.hoshiSurfaces
-import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
-import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 import android.content.Intent
 import android.net.Uri
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Remove
-import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
-import moe.antimony.hoshi.ui.HoshiButton as Button
-import moe.antimony.hoshi.ui.HoshiDropdownMenu as DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,34 +53,41 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import moe.antimony.hoshi.R
-import moe.antimony.hoshi.ui.ErrorDetailsText
-import moe.antimony.hoshi.features.settings.SettingsContent
-import moe.antimony.hoshi.features.settings.combineSettingsLoadStates
-import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
-import moe.antimony.hoshi.features.settings.SettingsLoadState
-import moe.antimony.hoshi.features.sasayaki.SasayakiSettings
-import moe.antimony.hoshi.importing.FileImportContent
-import moe.antimony.hoshi.importing.ImportFileType
-import moe.antimony.hoshi.ui.HoshiBlockingProgressOverlay
-import moe.antimony.hoshi.ui.asString
-import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import java.util.Locale
 import kotlin.math.round
 import kotlin.math.roundToInt
+import moe.antimony.hoshi.ui.HoshiChoiceButtonGroup
+import moe.antimony.hoshi.ui.HoshiMenuChoice
+import moe.antimony.hoshi.ui.HoshiMenuDivider
+import moe.antimony.hoshi.ui.HoshiVerticalMenu
+import moe.antimony.hoshi.R
+import moe.antimony.hoshi.features.sasayaki.SasayakiSettings
+import moe.antimony.hoshi.features.settings.SettingsContent
+import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
+import moe.antimony.hoshi.features.settings.SettingsLoadState
+import moe.antimony.hoshi.features.settings.combineSettingsLoadStates
+import moe.antimony.hoshi.importing.FileImportContent
+import moe.antimony.hoshi.importing.ImportFileType
+import moe.antimony.hoshi.ui.ErrorDetailsText
+import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
+import moe.antimony.hoshi.ui.HoshiBlockingProgressOverlay
+import moe.antimony.hoshi.ui.asString
+import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
+import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
+import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ReaderAppearanceScreen(
     settings: SettingsLoadState<ReaderSettings>,
@@ -102,43 +102,34 @@ internal fun ReaderAppearanceScreen(
     modifier: Modifier = Modifier,
     viewModel: ReaderAppearanceViewModel = hiltViewModel(),
 ) {
-    val palette = appearancePalette()
-    SettingsDetailScaffold(
-        state = combineSettingsLoadStates(settings, sasayakiSettings) { reader, sasayaki -> reader to sasayaki },
-        onRetry = { onRetrySettings(); onRetrySasayakiSettings() },
-        title = stringResource(R.string.reader_settings_profile_title, profileName),
-        onClose = {
-            viewModel.cancelDownload()
-            onClose()
-        },
-        modifier = modifier.fillMaxSize(),
-        containerColor = palette.background,
-        contentColor = palette.onBackground,
-    ) { padding, (confirmedSettings, confirmedSasayakiSettings) ->
-        ReaderAppearanceContent(
-            settings = confirmedSettings,
-            profileName = profileName,
-            onSettingsChange = onSettingsChange,
-            sasayakiSettings = confirmedSasayakiSettings,
-            onSasayakiSettingsChange = onSasayakiSettingsChange,
-            fontManager = fontManager,
-            viewModel = viewModel,
-            contentPadding = PaddingValues(
-                start = 24.dp,
-                end = 24.dp,
-                top = padding.calculateTopPadding() + 12.dp,
-                bottom = 128.dp,
-            ),
-            showTitle = false,
-            modifier = Modifier.fillMaxSize(),
-        )
+    ReaderSheetTheme {
+        SettingsDetailScaffold(
+            state = combineSettingsLoadStates(settings, sasayakiSettings) { reader, sasayaki -> reader to sasayaki },
+            onRetry = { onRetrySettings(); onRetrySasayakiSettings() },
+            title = stringResource(R.string.reader_settings_profile_title, profileName),
+            onClose = {
+                viewModel.cancelDownload()
+                onClose()
+            },
+            modifier = modifier.fillMaxSize(),
+        ) { padding, (confirmedSettings, confirmedSasayakiSettings) ->
+            ReaderAppearanceContent(
+                settings = confirmedSettings,
+                onSettingsChange = onSettingsChange,
+                sasayakiSettings = confirmedSasayakiSettings,
+                onSasayakiSettingsChange = onSasayakiSettingsChange,
+                fontManager = fontManager,
+                viewModel = viewModel,
+                horizontalPadding = 24.dp,
+                modifier = Modifier.fillMaxSize().padding(padding).padding(top = 8.dp),
+            )
+        }
     }
 }
 
 @Composable
 internal fun ReaderAppearanceSheet(
     settings: ReaderSettings,
-    profileName: String,
     progressDisplay: ReaderProgressDisplay = ReaderProgressDisplay.characters(),
     onSettingsChange: ((ReaderSettings) -> ReaderSettings) -> Unit,
     sasayakiSettings: SettingsLoadState<SasayakiSettings>,
@@ -148,33 +139,24 @@ internal fun ReaderAppearanceSheet(
     onDismiss: () -> Unit,
     viewModel: ReaderAppearanceViewModel = hiltViewModel(),
 ) {
-    val palette = appearancePalette()
-    val dismissWithDownloadCancel = {
-        viewModel.cancelDownload()
-        onDismiss()
-    }
-    val sheetStyle = readerSheetStyle().copy(
-        containerColor = palette.background,
-        contentColor = palette.onBackground,
-    )
     ReaderBottomPanel(
-        sheetStyle = sheetStyle,
-        onDismiss = dismissWithDownloadCancel,
+        sheetStyle = readerSheetStyle(),
+        onDismiss = {
+            viewModel.cancelDownload()
+            onDismiss()
+        },
     ) {
         SettingsContent(sasayakiSettings, Modifier.fillMaxWidth().weight(1f), onRetrySasayakiSettings) { confirmedSasayakiSettings ->
             ReaderAppearanceContent(
                 settings = settings,
-                profileName = profileName,
                 progressDisplay = progressDisplay,
                 onSettingsChange = onSettingsChange,
                 sasayakiSettings = confirmedSasayakiSettings,
                 onSasayakiSettingsChange = onSasayakiSettingsChange,
                 fontManager = fontManager,
                 viewModel = viewModel,
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
-                showTitle = true,
-                showDone = true,
-                onDone = dismissWithDownloadCancel,
+                horizontalPadding = 20.dp,
+                background = readerSheetStyle().containerColor,
                 modifier = Modifier.fillMaxWidth().weight(1f),
             )
         }
@@ -184,7 +166,6 @@ internal fun ReaderAppearanceSheet(
 @Composable
 private fun ReaderAppearanceContent(
     settings: ReaderSettings,
-    profileName: String,
     modifier: Modifier = Modifier,
     progressDisplay: ReaderProgressDisplay = ReaderProgressDisplay.characters(),
     onSettingsChange: ((ReaderSettings) -> ReaderSettings) -> Unit,
@@ -192,14 +173,11 @@ private fun ReaderAppearanceContent(
     onSasayakiSettingsChange: ((SasayakiSettings) -> SasayakiSettings) -> Unit,
     fontManager: ReaderFontManager,
     viewModel: ReaderAppearanceViewModel,
-    contentPadding: PaddingValues,
-    showTitle: Boolean = true,
-    showDone: Boolean = false,
-    onDone: () -> Unit = {},
+    horizontalPadding: Dp,
+    background: Color = hoshiSurfaces.page,
 ) {
     val context = LocalContext.current
     val fontUiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val currentSettings by rememberUpdatedState(settings)
     val currentOnSettingsChange by rememberUpdatedState(onSettingsChange)
     var fontMenuExpanded by remember { mutableStateOf(false) }
     var fontVariantMenuExpanded by remember { mutableStateOf(false) }
@@ -241,44 +219,43 @@ private fun ReaderAppearanceContent(
         }
         viewModel.acknowledgeSelection(selection)
     }
-    val palette = appearancePalette()
-    val metrics = readerSheetDensityMetrics()
-
-    CompositionLocalProvider(LocalContentColor provides palette.onBackground) {
-        Box(
-            modifier = modifier
-                .fillMaxWidth()
-                .background(palette.background),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(contentPadding),
-                verticalArrangement = Arrangement.spacedBy(metrics.appearanceSectionSpacingDp.dp),
-            ) {
-                if (showTitle) {
-                    Text(
-                        text = stringResource(R.string.reader_settings_profile_title, profileName),
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.onBackground,
-                        modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
-                    )
+    Box(modifier = modifier.fillMaxWidth().background(background)) {
+        AppearanceTabPager(horizontalPadding) { activeTab ->
+            if (activeTab == AppearanceTab.Text) {
+                item {
+                    val colorScheme = MaterialTheme.colorScheme
+                    val eInk = LocalHoshiEInkMode.current
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.extraLarge,
+                        color = if (eInk) hoshiSurfaces.group else colorScheme.primaryContainer,
+                        contentColor = if (eInk) hoshiSurfaces.content else colorScheme.onPrimaryContainer,
+                        border = hoshiContainerBorder(),
+                    ) {
+                        IntegerSliderRow(
+                            label = stringResource(R.string.reader_appearance_font_size),
+                            value = settings.fontSize,
+                            range = 10..60,
+                            prominent = true,
+                            onChange = { update -> onSettingsChange { it.copy(fontSize = update(it.fontSize)) } },
+                        )
+                    }
                 }
-                AppearanceSection(title = stringResource(R.string.reader_appearance_text), palette = palette) {
-                    val verticalLabel = stringResource(R.string.reader_appearance_vertical)
-                    val horizontalLabel = stringResource(R.string.reader_appearance_horizontal)
-                    SegmentedRow(
+            }
+            when (activeTab) {
+                AppearanceTab.Text -> appearanceControls {
+                    AppearanceChoiceRow(
                         label = stringResource(R.string.reader_appearance_text_orientation),
-                        options = listOf(verticalLabel, horizontalLabel),
-                        selected = if (settings.verticalWriting) verticalLabel else horizontalLabel,
-                        onSelected = { label ->
-                            onSettingsChange { current -> current.copy(verticalWriting = label == verticalLabel) }
+                        options = listOf(
+                            stringResource(R.string.reader_appearance_vertical),
+                            stringResource(R.string.reader_appearance_horizontal),
+                        ),
+                        selectedIndex = if (settings.verticalWriting) 0 else 1,
+                        onSelected = { index ->
+                            onSettingsChange { current -> current.copy(verticalWriting = index == 0) }
                         },
-                        palette = palette,
                     )
-                    AppearanceDivider(palette)
+                    AppearanceDivider()
                     ReaderFontRow(
                         label = stringResource(R.string.reader_appearance_font),
                         selectedLabel = selectedFontDisplayLabel,
@@ -318,7 +295,7 @@ private fun ReaderAppearanceContent(
                             },
                         )
                     }
-                    AppearanceDivider(palette)
+                    AppearanceDivider()
                     ReaderFontRow(
                         label = stringResource(R.string.reader_appearance_font_variant),
                         selectedLabel = if (selectedFontSpec.publisherFont) {
@@ -357,69 +334,54 @@ private fun ReaderAppearanceContent(
                             )
                         }
                     }
-                    AppearanceDivider(palette)
-                    ActionRow(
-                        label = stringResource(R.string.reader_appearance_import_font),
-                        button = if (fontUiState.isImporting) {
-                            stringResource(R.string.reader_appearance_importing)
-                        } else {
-                            stringResource(R.string.action_import)
-                        },
-                        enabled = !fontUiState.isImporting,
+                    AppearanceDivider()
+                    FilledTonalButton(
                         onClick = { fontImporter.launch(ImportFileType.ReaderFont.mimeTypes) },
-                    )
-                    AppearanceDivider(palette)
-                    IntegerSliderRow(
-                        label = stringResource(R.string.reader_appearance_font_size),
-                        value = settings.fontSize,
-                        range = 10..60,
-                        onChange = { update -> onSettingsChange { it.copy(fontSize = update(it.fontSize)) } },
-                    )
-                    AppearanceDivider(palette)
+                        enabled = !fontUiState.isImporting,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        border = hoshiContainerBorder(),
+                    ) {
+                        Icon(Icons.Rounded.FileUpload, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        val labelRes = if (fontUiState.isImporting) {
+                            R.string.reader_appearance_importing
+                        } else {
+                            R.string.reader_appearance_import_font
+                        }
+                        Text(stringResource(labelRes))
+                    }
+                    AppearanceDivider()
                     val furiganaLabels = FuriganaMode.entries.map { stringResource(it.labelResId) }
-                    SegmentedRow(
+                    AppearanceChoiceRow(
                         label = stringResource(R.string.reader_appearance_hide_furigana),
                         options = furiganaLabels,
-                        selected = stringResource(settings.furiganaMode.labelResId),
-                        onSelected = { label ->
-                            onSettingsChange { current ->
-                                current.copy(furiganaMode = FuriganaMode.entries[furiganaLabels.indexOf(label)])
-                            }
+                        selectedIndex = settings.furiganaMode.ordinal,
+                        onSelected = { index ->
+                            onSettingsChange { current -> current.copy(furiganaMode = FuriganaMode.entries[index]) }
                         },
-                        palette = palette,
                     )
                 }
-                AppearanceSection(title = stringResource(R.string.reader_appearance_layout), palette = palette) {
-                    val paginatedLabel = stringResource(R.string.reader_appearance_paginated)
-                    val continuousLabel = stringResource(R.string.reader_appearance_continuous)
-                    SegmentedRow(
+                AppearanceTab.Layout -> appearanceControls {
+                    AppearanceChoiceRow(
                         label = stringResource(R.string.reader_appearance_mode),
-                        options = listOf(paginatedLabel, continuousLabel),
-                        selected = when (settings.viewMode) {
-                            ReaderViewMode.Paginated -> paginatedLabel
-                            ReaderViewMode.Continuous -> continuousLabel
+                        options = listOf(
+                            stringResource(R.string.reader_appearance_paginated),
+                            stringResource(R.string.reader_appearance_continuous),
+                        ),
+                        selectedIndex = settings.viewMode.ordinal,
+                        onSelected = { index ->
+                            onSettingsChange { current -> current.copy(viewMode = ReaderViewMode.entries[index]) }
                         },
-                        onSelected = { label ->
-                            onSettingsChange { current ->
-                                current.copy(
-                                    viewMode = when (label) {
-                                        continuousLabel -> ReaderViewMode.Continuous
-                                        else -> ReaderViewMode.Paginated
-                                    },
-                                )
-                            }
-                        },
-                        palette = palette,
                     )
                     if (settings.viewMode == ReaderViewMode.Paginated) {
-                        AppearanceDivider(palette)
+                        AppearanceDivider()
                         SwitchRow(
                             label = stringResource(R.string.reader_paragraph_mode),
                             checked = settings.paragraphMode,
                             onCheckedChange = { checked -> onSettingsChange { it.copy(paragraphMode = checked) } },
                         )
                         if (settings.paragraphMode) {
-                            AppearanceDivider(palette)
+                            AppearanceDivider()
                             SliderRow(
                                 label = stringResource(R.string.reader_paragraph_max_sentences),
                                 value = if (settings.maxSentencesPerPage == 0) stringResource(R.string.reader_paragraph_sentence_limit_off) else settings.maxSentencesPerPage.toString(),
@@ -429,21 +391,21 @@ private fun ReaderAppearanceContent(
                                 onValueChange = { value -> onSettingsChange { it.copy(maxSentencesPerPage = round(value).toInt().coerceIn(0, 10)) } },
                             )
                             if (settings.maxSentencesPerPage > 0) {
-                                AppearanceDivider(palette)
+                                AppearanceDivider()
                                 SwitchRow(
                                     label = stringResource(R.string.reader_paragraph_split_dialogue),
                                     checked = settings.splitDialogue,
                                     onCheckedChange = { checked -> onSettingsChange { it.copy(splitDialogue = checked) } },
                                 )
                             }
-                            AppearanceDivider(palette)
+                            AppearanceDivider()
                             SwitchRow(
                                 label = stringResource(R.string.reader_paragraph_text_animation),
                                 checked = settings.textAnimation,
                                 onCheckedChange = { checked -> onSettingsChange { it.copy(textAnimation = checked) } },
                             )
                             if (settings.textAnimation) {
-                                AppearanceDivider(palette)
+                                AppearanceDivider()
                                 SliderRow(
                                     label = stringResource(R.string.reader_paragraph_text_speed),
                                     value = stringResource(R.string.reader_paragraph_text_speed_value, settings.textSpeed),
@@ -453,7 +415,7 @@ private fun ReaderAppearanceContent(
                                     onValueChange = { value -> onSettingsChange { it.copy(textSpeed = value.toInt().coerceParagraphTextSpeed()) } },
                                 )
                             }
-                            AppearanceDivider(palette)
+                            AppearanceDivider()
                             SwitchRow(
                                 label = stringResource(R.string.reader_paragraph_click_advance),
                                 checked = settings.paragraphClickAdvance,
@@ -462,7 +424,7 @@ private fun ReaderAppearanceContent(
                         }
                     }
                     if (readerAppearanceShowsPageSwipeThreshold(settings.viewMode)) {
-                        AppearanceDivider(palette)
+                        AppearanceDivider()
                         SliderRow(
                             label = stringResource(R.string.reader_appearance_page_swipe_threshold),
                             value = if (settings.pageSwipeThresholdPx == 0) {
@@ -486,7 +448,7 @@ private fun ReaderAppearanceContent(
                             },
                         )
                     }
-                    AppearanceDivider(palette)
+                    AppearanceDivider()
                     IntegerSliderRow(
                         label = stringResource(R.string.reader_appearance_horizontal_padding),
                         value = settings.horizontalPadding,
@@ -494,7 +456,7 @@ private fun ReaderAppearanceContent(
                         suffix = "%",
                         onChange = { update -> onSettingsChange { it.copy(horizontalPadding = update(it.horizontalPadding)) } },
                     )
-                    AppearanceDivider(palette)
+                    AppearanceDivider()
                     IntegerSliderRow(
                         label = stringResource(R.string.reader_appearance_vertical_padding),
                         value = settings.verticalPadding,
@@ -502,7 +464,7 @@ private fun ReaderAppearanceContent(
                         suffix = "%",
                         onChange = { update -> onSettingsChange { it.copy(verticalPadding = update(it.verticalPadding)) } },
                     )
-                    AppearanceDivider(palette)
+                    AppearanceDivider()
                     SliderRow(
                         label = stringResource(R.string.reader_appearance_top_safe_area),
                         value = "${settings.topSafeAreaDp.coerceReaderTopSafeAreaDp()}dp",
@@ -515,7 +477,7 @@ private fun ReaderAppearanceContent(
                             }
                         },
                     )
-                    AppearanceDivider(palette)
+                    AppearanceDivider()
                     SliderRow(
                         label = stringResource(R.string.reader_appearance_bottom_safe_area),
                         value = "${settings.bottomSafeAreaDp.coerceReaderBottomSafeAreaDp()}dp",
@@ -529,7 +491,7 @@ private fun ReaderAppearanceContent(
                         },
                     )
                     if (!settings.paragraphMode || settings.viewMode != ReaderViewMode.Paginated) {
-                        AppearanceDivider(palette)
+                        AppearanceDivider()
                         SwitchRow(
                             label = stringResource(R.string.reader_appearance_avoid_page_break),
                             checked = settings.avoidPageBreak,
@@ -538,7 +500,7 @@ private fun ReaderAppearanceContent(
                             },
                         )
                     }
-                    AppearanceDivider(palette)
+                    AppearanceDivider()
                     SwitchRow(
                         label = stringResource(R.string.reader_appearance_justify_text),
                         checked = settings.justifyText,
@@ -546,7 +508,7 @@ private fun ReaderAppearanceContent(
                             onSettingsChange { current -> current.copy(justifyText = checked) }
                         },
                     )
-                    AppearanceDivider(palette)
+                    AppearanceDivider()
                     SwitchRow(
                         label = stringResource(R.string.reader_appearance_blur_images),
                         checked = settings.blurImages,
@@ -554,7 +516,7 @@ private fun ReaderAppearanceContent(
                             onSettingsChange { current -> current.copy(blurImages = checked) }
                         },
                     )
-                    AppearanceDivider(palette)
+                    AppearanceDivider()
                     SwitchRow(
                         label = stringResource(R.string.settings_advanced),
                         checked = settings.layoutAdvanced,
@@ -563,7 +525,7 @@ private fun ReaderAppearanceContent(
                         },
                     )
                     if (settings.layoutAdvanced) {
-                        AppearanceDivider(palette)
+                        AppearanceDivider()
                         SliderRow(
                             label = stringResource(R.string.reader_appearance_line_height),
                             value = String.format(Locale.US, "%.2f", settings.lineHeight),
@@ -574,7 +536,7 @@ private fun ReaderAppearanceContent(
                                 onSettingsChange { current -> current.copy(lineHeight = round(value * 20) / 20.0) }
                             },
                         )
-                        AppearanceDivider(palette)
+                        AppearanceDivider()
                         SliderRow(
                             label = stringResource(R.string.reader_appearance_character_spacing),
                             value = "${settings.characterSpacing.toInt()}%",
@@ -585,7 +547,7 @@ private fun ReaderAppearanceContent(
                                 onSettingsChange { current -> current.copy(characterSpacing = round(value).toDouble()) }
                             },
                         )
-                        AppearanceDivider(palette)
+                        AppearanceDivider()
                         SliderRow(
                             label = stringResource(R.string.reader_appearance_paragraph_spacing),
                             value = String.format(Locale.US, "%.1fem", settings.paragraphSpacing),
@@ -600,7 +562,7 @@ private fun ReaderAppearanceContent(
                         )
                     }
                 }
-                AppearanceSection(title = stringResource(R.string.reader_appearance_progress), palette = palette) {
+                AppearanceTab.Progress -> appearanceControls {
                     SwitchRow(
                         label = stringResource(R.string.reader_appearance_show_progress),
                         checked = settings.showProgress,
@@ -608,7 +570,7 @@ private fun ReaderAppearanceContent(
                             onSettingsChange { current -> current.copy(showProgress = checked) }
                         },
                     )
-                    AppearanceDivider(palette)
+                    AppearanceDivider()
                     SwitchRow(
                         label = stringResource(R.string.reader_appearance_show_chapter_progress),
                         checked = settings.showChapterProgress,
@@ -617,22 +579,21 @@ private fun ReaderAppearanceContent(
                         },
                     )
                     if (readerAppearanceShowsAlwaysShowProgress(settings)) {
-                        AppearanceDivider(palette)
+                        AppearanceDivider()
                         val countLabels = listOf(
                             stringResource(R.string.reader_count_off),
                             stringResource(if (progressDisplay.usesWords) R.string.reader_count_words else R.string.reader_count_characters),
                             stringResource(R.string.reader_count_pages),
                         )
-                        SegmentedRow(
+                        AppearanceChoiceRow(
                             label = stringResource(R.string.reader_count),
                             options = countLabels,
-                            selected = countLabels[settings.progressCount.ordinal],
-                            onSelected = { label ->
-                                onSettingsChange { current -> current.copy(progressCount = ReaderProgressCount.entries[countLabels.indexOf(label)]) }
+                            selectedIndex = settings.progressCount.ordinal,
+                            onSelected = { index ->
+                                onSettingsChange { current -> current.copy(progressCount = ReaderProgressCount.entries[index]) }
                             },
-                            palette = palette,
                         )
-                        AppearanceDivider(palette)
+                        AppearanceDivider()
                         SwitchRow(
                             label = stringResource(R.string.reader_appearance_show_percentage),
                             checked = settings.showPercentage,
@@ -640,7 +601,7 @@ private fun ReaderAppearanceContent(
                                 onSettingsChange { current -> current.copy(showPercentage = checked) }
                             },
                         )
-                        AppearanceDivider(palette)
+                        AppearanceDivider()
                         SwitchRow(
                             label = stringResource(R.string.reader_appearance_always_show_progress),
                             checked = settings.alwaysShowProgress,
@@ -650,21 +611,29 @@ private fun ReaderAppearanceContent(
                         )
                     }
                     if (readerAppearanceShowsProgressPosition(settings)) {
-                        AppearanceDivider(palette)
-                        val topLabel = stringResource(R.string.reader_appearance_progress_top)
-                        val bottomLabel = stringResource(R.string.reader_appearance_progress_bottom)
-                        SegmentedRow(
+                        AppearanceDivider()
+                        AppearanceChoiceRow(
                             label = stringResource(R.string.reader_appearance_progress_position),
-                            options = listOf(topLabel, bottomLabel),
-                            selected = if (settings.showProgressTop) topLabel else bottomLabel,
-                            onSelected = { label ->
-                                onSettingsChange { current -> current.copy(showProgressTop = label == topLabel) }
+                            options = listOf(
+                                stringResource(R.string.reader_appearance_progress_top),
+                                stringResource(R.string.reader_appearance_progress_bottom),
+                            ),
+                            selectedIndex = if (settings.showProgressTop) 0 else 1,
+                            onSelected = { index ->
+                                onSettingsChange { current -> current.copy(showProgressTop = index == 0) }
                             },
-                            palette = palette,
                         )
                     }
+                    AppearanceDivider()
+                    SwitchRow(
+                        label = stringResource(R.string.reader_appearance_show_progress_scrubber),
+                        checked = settings.showProgressScrubber,
+                        onCheckedChange = { checked ->
+                            onSettingsChange { current -> current.copy(showProgressScrubber = checked) }
+                        },
+                    )
                 }
-                AppearanceSection(title = stringResource(R.string.reader_appearance_display), palette = palette) {
+                AppearanceTab.Display -> appearanceControls {
                     SwitchRow(
                         label = stringResource(R.string.reader_appearance_show_title),
                         checked = settings.showTitle,
@@ -672,7 +641,7 @@ private fun ReaderAppearanceContent(
                             onSettingsChange { current -> current.copy(showTitle = checked) }
                         },
                     )
-                    AppearanceDivider(palette)
+                    AppearanceDivider()
                     SwitchRow(
                         label = stringResource(R.string.reader_appearance_show_back_button),
                         checked = settings.showReaderBackButton,
@@ -681,7 +650,7 @@ private fun ReaderAppearanceContent(
                         },
                     )
                     readerAppearanceStatisticsRows().forEach { row ->
-                        AppearanceDivider(palette)
+                        AppearanceDivider()
                         SwitchRow(
                             label = stringResource(row.labelRes),
                             checked = row.checked(settings),
@@ -691,7 +660,7 @@ private fun ReaderAppearanceContent(
                         )
                     }
                     readerAppearancePlaybackRows().forEach { labelRes ->
-                        AppearanceDivider(palette)
+                        AppearanceDivider()
                         SwitchRow(
                             label = stringResource(labelRes),
                             checked = sasayakiSettings.showReaderToggle,
@@ -701,7 +670,7 @@ private fun ReaderAppearanceContent(
                         )
                     }
                 }
-                AppearanceSection(title = stringResource(R.string.reader_appearance_popup), palette = palette) {
+                AppearanceTab.Popup -> appearanceControls {
                     SliderRow(
                         label = stringResource(R.string.reader_appearance_width),
                         value = settings.popupWidth.toString(),
@@ -714,7 +683,7 @@ private fun ReaderAppearanceContent(
                             }
                         },
                     )
-                    AppearanceDivider(palette)
+                    AppearanceDivider()
                     SliderRow(
                         label = stringResource(R.string.reader_appearance_height),
                         value = settings.popupHeight.toString(),
@@ -727,7 +696,7 @@ private fun ReaderAppearanceContent(
                             }
                         },
                     )
-                    AppearanceDivider(palette)
+                    AppearanceDivider()
                     SliderRow(
                         label = stringResource(R.string.reader_appearance_scale),
                         value = String.format(Locale.US, "%.2f", settings.popupScale),
@@ -740,7 +709,7 @@ private fun ReaderAppearanceContent(
                             onSettingsChange { current -> current.copy(popupScale = roundedScale) }
                         },
                     )
-                    AppearanceDivider(palette)
+                    AppearanceDivider()
                     SwitchRow(
                         label = stringResource(R.string.reader_appearance_reduced_motion_scrolling),
                         checked = settings.popupReducedMotionScrolling,
@@ -749,7 +718,7 @@ private fun ReaderAppearanceContent(
                         },
                     )
                     if (settings.popupReducedMotionScrolling) {
-                        AppearanceDivider(palette)
+                        AppearanceDivider()
                         SliderRow(
                             label = stringResource(R.string.reader_appearance_scroll_amount),
                             value = "${settings.popupReducedMotionScrollPercent}%",
@@ -762,7 +731,7 @@ private fun ReaderAppearanceContent(
                                 }
                             },
                         )
-                        AppearanceDivider(palette)
+                        AppearanceDivider()
                         SliderRow(
                             label = stringResource(R.string.reader_appearance_scroll_swipe_threshold),
                             value = settings.popupReducedMotionSwipeThreshold.toString(),
@@ -776,7 +745,7 @@ private fun ReaderAppearanceContent(
                             },
                         )
                     }
-                    AppearanceDivider(palette)
+                    AppearanceDivider()
                     SwitchRow(
                         label = stringResource(R.string.reader_appearance_show_action_bar),
                         checked = settings.popupActionBar,
@@ -784,7 +753,7 @@ private fun ReaderAppearanceContent(
                             onSettingsChange { current -> current.copy(popupActionBar = checked) }
                         },
                     )
-                    AppearanceDivider(palette)
+                    AppearanceDivider()
                     SwitchRow(
                         label = stringResource(R.string.reader_appearance_full_width),
                         checked = settings.popupFullWidth,
@@ -792,7 +761,7 @@ private fun ReaderAppearanceContent(
                             onSettingsChange { current -> current.copy(popupFullWidth = checked) }
                         },
                     )
-                    AppearanceDivider(palette)
+                    AppearanceDivider()
                     SwitchRow(
                         label = stringResource(R.string.reader_appearance_swipe_to_dismiss),
                         checked = settings.popupSwipeToDismiss,
@@ -801,7 +770,7 @@ private fun ReaderAppearanceContent(
                         },
                     )
                     if (settings.popupSwipeToDismiss) {
-                        AppearanceDivider(palette)
+                        AppearanceDivider()
                         SliderRow(
                             label = stringResource(R.string.reader_appearance_swipe_threshold),
                             value = settings.popupSwipeThreshold.toString(),
@@ -816,21 +785,13 @@ private fun ReaderAppearanceContent(
                         )
                     }
                 }
-                if (showDone) {
-                    Button(
-                        onClick = onDone,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(stringResource(R.string.action_done))
-                    }
-                }
             }
-            if (fontUiState.isImporting) {
-                HoshiBlockingProgressOverlay(
-                    message = stringResource(R.string.reader_appearance_importing),
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+        }
+        if (fontUiState.isImporting) {
+            HoshiBlockingProgressOverlay(
+                message = stringResource(R.string.reader_appearance_importing),
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 
@@ -914,7 +875,7 @@ internal fun readerAppearanceShowsAlwaysShowProgress(settings: ReaderSettings): 
     settings.showProgress || settings.showChapterProgress
 
 internal fun readerAppearanceShowsProgressPosition(settings: ReaderSettings): Boolean =
-    readerAppearanceShowsAlwaysShowProgress(settings) && !settings.alwaysShowProgress
+    readerAppearanceShowsAlwaysShowProgress(settings)
 
 internal fun readerAppearanceTopSafeAreaSliderSteps(): Int =
     ((ReaderTopSafeAreaMaxDp - ReaderTopSafeAreaMinDp) / ReaderTopSafeAreaStepDp) - 1
@@ -967,28 +928,39 @@ internal enum class ReaderAppearanceStatisticsRow(@get:StringRes val labelRes: I
         }
 }
 
+private enum class AppearanceTab(@get:StringRes val labelRes: Int) {
+    Text(R.string.reader_appearance_text),
+    Layout(R.string.reader_appearance_layout),
+    Progress(R.string.reader_appearance_progress),
+    Display(R.string.reader_appearance_display),
+    Popup(R.string.reader_appearance_popup),
+}
+
 @Composable
-private fun AppearanceSection(
-    title: String,
-    palette: AppearancePalette,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val metrics = readerSheetDensityMetrics()
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = palette.onMuted,
-            modifier = Modifier.padding(start = 10.dp),
-        )
+private fun AppearanceTabPager(horizontalPadding: Dp, content: LazyListScope.(AppearanceTab) -> Unit) {
+    val tabs = AppearanceTab.entries
+    val pager = rememberPagerState { tabs.size }
+    Column(Modifier.fillMaxSize()) {
+        ReaderSheetTabPager(tabs, pager, { it.labelRes }, Modifier.padding(horizontal = horizontalPadding)) { tab ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = horizontalPadding, end = horizontalPadding, top = 8.dp, bottom = 24.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) { content(tab) }
+        }
+    }
+}
+
+private fun LazyListScope.appearanceControls(content: @Composable ColumnScope.() -> Unit) {
+    item {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(metrics.appearanceSectionCornerRadiusDp.dp),
-            color = palette.group,
-            contentColor = palette.onGroup,
+            shape = MaterialTheme.shapes.extraLarge,
+            color = hoshiSurfaces.group,
+            contentColor = hoshiSurfaces.content,
             border = hoshiContainerBorder(),
-            tonalElevation = 0.dp,
         ) {
             Column(content = content)
         }
@@ -996,119 +968,20 @@ private fun AppearanceSection(
 }
 
 @Composable
-private fun SegmentedRow(
+private fun AppearanceChoiceRow(
     label: String,
     options: List<String>,
-    selected: String,
-    onSelected: (String) -> Unit,
-    palette: AppearancePalette,
+    selectedIndex: Int,
+    onSelected: (Int) -> Unit,
 ) {
-    val metrics = readerSheetDensityMetrics()
-    val controls = @Composable {
-        IosSegmentedControl(
-            options = options,
-            selected = selected,
-            onSelected = onSelected,
-            palette = palette,
-            modifier = if (options.size <= 2) {
-                Modifier.width(segmentedControlWidthDp(options).dp)
-            } else {
-                Modifier.fillMaxWidth()
-            },
-        )
-    }
-    if (options.size > 2) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = metrics.appearanceWideRowVerticalPaddingDp.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(label, style = MaterialTheme.typography.bodyLarge)
-            controls()
-        }
-    } else {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = metrics.appearanceRowVerticalPaddingDp.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = label,
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            controls()
-        }
-    }
-}
-
-@Composable
-private fun IosSegmentedControl(
-    options: List<String>,
-    selected: String,
-    onSelected: (String) -> Unit,
-    palette: AppearancePalette,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier.height(readerSheetDensityMetrics().appearanceSegmentedControlHeightDp.dp),
-        shape = RoundedCornerShape(17.dp),
-        color = palette.segmentContainer,
-        contentColor = palette.onGroup,
-        border = hoshiContainerBorder(),
-        tonalElevation = 0.dp,
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(modifier = Modifier.fillMaxSize()) {
-            options.forEach { option ->
-                val selectedShape = RoundedCornerShape(percent = 50)
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxSize()
-                        .clickable(enabled = option != selected) { onSelected(option) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (option == selected) {
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .padding(2.dp)
-                                .background(palette.segmentSelected, selectedShape)
-                                .hoshiContainerOutline(selectedShape),
-                        )
-                    }
-                    Text(
-                        text = option,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (option == selected) {
-                            palette.segmentSelectedContent
-                        } else {
-                            palette.segmentUnselectedContent
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
+        Text(label, style = MaterialTheme.typography.titleMedium)
+        HoshiChoiceButtonGroup(labels = options, selectedIndex = selectedIndex, onSelected = onSelected)
     }
 }
-
-internal fun segmentedControlWidthDp(optionCount: Int): Int =
-    if (optionCount <= 2) 120 else optionCount * 82
-
-internal fun segmentedControlWidthDp(options: List<String>): Int =
-    when {
-        options.size > 2 -> options.size * 82
-        options.any { it.length >= 8 } -> 180
-        options.any { it.length >= 6 } -> 120
-        else -> 100
-    }
 
 @Composable
 private fun ReaderFontRow(
@@ -1124,54 +997,36 @@ private fun ReaderFontRow(
     onDeleteFont: () -> Unit,
     menuContent: @Composable ColumnScope.() -> Unit,
 ) {
-    val metrics = readerSheetDensityMetrics()
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = metrics.appearanceFontRowVerticalPaddingDp.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = label,
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box {
-                    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-                        TextButton(
-                            onClick = { onMenuExpandedChange(true) },
-                            enabled = enabled,
-                        ) {
-                            Text(
-                                text = selectedLabel,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+            Box(Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = enabled) { onMenuExpandedChange(true) }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(label, style = MaterialTheme.typography.labelLarge, color = hoshiSurfaces.muted)
+                        Text(selectedLabel, style = MaterialTheme.typography.titleMedium)
                     }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { onMenuExpandedChange(false) },
-                        modifier = Modifier
-                            .widthIn(min = 280.dp)
-                            .heightIn(max = 480.dp),
-                        content = menuContent,
-                    )
+                    if (enabled) Icon(Icons.Rounded.ExpandMore, null, tint = MaterialTheme.colorScheme.primary)
                 }
-                if (canDeleteFont) {
-                    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-                        TextButton(onClick = onDeleteFont) {
-                            Text(stringResource(R.string.action_delete))
-                        }
-                    }
+                HoshiVerticalMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { onMenuExpandedChange(false) },
+                    modifier = Modifier.widthIn(min = 240.dp).heightIn(max = 480.dp),
+                    content = menuContent,
+                )
+            }
+            if (canDeleteFont) {
+                IconButton(onClick = onDeleteFont) {
+                    Icon(Icons.Rounded.Delete, stringResource(R.string.action_delete))
                 }
             }
         }
@@ -1192,23 +1047,23 @@ private fun ReaderFontFamilyDropdownContent(
     rememberedVariants: Map<String, String>,
     onFamilySelected: (ReaderFontFamily) -> Unit,
 ) {
-    entries.forEach { entry ->
+    entries.forEachIndexed { index, entry ->
         when (entry) {
             is ReaderFontPickerEntry.Family -> {
                 val family = entry.family
                 ReaderFontDropdownItem(
+                    index = index,
+                    count = entries.size,
                     label = readerFontLabel(family.id, family.displayName),
                     selected = family.id == activeFamilyId,
                     downloadable = !family.preferredVariant(rememberedVariants[family.id]).isInstalled,
                     onClick = { onFamilySelected(family) },
                 )
             }
-            is ReaderFontPickerEntry.Header -> ReaderFontDropdownHeader(
-                stringResource(readerFontCategoryStringResource(entry.category)),
-            )
-            ReaderFontPickerEntry.Divider -> HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            )
+            is ReaderFontPickerEntry.Header -> MenuDefaults.DropdownMenuGroupLabel {
+                Text(stringResource(readerFontCategoryStringResource(entry.category)))
+            }
+            ReaderFontPickerEntry.Divider -> HoshiMenuDivider()
         }
     }
 }
@@ -1220,8 +1075,10 @@ private fun ReaderFontVariantDropdownContent(
     onVariantSelected: (ReaderFontVariant) -> Unit,
 ) {
     val context = LocalContext.current
-    family.variants.forEach { variant ->
+    family.variants.forEachIndexed { index, variant ->
         ReaderFontDropdownItem(
+            index = index,
+            count = family.variants.size,
             label = readerFontVariantLabel(variant, variant.weight),
             selected = variant.id == activeVariantId,
             downloadable = !variant.isInstalled,
@@ -1239,55 +1096,24 @@ private fun ReaderFontVariantDropdownContent(
 }
 
 @Composable
-private fun ReaderFontDropdownHeader(
-    title: String,
-) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.SemiBold,
-        color = LocalContentColor.current,
-        modifier = Modifier.padding(
-            start = 12.dp,
-            top = 8.dp,
-            end = 12.dp,
-            bottom = 0.dp,
-        ),
-    )
-}
-
-@Composable
 private fun ReaderFontDropdownItem(
+    index: Int,
+    count: Int,
     label: String,
     selected: Boolean,
     downloadable: Boolean,
     onClick: () -> Unit,
     supportingLabel: String? = null,
 ) {
-    DropdownMenuItem(
-        text = {
-            Column {
-                Text(
-                    text = label,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                )
-                supportingLabel?.let { size ->
-                    Text(
-                        text = stringResource(R.string.reader_appearance_font_download_size_format, size),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-        },
-        trailingIcon = {
-            when {
-                selected -> Icon(Icons.Rounded.Check, contentDescription = null)
-                downloadable -> Icon(
-                    Icons.Rounded.Download,
-                    contentDescription = stringResource(R.string.action_download),
-                )
-            }
-        },
+    HoshiMenuChoice(
+        label = label,
+        selected = selected,
+        index = index,
+        count = count,
+        supportingText = supportingLabel?.let { { Text(stringResource(R.string.reader_appearance_font_download_size_format, it)) } },
+        trailingContent = if (downloadable && !selected) {
+            { Icon(Icons.Rounded.Download, contentDescription = stringResource(R.string.action_download)) }
+        } else null,
         onClick = onClick,
     )
 }
@@ -1323,6 +1149,7 @@ private fun ReaderFontDownloadStatus(
                 label,
                 (fraction * 100).toInt(),
             ),
+            modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodySmall,
         )
         TextButton(onClick = onCancelDownload) {
@@ -1333,34 +1160,6 @@ private fun ReaderFontDownloadStatus(
 
 private fun formatFontBytes(context: android.content.Context, bytes: Long): String =
     Formatter.formatShortFileSize(context, bytes)
-
-@Composable
-private fun ActionRow(
-    label: String,
-    button: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    val metrics = readerSheetDensityMetrics()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = metrics.appearanceRowVerticalPaddingDp.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Button(onClick = onClick, enabled = enabled) {
-            Text(button)
-        }
-    }
-}
 
 @Composable
 private fun readerFontLabel(familyId: String, fontName: String): String = when (familyId) {
@@ -1383,24 +1182,17 @@ private fun SwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    val metrics = readerSheetDensityMetrics()
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = metrics.appearanceRowVerticalPaddingDp.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = label,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides metrics.appearanceSwitchMinimumInteractiveSizeDp.dp) {
-            Switch(checked = checked, onCheckedChange = onCheckedChange)
-        }
+        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
@@ -1413,22 +1205,19 @@ private fun SliderRow(
     steps: Int,
     onValueChange: (Float) -> Unit,
 ) {
-    val metrics = readerSheetDensityMetrics()
     Column(
-        modifier = Modifier.padding(horizontal = 14.dp, vertical = metrics.appearanceSliderVerticalPaddingDp.dp),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(
-                text = label,
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(value, style = MaterialTheme.typography.bodyLarge)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Text(value, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         }
-        Slider(
+        ReaderSheetSlider(
             value = sliderValue.coerceIn(valueRange.start, valueRange.endInclusive),
             onValueChange = onValueChange,
             valueRange = valueRange,
@@ -1444,24 +1233,39 @@ private fun IntegerSliderRow(
     value: Int,
     range: IntRange,
     suffix: String = "",
+    prominent: Boolean = false,
     onChange: ((Int) -> Int) -> Unit,
 ) {
     var dragValue by remember { mutableStateOf<Int?>(null) }
     val shown = dragValue ?: value
-    val metrics = readerSheetDensityMetrics()
-    Column(Modifier.padding(horizontal = 14.dp, vertical = metrics.appearanceSliderVerticalPaddingDp.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            Text("$shown$suffix", style = MaterialTheme.typography.bodyLarge)
+    Column(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = if (prominent) 14.dp else 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                modifier = Modifier.weight(1f),
+                style = if (prominent) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+                text = "$shown$suffix",
+                style = if (prominent) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilledTonalIconButton(
                 onClick = { onChange { (it - 1).coerceIn(range) } },
                 enabled = shown > range.first,
             ) {
                 Icon(Icons.Rounded.Remove, stringResource(R.string.action_decrease))
             }
-            Slider(
+            ReaderSheetSlider(
                 value = shown.coerceIn(range).toFloat(),
                 onValueChange = { dragValue = it.roundToInt() },
                 onValueChangeFinished = {
@@ -1471,9 +1275,15 @@ private fun IntegerSliderRow(
                 modifier = Modifier.weight(1f).semantics { contentDescription = label },
                 valueRange = range.first.toFloat()..range.last.toFloat(),
                 steps = range.last - range.first - 1,
-                colors = readerSliderColorsWithoutTicks(),
+                colors = if (prominent) {
+                    SliderDefaults.colors(
+                        inactiveTrackColor = MaterialTheme.colorScheme.outline,
+                        inactiveTickColor = Color.Transparent,
+                        activeTickColor = Color.Transparent,
+                    )
+                } else readerSliderColorsWithoutTicks(),
             )
-            IconButton(
+            FilledTonalIconButton(
                 onClick = { onChange { (it + 1).coerceIn(range) } },
                 enabled = shown < range.last,
             ) {
@@ -1484,78 +1294,6 @@ private fun IntegerSliderRow(
 }
 
 @Composable
-private fun AppearanceDivider(palette: AppearancePalette) {
-    HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 14.dp),
-        color = palette.divider,
-    )
+private fun AppearanceDivider() {
+    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = hoshiSurfaces.divider)
 }
-
-private data class AppearancePalette(
-    val background: Color,
-    val group: Color,
-    val onBackground: Color,
-    val onGroup: Color,
-    val onMuted: Color,
-    val divider: Color,
-    val segmentContainer: Color,
-    val segmentSelected: Color,
-    val segmentSelectedContent: Color,
-    val segmentUnselectedContent: Color,
-)
-
-@Composable
-private fun appearancePalette(): AppearancePalette {
-    val colorScheme = MaterialTheme.colorScheme
-    val segmentedControlColors = readerSegmentedControlColors(
-        eInkMode = LocalHoshiEInkMode.current,
-        background = hoshiSurfaces.page,
-        content = colorScheme.onBackground,
-        surfaceVariant = hoshiSurfaces.nested,
-        primaryContainer = hoshiSurfaces.selected,
-        onPrimaryContainer = hoshiSurfaces.onSelected,
-    )
-    return AppearancePalette(
-        background = hoshiSurfaces.page,
-        group = hoshiSurfaces.group,
-        onBackground = colorScheme.onBackground,
-        onGroup = colorScheme.onSurface,
-        onMuted = colorScheme.onSurfaceVariant,
-        divider = colorScheme.outlineVariant,
-        segmentContainer = segmentedControlColors.container,
-        segmentSelected = segmentedControlColors.selected,
-        segmentSelectedContent = segmentedControlColors.selectedContent,
-        segmentUnselectedContent = segmentedControlColors.unselectedContent,
-    )
-}
-
-internal data class ReaderSegmentedControlColors(
-    val container: Color,
-    val selected: Color,
-    val selectedContent: Color,
-    val unselectedContent: Color,
-)
-
-internal fun readerSegmentedControlColors(
-    eInkMode: Boolean,
-    background: Color,
-    content: Color,
-    surfaceVariant: Color,
-    primaryContainer: Color,
-    onPrimaryContainer: Color,
-): ReaderSegmentedControlColors =
-    if (eInkMode) {
-        ReaderSegmentedControlColors(
-            container = background,
-            selected = content,
-            selectedContent = background,
-            unselectedContent = content,
-        )
-    } else {
-        ReaderSegmentedControlColors(
-            container = surfaceVariant,
-            selected = primaryContainer,
-            selectedContent = onPrimaryContainer,
-            unselectedContent = content,
-        )
-    }

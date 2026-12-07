@@ -1,5 +1,9 @@
 package moe.antimony.hoshi.features.anki
 
+import moe.antimony.hoshi.ui.HoshiChoiceButtonGroup
+import moe.antimony.hoshi.ui.HoshiMenuChoice
+import moe.antimony.hoshi.ui.HoshiMenuChoices
+import moe.antimony.hoshi.ui.HoshiVerticalMenu
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import android.content.Intent
@@ -8,7 +12,6 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -24,12 +27,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.TextAutoSize
 import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
 import moe.antimony.hoshi.ui.HoshiButton as Button
 import androidx.compose.material3.ButtonDefaults
-import moe.antimony.hoshi.ui.HoshiDropdownMenu as DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,9 +39,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,13 +56,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
@@ -427,17 +422,40 @@ fun AnkiCardFormatView(
                         trailingContent = {
                             var expanded by remember { mutableStateOf(false) }
                             TextButton(onClick = { expanded = true }) { Text(stringResource(R.string.action_choose)) }
-                            DropdownMenu(expanded, { expanded = false }) {
-                                AnkiFormatIcon.entries.forEach { icon ->
-                                    DropdownMenuItem(text = { Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { AnkiFormatIconView(icon); Text(stringResource(icon.labelRes)) } }, onClick = { expanded = false; viewModel.updateFormatIcon(formatId, icon) })
+                            HoshiVerticalMenu(expanded, { expanded = false }) {
+                                AnkiFormatIcon.entries.forEachIndexed { index, icon ->
+                                    HoshiMenuChoice(
+                                        label = stringResource(icon.labelRes),
+                                        selected = icon == format.icon,
+                                        index = index,
+                                        count = AnkiFormatIcon.entries.size,
+                                        leadingIcon = { AnkiFormatIconView(icon) },
+                                    ) {
+                                        expanded = false
+                                        viewModel.updateFormatIcon(formatId, icon)
+                                    }
                                 }
                             }
                         },
                     )
                     AnkiDivider()
-                    AnkiDropdownRow(stringResource(R.string.anki_deck), format.selectedDeckName ?: stringResource(R.string.none), uiState.availableDecks.isNotEmpty(), uiState.availableDecks, { it.name }) { viewModel.selectDeck(formatId, it) }
+                    AnkiDropdownRow(
+                        label = stringResource(R.string.anki_deck),
+                        value = format.selectedDeckName ?: stringResource(R.string.none),
+                        enabled = uiState.availableDecks.isNotEmpty(),
+                        items = uiState.availableDecks,
+                        isSelected = { it.id == format.selectedDeckId || it.name == format.selectedDeckName },
+                        itemLabel = { it.name },
+                    ) { viewModel.selectDeck(formatId, it) }
                     AnkiDivider()
-                    AnkiDropdownRow(stringResource(R.string.anki_model), format.selectedNoteTypeName ?: stringResource(R.string.none), uiState.availableNoteTypes.isNotEmpty(), uiState.availableNoteTypes, { it.name }) { viewModel.selectNoteType(formatId, it) }
+                    AnkiDropdownRow(
+                        label = stringResource(R.string.anki_model),
+                        value = format.selectedNoteTypeName ?: stringResource(R.string.none),
+                        enabled = uiState.availableNoteTypes.isNotEmpty(),
+                        items = uiState.availableNoteTypes,
+                        isSelected = { it.id == format.selectedNoteTypeId || it.name == format.selectedNoteTypeName },
+                        itemLabel = { it.name },
+                    ) { viewModel.selectNoteType(formatId, it) }
                 }
             }
             noteType?.fields?.forEach { field ->
@@ -501,29 +519,12 @@ fun AnkiAdvancedView(onClose: () -> Unit, modifier: Modifier = Modifier) {
                                     termDictionaries.forEachIndexed { dictionaryIndex, dictionary ->
                                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                                             Text(dictionary.index.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            SingleChoiceSegmentedButtonRow(
-                                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                                            ) {
-                                                DictionaryCategory.entries.forEachIndexed { index, category ->
-                                                    SegmentedButton(
-                                                        selected = dictionary.category == category,
-                                                        onClick = { dictionaryViewModel.setDictionaryCategory(dictionary, category) },
-                                                        shape = SegmentedButtonDefaults.itemShape(index, DictionaryCategory.entries.size),
-                                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-                                                        icon = {},
-                                                    ) {
-                                                        Text(
-                                                            text = stringResource(category.labelRes),
-                                                            autoSize = TextAutoSize.StepBased(
-                                                                minFontSize = 10.sp,
-                                                                maxFontSize = 14.sp,
-                                                                stepSize = 0.5.sp,
-                                                            ),
-                                                            maxLines = 1,
-                                                        )
-                                                    }
-                                                }
-                                            }
+                                            HoshiChoiceButtonGroup(
+                                                labels = DictionaryCategory.entries.map { stringResource(it.labelRes) },
+                                                selectedIndex = dictionary.category.ordinal,
+                                                onSelected = { dictionaryViewModel.setDictionaryCategory(dictionary, DictionaryCategory.entries[it]) },
+                                                modifier = Modifier.padding(top = 8.dp),
+                                            )
                                         }
                                         if (dictionaryIndex != termDictionaries.lastIndex) {
                                             AnkiDivider()
@@ -679,18 +680,14 @@ internal fun AnkiClientSelector(client: AnkiDroidClient, onSelect: (AnkiDroidCli
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            AnkiDroidClient.entries.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(option.displayName) },
-                    trailingIcon = {
-                        if (option == client) Icon(Icons.Default.Check, contentDescription = null)
-                    },
-                    onClick = {
-                        expanded = false
-                        onSelect(option)
-                    },
-                )
+        HoshiVerticalMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            HoshiMenuChoices(
+                options = AnkiDroidClient.entries,
+                selected = { it == client },
+                label = { it.displayName },
+            ) { option ->
+                expanded = false
+                onSelect(option)
             }
         }
     }
@@ -706,6 +703,7 @@ private fun AnkiDeckRow(
         value = uiState.settings.selectedDeckName ?: stringResource(R.string.none),
         enabled = uiState.availableDecks.isNotEmpty(),
         items = uiState.availableDecks,
+        isSelected = { it.id == uiState.settings.selectedDeckId || it.name == uiState.settings.selectedDeckName },
         itemLabel = { it.name },
         onSelect = onSelect,
     )
@@ -721,6 +719,7 @@ private fun AnkiNoteTypeRow(
         value = uiState.settings.selectedNoteTypeName ?: stringResource(R.string.none),
         enabled = uiState.availableNoteTypes.isNotEmpty(),
         items = uiState.availableNoteTypes,
+        isSelected = { it.id == uiState.settings.selectedNoteTypeId || it.name == uiState.settings.selectedNoteTypeName },
         itemLabel = { it.name },
         onSelect = onSelect,
     )
@@ -736,6 +735,7 @@ private fun AnkiDuplicateScopeRow(
         value = stringResource(scope.labelRes),
         enabled = true,
         items = AnkiDuplicateScope.entries,
+        isSelected = { it == scope },
         itemLabel = { stringResource(it.labelRes) },
         onSelect = onSelect,
     )
@@ -747,6 +747,7 @@ private fun <T> AnkiDropdownRow(
     value: String,
     enabled: Boolean,
     items: List<T>,
+    isSelected: (T) -> Boolean,
     itemLabel: @Composable (T) -> String,
     onSelect: (T) -> Unit,
 ) {
@@ -759,15 +760,14 @@ private fun <T> AnkiDropdownRow(
             TextButton(onClick = { expanded = true }, enabled = enabled) {
                 Text(stringResource(R.string.action_choose))
             }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                items.forEach { item ->
-                    DropdownMenuItem(
-                        text = { Text(itemLabel(item)) },
-                        onClick = {
-                            expanded = false
-                            onSelect(item)
-                        },
-                    )
+            HoshiVerticalMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                HoshiMenuChoices(
+                    options = items,
+                    selected = { isSelected(it) },
+                    label = { itemLabel(it) },
+                ) { item ->
+                    expanded = false
+                    onSelect(item)
                 }
             }
         },
@@ -805,15 +805,14 @@ private fun AnkiFieldMappingRow(
         trailingContent = {
             Column {
                 TextButton(onClick = { expanded = true }) { Text("{}") }
-                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    handlebarOptions.forEach { option ->
-                        DropdownMenuItem(
-                            text = { Text(option) },
-                            onClick = {
-                                expanded = false
-                                onValueChange(if (option == "-") "" else option)
-                            },
-                        )
+                HoshiVerticalMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    HoshiMenuChoices(
+                        options = handlebarOptions,
+                        selected = { value == (if (it == "-") "" else it) },
+                        label = { it },
+                    ) { option ->
+                        expanded = false
+                        onValueChange(if (option == "-") "" else option)
                     }
                 }
             }
@@ -839,15 +838,14 @@ private fun AnkiSelectedGlossaryFallbackRow(
                 IconButton(onClick = { expanded = true }) {
                     Icon(Icons.Default.UnfoldMore, contentDescription = null)
                 }
-                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    options.forEach { option ->
-                        DropdownMenuItem(
-                            text = { Text(option.ifBlank { stringResource(R.string.none) }) },
-                            onClick = {
-                                expanded = false
-                                onValueChange(option)
-                            },
-                        )
+                HoshiVerticalMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    HoshiMenuChoices(
+                        options = options,
+                        selected = { it == value },
+                        label = { it.ifBlank { stringResource(R.string.none) } },
+                    ) { option ->
+                        expanded = false
+                        onValueChange(option)
                     }
                 }
             }

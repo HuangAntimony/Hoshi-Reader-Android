@@ -5,6 +5,7 @@ import moe.antimony.hoshi.epub.EpubBook
 import moe.antimony.hoshi.epub.EpubChapter
 import moe.antimony.hoshi.epub.EpubTocItem
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -71,11 +72,25 @@ class ReaderTocRangeTest {
     fun chapterRowsUseFragmentStartsAndSelectTheLastStartedRow() {
         val book = tocBook()
 
-        val rows = book.chapterRows(currentCharacter = 6)
+        val rows = book.contentsEntries
 
-        assertEquals(listOf(0, 4, 8), rows.map { it.characterCount })
-        assertEquals(listOf(false, true, false), rows.map { it.isCurrent })
-        assertEquals(1, readerCurrentChapterRowIndex(rows))
+        assertEquals(listOf(0, 4, 8), rows.map { it.characterStart })
+        assertEquals(listOf(0, 1, 1), rows.map { it.depth })
+        assertEquals(listOf(null, "part-2", "part-3"), rows.map { it.fragment })
+        assertEquals(1, readerCurrentChapterRowIndex(rows, currentCharacter = 6))
+        assertEquals(2, readerCurrentChapterRowIndex(rows, currentCharacter = 8))
+    }
+
+    @Test
+    fun selectionUsesDirectoryOrderForOutOfOrderAndDuplicateStarts() {
+        val book = tocBook(toc = listOf(
+            EpubTocItem("Third", "chapter.xhtml#part-3"),
+            EpubTocItem("Second", "chapter.xhtml#part-2"),
+            EpubTocItem("Also second", "chapter.xhtml#part-2"),
+        ))
+
+        assertNull(readerCurrentChapterRowIndex(book.contentsEntries, currentCharacter = 0))
+        assertEquals(2, readerCurrentChapterRowIndex(book.contentsEntries, currentCharacter = 9))
     }
 
     @Test

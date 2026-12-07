@@ -43,6 +43,23 @@ internal object ReaderPaginationScripts {
     fun progressInvocation(): String =
         "window.hoshiReader.calculateProgress()"
 
+    fun chromeBackdropInvocation(backdrop: ReaderChromeBackdrop): String = """
+        (() => {
+            const root = document.documentElement;
+            if (${backdrop.topDepth > 0 || backdrop.bottomDepth > 0} && !root.querySelector(':scope > hoshi-chrome-blur')) {
+                const wide = document.createElementNS('http://www.w3.org/1999/xhtml', 'hoshi-chrome-blur');
+                const fine = wide.cloneNode(false);
+                fine.setAttribute('data-fine', '');
+                root.append(wide, fine);
+            }
+            root.toggleAttribute('data-hoshi-chrome-top', ${backdrop.topDepth > 0});
+            root.toggleAttribute('data-hoshi-chrome-bottom', ${backdrop.bottomDepth > 0});
+            root.style.setProperty('--hoshi-chrome-top-depth', '${backdrop.topDepth}px');
+            root.style.setProperty('--hoshi-chrome-bottom-depth', '${backdrop.bottomDepth}px');
+            root.toggleAttribute('data-hoshi-chrome-visible', ${backdrop.visible});
+        })();
+    """.trimIndent()
+
     fun applySasayakiCuesInvocation(cuesJson: String): String =
         "if (window.hoshiReader && typeof window.hoshiReader.applySasayakiCues === 'function') { window.hoshiReader.applySasayakiCues($cuesJson); }"
 

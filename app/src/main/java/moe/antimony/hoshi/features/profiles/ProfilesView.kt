@@ -16,11 +16,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import moe.antimony.hoshi.ui.HoshiMenuChoices
+import moe.antimony.hoshi.ui.HoshiVerticalMenu
 import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
 import moe.antimony.hoshi.ui.HoshiButton as Button
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -410,21 +410,18 @@ private fun ProfileEditDialog(
                             .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = allowLanguageChange)
                             .fillMaxWidth(),
                     )
-                    ExposedDropdownMenu(
-                        containerColor = moe.antimony.hoshi.ui.theme.hoshiSurfaces.overlay,
-                        border = moe.antimony.hoshi.ui.theme.hoshiContainerBorder(),
-                        tonalElevation = 0.dp,
+                    HoshiVerticalMenu(
+                        modifier = Modifier.exposedDropdownSize(),
                         expanded = languageExpanded,
                         onDismissRequest = { languageExpanded = false },
                     ) {
-                        ContentLanguageProfile.Supported.forEach { language ->
-                            DropdownMenuItem(
-                                text = { Text(stringResource(language.displayNameRes)) },
-                                onClick = {
-                                    languageId = language.dictionaryLanguageId
-                                    languageExpanded = false
-                                },
-                            )
+                        HoshiMenuChoices(
+                            options = ContentLanguageProfile.Supported,
+                            selected = { it.dictionaryLanguageId == languageId },
+                            label = { stringResource(it.displayNameRes) },
+                        ) { language ->
+                            languageId = language.dictionaryLanguageId
+                            languageExpanded = false
                         }
                     }
                 }

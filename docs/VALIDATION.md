@@ -130,6 +130,12 @@ Inspect source frame timestamps for variable-frame-rate recordings, since fixed-
 resampling can miss the first painted frame. A device recording measures software
 frames. A physical E-ink refresh requires separate evidence.
 
+For release Baseline Profiles, verify app method matches in
+`expandReleaseArtProfileWildcards` and their rewritten rules in `minifyReleaseWithR8`.
+Dependencies already contribute `assets/dexopt/baseline.prof` to the APK. To measure
+the app rules' contribution, install each R8 fixture with its own profile and confirm
+`speed-profile` for both the library-only control and the app-profile build before warmup.
+
 For CDP, use debug or enable **Diagnostics → WebView debugging** in release before
 reproducing. Use the intended package and PID.
 

@@ -60,7 +60,7 @@ class SettingsReadinessTest {
             compose.setContent {
                 MaterialTheme {
                     if (sheet) {
-                        ReaderAppearanceSheet(savedReader, "Fixture", onSettingsChange = {},
+                        ReaderAppearanceSheet(savedReader, onSettingsChange = {},
                             sasayakiSettings = playback.value, onRetrySasayakiSettings = {}, onSasayakiSettingsChange = {},
                             fontManager = fonts, onDismiss = {}, viewModel = model)
                     } else {

@@ -1,22 +1,23 @@
 package moe.antimony.hoshi.features.reader
 
-import moe.antimony.hoshi.ui.theme.hoshiSurfaces
-import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
-import android.graphics.BitmapFactory
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
-import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -32,75 +33,80 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.util.Locale
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.EpubBook
-import moe.antimony.hoshi.epub.EpubTocItem
-import moe.antimony.hoshi.epub.readerHrefBase
-import moe.antimony.hoshi.epub.tocCharacterStart
+import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
 import moe.antimony.hoshi.ui.hoshiSingleLineTextFieldLineLimits
 import moe.antimony.hoshi.ui.rememberSyncedTextFieldState
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
-import java.util.Locale
+import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
+import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
+import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
 @Composable
 internal fun ReaderGoToBookHeader(
     book: EpubBook,
-    coverBitmap: ImageBitmap?,
     currentPosition: ReaderChapterPosition,
     progressDisplay: ReaderProgressDisplay,
     onJumpToCharacter: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val progress = book.contentsProgress(currentPosition, progressDisplay)
-    val metrics = readerSheetDensityMetrics()
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        ReaderChapterCover(
-            coverBitmap = coverBitmap,
-            modifier = Modifier.size(
-                width = metrics.chapterHeaderCoverWidthDp.dp,
-                height = metrics.chapterHeaderCoverHeightDp.dp,
+    val colors = MaterialTheme.colorScheme
+    val eInkMode = LocalHoshiEInkMode.current
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        // Keep the tabs and field usable when the keyboard or a short window shrinks the panel.
+        val compact = maxHeight < 300.dp
+        val showProgress = !compact || WindowInsets.ime.getBottom(LocalDensity.current) == 0
+        Card(
+            shape = MaterialTheme.shapes.extraLarge,
+            colors = CardDefaults.cardColors(
+                containerColor = if (eInkMode) hoshiSurfaces.group else colors.primaryContainer,
+                contentColor = if (eInkMode) hoshiSurfaces.content else colors.onPrimaryContainer,
             ),
-        )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            border = hoshiContainerBorder(),
         ) {
-            Text(
-                text = book.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-            )
-            Text(
-                text = progress.book,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                text = progress.chapter,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        TextButton(onClick = onJumpToCharacter) {
-            Text(stringResource(R.string.reader_jump))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = if (compact) 4.dp else 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = book.title,
+                        style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = if (compact) 1 else 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (showProgress) {
+                        val progress = book.contentsProgress(currentPosition, progressDisplay)
+                        Text(
+                            text = stringResource(R.string.reader_contents_book_progress, progress.book),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                        Text(
+                            text = stringResource(R.string.reader_contents_chapter_progress, progress.chapter),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+                Button(onClick = onJumpToCharacter, contentPadding = ButtonDefaults.SmallContentPadding) {
+                    Text(stringResource(R.string.reader_jump))
+                }
+            }
         }
     }
 }
@@ -132,90 +138,50 @@ private fun readerContentsProgressText(
 }
 
 @Composable
-internal fun ReaderChapterCover(
-    coverBitmap: ImageBitmap?,
-    modifier: Modifier = Modifier,
-) {
-    if (coverBitmap != null) {
-        Image(
-            bitmap = coverBitmap,
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            modifier = modifier.clip(RoundedCornerShape(2.dp)),
-        )
-    } else {
-        Box(
-            modifier = modifier
-                .clip(RoundedCornerShape(2.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-        )
-    }
-}
-
-internal fun EpubBook.decodeCoverImageBitmap(): ImageBitmap? =
-    coverHref
-        ?.let(::readResource)
-        ?.let { bytes -> runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull() }
-        ?.asImageBitmap()
-
-@Composable
 internal fun ReaderChapterListRow(
-    row: ReaderChapterRow,
-    progressDisplay: ReaderProgressDisplay,
+    title: String,
+    positionText: String?,
+    isCurrent: Boolean,
+    shapes: ListItemShapes,
     onClick: () -> Unit,
-    pageIndex: ReaderPageIndex? = null,
+    depth: Int = 0,
 ) {
-    val eInkMode = LocalHoshiEInkMode.current
-    val isCurrentEInkRow = eInkMode && row.isCurrent
-    val currentRowColor = when {
-        isCurrentEInkRow -> MaterialTheme.colorScheme.onSurface
-        row.isCurrent -> MaterialTheme.colorScheme.secondaryContainer
-        else -> Color.Transparent
-    }
-    val rowContentColor = if (isCurrentEInkRow) {
-        MaterialTheme.colorScheme.surface
-    } else if (row.isCurrent) {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
-    val rowMetaColor = if (isCurrentEInkRow) {
-        MaterialTheme.colorScheme.surface
-    } else if (row.isCurrent) {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    val metrics = readerSheetDensityMetrics()
+    val colors = MaterialTheme.colorScheme
+    val shape = if (isCurrent) shapes.selectedShape else shapes.shape
+    val ink = LocalHoshiEInkMode.current
+    val selectedColor = if (ink) hoshiSurfaces.selected else colors.secondaryContainer
+    val selectedText = if (ink) hoshiSurfaces.onSelected else colors.onSecondaryContainer
+    val titleColor = if (isCurrent) selectedText else colors.onSurface
+    val verticalPadding = readerSheetDensityMetrics().chapterRowVerticalPaddingDp.dp
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(
-                color = currentRowColor,
-                shape = RoundedCornerShape(metrics.chapterRowCornerRadiusDp.dp),
-            )
-            .then(if (row.isCurrent) Modifier.hoshiContainerOutline(RoundedCornerShape(metrics.chapterRowCornerRadiusDp.dp)) else Modifier)
-            .clickable(onClick = onClick)
+            .clip(shape)
+            .background(if (isCurrent) selectedColor else hoshiSurfaces.group)
+            .hoshiContainerOutline(shape)
+            .selectable(selected = isCurrent, role = Role.RadioButton, onClick = onClick)
+            .heightIn(min = 48.dp)
             .padding(
-                start = (row.indentLevel * 18).dp,
-                top = metrics.chapterRowVerticalPaddingDp.dp,
-                end = 8.dp,
-                bottom = metrics.chapterRowVerticalPaddingDp.dp,
+                start = (16 + depth.coerceAtMost(4) * 12).dp,
+                end = 16.dp,
+                top = verticalPadding,
+                bottom = verticalPadding,
             ),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = row.label.ifBlank { stringResource(R.string.reader_untitled_chapter) },
+            text = title,
             modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.titleMedium,
-            color = rowContentColor,
+            style = MaterialTheme.typography.bodyLarge,
+            color = titleColor,
+            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
         )
-        row.characterCount?.let { count ->
+        positionText?.let { position ->
             Text(
-                text = pageIndex?.pageAt(count, row.spineIndex, preferSpineStart = true)?.toString() ?: progressDisplay.countText(count),
-                color = rowMetaColor,
-                style = MaterialTheme.typography.bodyMedium,
+                text = position,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (isCurrent) titleColor else colors.onSurfaceVariant,
             )
         }
     }
@@ -246,7 +212,7 @@ internal fun JumpToCharacterDialog(
         inputFocusRequester.requestFocus()
         keyboardController?.show()
     }
-    AlertDialog(
+    HoshiAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
@@ -311,71 +277,12 @@ internal fun JumpToCharacterDialog(
     )
 }
 
-internal data class ReaderChapterRow(
-    val label: String,
-    val spineIndex: Int,
-    val fragment: String?,
-    val characterCount: Int?,
-    val isCurrent: Boolean,
-    val indentLevel: Int,
-)
-
-internal fun EpubBook.chapterRows(currentCharacter: Int): List<ReaderChapterRow> {
-    val tocRows = toc.flatMap { item ->
-        flattenChapterRows(item, indentLevel = 0)
-    }
-    val rows = if (tocRows.isNotEmpty()) tocRows else chapters.mapIndexed { index, chapter ->
-        ReaderChapterRow(
-            label = chapter.href.substringAfterLast('/').substringBeforeLast('.').ifBlank { title },
-            spineIndex = index,
-            fragment = null,
-            characterCount = bookInfo.chapterInfo[chapter.href]?.currentTotal,
-            isCurrent = false,
-            indentLevel = 0,
-        )
-    }
-    val currentRowIndex = rows.indexOfLast { (it.characterCount ?: Int.MAX_VALUE) <= currentCharacter }
-    return rows.mapIndexed { index, row -> row.copy(isCurrent = index == currentRowIndex) }
-}
-
-private fun EpubBook.flattenChapterRows(
-    item: EpubTocItem,
-    indentLevel: Int,
-): List<ReaderChapterRow> {
-    val row = item.href?.let { href ->
-        val spineIndex = chapterIndexForHref(href) ?: return@let null
-        ReaderChapterRow(
-            label = item.label,
-            spineIndex = spineIndex,
-            fragment = href.substringAfter('#', "").ifBlank { null },
-            characterCount = tocCharacterStart(href),
-            isCurrent = false,
-            indentLevel = indentLevel,
-        )
-    }
-    return listOfNotNull(row) + item.children.flatMap { child ->
-        flattenChapterRows(child, indentLevel = indentLevel + 1)
-    }
-}
-
-private fun EpubBook.chapterIndexForHref(href: String): Int? {
-    val tocPath = href.readerHrefBase()
-    if (tocPath.isBlank()) return null
-    return chapters.indexOfFirst { chapter ->
-        val chapterPath = chapter.href.readerHrefBase()
-        tocPath == chapterPath ||
-            tocPath.endsWith("/$chapterPath") ||
-            chapterPath.endsWith("/$tocPath")
-    }.takeIf { it >= 0 }
-}
-
 internal fun EpubBook.chapterPositionForCharacter(characterCount: Int): ReaderChapterPosition {
     val targetCharacter = characterCount.coerceIn(0, bookInfo.characterCount)
-    val chapterEntries = chapters.mapIndexedNotNull { index, chapter ->
-        bookInfo.chapterInfo[chapter.href]?.let { info -> index to info }
-    }
-    val (index, info) = chapterEntries.lastOrNull { (_, info) -> info.currentTotal <= targetCharacter }
-        ?: chapterEntries.firstOrNull()
+    val index = chapters.indexOfLast { chapter ->
+        bookInfo.chapterInfo[chapter.href]?.let { it.currentTotal <= targetCharacter } == true
+    }.takeIf { it >= 0 } ?: chapters.indexOfFirst { it.href in bookInfo.chapterInfo }
+    val info = chapters.getOrNull(index)?.let { bookInfo.chapterInfo[it.href] }
         ?: return ReaderChapterPosition(index = 0)
     val progress = if (info.chapterCount <= 0) {
         0.0

@@ -42,6 +42,32 @@ class ReaderSettingsRepositoryTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
 
+    @Test fun progressScrubberDefaultsOnAndCanBeDisabledPerProfile() = runBlocking {
+        val profiles = ProfileRepository(tempFolder.newFolder("scrubber-profiles"))
+        val defaultId = profiles.state.value.defaultProfileId
+        val other = profiles.createProfile("Other", "en")
+        for (id in listOf(defaultId, other.id)) {
+            profiles.readerSettingsFile(id).apply {
+                parentFile!!.mkdirs()
+                writeText("""{"showProgress":true,"showProgressTop":false}""")
+            }
+        }
+        profiles.activateGlobal(defaultId)
+        repository(profileRepository = profiles).use { handle ->
+            assertTrue(handle.settings.first().showProgressScrubber)
+            handle.update { it.copy(showProgressScrubber = false) }
+            profiles.activateGlobal(other.id)
+            assertTrue(handle.settings.first().showProgressScrubber)
+        }
+        profiles.activateGlobal(defaultId)
+        repository(profileRepository = profiles, fileName = "scrubber-reopened.preferences_pb").use { handle ->
+            val settings = handle.settings.first()
+            assertFalse(settings.showProgressScrubber)
+            assertTrue(settings.showProgress)
+            assertFalse(settings.showProgressTop)
+        }
+    }
+
     @Test fun countPreferenceMigratesOnceAndProfilePagesWinOverLegacyVisibility() = runBlocking {
         repository().use { handle ->
             handle.editPreferences {

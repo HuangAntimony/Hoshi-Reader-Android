@@ -3,13 +3,15 @@ package moe.antimony.hoshi.features.display
 import android.content.Context
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -23,7 +25,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import moe.antimony.hoshi.R
-import moe.antimony.hoshi.ui.theme.hoshiColorScheme
 import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -90,6 +91,7 @@ class DisplaySettingsViewTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val preview = composeRule.onNodeWithText(context.getString(R.string.display_settings_accent_preview))
         val blue = composeRule.onNodeWithText(context.getString(R.string.display_settings_accent_blue))
+        val purple = composeRule.onNodeWithText(context.getString(R.string.display_settings_accent_purple))
         try {
             composeRule.setContent {
                 val settings by confirmed.collectAsState()
@@ -102,10 +104,13 @@ class DisplaySettingsViewTest {
             preview.performScrollTo().assertIsDisplayed()
             val previewBounds = preview.getUnclippedBoundsInRoot()
             val blueBounds = blue.getUnclippedBoundsInRoot()
+            val idlePurple = purple.captureToImage().asAndroidBitmap()
 
             blue.performClick()
 
             composeRule.runOnIdle { assertTrue(model.uiState.value.isSaving) }
+            purple.assertIsNotEnabled()
+            assertTrue("Saving must preserve the other chip's appearance", idlePurple.sameAs(purple.captureToImage().asAndroidBitmap()))
             preview.assertIsDisplayed()
             assertEquals(previewBounds, preview.getUnclippedBoundsInRoot())
             assertEquals(blueBounds, blue.getUnclippedBoundsInRoot())
@@ -122,7 +127,6 @@ class DisplaySettingsViewTest {
 
     private fun assertPaletteSelections(settings: AppDisplaySettings) {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val colors = hoshiColorScheme(resolveDisplaySettings(settings, false).isDark, false)
         val choices = listOf(
             Triple(DisplayPaletteSlot.Light, DisplayPalettePreset.Light, R.string.reader_appearance_theme_light),
             Triple(DisplayPaletteSlot.Light, DisplayPalettePreset.Sepia, R.string.reader_appearance_theme_sepia),
@@ -134,15 +138,7 @@ class DisplaySettingsViewTest {
         choices.forEach { (slot, preset, label) ->
             val selected = (settings.autoSwitch || settings.manualPaletteSlot == slot) && settings.selection(slot).preset == preset
             val node = composeRule.onNodeWithText(context.getString(label)).performScrollTo().assertIsDisplayed()
-            val pixels = node.captureToImage().toPixelMap()
-            val radioColors = mutableSetOf<Int>()
-            for (y in 0 until pixels.height) for (x in pixels.width * 4 / 5 until pixels.width) {
-                radioColors += pixels[x, y].toArgb()
-            }
-            val expected = if (selected) colors.primary else colors.onSurfaceVariant
-            assertTrue("${context.getString(label)} selected=$selected", expected.toArgb() in radioColors)
-            if (!selected) assertTrue("Inactive palette must not have a filled radio", colors.primary.toArgb() !in radioColors)
+            if (selected) node.assertIsSelected() else node.assertIsNotSelected()
         }
     }
-
 }

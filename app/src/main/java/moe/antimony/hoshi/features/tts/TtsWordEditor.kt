@@ -1,5 +1,6 @@
 package moe.antimony.hoshi.features.tts
 
+import moe.antimony.hoshi.ui.HoshiChoiceButtonGroup
 import moe.antimony.hoshi.ui.asString
 
 import androidx.compose.foundation.layout.*
@@ -14,7 +15,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.res.stringResource
@@ -128,20 +128,13 @@ internal fun TtsWordEditorDialog(
                     Text(message?.asString() ?: stringResource(category.messageRes()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.tts_replacement_scope), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                SingleChoiceSegmentedButtonRow {
-                    listOf(true, false).forEachIndexed { index, allBooks ->
-                        SegmentedButton(selected = global == allBooks, onClick = { global = allBooks }, enabled = allBooks || bookId != null,
-                            shape = SegmentedButtonDefaults.itemShape(index, 2),
-                            colors = SegmentedButtonDefaults.colors(activeContainerColor = MaterialTheme.colorScheme.primary,
-                                activeContentColor = MaterialTheme.colorScheme.onPrimary, inactiveContainerColor = Color.Transparent,
-                                inactiveContentColor = hoshiSurfaces.content), icon = {},
-                        ) { Text(stringResource(if (allBooks) R.string.tts_global else R.string.tts_book)) }
-                    }
-                }
-            }
+            Text(stringResource(R.string.tts_replacement_scope), style = MaterialTheme.typography.bodyMedium)
+            HoshiChoiceButtonGroup(
+                labels = listOf(stringResource(R.string.tts_global), stringResource(R.string.tts_book)),
+                selectedIndex = if (global) 0 else 1,
+                onSelected = { global = it == 0 },
+                optionEnabled = { it == 0 || bookId != null },
+            )
             HorizontalDivider(color = hoshiSurfaces.outline)
             Text(stringResource(R.string.tts_replacement_preview), style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold, color = hoshiSurfaces.content)

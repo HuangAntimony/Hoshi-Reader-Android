@@ -1,5 +1,10 @@
 package moe.antimony.hoshi.features.dictionary
 
+import moe.antimony.hoshi.ui.HoshiChoiceButtonGroup
+import moe.antimony.hoshi.ui.HoshiMenuAction
+import moe.antimony.hoshi.ui.HoshiMenuChoices
+import moe.antimony.hoshi.ui.HoshiTabRow
+import moe.antimony.hoshi.ui.HoshiVerticalMenu
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import android.content.Intent
@@ -13,7 +18,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,8 +37,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import moe.antimony.hoshi.ui.HoshiDropdownMenu as DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -42,9 +44,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -378,20 +377,17 @@ fun DictionaryView(
                                                     ) {
                                                         Text(stringResource(settings.dictionaryUpdateInterval.labelRes))
                                                     }
-                                                    DropdownMenu(
+                                                    HoshiVerticalMenu(
                                                         expanded = intervalMenuExpanded,
                                                         onDismissRequest = { intervalMenuExpanded = false },
                                                     ) {
-                                                        DictionaryUpdateInterval.entries.forEach { interval ->
-                                                            DropdownMenuItem(
-                                                                text = { Text(stringResource(interval.labelRes)) },
-                                                                onClick = {
-                                                                    intervalMenuExpanded = false
-                                                                    dictionaryViewModel.updateSettings {
-                                                                        it.copy(dictionaryUpdateInterval = interval)
-                                                                    }
-                                                                },
-                                                            )
+                                                        HoshiMenuChoices(
+                                                            options = DictionaryUpdateInterval.entries,
+                                                            selected = { it == settings.dictionaryUpdateInterval },
+                                                            label = { stringResource(it.labelRes) },
+                                                        ) { interval ->
+                                                            intervalMenuExpanded = false
+                                                            dictionaryViewModel.updateSettings { it.copy(dictionaryUpdateInterval = interval) }
                                                         }
                                                     }
                                                 }
@@ -475,33 +471,12 @@ fun DictionaryView(
                             }
                         }
                         Spacer(modifier = Modifier.height(18.dp))
-                        SingleChoiceSegmentedButtonRow(
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            DictionaryType.entries.forEachIndexed { index, type ->
-                                SegmentedButton(
-                                    selected = selectedType == type,
-                                    onClick = { dictionaryViewModel.selectType(type) },
-                                    enabled = !isBusy,
-                                    shape = SegmentedButtonDefaults.itemShape(
-                                        index = index,
-                                        count = DictionaryType.entries.size,
-                                    ),
-                                    colors = SegmentedButtonDefaults.colors(
-                                        activeContainerColor = colorScheme.secondaryContainer,
-                                        activeContentColor = colorScheme.onSecondaryContainer,
-                                        activeBorderColor = colorScheme.outline,
-                                        inactiveContainerColor = Color.Transparent,
-                                        inactiveContentColor = colorScheme.onSurface,
-                                        inactiveBorderColor = colorScheme.outline,
-                                    ),
-                                    contentPadding = PaddingValues(horizontal = 0.dp),
-                                    icon = {},
-                                ) {
-                                    Text(stringResource(type.displayNameRes))
-                                }
-                            }
-                        }
+                        HoshiTabRow(
+                            labels = DictionaryType.entries.map { stringResource(it.displayNameRes) },
+                            selectedIndex = selectedType.ordinal,
+                            onSelected = { dictionaryViewModel.selectType(DictionaryType.entries[it]) },
+                            enabled = !isBusy,
+                        )
                     }
                 },
             )
@@ -762,12 +737,14 @@ private fun DictionarySettingsView(
                                 TextButton(onClick = { orderMenuExpanded = true }) {
                                     Text(stringResource(settings.frequencySortOrder.labelRes))
                                 }
-                                DropdownMenu(expanded = orderMenuExpanded, onDismissRequest = { orderMenuExpanded = false }) {
-                                    FrequencySortOrder.entries.forEach { order ->
-                                        DropdownMenuItem(text = { Text(stringResource(order.labelRes)) }, onClick = {
-                                            orderMenuExpanded = false
-                                            onSettingsChange { it.withFrequencySortOrder(order, enabledTitles) }
-                                        })
+                                HoshiVerticalMenu(expanded = orderMenuExpanded, onDismissRequest = { orderMenuExpanded = false }) {
+                                    HoshiMenuChoices(
+                                        options = FrequencySortOrder.entries,
+                                        selected = { it == settings.frequencySortOrder },
+                                        label = { stringResource(it.labelRes) },
+                                    ) { order ->
+                                        orderMenuExpanded = false
+                                        onSettingsChange { it.withFrequencySortOrder(order, enabledTitles) }
                                     }
                                 }
                             }
@@ -784,12 +761,14 @@ private fun DictionarySettingsView(
                                     TextButton(onClick = { dictionaryMenuExpanded = true }) {
                                         Text(settings.frequencySortDictionary)
                                     }
-                                    DropdownMenu(expanded = dictionaryMenuExpanded, onDismissRequest = { dictionaryMenuExpanded = false }) {
-                                        enabledTitles.forEach { title ->
-                                            DropdownMenuItem(text = { Text(title) }, onClick = {
-                                                dictionaryMenuExpanded = false
-                                                onSettingsChange { it.copy(frequencySortDictionary = title) }
-                                            })
+                                    HoshiVerticalMenu(expanded = dictionaryMenuExpanded, onDismissRequest = { dictionaryMenuExpanded = false }) {
+                                        HoshiMenuChoices(
+                                            options = enabledTitles,
+                                            selected = { it == settings.frequencySortDictionary },
+                                            label = { it },
+                                        ) { title ->
+                                            dictionaryMenuExpanded = false
+                                            onSettingsChange { it.copy(frequencySortDictionary = title) }
                                         }
                                     }
                                 }
@@ -828,21 +807,13 @@ private fun DictionarySettingsView(
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         headlineContent = { Text(stringResource(R.string.dictionary_mode)) },
                         supportingContent = {
-                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                DictionaryCollapseMode.entries.forEachIndexed { index, mode ->
-                                    SegmentedButton(
-                                        selected = settings.collapseMode == mode,
-                                        onClick = { onSettingsChange { current -> current.copy(collapseMode = mode) } },
-                                        shape = SegmentedButtonDefaults.itemShape(
-                                            index = index,
-                                            count = DictionaryCollapseMode.entries.size,
-                                        ),
-                                        icon = {},
-                                    ) {
-                                        Text(stringResource(mode.labelRes))
-                                    }
-                                }
-                            }
+                            HoshiChoiceButtonGroup(
+                                labels = DictionaryCollapseMode.entries.map { stringResource(it.labelRes) },
+                                selectedIndex = settings.collapseMode.ordinal,
+                                onSelected = { index ->
+                                    onSettingsChange { it.copy(collapseMode = DictionaryCollapseMode.entries[index]) }
+                                },
+                            )
                         },
                     )
                     if (settings.collapseMode != DictionaryCollapseMode.ExpandAll) {
@@ -1065,20 +1036,15 @@ internal fun DictionaryCustomCssView(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(stringResource(R.string.dictionary_custom_css_font))
                         }
-                        DropdownMenu(
+                        HoshiVerticalMenu(
                             expanded = fontMenuExpanded,
                             onDismissRequest = { fontMenuExpanded = false },
                         ) {
-                            fontNames.forEach { fontName ->
-                                DropdownMenuItem(
-                                    text = { Text(fontName) },
-                                    onClick = {
-                                        fontMenuExpanded = false
-                                        cssFieldState.insertCustomCssText(
-                                            fontFamilyCssDeclaration(fontManager.cssFontName(fontName)),
-                                        )
-                                    },
-                                )
+                            fontNames.forEachIndexed { index, fontName ->
+                                HoshiMenuAction(text = { Text(fontName) }, index = index, count = fontNames.size) {
+                                    fontMenuExpanded = false
+                                    cssFieldState.insertCustomCssText(fontFamilyCssDeclaration(fontManager.cssFontName(fontName)))
+                                }
                             }
                         }
                     }
@@ -1095,19 +1061,15 @@ internal fun DictionaryCustomCssView(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(stringResource(R.string.dictionary_custom_css_selector))
                         }
-                        DropdownMenu(
+                        HoshiVerticalMenu(
                             expanded = selectorMenuExpanded,
                             onDismissRequest = { selectorMenuExpanded = false },
                         ) {
-                            termDictionaries.forEach { dictionary ->
-                                val title = dictionary.index.title
-                                DropdownMenuItem(
-                                    text = { Text(title) },
-                                    onClick = {
-                                        selectorMenuExpanded = false
-                                        cssFieldState.insertCustomCssText(dictionarySelectorCssSnippet(title))
-                                    },
-                                )
+                            termDictionaries.forEachIndexed { index, dictionary ->
+                                HoshiMenuAction(text = { Text(dictionary.index.title) }, index = index, count = termDictionaries.size) {
+                                    selectorMenuExpanded = false
+                                    cssFieldState.insertCustomCssText(dictionarySelectorCssSnippet(dictionary.index.title))
+                                }
                             }
                         }
                     }

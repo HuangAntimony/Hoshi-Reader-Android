@@ -53,6 +53,11 @@ Names without an extension are searchable types, not necessarily filenames.
 
 - One Android `app` module; Compose/Material 3 UI, Hilt DI, coroutine/Flow state.
   Remaining Compose orchestration is tracked in ARCHITECTURE_REFACTORING.
+- Release builds merge app rules from `app/src/release/baselineProfiles/` with
+  dependency Baseline Profiles. `core-baseline-prof.txt` marks cold launch and
+  initial shelf loading as startup paths, then targets EPUB opening, reader
+  navigation and dictionary lookup after startup. `baseline-prof.txt` covers
+  opening the reader's shortcut menu and its six panels.
 - New dependencies use constructor injection and Hilt modules/qualifiers;
   ViewModels use `@HiltViewModel`, immutable `StateFlow` state and state down /
   events up. `HoshiUiDependencies` resolves the Hilt graph lazily for Compose.
@@ -134,6 +139,16 @@ Names without an extension are searchable types, not necessarily filenames.
   adopt the language on normal generation/update without restarting playback;
   cached session buttons refresh when regenerated. Existing download requests
   and historical diagnostics retain their original text.
+- `ui/HoshiChoiceButtonGroup.kt` owns connected single-choice buttons, including
+  the outline and disabled selection colors in E-ink mode. `ui/HoshiTabRow.kt`
+  owns primary text tabs for content views and statistics ranges. Reader panels
+  attach a pager to their primary tabs. The audiobook Resources page uses fixed
+  secondary tabs for its matching methods so horizontal swipes stay with that pager.
+- `ui/HoshiVerticalMenu.kt` owns anchored vertical menus, group and item shapes,
+  cascading submenus, and the E-ink palette and motion. Feature owners supply
+  the selected value, enabled actions, grouping and callbacks. Use standard
+  groups for commands and reserve vibrant groups for persistent choices. Book and shelf
+  previews embed the same groups in their existing gesture-owned popup.
 - New/replacement icons use Material Icons, Material vector assets or established
   brand assets.
 - `ReorderableLazyColumn` and `ReorderableLazyGrid` share drag input and the lifted
@@ -652,6 +667,74 @@ and copying an asset snapshot creates independent template caches.
   at chapter boundaries); actual page callbacks are scoped to the restore epoch.
   `ReaderPageBridge` checks both the loaded and expected document tokens, including
   while chapter cues delay the next load and the old document remains attached.
+- The profile's Appearance → Progress tab controls whether `ReaderScrubber`
+  is shown independently of the progress labels. The scrubber previews
+  book-relative character targets using TOC anchor labels and the available
+  page index. A TOC link to a textless chapter opener labels the following
+  text until the next TOC boundary.
+  Position zero can resolve to a cover entry that shares its character offset
+  with the first text chapter. While the scrubber is expanded, the bottom chrome
+  hides its playback controls and live progress. Top progress continues to show
+  the current reading position. The preview uses its measured width to place its caret at
+  the fill endpoint during the track's layout pass. The gesture owns its unpublished
+  target until release. `ReaderWebView` validates the origin and restore epoch,
+  then routes the changed target through the same history and bookmark path
+  as Go To. Accepted manual movement clears the forward branch of jump history.
+  `ContinuousScrollTouchListener` latches a pan across movement samples until the
+  next touch, leaving native scrolling to the WebView.
+- Reader chrome honors the profile's top/bottom progress position in and out of
+  focus mode. Always-visible top progress reserves the space needed by the single
+  focus label in both modes. Ordinary bottom chrome stacks book and chapter
+  progress below the scrubber and anchors the menu above the entire control row.
+  The statistics display settings reserve a row before session data arrives.
+  The side buttons anchor to the bottom of the controls independently of the
+  text height. The reader's back button matches its closed menu toggle in size
+  and appearance. Material staggers its standard FAB menu items above the toggle.
+  Books and Reader share their FAB components in `HoshiFabMenu.kt`.
+  Books uses the app's primary container for its closed toggle and items and primary
+  for its open toggle. The reader scopes those roles to the effective paper and
+  text colors, including custom palettes, independently of the active light/dark slot.
+  In E-Ink these use an outlined page surface and a solid inverse toggle.
+  In focus mode, pinned bottom progress occupies one line in the safe area.
+  These overlays preserve the WebView size and pagination when changing focus.
+  While ordinary chrome is visible outside E-ink mode, the WebView covers
+  the page edges with the reader's background color. Compose derives the
+  backdrop depths from the chrome layout and stable system insets. A wide blur
+  near each edge tapers off within a finer blur under the paper tint. Both
+  effects end inside the edge overlay, leaving the center sharp.
+  Document setup and same-document restores stage the backdrop before the
+  first visible frame. When leaving focus mode on a visible page, Compose
+  presents ordinary chrome after WebView reports the backdrop ready to draw.
+  Focus mode keeps the backdrop geometry and makes it transparent. This paint
+  effect leaves content geometry, native touch handling and lookup layers intact.
+- `ReaderFabMenu` removes its items on destination selection and lets Material animate manual menu dismissal.
+- `ReaderBottomPanel` hosts the reader menu destinations in Material modal sheets.
+  Contents uses only the expanded height across all its tabs. Other reader panels
+  open at half height and expand before scrolling. Material handles downward drags
+  and flings after the content reaches its start. Horizontal controls get first
+  use of sideways drags. The panel consumes unclaimed sideways drags before
+  Material can turn their vertical movement into a sheet drag.
+  Theme, Appearance, Sasayaki and TTS share form composables with the corresponding
+  Settings routes. Each host supplies its own navigation and the existing settings owners
+  apply changes. Book-specific media, matching and transport actions belong to the reader.
+  Sheet height controls how much content is visible. Forms use the same layout at
+  every height and start with their tabs, content, or playback controls.
+  Contents, Appearance, Sasayaki and TTS use `ReaderSheetTabPager` for tab taps and
+  horizontal swipes. The strip follows the current page, and each page owns its vertical
+  scroll position. Contents and Sasayaki report the settled tab to the reader. The
+  Search page requests input focus when selected.
+  `ReaderSheetTabPager` confines swipe navigation to its page content. Inside a page,
+  `ReaderSheetSlider` gives track drags to the pager or list, handles track taps on
+  release and gives thumb drags to Material. Outside the pager it uses the standard
+  Material slider. The fixed audiobook timeline accepts drags across the whole track.
+  `ReaderAudioPanelLayout` places the fixed player beside the tabs in wide windows.
+  Contents and Audiobook share `ReaderChapterListRow`. Each caller supplies its own
+  chapter selection, jump action and position label (book progress or audio start time).
+  The sheet window allows the moving sheet and reader to draw behind the system
+  navigation bar and forwards page and volume keys to the active reader handler.
+  E-ink outlines enclose the handle's top safe-area padding, which still
+  shrinks as Material moves the sheet below the status bar.
+  Audiobook imports lock sheet dismissal while their result is pending.
 - `ReaderPageCounter` reads the layout cache as soon as the viewport and layout
   are known, only in Pages and paginated modes; cache hits publish page progress
   before visible document restore. Only a cache miss waits for reader readiness
@@ -724,6 +807,8 @@ and copying an asset snapshot creates independent template caches.
   queries the cached boundaries so page turns and statistics ticks do not rebuild
   the directory index. `EpubTocHrefIndex` indexes full paths and slash-delimited
   suffixes once, retaining the first spine match in either suffix direction.
+  The Contents sheet reuses `EpubBook.contentsEntries` in directory order and
+  selects the last entry starting at or before the current reading position.
   A copied or reparsed book owns fresh caches.
 - `EpubBook.imageReferenceCounts` lazily caches original image references across
   distinct linear, non-navigation spine documents for that book snapshot; first

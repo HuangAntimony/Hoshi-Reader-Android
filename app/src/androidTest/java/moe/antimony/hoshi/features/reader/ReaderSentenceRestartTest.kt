@@ -43,7 +43,7 @@ class ReaderSentenceRestartTest {
     private var player: ExoPlayer? = null
     private var release: () -> Unit = {}
     private val settings = mutableStateOf(SasayakiSettings())
-    private val appearance = mutableStateOf(ReaderSettings(bottomSafeAreaDp = 40, showPercentage = false))
+    private val appearance = mutableStateOf(ReaderSettings(bottomSafeAreaDp = 40, showPercentage = false, showProgressTop = false))
     private val chrome = ReaderChromeState("Fixture", 123, 1000)
     private val replayLabel get() = context.getString(R.string.reader_restart_sentence)
 
@@ -194,7 +194,7 @@ class ReaderSentenceRestartTest {
         ReaderBottomSafeProgress(
             chrome, appearance.value, ReaderProgressDisplay.characters(),
             readerChromeColors(appearance.value, false), readerBottomChromeMetrics(appearance.value.bottomSafeAreaDp),
-            focusMode = false,
+            focusMode = true,
             sasayakiPlaybackControls = readerSasayakiBottomPlaybackControls(settings.value, true,
                 readerBottomChromeMetrics(appearance.value.bottomSafeAreaDp)),
             sasayakiPlaying = playing, onTapSafeArea = {}, onSasayakiSkipBackward = previous,

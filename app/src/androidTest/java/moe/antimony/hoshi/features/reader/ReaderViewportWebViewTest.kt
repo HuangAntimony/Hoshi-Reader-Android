@@ -31,6 +31,128 @@ class ReaderViewportWebViewTest {
     @get:Rule val composeRule = createComposeRule()
 
     @Test
+    fun chromeBackdropSoftensPageEdgesAndKeepsTheCenterSharp() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val assets = ReaderWebAssets.load(instrumentation.targetContext)
+        lateinit var webView: HoshiReaderWebView
+        composeRule.setContent {
+            AndroidView(modifier = Modifier.fillMaxSize(), factory = { context ->
+                HoshiReaderWebView(context).also { webView = it; it.settings.javaScriptEnabled = true }
+            })
+        }
+        composeRule.waitForIdle()
+        val revealed = CountDownLatch(1)
+        val settings = ReaderSettings(theme = ReaderTheme.Sepia)
+        val backdrop = ReaderChromeBackdrop(topDepth = 32, bottomDepth = 48, visible = true)
+        var requestedBackdrop = backdrop.copy(visible = false)
+        val location = IntArray(2)
+        try {
+            instrumentation.runOnMainSync {
+                webView.getLocationOnScreen(location)
+                webView.prepareForDocument("backdrop-test")
+                webView.hideForReaderRestore()
+                webView.addJavascriptInterface(
+                    ReaderRestoreBridge(webView, { requestedBackdrop }, { it == "backdrop-test" }) { _, _ ->
+                        { show ->
+                            // Focus can change while the before-visible action prepares a narration cue.
+                            requestedBackdrop = backdrop
+                            show { revealed.countDown() }
+                        }
+                    },
+                    "HoshiReaderRestore",
+                )
+                val styles = ReaderContentStyles.styleTag(settings, readerCssTemplate = assets.readerCss)
+                webView.webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView, url: String) {
+                        webView.evaluateJavascript(
+                            "${webView.stageChromeBackdrop(requestedBackdrop)} HoshiReaderRestore.postMessage('backdrop-test');",
+                            null,
+                        )
+                    }
+                }
+                webView.loadDataWithBaseURL(null, """
+                    <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+                    $styles
+                    <div id="pattern" style="position:fixed;inset:0;background:repeating-linear-gradient(90deg,black 0 32px,white 32px 64px)"></div>
+                """.trimIndent(), "text/html", "utf-8", null)
+            }
+            assertTrue("Restore should reveal the document", revealed.await(10, TimeUnit.SECONDS))
+            composeRule.runOnIdle { assertTrue(webView.chromeBackdropReady) }
+            val screenWidth = evaluate(webView, "innerWidth").toDouble()
+            val screenHeight = evaluate(webView, "innerHeight").toDouble()
+            val scale = webView.width / screenWidth
+            val sampleRows = listOf(
+                2.0, 20.0, 38.0, screenHeight / 2,
+                screenHeight - 45, screenHeight - 24, screenHeight - 3,
+            )
+            fun samplePixels(left: Int = 16, right: Int = 48): List<Pair<Int, Int>> {
+                val screenshot = instrumentation.uiAutomation.takeScreenshot()
+                try {
+                    return sampleRows.map { y ->
+                        fun pixel(x: Int): Int = screenshot.getPixel(
+                            location[0] + (x * scale).toInt(), location[1] + (y * scale).toInt(),
+                        )
+                        pixel(left) to pixel(right)
+                    }
+                } finally {
+                    screenshot.recycle()
+                }
+            }
+            fun contrasts(samples: List<Pair<Int, Int>> = samplePixels()): List<Int> =
+                samples.map { (first, second) -> abs(Color.red(first) - Color.red(second)) }
+
+            fun risesTowardCenter(values: List<Int>): Boolean =
+                values.take(4).zipWithNext().all { (first, second) -> first < second } &&
+                    values.drop(3).zipWithNext().all { (first, second) -> first > second }
+
+            fun hasFadedEdges(): Boolean {
+                val samples = samplePixels()
+                val contrast = contrasts(samples)
+                // The first 2–3 CSS pixels already reveal a little of the black and white stripes.
+                val edgesStartFading = contrast.first() in 1..12 && contrast.last() in 1..12
+                // The stripes are neutral; the sepia backdrop adds more warmth at either edge.
+                val inverseWarmth = samples.map { (first, _) -> Color.blue(first) - Color.red(first) }
+                if (!edgesStartFading || contrast[3] <= 220 ||
+                    !risesTowardCenter(contrast) || !risesTowardCenter(inverseWarmth)) return false
+                // A paper tint alone would leave the same contrast beside and away from the boundary.
+                val nearBoundary = contrasts(samplePixels(left = 31, right = 33))
+                return nearBoundary[2] + 12 < contrast[2] && nearBoundary[4] + 12 < contrast[4] &&
+                    nearBoundary[3] == contrast[3]
+            }
+            composeRule.waitUntil(5_000) { hasFadedEdges() }
+            fun apply(visible: Boolean, restoring: Boolean = false) {
+                instrumentation.runOnMainSync { webView.syncChromeBackdrop(backdrop.copy(visible = visible), restoring) }
+            }
+            val backdropHeight = "getComputedStyle(document.documentElement,'::before').height"
+            val bottomBackdropHeight = "getComputedStyle(document.documentElement,'::after').height"
+            apply(visible = false)
+            composeRule.waitUntil(2_000) { contrasts().all { it > 220 } }
+            assertEquals("\"80px\"", evaluate(webView, backdropHeight))
+            assertEquals("\"96px\"", evaluate(webView, bottomBackdropHeight))
+            apply(visible = true)
+            composeRule.waitUntil(2_000) { hasFadedEdges() }
+            composeRule.runOnIdle { assertTrue(webView.chromeBackdropReady) }
+            assertEquals("\"pattern\"", evaluate(webView, "document.elementFromPoint(42,16).id"))
+            assertEquals(screenHeight, evaluate(webView, "innerHeight").toDouble(), 0.0)
+            apply(visible = false)
+            composeRule.waitUntil(2_000) { contrasts().all { it > 220 } }
+            assertEquals("\"80px\"", evaluate(webView, backdropHeight))
+            apply(visible = true)
+            composeRule.waitUntil(2_000) { hasFadedEdges() }
+            apply(visible = false, restoring = true)
+            assertEquals("true", evaluate(webView, "document.documentElement.hasAttribute('data-hoshi-chrome-visible')"))
+            apply(visible = false)
+            composeRule.waitUntil(2_000) { contrasts().all { it > 220 } }
+            composeRule.runOnIdle { assertTrue(!webView.chromeBackdropReady) }
+        } finally {
+            instrumentation.runOnMainSync {
+                (webView.parent as? ViewGroup)?.removeView(webView)
+                webView.destroy()
+            }
+        }
+    }
+
+    @Test
     fun publisherRootLimitsDoNotShrinkReaderViewport() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val assets = ReaderWebAssets.load(instrumentation.targetContext)

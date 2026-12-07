@@ -13,6 +13,58 @@ __HOSHI_PARAGRAPH_SPACING_CSS__
     --hoshi-sasayaki-background-color: __HOSHI_SASAYAKI_BACKGROUND_COLOR__;
 }
 __HOSHI_LAYOUT_CSS__
+html > hoshi-chrome-blur {
+    display: contents !important;
+    --hoshi-blur-radius: 5px;
+    --hoshi-blur-stops: black 32%, transparent 68%;
+}
+html > hoshi-chrome-blur[data-fine] {
+    --hoshi-blur-radius: 1.5px;
+    --hoshi-blur-stops: black 68%, transparent 96%;
+}
+html[data-hoshi-chrome-top]::before,
+html[data-hoshi-chrome-bottom]::after,
+html[data-hoshi-chrome-top] > hoshi-chrome-blur::before,
+html[data-hoshi-chrome-bottom] > hoshi-chrome-blur::after {
+    content: "" !important;
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    pointer-events: none !important;
+    user-select: none !important;
+    z-index: 2147483639 !important;
+    opacity: 0 !important;
+    will-change: opacity;
+    --hoshi-chrome-fade-extension: 48px;
+    background: linear-gradient(var(--hoshi-chrome-fade-direction), var(--hoshi-background-color), transparent) !important;
+}
+html[data-hoshi-chrome-top] > hoshi-chrome-blur::before,
+html[data-hoshi-chrome-bottom] > hoshi-chrome-blur::after {
+    z-index: 2147483638 !important;
+    background: transparent !important;
+    backdrop-filter: blur(var(--hoshi-blur-radius));
+    --hoshi-chrome-fade: linear-gradient(var(--hoshi-chrome-fade-direction), var(--hoshi-blur-stops));
+    -webkit-mask-image: var(--hoshi-chrome-fade);
+    mask-image: var(--hoshi-chrome-fade);
+}
+html[data-hoshi-chrome-visible][data-hoshi-chrome-top]::before,
+html[data-hoshi-chrome-visible][data-hoshi-chrome-bottom]::after,
+html[data-hoshi-chrome-visible][data-hoshi-chrome-top] > hoshi-chrome-blur::before,
+html[data-hoshi-chrome-visible][data-hoshi-chrome-bottom] > hoshi-chrome-blur::after {
+    opacity: 1 !important;
+}
+html[data-hoshi-chrome-top]::before,
+html[data-hoshi-chrome-top] > hoshi-chrome-blur::before {
+    top: 0;
+    height: calc(var(--hoshi-chrome-top-depth) + var(--hoshi-chrome-fade-extension));
+    --hoshi-chrome-fade-direction: to bottom;
+}
+html[data-hoshi-chrome-bottom]::after,
+html[data-hoshi-chrome-bottom] > hoshi-chrome-blur::after {
+    bottom: 0;
+    height: calc(var(--hoshi-chrome-bottom-depth) + var(--hoshi-chrome-fade-extension));
+    --hoshi-chrome-fade-direction: to top;
+}
 img.block-img {
     max-width: var(--hoshi-image-max-width, __HOSHI_IMAGE_MAX_WIDTH_FALLBACK__) !important;
     max-height: var(--hoshi-image-max-height, __HOSHI_IMAGE_MAX_HEIGHT_FALLBACK__) !important;

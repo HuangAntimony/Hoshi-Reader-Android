@@ -474,18 +474,9 @@ class TtsPanelStateTest {
             controller.pause()
             Assert.assertEquals(ReaderHardwareKeyAction.TtsSentenceNavigation(ReaderNavigationDirection.Forward), key().action)
         }
-        // The four unlabeled icon buttons above the tab row are replay/previous/play/next.
-        fun controls() = compose.onAllNodes(hasClickAction() and SemanticsMatcher.expectValue(
-            androidx.compose.ui.semantics.SemanticsProperties.Role,
-            androidx.compose.ui.semantics.Role.Button)).fetchSemanticsNodes().filter {
-            it.boundsInRoot.bottom < compose.onNodeWithText(context.getString(R.string.tts_tab_dictionary)).fetchSemanticsNode().boundsInRoot.top
-        }.sortedBy { it.boundsInRoot.left }
-        Assert.assertEquals(4, controls().size)
-        val nextId = controls().last().id
-        compose.onNode(SemanticsMatcher("next sentence control") { it.id == nextId }).performClick()
+        compose.onNodeWithContentDescription(context.getString(R.string.tts_next_sentence)).performClick()
         compose.runOnIdle { Assert.assertEquals(1, controller.state.value.index); Assert.assertFalse(controller.state.value.playing); Assert.assertEquals(1, playCount) }
-        val previousId = controls()[1].id
-        compose.onNode(SemanticsMatcher("previous sentence control") { it.id == previousId }).performClick()
+        compose.onNodeWithContentDescription(context.getString(R.string.tts_previous_sentence)).performClick()
         compose.runOnIdle { Assert.assertEquals(0, controller.state.value.index); Assert.assertFalse(controller.state.value.playing); Assert.assertEquals(1, playCount) }
         compose.runOnIdle { controller.stop(); controller.load("tts-key-fixture", book, false); Assert.assertFalse(key().consumed) }
     }

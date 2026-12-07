@@ -1,5 +1,7 @@
 package moe.antimony.hoshi.features.sync
 
+import moe.antimony.hoshi.ui.HoshiMenuChoices
+import moe.antimony.hoshi.ui.HoshiVerticalMenu
 import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
@@ -41,8 +43,6 @@ import androidx.compose.material.icons.rounded.SwapVert
 import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
 import moe.antimony.hoshi.ui.HoshiButton as Button
 import androidx.compose.material3.BottomSheetDefaults
-import moe.antimony.hoshi.ui.HoshiDropdownMenu as DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -507,18 +507,17 @@ fun SyncSettingsView(
                                     TextButton(onClick = { providerMenuExpanded = true }, enabled = !isAuthorizing) {
                                         Text(stringResource(currentSettings.provider.labelRes))
                                     }
-                                    DropdownMenu(expanded = providerMenuExpanded, onDismissRequest = { providerMenuExpanded = false }) {
-                                        SyncProvider.entries.forEach { provider ->
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(provider.labelRes)) },
-                                                onClick = {
-                                                    providerMenuExpanded = false
-                                                    scope.launch {
-                                                        runCatching { hoshiSync.changeProvider(provider) }
-                                                            .onFailure { message = resources.getString(R.string.bookshelf_sync_failed) }
-                                                    }
-                                                },
-                                            )
+                                    HoshiVerticalMenu(expanded = providerMenuExpanded, onDismissRequest = { providerMenuExpanded = false }) {
+                                        HoshiMenuChoices(
+                                            options = SyncProvider.entries,
+                                            selected = { it == currentSettings.provider },
+                                            label = { stringResource(it.labelRes) },
+                                        ) { provider ->
+                                            providerMenuExpanded = false
+                                            scope.launch {
+                                                runCatching { hoshiSync.changeProvider(provider) }
+                                                    .onFailure { message = resources.getString(R.string.bookshelf_sync_failed) }
+                                            }
                                         }
                                     }
                                 }
@@ -542,18 +541,17 @@ fun SyncSettingsView(
                                         TextButton(onClick = { directionMenuExpanded = true }) {
                                             Text(stringResource(currentSettings.mode.labelRes))
                                         }
-                                        DropdownMenu(
+                                        HoshiVerticalMenu(
                                             expanded = directionMenuExpanded,
                                             onDismissRequest = { directionMenuExpanded = false },
                                         ) {
-                                            SyncMode.entries.forEach { mode ->
-                                                DropdownMenuItem(
-                                                    text = { Text(stringResource(mode.labelRes)) },
-                                                    onClick = {
-                                                        directionMenuExpanded = false
-                                                        save(currentSettings.copy(mode = mode))
-                                                    },
-                                                )
+                                            HoshiMenuChoices(
+                                                options = SyncMode.entries,
+                                                selected = { it == currentSettings.mode },
+                                                label = { stringResource(it.labelRes) },
+                                            ) { mode ->
+                                                directionMenuExpanded = false
+                                                save(currentSettings.copy(mode = mode))
                                             }
                                         }
                                     }
@@ -616,15 +614,14 @@ fun SyncSettingsView(
                                                 TextButton(onClick = { statisticsModeMenuExpanded = true }) {
                                                     Text(stringResource(currentReaderSettings.statisticsSyncMode.labelRes))
                                                 }
-                                                DropdownMenu(expanded = statisticsModeMenuExpanded, onDismissRequest = { statisticsModeMenuExpanded = false }) {
-                                                    StatisticsSyncMode.entries.forEach { mode ->
-                                                        DropdownMenuItem(
-                                                            text = { Text(stringResource(mode.labelRes)) },
-                                                            onClick = {
-                                                                statisticsModeMenuExpanded = false
-                                                                saveReaderSettings(currentReaderSettings.copy(statisticsSyncMode = mode))
-                                                            },
-                                                        )
+                                                HoshiVerticalMenu(expanded = statisticsModeMenuExpanded, onDismissRequest = { statisticsModeMenuExpanded = false }) {
+                                                    HoshiMenuChoices(
+                                                        options = StatisticsSyncMode.entries,
+                                                        selected = { it == currentReaderSettings.statisticsSyncMode },
+                                                        label = { stringResource(it.labelRes) },
+                                                    ) { mode ->
+                                                        statisticsModeMenuExpanded = false
+                                                        saveReaderSettings(currentReaderSettings.copy(statisticsSyncMode = mode))
                                                     }
                                                 }
                                             }
@@ -754,14 +751,16 @@ fun SyncSettingsView(
                             trailingContent = {
                                 Box {
                                     TextButton(onClick = { concurrencyMenuExpanded = true }) { Text(currentSettings.transferConcurrency.toString()) }
-                                    DropdownMenu(expanded = concurrencyMenuExpanded, onDismissRequest = { concurrencyMenuExpanded = false }) {
-                                        (1..8).forEach { count ->
-                                            DropdownMenuItem(text = { Text(count.toString()) }, onClick = {
-                                                concurrencyMenuExpanded = false
-                                                launchOperation(UiText.Resource(R.string.display_settings_save_failed)) {
-                                                    repository.update { it.copy(transferConcurrency = count) }
-                                                }
-                                            })
+                                    HoshiVerticalMenu(expanded = concurrencyMenuExpanded, onDismissRequest = { concurrencyMenuExpanded = false }) {
+                                        HoshiMenuChoices(
+                                            options = (1..8).toList(),
+                                            selected = { it == currentSettings.transferConcurrency },
+                                            label = { it.toString() },
+                                        ) { count ->
+                                            concurrencyMenuExpanded = false
+                                            launchOperation(UiText.Resource(R.string.display_settings_save_failed)) {
+                                                repository.update { it.copy(transferConcurrency = count) }
+                                            }
                                         }
                                     }
                                 }

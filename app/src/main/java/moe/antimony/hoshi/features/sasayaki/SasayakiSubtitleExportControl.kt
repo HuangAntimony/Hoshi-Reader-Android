@@ -8,7 +8,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,10 +22,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.io.File
+import moe.antimony.hoshi.ui.HoshiMenuAction
+import moe.antimony.hoshi.ui.HoshiVerticalMenu
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.SasayakiMatchData
 import moe.antimony.hoshi.ui.HoshiAlertDialog
-import moe.antimony.hoshi.ui.HoshiDropdownMenu
 import moe.antimony.hoshi.ui.asString
 
 @Composable
@@ -42,12 +42,16 @@ internal fun SasayakiSubtitleExportControl(
         TextButton(enabled = match?.matches?.isNotEmpty() == true && !state.busy, onClick = { expanded = true }) {
             Text(stringResource(R.string.sasayaki_export_srt))
         }
-        HoshiDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            for ((action, label) in listOf(SasayakiSubtitleExportAction.Save to R.string.action_save, SasayakiSubtitleExportAction.Share to R.string.action_share)) {
-                DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
+        HoshiVerticalMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            val actions = listOf(
+                SasayakiSubtitleExportAction.Save to R.string.action_save,
+                SasayakiSubtitleExportAction.Share to R.string.action_share,
+            )
+            actions.forEachIndexed { index, (action, label) ->
+                HoshiMenuAction(text = { Text(stringResource(label)) }, index = index, count = actions.size) {
                     expanded = false
                     match?.let { viewModel.prepare(bookTitle, it, action) }
-                })
+                }
             }
         }
     }

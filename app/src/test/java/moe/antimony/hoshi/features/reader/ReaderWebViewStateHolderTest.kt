@@ -187,7 +187,7 @@ class ReaderWebViewStateHolderTest {
     }
 
     @Test
-    fun manualProgressClearsForwardHistoryOnlyWhenNoBackTargetRemains() {
+    fun manualProgressClearsForwardHistoryWhenNoBackTargetRemains() {
         val holder = stateHolder(initialIndex = 2)
         holder.jumpToWithHistory(ReaderChapterPosition(index = 5, progress = 0.0))
         holder.navigateBackInJumpHistory()
@@ -200,7 +200,7 @@ class ReaderWebViewStateHolderTest {
     }
 
     @Test
-    fun manualProgressKeepsForwardHistoryWhenBackTargetStillExists() {
+    fun manualMovementClearsTheOldForwardBranchAndBackCreatesANewOne() {
         val holder = stateHolder(initialIndex = 1)
         holder.jumpToWithHistory(ReaderChapterPosition(index = 2, progress = 0.0))
         holder.jumpToWithHistory(ReaderChapterPosition(index = 3, progress = 0.0))
@@ -210,7 +210,22 @@ class ReaderWebViewStateHolderTest {
         holder.clearForwardHistoryAfterManualMovement()
 
         assertEquals(ReaderChapterPosition(index = 1, progress = 0.0), holder.backTargetPosition)
-        assertEquals(ReaderChapterPosition(index = 3, progress = 0.0), holder.forwardTargetPosition)
+        assertNull(holder.navigateForwardInJumpHistory())
+        assertEquals(ReaderChapterPosition(index = 1), holder.navigateBackInJumpHistory())
+        assertEquals(ReaderChapterPosition(index = 2, progress = 0.6), holder.navigateForwardInJumpHistory())
+        assertNull(holder.forwardTargetPosition)
+    }
+
+    @Test
+    fun attemptingToTurnPastTheBookBoundaryKeepsForwardHistory() {
+        val holder = stateHolder(initialIndex = 0)
+        val destination = ReaderChapterPosition(index = 1)
+        holder.jumpToWithHistory(destination)
+        holder.navigateBackInJumpHistory()
+        holder.markWebViewRestored()
+
+        assertNull(holder.goToPreviousChapter())
+        assertEquals(destination, holder.navigateForwardInJumpHistory())
     }
 
     @Test
@@ -245,7 +260,10 @@ class ReaderWebViewStateHolderTest {
 
         assertEquals(0, restoreCompletedCount)
 
-        afterVisible { true }
+        var finishReveal: (() -> Unit)? = null
+        afterVisible { finishReveal = it }
+        assertEquals(0, restoreCompletedCount)
+        requireNotNull(finishReveal).invoke()
 
         assertEquals(1, restoreCompletedCount)
     }
@@ -266,9 +284,9 @@ class ReaderWebViewStateHolderTest {
 
         assertTrue(events.isEmpty())
 
-        afterVisible {
+        afterVisible { onShown ->
             events += "visible"
-            true
+            onShown()
         }
 
         assertEquals(listOf("visible", "evaluate", "save 0.42", "restored"), events)
@@ -285,16 +303,16 @@ class ReaderWebViewStateHolderTest {
             onRestoreCompleted = { events += "restored" },
             beforeVisible = { show, completeAfterVisible ->
                 events += "sasayaki"
-                if (show()) {
+                show {
                     events += "save"
                     completeAfterVisible()
                 }
             },
         )
 
-        completion {
+        completion { onShown ->
             events += "visible"
-            true
+            onShown()
         }
 
         assertEquals(listOf("sasayaki", "visible", "save", "restored"), events)
@@ -311,7 +329,7 @@ class ReaderWebViewStateHolderTest {
             onRestoreCompleted = { events += "restored" },
             beforeVisible = { show, completeAfterVisible ->
                 events += "sasayaki"
-                if (show()) {
+                show {
                     events += "save"
                     completeAfterVisible()
                 }
@@ -320,7 +338,6 @@ class ReaderWebViewStateHolderTest {
 
         completion {
             events += "stale"
-            false
         }
 
         assertEquals(listOf("sasayaki", "stale"), events)
@@ -957,7 +974,9 @@ class ReaderWebViewStateHolderTest {
         assertTrue(tracker.onMove(12f, 1f))
         assertFalse(tracker.onMove(20f, 1f))
 
-        tracker.onCancel()
+        assertTrue(tracker.scrollGestureStarted)
+        tracker.onDown()
+        assertFalse(tracker.scrollGestureStarted)
         assertFalse(tracker.onMove(2f, 2f))
 
         tracker.onDown()

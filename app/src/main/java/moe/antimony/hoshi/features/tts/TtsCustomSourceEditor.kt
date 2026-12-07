@@ -1,5 +1,7 @@
 package moe.antimony.hoshi.features.tts
 
+import moe.antimony.hoshi.ui.HoshiMenuChoices
+import moe.antimony.hoshi.ui.HoshiVerticalMenu
 import moe.antimony.hoshi.ui.asString
 
 import androidx.compose.foundation.layout.*
@@ -7,7 +9,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material3.*
@@ -23,7 +24,6 @@ import kotlinx.coroutines.CancellationException
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.HoshiButton
-import moe.antimony.hoshi.ui.HoshiDropdownMenu
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
@@ -99,11 +99,14 @@ internal fun TtsCustomSourceEditor(
                                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                                 else Icon(if (modelsLoading) Icons.Rounded.HourglassTop else Icons.Rounded.ExpandMore, null)
                             }
-                            HoshiDropdownMenu(modelsExpanded, onDismissRequest = { modelsExpanded = false }, modifier = Modifier.widthIn(max = 320.dp)) {
-                                models.forEach { model ->
-                                    DropdownMenuItem(text = { Text(model) }, onClick = {
-                                        modelsExpanded = false; update(source.copy(model = model))
-                                    }, trailingIcon = { if (model == source.model) Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)) })
+                            HoshiVerticalMenu(modelsExpanded, onDismissRequest = { modelsExpanded = false }, modifier = Modifier.widthIn(max = 320.dp)) {
+                                HoshiMenuChoices(
+                                    options = models,
+                                    selected = { it == source.model },
+                                    label = { it },
+                                ) { model ->
+                                    modelsExpanded = false
+                                    update(source.copy(model = model))
                                 }
                             }
                         }

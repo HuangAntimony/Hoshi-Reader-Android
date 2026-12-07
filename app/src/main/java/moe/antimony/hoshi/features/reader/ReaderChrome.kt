@@ -36,47 +36,24 @@ data class ReaderChromeState(
     fun progressText(
         settings: ReaderSettings,
         progressDisplay: ReaderProgressDisplay = ReaderProgressDisplay.characters(),
-    ): String {
+        singleLine: Boolean = settings.showProgressTop,
+    ): String = progressLines(settings, progressDisplay).joinToString(if (singleLine) " " else "\n")
+
+    fun progressLines(settings: ReaderSettings, progressDisplay: ReaderProgressDisplay): List<String> {
         val lines = mutableListOf<String>()
         if (settings.showProgress) {
-            progressLine(currentCharacter, totalCharacters, settings, progressDisplay, pageProgress?.let { it.current to it.total })
+            readerProgressLine(currentCharacter, totalCharacters, settings, progressDisplay,
+                pageProgress?.let { it.current to it.total }, pageCountsFailed)
                 .takeIf { it.isNotEmpty() }
                 ?.let(lines::add)
         }
         if (settings.showChapterProgress) {
-            progressLine(chapterCurrentCharacter, chapterTotalCharacters, settings, progressDisplay, pageProgress?.let { it.chapterCurrent to it.chapterTotal })
+            readerProgressLine(chapterCurrentCharacter, chapterTotalCharacters, settings, progressDisplay,
+                pageProgress?.let { it.chapterCurrent to it.chapterTotal }, pageCountsFailed)
                 .takeIf { it.isNotEmpty() }
                 ?.let { lines += "($it)" }
         }
-        val separator = if (settings.alwaysShowProgress || settings.showProgressTop) " " else "\n"
-        return lines.joinToString(separator)
-    }
-
-    private fun progressLine(
-        current: Int,
-        total: Int,
-        settings: ReaderSettings,
-        progressDisplay: ReaderProgressDisplay,
-        pages: Pair<Int, Int>?,
-    ): String {
-        val parts = mutableListOf<String>()
-        if (settings.usesPageCounts && !pageCountsFailed) {
-            parts += pages?.let { "${it.first} / ${it.second}" } ?: "…"
-        } else if (settings.progressCount != ReaderProgressCount.Off) {
-            parts += progressDisplay.countText(current)
-            if (total > 0) {
-                parts[parts.lastIndex] = progressDisplay.rangeText(current, total)
-            }
-        }
-        if (settings.showPercentage) {
-            val percent = if (total > 0) {
-                current.toDouble() / total.toDouble() * 100.0
-            } else {
-                0.0
-            }
-            parts += String.format(Locale.US, "%.2f%%", percent)
-        }
-        return parts.joinToString(separator = " ")
+        return lines
     }
 
     fun statisticsText(
@@ -94,6 +71,26 @@ data class ReaderChromeState(
         return parts.joinToString(separator = " ")
     }
 }
+
+internal fun readerProgressLine(
+    current: Int,
+    total: Int,
+    settings: ReaderSettings,
+    progressDisplay: ReaderProgressDisplay,
+    pages: Pair<Int, Int>?,
+    pageCountsFailed: Boolean,
+    full: Boolean = false,
+): String = buildList {
+    if (settings.usesPageCounts && !pageCountsFailed) {
+        add(pages?.let { "${it.first} / ${it.second}" } ?: "…")
+    } else if (full || settings.progressCount != ReaderProgressCount.Off) {
+        add(if (total > 0) progressDisplay.rangeText(current, total) else progressDisplay.countText(current))
+    }
+    if (full || settings.showPercentage) {
+        val percent = if (total > 0) current.toDouble() / total.toDouble() * 100.0 else 0.0
+        add(String.format(Locale.US, "%.2f%%", percent))
+    }
+}.joinToString(separator = " ")
 
 data class ReaderStatisticsChromeState(
     val readingSpeed: Int,
@@ -116,18 +113,22 @@ data class ReaderChromeColors(
     val bubbleShadowColor: Long,
     val bubbleInnerShadowColor: Long,
     val infoText: Long,
+    val titleText: Long = buttonContent,
 )
 
 data class ReaderChromeLayout(
-    val showProgressInBottomBar: Boolean,
+    val bottomProgressLines: List<String>,
     val showStatisticsInBottomBar: Boolean,
-    val bottomCenterLineCount: Int,
-)
+) {
+    val bottomCenterLineCount: Int get() = bottomProgressLines.size + if (showStatisticsInBottomBar) 1 else 0
+}
 
 data class ReaderContentChromeInsets(
     val topDp: Int,
     val bottomDp: Int,
 )
+
+internal data class ReaderChromeBackdrop(val topDepth: Int, val bottomDepth: Int, val visible: Boolean)
 
 data class ReaderInfoBubbleMetrics(
     val horizontalPaddingDp: Int,
@@ -192,22 +193,12 @@ data class ReaderTopTitlePaddingDp(
 
 data class ReaderBottomChromeMetrics(
     val buttonSizeDp: Int,
-    val primaryIconSizeDp: Int,
     val secondaryIconSizeDp: Int,
     val horizontalPaddingDp: Int,
     val bottomPaddingDp: Int,
     val bottomSafeAreaDp: Int,
-    val menuButtonGapDp: Int,
     val trailingButtonSpacingDp: Int,
-    val menuWidthDp: Int,
-    val menuVerticalPaddingDp: Int,
-    val menuItemHorizontalPaddingDp: Int,
-    val menuItemVerticalPaddingDp: Int,
-    val menuItemIconBoxSizeDp: Int,
-    val menuItemSpacingDp: Int,
-) {
-    val menuBottomOffsetDp: Int = buttonSizeDp + bottomPaddingDp + bottomSafeAreaDp + menuButtonGapDp
-}
+)
 
 data class ReaderTopChromeMetrics(
     val topSafeAreaDp: Int,
@@ -224,33 +215,33 @@ fun readerChromeLayout(
     state: ReaderChromeState,
     settings: ReaderSettings,
     progressDisplay: ReaderProgressDisplay = ReaderProgressDisplay.characters(),
-    showSasayakiToggle: Boolean = false,
-    showStatisticsToggle: Boolean = false,
-    focusMode: Boolean = false,
 ): ReaderChromeLayout {
-    val progress = state.progressText(settings, progressDisplay)
-    val statistics = state.statisticsText(settings, progressDisplay)
-    val showProgressInBottomBar = !settings.alwaysShowProgress && !settings.showProgressTop && progress.isNotBlank()
-    val showStatisticsInBottomBar = statistics.isNotBlank()
     return ReaderChromeLayout(
-        showProgressInBottomBar = showProgressInBottomBar,
-        showStatisticsInBottomBar = showStatisticsInBottomBar,
-        bottomCenterLineCount =
-            (if (showStatisticsInBottomBar) 1 else 0) +
-                (if (showProgressInBottomBar) progress.lineSequence().count() else 0),
+        bottomProgressLines = if (settings.showProgressTop) emptyList() else state.progressLines(settings, progressDisplay),
+        showStatisticsInBottomBar = settings.showReadingTime || settings.showReadingSpeed,
     )
 }
 
-fun readerShowsProgressInTopBubble(settings: ReaderSettings): Boolean =
-    !settings.alwaysShowProgress && settings.showProgressTop
+fun readerShowsProgressInTopInfo(settings: ReaderSettings): Boolean =
+    settings.showProgressTop
 
-@Suppress("UNUSED_PARAMETER")
 fun readerBottomSafeProgressText(
     state: ReaderChromeState,
     settings: ReaderSettings,
-    focusMode: Boolean = false,
+    focusMode: Boolean,
     progressDisplay: ReaderProgressDisplay = ReaderProgressDisplay.characters(),
-): String = if (settings.alwaysShowProgress) state.progressText(settings, progressDisplay) else ""
+): String = if (focusMode && settings.alwaysShowProgress && !settings.showProgressTop) {
+    state.progressText(settings, progressDisplay, singleLine = true)
+} else ""
+
+internal fun readerTopSafeProgressText(
+    state: ReaderChromeState,
+    settings: ReaderSettings,
+    showTopInfo: Boolean,
+    progressDisplay: ReaderProgressDisplay = ReaderProgressDisplay.characters(),
+): String = if (settings.alwaysShowProgress && settings.showProgressTop && !showTopInfo) {
+    state.progressText(settings, progressDisplay)
+} else ""
 
 @Suppress("UNUSED_PARAMETER")
 fun readerContentChromeInsets(
@@ -260,10 +251,13 @@ fun readerContentChromeInsets(
     showStatisticsToggle: Boolean = false,
     focusMode: Boolean = false,
     topSystemInsetDp: Int = 0,
+    minimumTopDp: Int = 0,
 ): ReaderContentChromeInsets =
     ReaderContentChromeInsets(
-        topDp = (settings?.topSafeAreaDp ?: ReaderTopSafeAreaDefaultDp).coerceReaderTopSafeAreaDp() +
-            ReaderWebViewTopPaddingDp,
+        topDp = maxOf(
+            (settings?.topSafeAreaDp ?: ReaderTopSafeAreaDefaultDp).coerceReaderTopSafeAreaDp() + ReaderWebViewTopPaddingDp,
+            minimumTopDp,
+        ),
         bottomDp = (settings?.bottomSafeAreaDp ?: ReaderBottomSafeAreaDefaultDp).coerceReaderBottomSafeAreaDp(),
     )
 
@@ -275,20 +269,8 @@ fun readerTopInfoOverlayPaddingDp(
     if (focusMode) {
         ReaderFocusTopOverlayPaddingDp
     } else {
-        maxOf(
-            if (topSystemInsetDp > 0) topSystemInsetDp else ReaderTopInfoFallbackPaddingDp,
-            settings.topSafeAreaDp.coerceReaderTopSafeAreaDp(),
-        )
+        maxOf(topSystemInsetDp, settings.topSafeAreaDp.coerceReaderTopSafeAreaDp())
     }
-
-fun readerShouldShowTitleAndProgress(
-    focusMode: Boolean,
-    currentStatusBarInsetDp: Int,
-    stableStatusBarInsetDp: Int,
-): Boolean =
-    !focusMode &&
-        currentStatusBarInsetDp > 0 &&
-        (stableStatusBarInsetDp <= 0 || currentStatusBarInsetDp >= stableStatusBarInsetDp)
 
 fun readerInfoBubbleMetrics(): ReaderInfoBubbleMetrics =
     ReaderInfoBubbleMetrics(
@@ -327,19 +309,11 @@ fun readerBottomChromeMetrics(
 ): ReaderBottomChromeMetrics =
     ReaderBottomChromeMetrics(
         buttonSizeDp = ReaderBottomChromeButtonSizeDp,
-        primaryIconSizeDp = 28,
         secondaryIconSizeDp = 28,
         horizontalPaddingDp = 22,
-        bottomPaddingDp = 2,
+        bottomPaddingDp = 16,
         bottomSafeAreaDp = bottomSafeAreaDp.coerceReaderBottomSafeAreaDp(),
-        menuButtonGapDp = ReaderMenuButtonGapDp,
         trailingButtonSpacingDp = 8,
-        menuWidthDp = 204,
-        menuVerticalPaddingDp = 4,
-        menuItemHorizontalPaddingDp = 16,
-        menuItemVerticalPaddingDp = 8,
-        menuItemIconBoxSizeDp = 24,
-        menuItemSpacingDp = 12,
     )
 
 fun readerTopChromeMetrics(
@@ -546,12 +520,14 @@ fun readerChromeColors(settings: ReaderSettings, systemDark: Boolean): ReaderChr
             infoText = 0xB3111111,
         )
     }
-    return if (display != null) {
-        colors.copy(infoText = display.infoColor)
-    } else if (!resolvedSettings.eInkMode && resolvedSettings.theme == ReaderTheme.Custom) {
-        colors.copy(infoText = resolvedSettings.customInfoColor)
-    } else {
-        colors
+    return when {
+        resolvedSettings.eInkMode -> colors
+        display?.palette == DisplayPalettePreset.Custom ->
+            colors.copy(infoText = display.infoColor, titleText = display.infoColor)
+        display != null -> colors.copy(infoText = display.infoColor)
+        resolvedSettings.theme == ReaderTheme.Custom ->
+            colors.copy(infoText = resolvedSettings.customInfoColor, titleText = resolvedSettings.customInfoColor)
+        else -> colors
     }
 }
 
@@ -562,9 +538,7 @@ private fun ReaderStatisticsChromeState.readingTimeText(): String {
     return "$hours:${minutes.toString().padStart(2, '0')}"
 }
 
-private const val ReaderBottomChromeButtonSizeDp = 44
-private const val ReaderMenuButtonGapDp = 8
-private const val ReaderTopInfoFallbackPaddingDp = 52
+private const val ReaderBottomChromeButtonSizeDp = 56
 private const val ReaderWebViewTopPaddingDp = 4
 private const val ReaderFocusTopOverlayPaddingDp = 0
 private const val ReaderTopButtonOffsetYDp = 4

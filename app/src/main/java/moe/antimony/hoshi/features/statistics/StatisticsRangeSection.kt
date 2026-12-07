@@ -45,6 +45,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.ui.HoshiTabRow
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 
 @Composable
@@ -66,10 +67,13 @@ internal fun StatisticsReadingTimeSection(
         title = stringResource(R.string.statistics_reading_time),
         modifier = modifier,
     ) {
-        StatisticsSegmentedControl(
-            options = StatisticsRangeMode.entries.map { StatisticsSegmentedOption(it, rangeModeLabel(it)) },
-            selected = currentRange.mode,
-            onSelect = { if (it != currentRange.mode) onEvent(StatisticsEvent.SelectRangeMode(it)) },
+        HoshiTabRow(
+            labels = StatisticsRangeMode.entries.map { rangeModeLabel(it) },
+            selectedIndex = currentRange.mode.ordinal,
+            onSelected = { index ->
+                val mode = StatisticsRangeMode.entries[index]
+                if (mode != currentRange.mode) onEvent(StatisticsEvent.SelectRangeMode(mode))
+            },
         )
         Spacer(Modifier.height(10.dp))
         Row(

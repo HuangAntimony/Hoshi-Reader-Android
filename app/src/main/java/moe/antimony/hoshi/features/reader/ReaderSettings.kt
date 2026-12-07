@@ -132,6 +132,7 @@ data class ReaderSettings(
     val showPercentage: Boolean = true,
     val alwaysShowProgress: Boolean = true,
     val showProgressTop: Boolean = true,
+    val showProgressScrubber: Boolean = true,
     val showReaderBackButton: Boolean = true,
     val popupWidth: Int = 500,
     val popupHeight: Int = 500,
@@ -230,23 +231,28 @@ data class ReaderSettings(
             } ?: (!eInkMode && theme == ReaderTheme.Custom),
         )
 
-    fun textColorCss(systemDark: Boolean): String {
-        displaySettings?.let { global ->
-            val resolved = resolveDisplaySettings(global, systemDark)
-            return resolved.textColor.toDisplayCssColor(
-                includeAlpha = !resolved.eInkMode && resolved.palette == DisplayPalettePreset.Custom,
-            )
-        }
+    internal fun textColor(systemDark: Boolean): Long {
+        displaySettings?.let { return resolveDisplaySettings(it, systemDark).textColor }
         if (eInkMode) {
-            return if (usesDarkInterface(systemDark)) "#fff" else "#000"
+            return if (usesDarkInterface(systemDark)) 0xFFFFFFFF else 0xFF000000
         }
         return when (theme) {
-            ReaderTheme.System -> if (systemDark) "#fff" else if (systemLightSepia) "#332A1B" else "#000"
-            ReaderTheme.Light -> "#000"
-            ReaderTheme.Dark -> "#fff"
-            ReaderTheme.Sepia -> if (sepiaInvertInDark && systemDark) "#F2E2C9" else "#332A1B"
-            ReaderTheme.Custom -> customTextColor.toReaderCssColor(includeAlpha = true)
+            ReaderTheme.System -> if (systemDark) 0xFFFFFFFF else if (systemLightSepia) 0xFF332A1B else 0xFF000000
+            ReaderTheme.Light -> 0xFF000000
+            ReaderTheme.Dark -> 0xFFFFFFFF
+            ReaderTheme.Sepia -> if (sepiaInvertInDark && systemDark) 0xFFF2E2C9 else 0xFF332A1B
+            ReaderTheme.Custom -> customTextColor
         }
+    }
+
+    fun textColorCss(systemDark: Boolean): String {
+        displaySettings?.let {
+            val resolved = resolveDisplaySettings(it, systemDark)
+            return resolved.textColor.toDisplayCssColor(!resolved.eInkMode && resolved.palette == DisplayPalettePreset.Custom)
+        }
+        val color = textColor(systemDark)
+        return if (!eInkMode && theme == ReaderTheme.Custom) color.toReaderCssColor(includeAlpha = true)
+            else color.toDisplayCssColor(includeAlpha = false)
     }
 }
 
@@ -762,6 +768,7 @@ class ReaderSettingsRepository(
             showPercentage = this[KEY_SHOW_PERCENTAGE] ?: true,
             alwaysShowProgress = this[KEY_ALWAYS_SHOW_PROGRESS] ?: true,
             showProgressTop = this[KEY_SHOW_PROGRESS_TOP] ?: true,
+            showProgressScrubber = this[KEY_SHOW_PROGRESS_SCRUBBER] ?: true,
             showReaderBackButton = this[KEY_SHOW_READER_BACK_BUTTON] ?: true,
             popupWidth = this[KEY_POPUP_WIDTH] ?: 500,
             popupHeight = this[KEY_POPUP_HEIGHT] ?: 500,
@@ -840,6 +847,7 @@ class ReaderSettingsRepository(
         this[KEY_SHOW_PERCENTAGE] = settings.showPercentage
         this[KEY_ALWAYS_SHOW_PROGRESS] = settings.alwaysShowProgress
         this[KEY_SHOW_PROGRESS_TOP] = settings.showProgressTop
+        this[KEY_SHOW_PROGRESS_SCRUBBER] = settings.showProgressScrubber
         this[KEY_SHOW_READER_BACK_BUTTON] = settings.showReaderBackButton
         this[KEY_POPUP_WIDTH] = settings.popupWidth
         this[KEY_POPUP_HEIGHT] = settings.popupHeight
@@ -980,6 +988,7 @@ class ReaderSettingsRepository(
         private val KEY_SHOW_PERCENTAGE = booleanPreferencesKey("readerShowPercentage")
         private val KEY_ALWAYS_SHOW_PROGRESS = booleanPreferencesKey("readerAlwaysShowProgress")
         private val KEY_SHOW_PROGRESS_TOP = booleanPreferencesKey("readerShowProgressTop")
+        private val KEY_SHOW_PROGRESS_SCRUBBER = booleanPreferencesKey("readerShowProgressScrubber")
         private val KEY_SHOW_READER_BACK_BUTTON = booleanPreferencesKey("readerShowBackButton")
         private val KEY_POPUP_WIDTH = intPreferencesKey("popupWidth")
         private val KEY_POPUP_HEIGHT = intPreferencesKey("popupHeight")
@@ -1156,6 +1165,7 @@ private data class ProfileReaderAppearanceSettings(
     val showPercentage: Boolean = true,
     val alwaysShowProgress: Boolean = true,
     val showProgressTop: Boolean = true,
+    val showProgressScrubber: Boolean = true,
     val showReaderBackButton: Boolean = true,
     val popupWidth: Int = 500,
     val popupHeight: Int = 500,
@@ -1217,6 +1227,7 @@ private fun ReaderSettings.toProfileAppearanceSettings(): ProfileReaderAppearanc
         showPercentage = showPercentage,
         alwaysShowProgress = alwaysShowProgress,
         showProgressTop = showProgressTop,
+        showProgressScrubber = showProgressScrubber,
         showReaderBackButton = showReaderBackButton,
         popupWidth = popupWidth,
         popupHeight = popupHeight,
@@ -1280,6 +1291,7 @@ private fun ReaderSettings.withProfileAppearance(appearance: ProfileReaderAppear
         showPercentage = appearance.showPercentage,
         alwaysShowProgress = appearance.alwaysShowProgress,
         showProgressTop = appearance.showProgressTop,
+        showProgressScrubber = appearance.showProgressScrubber,
         showReaderBackButton = appearance.showReaderBackButton,
         popupWidth = appearance.popupWidth,
         popupHeight = appearance.popupHeight,

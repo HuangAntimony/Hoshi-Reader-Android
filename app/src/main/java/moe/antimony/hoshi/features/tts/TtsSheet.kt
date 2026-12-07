@@ -1,10 +1,7 @@
 package moe.antimony.hoshi.features.tts
 
-import moe.antimony.hoshi.ui.asString
-
 import android.content.Intent
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -15,32 +12,40 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.UUID
-import kotlinx.coroutines.launch
+import moe.antimony.hoshi.ui.HoshiMenuChoice
+import moe.antimony.hoshi.ui.HoshiVerticalMenu
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.features.reader.ReaderAudioPanelLayout
+import moe.antimony.hoshi.features.reader.ReaderAudioPlayerCard
+import moe.antimony.hoshi.features.reader.ReaderAudioTransport
+import moe.antimony.hoshi.features.reader.ReaderBottomPanel
+import moe.antimony.hoshi.features.reader.ReaderColorPickerDialog
+import moe.antimony.hoshi.features.reader.ReaderSheetErrorMessage
+import moe.antimony.hoshi.features.reader.ReaderSheetCard
+import moe.antimony.hoshi.features.reader.ReaderSheetSwitchRow
+import moe.antimony.hoshi.features.reader.ReaderSheetTabPager
+import moe.antimony.hoshi.features.reader.readerSheetStyle
 import moe.antimony.hoshi.features.sasayaki.SasayakiColorRow
 import moe.antimony.hoshi.features.sasayaki.SharedReaderPlaybackSettings
-import moe.antimony.hoshi.features.reader.ReaderColorPickerDialog
-import moe.antimony.hoshi.features.reader.ReaderBottomPanel
-import moe.antimony.hoshi.features.reader.ReaderSheetSwitchRow
-import moe.antimony.hoshi.features.reader.ReaderSheetTabs
-import moe.antimony.hoshi.features.reader.readerSheetStyle
-import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
-import moe.antimony.hoshi.features.settings.SettingsLoadState
 import moe.antimony.hoshi.features.settings.SettingsContent
-import moe.antimony.hoshi.ui.HoshiDropdownMenu as DropdownMenu
+import moe.antimony.hoshi.features.settings.SettingsLoadState
+import moe.antimony.hoshi.ui.HoshiButton
+import moe.antimony.hoshi.ui.asString
+import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
+import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
 @Composable
@@ -76,50 +81,43 @@ private fun TtsLoadedPanel(viewModel: TtsViewModel, bookId: String?, onStart: ((
     val preview by viewModel.previewState.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val readingError by viewModel.readingError.collectAsStateWithLifecycle()
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    val currentTab = section?.ordinal ?: selectedTab
+    val tabs = TtsSettingsSection.entries
+    val pager = if (section == null) rememberPagerState { tabs.size } else null
     var editor by remember { mutableStateOf<TtsWord?>(null) }
     var customEditor by remember { mutableStateOf<TtsCustomSource?>(null) }
     var configureSource by remember { mutableStateOf<TtsOnlineSource?>(null) }
     val context = LocalContext.current
     val sample = stringResource(preferences.settings.sampleRes())
-    if (currentTab == 0) {
+    if (section == TtsSettingsSection.Voice || pager?.settledPage == TtsSettingsSection.Voice.ordinal) {
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
     }
     DisposableEffect(viewModel) { onDispose { viewModel.stopPreview() } }
-    Column(modifier) {
-        if (onStart != null) {
-            TtsPlaybackControls(playback, busy,
-                onPrevious = { viewModel.stopPreview(); viewModel.playback.previous() }, onNext = { viewModel.stopPreview(); viewModel.playback.next() },
-                onRepeat = { viewModel.stopPreview(); viewModel.playback.repeat() },
-                onToggle = { viewModel.stopPreview(); if (playback.playing) viewModel.playback.pause() else if (playback.started) viewModel.playback.play() else onStart() })
-        }
-        if (section == null) ReaderSheetTabs(
-            labels = listOf(stringResource(R.string.tts_tab_voice), stringResource(R.string.tts_tab_dictionary), stringResource(R.string.settings_title)),
-            selectedIndex = selectedTab, onSelected = { selectedTab = it },
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = if (onStart == null) 12.dp else 0.dp, bottom = 10.dp),
-        )
-        if (currentTab == 1) {
+    val tabContent: @Composable (TtsSettingsSection) -> Unit = { tab ->
+        if (tab == TtsSettingsSection.Replacements) {
             TtsDictionaryList(
                 words = preferences.words.filter { bookId == null || it.bookId == null || it.bookId == bookId },
                 onAdd = { editor = TtsWord(UUID.randomUUID().toString(), "", "") },
-                onEdit = { editor = it }, modifier = Modifier.weight(1f),
+                onEdit = { editor = it }, modifier = Modifier.fillMaxSize(),
             )
-        } else if (currentTab == 2) {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
+        } else if (tab == TtsSettingsSection.Reading) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
                 SettingsContent(readingSettingsState, Modifier.fillMaxWidth().padding(20.dp), viewModel::retryReadingSettings) { settings ->
-                    ReaderSheetSwitchRow(stringResource(R.string.tts_use_ruby), preferences.settings.useRubyReadings,
-                        onCheckedChange = viewModel::useRubyReadings)
-                    ReaderSheetSwitchRow(stringResource(R.string.tts_split_clauses), preferences.settings.splitAtClausePunctuation,
-                        onCheckedChange = { enabled -> viewModel.settings(preferences.settings.languageId) { it.copy(splitAtClausePunctuation = enabled) } })
-                    Text(stringResource(R.string.tts_split_clauses_hint), style = MaterialTheme.typography.bodySmall,
-                        color = hoshiSurfaces.muted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+                    ReaderSheetCard(verticalPadding = 8.dp, horizontalPadding = 0.dp) {
+                        ReaderSheetSwitchRow(stringResource(R.string.tts_use_ruby), preferences.settings.useRubyReadings,
+                            onCheckedChange = viewModel::useRubyReadings)
+                        ReaderSheetSwitchRow(
+                            label = stringResource(R.string.tts_split_clauses),
+                            checked = preferences.settings.splitAtClausePunctuation,
+                            supportingText = stringResource(R.string.tts_split_clauses_hint),
+                            onCheckedChange = { enabled ->
+                                viewModel.settings(preferences.settings.languageId) { it.copy(splitAtClausePunctuation = enabled) }
+                            },
+                        )
+                    }
                     SharedReaderPlaybackSettings(settings, viewModel::readingSettings, { colorRow = it })
                 }
                 readingError?.let { failure ->
-                    SelectionContainer {
-                        Text(failure.message.asString(), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(20.dp))
-                    }
+                    ReaderSheetErrorMessage(failure.message.asString(), Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                 }
             }
         } else {
@@ -135,10 +133,39 @@ private fun TtsLoadedPanel(viewModel: TtsViewModel, bookId: String?, onStart: ((
                 onSystemSettings = {
                     try { context.startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
                     catch (_: android.content.ActivityNotFoundException) { context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
-                }, modifier = Modifier.weight(1f), onCustom = { id ->
+                }, modifier = Modifier.fillMaxSize(), onCustom = { id ->
                     customEditor = preferences.settings.customSources.firstOrNull { it.id == id }
                         ?: TtsCustomSource("custom:${UUID.randomUUID()}")
                 }, catalogLoading = catalogLoading)
+        }
+    }
+    ReaderAudioPanelLayout(modifier, player = onStart?.let { start ->
+        {
+            TtsPlaybackControls(
+                state = playback,
+                busy = busy,
+                onPrevious = { viewModel.stopPreview(); viewModel.playback.previous() },
+                onNext = { viewModel.stopPreview(); viewModel.playback.next() },
+                onRepeat = { viewModel.stopPreview(); viewModel.playback.repeat() },
+                onToggle = {
+                    viewModel.stopPreview()
+                    when {
+                        playback.playing -> viewModel.playback.pause()
+                        playback.started -> viewModel.playback.play()
+                        else -> start()
+                    }
+                },
+            )
+        }
+    }) {
+        if (pager != null) {
+            ReaderSheetTabPager(
+                tabs, pager, { it.titleRes },
+                Modifier.padding(start = 20.dp, end = 20.dp, top = if (onStart == null) 12.dp else 0.dp, bottom = 10.dp),
+                content = tabContent,
+            )
+        } else {
+            tabContent(requireNotNull(section))
         }
     }
     customEditor?.let { source ->
@@ -166,21 +193,69 @@ private fun TtsPlaybackControls(
     state: TtsPlaybackState, busy: Boolean,
     onPrevious: () -> Unit, onNext: () -> Unit, onRepeat: () -> Unit, onToggle: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) {
-                IconButton(onClick = onRepeat, enabled = state.started && state.sentence != null) {
-                    Icon(Icons.Rounded.Replay, null)
+    ReaderAudioPlayerCard {
+        val hasTitle = state.title.isNotBlank()
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.RecordVoiceOver, null, Modifier.size(18.dp))
+            Text(
+                stringResource(R.string.tts_title),
+                style = if (hasTitle) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleLarge,
+            )
+            if (state.preparing && LocalHoshiEInkMode.current) {
+                Text(stringResource(R.string.loading), style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        if (hasTitle) {
+            Text(
+                text = state.title,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        if (state.canStart) {
+            val sentence = state.sentence
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = sentence?.text.orEmpty(),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    minLines = 2,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    if (state.started && sentence != null) {
+                        IconButton(onClick = onRepeat) {
+                            Icon(Icons.Rounded.Replay, stringResource(R.string.reader_restart_sentence))
+                        }
+                    }
                 }
             }
-            IconButton(onClick = onPrevious, enabled = state.started && state.hasPrevious) { Icon(Icons.Rounded.SkipPrevious, null) }
-            IconButton(onClick = onToggle, enabled = !busy && state.canStart) {
-                Icon(if (state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, Modifier.size(32.dp))
-            }
-            IconButton(onClick = onNext, enabled = state.started && state.hasNext) { Icon(Icons.Rounded.SkipNext, null) }
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                if (state.preparing) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-            }
+        }
+        Box(Modifier.fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.Center) {
+            ReaderAudioTransport(
+                playing = state.playing,
+                preparing = state.preparing,
+                previousIcon = Icons.Rounded.SkipPrevious,
+                nextIcon = Icons.Rounded.SkipNext,
+                previousLabel = stringResource(R.string.tts_previous_sentence),
+                toggleLabel = stringResource(if (state.playing) R.string.tts_pause else R.string.tts_play),
+                nextLabel = stringResource(R.string.tts_next_sentence),
+                previousEnabled = state.started && state.hasPrevious,
+                toggleEnabled = !busy && state.canStart,
+                nextEnabled = state.started && state.hasNext,
+                onPrevious = onPrevious,
+                onToggle = onToggle,
+                onNext = onNext,
+            )
         }
     }
 }
@@ -189,33 +264,61 @@ private fun TtsPlaybackControls(
 private fun TtsDictionaryList(words: List<TtsWord>, onAdd: () -> Unit, onEdit: (TtsWord) -> Unit, modifier: Modifier) {
     LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 28.dp)) {
         item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.tts_dictionary), style = MaterialTheme.typography.titleSmall,
-                    color = hoshiSurfaces.muted, modifier = Modifier.weight(1f))
-                IconButton(onClick = onAdd) { Icon(Icons.Rounded.Add, null) }
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    stringResource(R.string.tts_dictionary),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                if (words.isNotEmpty()) {
+                    FilledTonalIconButton(onClick = onAdd) {
+                        Icon(Icons.Rounded.Add, stringResource(R.string.tts_add_word))
+                    }
+                }
             }
         }
         if (words.isEmpty()) item {
-            Column(Modifier.fillMaxWidth().padding(vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.AutoMirrored.Rounded.MenuBook, null, Modifier.size(32.dp), tint = hoshiSurfaces.muted)
-                Text(stringResource(R.string.tts_dictionary_empty), style = MaterialTheme.typography.bodyMedium, color = hoshiSurfaces.muted)
-                TextButton(onClick = onAdd) { Text(stringResource(R.string.tts_add_word)) }
+            Surface(
+                modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge,
+                color = hoshiSurfaces.group, border = hoshiContainerBorder(),
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.MenuBook, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.tts_dictionary_empty), style = MaterialTheme.typography.bodyMedium, color = hoshiSurfaces.muted)
+                    HoshiButton(onClick = onAdd) { Text(stringResource(R.string.tts_add_word)) }
+                }
             }
         }
         items(words, key = { it.id }) { word ->
-            Row(Modifier.fillMaxWidth().clickable { onEdit(word) }.padding(vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(word.surface, style = MaterialTheme.typography.bodyLarge)
-                    Text(word.replacement.ifBlank { stringResource(R.string.tts_replacement_deleted) }, style = MaterialTheme.typography.bodyMedium, color = hoshiSurfaces.muted)
-                    if (word.regex) Text(stringResource(R.string.tts_regex_pattern), style = MaterialTheme.typography.labelSmall, color = hoshiSurfaces.muted)
+            Surface(
+                onClick = { onEdit(word) },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                shape = MaterialTheme.shapes.medium,
+                color = hoshiSurfaces.group,
+                border = hoshiContainerBorder(),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(word.surface, style = MaterialTheme.typography.titleMedium)
+                        Text(word.replacement.ifBlank { stringResource(R.string.tts_replacement_deleted) }, style = MaterialTheme.typography.bodyMedium, color = hoshiSurfaces.muted)
+                        if (word.regex) Text(stringResource(R.string.tts_regex_pattern), style = MaterialTheme.typography.labelSmall, color = hoshiSurfaces.muted)
+                    }
+                    Text(stringResource(if (word.bookId == null) R.string.tts_global else R.string.tts_book),
+                        style = MaterialTheme.typography.labelMedium, color = hoshiSurfaces.muted)
+                    Icon(Icons.Rounded.ChevronRight, null, Modifier.size(18.dp), tint = hoshiSurfaces.muted)
                 }
-                Text(stringResource(if (word.bookId == null) R.string.tts_global else R.string.tts_book),
-                    style = MaterialTheme.typography.labelSmall, color = hoshiSurfaces.muted)
-                Icon(Icons.Rounded.ChevronRight, null, Modifier.size(18.dp), tint = hoshiSurfaces.muted)
             }
-            HorizontalDivider()
         }
     }
 }
@@ -239,17 +342,19 @@ internal fun TtsChoice(
             }
             Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.ExpandMore, null, Modifier.size(20.dp), tint = hoshiSurfaces.muted)
-                DropdownMenu(expanded, onDismissRequest = { expanded = false }, modifier = Modifier.widthIn(max = 320.dp)
+                HoshiVerticalMenu(expanded, onDismissRequest = { expanded = false }, modifier = Modifier.widthIn(max = 320.dp)
                     .then(if (compact) Modifier.heightIn(max = 320.dp) else Modifier)) {
-                    choices.forEach { choice ->
-                        DropdownMenuItem(modifier = if (compact) Modifier.height(40.dp) else Modifier, text = {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(choice.label, style = MaterialTheme.typography.bodyMedium)
-                                choice.supporting?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = hoshiSurfaces.muted) }
-                            }
-                        },
-                            trailingIcon = { if (choice.id == selected) Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)) },
-                            onClick = { expanded = false; onSelected(choice.id) })
+                    choices.forEachIndexed { index, choice ->
+                        HoshiMenuChoice(
+                            label = choice.label,
+                            selected = choice.id == selected,
+                            index = index,
+                            count = choices.size,
+                            supportingText = choice.supporting?.let { { Text(it) } },
+                        ) {
+                            expanded = false
+                            onSelected(choice.id)
+                        }
                     }
                 }
             }

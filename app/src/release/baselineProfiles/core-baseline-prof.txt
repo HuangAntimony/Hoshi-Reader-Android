@@ -1,0 +1,48 @@
+# Cold launch into Books: application, activity, settings gate and first shelf.
+HSLmoe/antimony/hoshi/HoshiApplication;->onCreate()V
+HSLmoe/antimony/hoshi/MainActivity;->onCreate*(**)**
+HSLmoe/antimony/hoshi/MainActivity$onCreate*;->**(**)**
+HSLmoe/antimony/hoshi/features/reader/ReaderSettingsHostViewModel;-><init>(**)**
+HSLmoe/antimony/hoshi/navigation/AppShellKt;->AppShell(**)**
+HSLmoe/antimony/hoshi/navigation/AppShellKt;->TopLevelRouteContent(**)**
+HSPLmoe/antimony/hoshi/features/bookshelf/BookshelfViewKt;->BookshelfView(**)**
+HSPLmoe/antimony/hoshi/features/bookshelf/BookshelfViewKt;->HoshiMainShell(**)**
+HSPLmoe/antimony/hoshi/features/bookshelf/BookshelfViewKt;->BooksTab*(**)**
+HSPLmoe/antimony/hoshi/features/bookshelf/BookshelfHomeContentKt;->bookshelfHomeContent(**)**
+HSPLmoe/antimony/hoshi/features/bookshelf/BookshelfViewModel;->onBookshelfVisible(**)**
+HSPLmoe/antimony/hoshi/features/bookshelf/BookshelfViewModel;->reloadBookEntries(**)**
+HSPLmoe/antimony/hoshi/epub/BookRepository;->loadBookEntr*(**)**
+HSPLmoe/antimony/hoshi/epub/BookRepository$loadBookEntr*;->invokeSuspend(**)**
+HSPLmoe/antimony/hoshi/epub/BookFileDataSource$loadAllBooks*;->invokeSuspend(**)**
+
+# Open an existing EPUB, resolve its metadata and bookmark, then attach its chapter.
+HPLmoe/antimony/hoshi/features/bookshelf/BookshelfViewModel;->openBook*(**)**
+HPLmoe/antimony/hoshi/navigation/ReaderRouteDestinationKt;->ReaderRouteDestination(**)**
+HPLmoe/antimony/hoshi/navigation/ReaderRouteStateHolder;->load*(**)**
+HPLmoe/antimony/hoshi/navigation/ReaderRouteStateHolder$load*;->invokeSuspend(**)**
+HPLmoe/antimony/hoshi/epub/EpubBookParser;->**(**)**
+HPLmoe/antimony/hoshi/epub/BookRepository;->loadBookmark*(**)**
+HPLmoe/antimony/hoshi/epub/EpubBook;->readResource(**)**
+HPLmoe/antimony/hoshi/features/reader/ReaderChapterWebViewKt;->ChapterWebView*(**)**
+
+# Paged navigation and continuous scrolling: native touch, WebView bridges and position updates.
+HPLmoe/antimony/hoshi/features/reader/SwipePageTouchListener;->onTouch(**)**
+HPLmoe/antimony/hoshi/features/reader/ContinuousScrollTouchListener;->onTouch(**)**
+HPLmoe/antimony/hoshi/features/reader/ReaderChapterWebViewKt;->navigatePage*(**)**
+HPLmoe/antimony/hoshi/features/reader/ReaderPageBridge;->**(**)**
+HPLmoe/antimony/hoshi/features/reader/ReaderContinuousScrollBridge;->**(**)**
+HPLmoe/antimony/hoshi/features/reader/ReaderWebViewKt;->ReaderWebView$navigateReaderPage*(**)**
+HPLmoe/antimony/hoshi/features/reader/ReaderWebViewKt;->ReaderWebView$acceptContinuousPosition*(**)**
+HPLmoe/antimony/hoshi/features/reader/ReaderWebViewStateHolder;->record*Progress(**)**
+HPLmoe/antimony/hoshi/features/reader/ReaderPositionState;->recordPageProgress(**)**
+
+# Read a selected word or submit a Dictionary query, then display its definition.
+HPLmoe/antimony/hoshi/features/reader/ReaderSelectionBridgePayload;->fromJson(**)**
+HPLmoe/antimony/hoshi/features/reader/ReaderWebViewKt;->ReaderWebView$lookup*Popup*(**)**
+HPLmoe/antimony/hoshi/dictionary/DictionaryRepository;->ensureLookupQueryReady(**)**
+HPLmoe/antimony/hoshi/dictionary/DictionaryRepository;->lookup*(**)**
+HPLmoe/antimony/hoshi/dictionary/DictionaryLookupQueryService;->**(**)**
+HPLmoe/antimony/hoshi/features/dictionary/DictionarySearchViewModel;->runLookup*(**)**
+HPLmoe/antimony/hoshi/features/dictionary/DictionarySearchViewModel$runLookup*;->invokeSuspend(**)**
+HPLmoe/antimony/hoshi/features/dictionary/LookupPopupHtml;->renderIframeDocument(**)**
+HPLmoe/antimony/hoshi/features/reader/ReaderLookupPopupLayerKt;->**(**)**

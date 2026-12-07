@@ -1,21 +1,22 @@
 package moe.antimony.hoshi.features.reader
 
-import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
-import moe.antimony.hoshi.ui.theme.hoshiSurfaces
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -27,20 +28,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.ReadingTotal
+import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
+import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
+import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import kotlin.math.max
-
-internal data class ReaderStatisticsSheetChrome(
-    val showHeader: Boolean,
-    val showCloseButton: Boolean,
-    val opensAsReaderPanel: Boolean,
-)
-
-internal fun readerStatisticsSheetChrome(): ReaderStatisticsSheetChrome =
-    ReaderStatisticsSheetChrome(
-        showHeader = false,
-        showCloseButton = false,
-        opensAsReaderPanel = true,
-    )
 
 @Composable
 internal fun ReaderStatisticsSheet(
@@ -52,155 +43,125 @@ internal fun ReaderStatisticsSheet(
     onToggleTracking: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetStyle = readerSheetStyle()
-    val chrome = readerStatisticsSheetChrome()
-    ReaderBottomPanel(
-        sheetStyle = sheetStyle,
-        onDismiss = onDismiss,
-    ) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            contentPadding = PaddingValues(
-                start = 20.dp,
-                top = if (chrome.showHeader || chrome.showCloseButton) 0.dp else 4.dp,
-                end = 20.dp,
-                bottom = 24.dp,
-            ),
+    ReaderBottomPanel(readerSheetStyle(), onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
         ) {
-            item {
-                StatisticsSection(
-                    title = stringResource(R.string.reader_statistics_session),
-                    statistic = ReadingTotal(state.session.charactersRead, state.session.readingTime),
-                    progressDisplay = progressDisplay,
-                    isTracking = state.isTracking,
-                    onToggleTracking = onToggleTracking,
-                    extraRows = listOf(
-                        stringResource(R.string.reader_statistics_time_to_finish_book) to formatDurationSeconds(
-                            secondsRemaining(
-                                remainingCharacters = totalCharacters - currentCharacter,
-                                speed = state.session.readingSpeed,
-                                progressDisplay = progressDisplay,
+            StatisticsPeriod(
+                title = stringResource(R.string.reader_statistics_session),
+                total = ReadingTotal(state.session.charactersRead, state.session.readingTime),
+                display = progressDisplay,
+                trackingAction = {
+                    FilledIconButton(onClick = onToggleTracking, modifier = Modifier.size(56.dp), shape = CircleShape) {
+                        Icon(
+                            imageVector = if (state.isTracking) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = stringResource(
+                                if (state.isTracking) R.string.reader_statistics_pause else R.string.reader_statistics_start,
                             ),
-                        ),
-                        stringResource(R.string.reader_statistics_time_to_finish_chapter) to formatDurationSeconds(
-                            secondsRemaining(
-                                remainingCharacters = currentChapterEndCharacter - currentCharacter,
-                                speed = state.session.readingSpeed,
-                                progressDisplay = progressDisplay,
-                            ),
-                        ),
-                    ),
+                            modifier = Modifier.size(32.dp),
+                        )
+                    }
+                },
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                StatisticTile(
+                    stringResource(R.string.reader_statistics_time_to_finish_chapter),
+                    formatDurationSeconds(secondsRemaining(currentChapterEndCharacter - currentCharacter, state.session.readingSpeed, progressDisplay)),
+                    Modifier.weight(1f).fillMaxHeight(), estimate = true,
+                )
+                StatisticTile(
+                    stringResource(R.string.reader_statistics_time_to_finish_book),
+                    formatDurationSeconds(secondsRemaining(totalCharacters - currentCharacter, state.session.readingSpeed, progressDisplay)),
+                    Modifier.weight(1f).fillMaxHeight(), estimate = true,
                 )
             }
-            item {
-                StatisticsSection(
-                    title = stringResource(R.string.reader_statistics_today),
-                    statistic = state.today,
-                    progressDisplay = progressDisplay,
-                )
-            }
-            item {
-                StatisticsSection(
-                    title = stringResource(R.string.reader_statistics_all_time),
-                    statistic = state.allTime,
-                    progressDisplay = progressDisplay,
-                )
-            }
+            StatisticsPeriod(
+                title = stringResource(R.string.reader_statistics_today),
+                total = state.today,
+                display = progressDisplay,
+                modifier = Modifier.padding(top = 16.dp),
+            )
+            StatisticsPeriod(
+                title = stringResource(R.string.reader_statistics_all_time),
+                total = state.allTime,
+                display = progressDisplay,
+                modifier = Modifier.padding(top = 16.dp),
+            )
         }
     }
 }
 
 @Composable
-private fun StatisticsSection(
+private fun StatisticsPeriod(
     title: String,
-    statistic: ReadingTotal,
-    progressDisplay: ReaderProgressDisplay,
-    isTracking: Boolean? = null,
-    onToggleTracking: () -> Unit = {},
-    extraRows: List<Pair<String, String>> = emptyList(),
+    total: ReadingTotal,
+    display: ReaderProgressDisplay,
+    modifier: Modifier = Modifier,
+    trackingAction: (@Composable () -> Unit)? = null,
 ) {
-    val metrics = readerSheetDensityMetrics()
-    Column(modifier = Modifier.padding(bottom = metrics.statisticsSectionBottomPaddingDp.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.weight(1f))
-            if (isTracking != null) {
-                IconButton(onClick = onToggleTracking) {
-                    Icon(
-                        imageVector = if (isTracking) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (isTracking) {
-                            stringResource(R.string.reader_statistics_pause)
-                        } else {
-                            stringResource(R.string.reader_statistics_start)
-                        },
-                    )
-                }
-            }
-        }
+    val colors = MaterialTheme.colorScheme
+    val eInk = LocalHoshiEInkMode.current
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.medium,
-            color = hoshiSurfaces.group,
+            shape = MaterialTheme.shapes.extraLarge,
+            color = if (eInk) hoshiSurfaces.group else colors.primaryContainer,
+            contentColor = if (eInk) hoshiSurfaces.content else colors.onPrimaryContainer,
             border = hoshiContainerBorder(),
-            tonalElevation = 0.dp,
         ) {
-            Column {
-                StatisticRow(
-                    stringResource(
-                        if (progressDisplay.usesWords) {
-                            R.string.reader_statistics_words_read
-                        } else {
-                            R.string.reader_statistics_characters_read
-                        },
-                    ),
-                    progressDisplay.countText(statistic.charactersRead),
-                )
-                StatisticsDivider()
-                StatisticRow(stringResource(R.string.reader_statistics_reading_speed), progressDisplay.speedText(statistic.readingSpeed))
-                StatisticsDivider()
-                StatisticRow(stringResource(R.string.reader_statistics_reading_time), formatDurationSeconds(statistic.readingTime))
-                extraRows.forEach { (label, value) ->
-                    StatisticsDivider()
-                    StatisticRow(label, value)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.statistics_reading_time), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        formatDurationSeconds(total.readingTime),
+                        style = MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
+                trackingAction?.invoke()
             }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatisticTile(
+                stringResource(if (display.usesWords) R.string.reader_statistics_words_read else R.string.statistics_characters_read),
+                display.countText(total.charactersRead),
+                Modifier.weight(1f),
+            )
+            StatisticTile(
+                stringResource(R.string.reader_statistics_reading_speed),
+                display.speedText(total.readingSpeed),
+                Modifier.weight(1f),
+            )
         }
     }
 }
 
 @Composable
-private fun StatisticRow(label: String, value: String) {
-    val metrics = readerSheetDensityMetrics()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = metrics.statisticsRowVerticalPaddingDp.dp),
-        verticalAlignment = Alignment.CenterVertically,
+private fun StatisticTile(label: String, value: String, modifier: Modifier, estimate: Boolean = false) {
+    val tintEstimate = estimate && !LocalHoshiEInkMode.current
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.large,
+        color = if (tintEstimate) colors.secondaryContainer else hoshiSurfaces.group,
+        contentColor = if (tintEstimate) colors.onSecondaryContainer else hoshiSurfaces.content,
+        border = hoshiContainerBorder(),
     ) {
-        Text(text = label, style = MaterialTheme.typography.bodyLarge)
-        Spacer(modifier = Modifier.weight(1f))
-        Text(text = value, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+            Text(label, style = MaterialTheme.typography.titleMedium,
+                color = if (tintEstimate) colors.onSecondaryContainer else hoshiSurfaces.muted)
+            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
+        }
     }
-}
-
-@Composable
-private fun StatisticsDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 16.dp),
-        color = MaterialTheme.colorScheme.outlineVariant,
-    )
 }
 
 internal fun formatDurationSeconds(seconds: Double): String {

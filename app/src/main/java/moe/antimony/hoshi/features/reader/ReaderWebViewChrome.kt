@@ -12,14 +12,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -37,8 +38,12 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TravelExplore
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material3.FloatingActionButtonMenu
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.animateFloatingActionButton
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -60,11 +65,20 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.ceil
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.ui.HoshiFabAction
+import moe.antimony.hoshi.ui.HoshiFabMenuToggle
+import moe.antimony.hoshi.ui.HoshiInkMotion
+import moe.antimony.hoshi.ui.HoshiFabMenuItem
 
 @Composable
 internal fun ReaderTopInfo(
@@ -81,9 +95,11 @@ internal fun ReaderTopInfo(
     visibility: ReaderChromeVisibility,
     metrics: ReaderTopChromeMetrics,
     modifier: Modifier = Modifier,
+    safeProgressOffset: Dp = 0.dp,
 ) {
     val progress = state.progressText(settings, progressDisplay)
-    val showProgressInTopInfo = readerShowsProgressInTopBubble(settings)
+    val showProgressInTopInfo = readerShowsProgressInTopInfo(settings)
+    val safeProgress = readerTopSafeProgressText(state, settings, visibility.showTitleAndProgress, progressDisplay)
     val showBackJump = visibility.showBackJump && state.backTargetCharacter != null && onJumpBack != null
     val showForwardJump = visibility.showForwardJump && state.forwardTargetCharacter != null && onJumpForward != null
     val showStatisticsToggle = visibility.showStatisticsToggle && onStatisticsToggle != null
@@ -93,6 +109,7 @@ internal fun ReaderTopInfo(
         !showBackJump &&
         !showForwardJump &&
         !showSasayakiToggle &&
+        safeProgress.isBlank() &&
         (!visibility.showTitleAndProgress || progress.isBlank() || !showProgressInTopInfo)
     ) return
     Box(modifier = modifier.fillMaxWidth()) {
@@ -121,27 +138,10 @@ internal fun ReaderTopInfo(
             (settings.showTitle || (showProgressInTopInfo && progress.isNotBlank()))
         if (showCenterInfo) {
             val bubbleMetrics = readerInfoBubbleMetrics()
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .readerChromeShadow(
-                        elevationDp = colors.bubbleShadowElevationDp,
-                        shadowColor = Color(colors.bubbleShadowColor),
-                        shape = RoundedCornerShape(bubbleMetrics.cornerRadiusDp.dp),
-                    )
-                    .readerChromeOutline(
-                        outlineColor = Color(colors.bubbleOutline),
-                        shape = RoundedCornerShape(bubbleMetrics.cornerRadiusDp.dp),
-                    )
-                    .readerChromeInnerShadow(
-                        shadowColor = Color(colors.bubbleInnerShadowColor),
-                        shape = RoundedCornerShape(bubbleMetrics.cornerRadiusDp.dp),
-                    ),
-                shape = RoundedCornerShape(bubbleMetrics.cornerRadiusDp.dp),
-                color = Color(colors.menuContainer),
-                border = BorderStroke(readerBubbleBorderWidthDp(colors).dp, Color(colors.menuBorder)),
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
+            ReaderChromeInfoSurface(
+                colors = colors,
+                eInkMode = settings.eInkMode,
+                modifier = Modifier.align(Alignment.TopCenter),
             ) {
                 Column(
                     modifier = Modifier.padding(
@@ -154,9 +154,10 @@ internal fun ReaderTopInfo(
                     if (settings.showTitle) {
                         Text(
                             text = state.title,
-                            color = Color(colors.infoText),
-                            style = MaterialTheme.typography.labelLarge,
+                            color = Color(colors.titleText),
+                            style = readerTopTitleStyle(),
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(
                                 start = resolvedTitlePadding,
                                 end = resolvedTitlePadding,
@@ -167,11 +168,25 @@ internal fun ReaderTopInfo(
                         Text(
                             text = progress,
                             color = Color(colors.infoText),
-                            style = MaterialTheme.typography.labelMedium,
+                            style = readerChromeInfoStyle(),
+                            maxLines = if (settings.alwaysShowProgress) 1 else Int.MAX_VALUE,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
             }
+        }
+        if (safeProgress.isNotBlank()) {
+            Text(
+                text = safeProgress,
+                color = Color(colors.infoText),
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(y = safeProgressOffset),
+            )
         }
         if (showStartControls) {
             Row(
@@ -344,16 +359,58 @@ internal fun ReaderFocusModeToggleArea(
 }
 
 @Composable
-internal fun rememberCurrentStatusBarPadding(): Dp {
-    val density = LocalDensity.current
-    return with(density) { WindowInsets.statusBars.getTop(this).toDp() }
-}
-
-@Composable
 @OptIn(ExperimentalLayoutApi::class)
 internal fun rememberStableStatusBarPadding(): Dp {
     val density = LocalDensity.current
     return with(density) { WindowInsets.statusBarsIgnoringVisibility.getTop(this).toDp() }
+}
+
+@Composable
+internal fun readerTopCutoutPadding(): Dp {
+    val density = LocalDensity.current
+    return with(density) { WindowInsets.displayCutout.getTop(this).toDp() }
+}
+
+internal fun readerTopSafeProgressPadding(
+    metrics: ReaderTopChromeMetrics,
+    stableStatusBarPadding: Dp,
+    topCutoutPadding: Dp,
+): Dp {
+    val quickControlsBottom = metrics.topButtonOffsetYDp +
+        maxOf(metrics.topStatisticsButtonSizeDp, metrics.topSasayakiButtonSizeDp)
+    return maxOf(stableStatusBarPadding, topCutoutPadding, quickControlsBottom.dp) + 2.dp
+}
+
+@Composable
+internal fun readerTopProgressContentInsetDp(progressTop: Dp): Int {
+    val lineHeight = MaterialTheme.typography.labelMedium.lineHeight
+    val lineHeightDp = with(LocalDensity.current) { lineHeight.toDp() }
+    // The ordinary title bubble is an overlay. Reserve space for the focus label.
+    return ceil((progressTop + lineHeightDp + 4.dp).value).toInt()
+}
+
+@Composable
+private fun readerTopTitleStyle(): TextStyle = MaterialTheme.typography.titleMedium.copy(
+    fontSize = 17.sp,
+    lineHeight = 22.sp,
+    fontWeight = FontWeight.SemiBold,
+)
+
+@Composable
+private fun readerChromeInfoStyle(): TextStyle = MaterialTheme.typography.labelLarge.copy(
+    lineHeight = 18.sp, letterSpacing = 0.sp,
+)
+
+@Composable
+internal fun readerTopChromeInfoHeight(showTitle: Boolean, showProgress: Boolean): Dp {
+    if (!showTitle && !showProgress) return 0.dp
+    val titleLineHeight = readerTopTitleStyle().lineHeight
+    val progressLineHeight = readerChromeInfoStyle().lineHeight
+    return with(LocalDensity.current) {
+        val titleHeight = if (showTitle) titleLineHeight.toDp() else 0.dp
+        val progressHeight = if (showProgress) progressLineHeight.toDp() else 0.dp
+        titleHeight + progressHeight + (2 * readerInfoBubbleMetrics().verticalPaddingDp).dp
+    }
 }
 
 @Composable
@@ -368,6 +425,29 @@ internal fun rememberStableNavigationBarPadding(): Dp {
     }
     return if (currentBottom > 0.dp) currentBottom else stableBottom
 }
+
+@Composable
+internal fun readerBottomChromeControlsHeight(
+    layout: ReaderChromeLayout,
+    metrics: ReaderBottomChromeMetrics,
+    hasScrubber: Boolean,
+    eInkMode: Boolean,
+): Dp {
+    val infoHeight = readerBottomChromeInfoHeight(layout, eInkMode)
+    val centerHeight = if (hasScrubber) {
+        maxOf(ReaderScrubberTouchHeight, infoHeight + ReaderScrubberExpandedHeight + ReaderScrubberInfoGap)
+    } else infoHeight
+    return maxOf(metrics.buttonSizeDp.dp, centerHeight)
+}
+
+@Composable
+private fun readerBottomChromeInfoHeight(layout: ReaderChromeLayout, eInkMode: Boolean): Dp {
+    val lineHeight = readerChromeInfoStyle().lineHeight
+    val padding = if (eInkMode && layout.bottomCenterLineCount > 0) BottomInkInfoPadding * 2 else 0.dp
+    return with(LocalDensity.current) { lineHeight.toDp() * layout.bottomCenterLineCount } + padding
+}
+
+private val BottomInkInfoPadding = 3.dp
 
 @Composable
 internal fun BoxScope.ReaderBottomChrome(
@@ -388,38 +468,24 @@ internal fun BoxScope.ReaderBottomChrome(
     onTts: (() -> Unit)? = null,
     metrics: ReaderBottomChromeMetrics,
     modifier: Modifier = Modifier,
+    visible: Boolean = true,
+    scrubbing: Boolean = false,
+    scrubber: (@Composable (inputEnabled: Boolean, bottomInfo: (@Composable () -> Unit)?) -> Unit)? = null,
 ) {
-    val bubbleMetrics = readerInfoBubbleMetrics()
-    val progressLineHeight = with(LocalDensity.current) {
-        MaterialTheme.typography.labelMedium.lineHeight.toDp()
-    }
-    val controlsHeight = maxOf(
-        metrics.buttonSizeDp.dp,
-        progressLineHeight * layout.bottomCenterLineCount +
-            bubbleMetrics.verticalPaddingDp.dp * 2 +
-            2.dp,
-    )
+    val controlsHeight = readerBottomChromeControlsHeight(layout, metrics, scrubber != null, settings.eInkMode)
+    val buttonSize = metrics.buttonSizeDp.dp
+    val fabScheme = rememberReaderFabColorScheme(settings)
     val bottomChromeHeight =
         8.dp + controlsHeight + metrics.bottomPaddingDp.dp + metrics.bottomSafeAreaDp.dp
-    if (menuExpanded) {
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
+    val showFabs = visible && (settings.eInkMode || entered) && !scrubbing
+    if (visible && menuExpanded) {
         Box(
             modifier = Modifier
                 .align(Alignment.Center)
                 .fillMaxSize()
                 .clickable(onClick = onDismissMenu),
-        )
-        ReaderMenuCard(
-            colors = colors,
-            metrics = metrics,
-            onGoTo = onGoTo,
-            onDisplaySettings = onDisplaySettings,
-            onReadingSettings = onReadingSettings,
-            onStatistics = onStatistics,
-            onSasayaki = onSasayaki,
-            onTts = onTts,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = metrics.horizontalPaddingDp.dp, bottom = metrics.menuBottomOffsetDp.dp),
         )
     }
     Box(
@@ -438,84 +504,108 @@ internal fun BoxScope.ReaderBottomChrome(
                 .height(controlsHeight)
                 .fillMaxWidth(),
         ) {
-            if (layout.bottomCenterLineCount > 0) {
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .readerChromeShadow(
-                            elevationDp = colors.bubbleShadowElevationDp,
-                            shadowColor = Color(colors.bubbleShadowColor),
-                            shape = RoundedCornerShape(bubbleMetrics.cornerRadiusDp.dp),
-                        )
-                        .readerChromeOutline(
-                            outlineColor = Color(colors.bubbleOutline),
-                            shape = RoundedCornerShape(bubbleMetrics.cornerRadiusDp.dp),
-                        )
-                        .readerChromeInnerShadow(
-                            shadowColor = Color(colors.bubbleInnerShadowColor),
-                            shape = RoundedCornerShape(bubbleMetrics.cornerRadiusDp.dp),
-                        ),
-                    shape = RoundedCornerShape(bubbleMetrics.cornerRadiusDp.dp),
-                    color = Color(colors.menuContainer),
-                    border = BorderStroke(readerBubbleBorderWidthDp(colors).dp, Color(colors.menuBorder)),
-                    tonalElevation = 0.dp,
-                    shadowElevation = 0.dp,
-                ) {
-                    Column(
-                        modifier = Modifier.padding(
-                            horizontal = bubbleMetrics.horizontalPaddingDp.dp,
-                            vertical = bubbleMetrics.verticalPaddingDp.dp,
-                        ),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
+            val bottomInfo: (@Composable () -> Unit)? = if (layout.bottomCenterLineCount > 0) {
+                {
+                    ReaderChromeInfoSurface(
+                        colors = colors,
+                        eInkMode = settings.eInkMode,
+                        cornerRadius = 6.dp,
+                        modifier = Modifier.padding(horizontal = (metrics.buttonSizeDp + 8).dp),
                     ) {
-                        if (layout.showStatisticsInBottomBar) {
-                            Text(
-                                text = state.statisticsText(settings, progressDisplay),
-                                color = Color(colors.infoText),
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                            )
-                        }
-                        if (layout.showProgressInBottomBar) {
-                            Text(
-                                text = state.progressText(settings, progressDisplay),
-                                color = Color(colors.infoText),
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 2,
-                                softWrap = false,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
-                    }
-                }
-            }
-            Row(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (settings.showReaderBackButton) {
-                    ReaderGlassButton(colors = colors, metrics = metrics, onClick = onClose) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.action_back),
-                            modifier = Modifier.size(metrics.primaryIconSizeDp.dp),
-                            tint = Color(colors.buttonContent),
+                        ReaderBottomInfoText(
+                            state, settings, layout, progressDisplay, colors,
+                            modifier = if (settings.eInkMode) {
+                                Modifier.padding(horizontal = 8.dp, vertical = BottomInkInfoPadding)
+                            } else Modifier,
                         )
                     }
                 }
-                Spacer(Modifier.weight(1f))
-                ReaderGlassButton(colors = colors, metrics = metrics, onClick = onMenu) {
-                    Icon(
-                        imageVector = Icons.Rounded.Tune,
-                        contentDescription = stringResource(R.string.reader_menu),
-                        modifier = Modifier.size(metrics.secondaryIconSizeDp.dp),
-                        tint = Color(colors.buttonContent),
+            } else null
+            if (visible && scrubber != null) {
+                scrubber(!menuExpanded, bottomInfo)
+            } else if (visible && bottomInfo != null) {
+                Box(Modifier.align(Alignment.Center)) { bottomInfo() }
+            }
+            ReaderFabVisibility(
+                visible = showFabs && settings.showReaderBackButton,
+                eInkMode = settings.eInkMode,
+                alignment = Alignment.BottomStart,
+                modifier = Modifier.align(Alignment.BottomStart),
+            ) {
+                MaterialTheme(colorScheme = fabScheme) {
+                    HoshiFabAction(
+                        label = R.string.action_back,
+                        image = Icons.AutoMirrored.Rounded.ArrowBack,
+                        modifier = Modifier.size(buttonSize),
+                        onClick = { if (showFabs && settings.showReaderBackButton) onClose() },
                     )
                 }
             }
+        }
+    }
+    ReaderFabMenu(
+        colorScheme = fabScheme,
+        visible = showFabs, expanded = showFabs && menuExpanded, onToggle = onMenu, eInkMode = settings.eInkMode,
+        bottomRowClearance = controlsHeight - buttonSize,
+        onGoTo = onGoTo, onDisplaySettings = onDisplaySettings, onReadingSettings = onReadingSettings,
+        onStatistics = onStatistics, onSasayaki = onSasayaki, onTts = onTts,
+        modifier = Modifier.align(Alignment.BottomEnd).statusBarsPadding().padding(
+            // FloatingActionButtonMenu already includes 16 dp on these edges.
+            end = metrics.horizontalPaddingDp.dp - 16.dp,
+            bottom = (metrics.bottomSafeAreaDp + metrics.bottomPaddingDp).dp - 16.dp,
+        ),
+    )
+}
+
+@Composable
+private fun ReaderChromeInfoSurface(
+    colors: ReaderChromeColors,
+    eInkMode: Boolean,
+    modifier: Modifier,
+    cornerRadius: Dp = readerInfoBubbleMetrics().cornerRadiusDp.dp,
+    content: @Composable () -> Unit,
+) {
+    if (eInkMode) {
+        Surface(
+            modifier = modifier,
+            shape = RoundedCornerShape(cornerRadius),
+            color = Color(colors.menuContainer),
+            border = BorderStroke(readerBubbleBorderWidthDp(colors).dp, Color(colors.menuBorder)),
+            content = content,
+        )
+    } else {
+        Box(modifier) { content() }
+    }
+}
+
+@Composable
+private fun ReaderBottomInfoText(
+    state: ReaderChromeState,
+    settings: ReaderSettings,
+    layout: ReaderChromeLayout,
+    progressDisplay: ReaderProgressDisplay,
+    colors: ReaderChromeColors,
+    modifier: Modifier = Modifier,
+) {
+    val style = readerChromeInfoStyle()
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        if (layout.showStatisticsInBottomBar) {
+            Text(
+                text = state.statisticsText(settings, progressDisplay).ifEmpty { "—" },
+                color = Color(colors.infoText),
+                style = style,
+                maxLines = 1,
+            )
+        }
+        layout.bottomProgressLines.forEach { line ->
+            Text(
+                text = line,
+                color = Color(colors.infoText),
+                style = style,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
@@ -645,128 +735,92 @@ private fun ReaderBottomSafePlaybackButton(
 }
 
 @Composable
-private fun ReaderMenuCard(
-    colors: ReaderChromeColors,
-    metrics: ReaderBottomChromeMetrics,
+private fun ReaderFabVisibility(
+    visible: Boolean,
+    eInkMode: Boolean,
+    alignment: Alignment,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    if (eInkMode) {
+        if (visible) Box(modifier) { content() }
+    } else {
+        val motion = MotionScheme.expressive()
+        var hasSize by remember { mutableStateOf(false) }
+        Box(
+            modifier.onSizeChanged { hasSize = it.width > 0 }.animateFloatingActionButton(
+                visible = visible,
+                alignment = alignment,
+                scaleAnimationSpec = motion.fastSpatialSpec(),
+                alphaAnimationSpec = motion.fastEffectsSpec(),
+            ),
+        ) {
+            // Material measures the FAB at zero when its exit finishes.
+            if (visible || hasSize) content()
+        }
+    }
+}
+
+@Composable
+private fun ReaderFabMenu(
+    colorScheme: ColorScheme,
+    visible: Boolean,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    eInkMode: Boolean,
+    bottomRowClearance: Dp,
     onGoTo: () -> Unit,
     onDisplaySettings: () -> Unit,
     onReadingSettings: () -> Unit,
     onStatistics: (() -> Unit)?,
     onSasayaki: (() -> Unit)?,
-    onTts: (() -> Unit)? = null,
+    onTts: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier
-            .width(metrics.menuWidthDp.dp)
-            .readerChromeShadow(
-                elevationDp = colors.bubbleShadowElevationDp,
-                shadowColor = Color(colors.bubbleShadowColor),
-                shape = RoundedCornerShape(28.dp),
-            )
-            .readerChromeOutline(
-                outlineColor = Color(colors.bubbleOutline),
-                shape = RoundedCornerShape(28.dp),
-            )
-            .readerChromeInnerShadow(
-                shadowColor = Color(colors.bubbleInnerShadowColor),
-                shape = RoundedCornerShape(28.dp),
-            ),
-        shape = RoundedCornerShape(28.dp),
-        color = Color(colors.menuContainer),
-        border = BorderStroke(readerBubbleBorderWidthDp(colors).dp, Color(colors.menuBorder)),
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
+    var dismissedBySelection by remember { mutableStateOf(false) }
+    MaterialExpressiveTheme(
+        colorScheme = colorScheme,
+        motionScheme = if (eInkMode) HoshiInkMotion else MotionScheme.expressive(),
+        typography = MaterialTheme.typography,
     ) {
-        Column(
-            modifier = Modifier.padding(vertical = metrics.menuVerticalPaddingDp.dp),
-        ) {
-            readerBottomMenuVisualOrder(
-                showStatistics = onStatistics != null,
-                showSasayaki = onSasayaki != null,
-                showTts = onTts != null,
-            ).forEachIndexed { index, destination ->
-                if (index > 0) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = metrics.menuItemHorizontalPaddingDp.dp),
-                        color = Color(colors.menuBorder),
-                    )
+        FloatingActionButtonMenu(
+            expanded = expanded,
+            modifier = modifier,
+            button = {
+                // Material leaves 8 dp above the toggle. Reserve more only for tall progress text.
+                ReaderFabVisibility(
+                    visible, eInkMode, Alignment.BottomEnd,
+                    modifier = Modifier.padding(top = (bottomRowClearance - 8.dp).coerceAtLeast(0.dp)),
+                ) {
+                    HoshiFabMenuToggle(expanded, R.string.reader_menu, Icons.Rounded.MoreHoriz) {
+                        if (visible) {
+                            dismissedBySelection = false
+                            onToggle()
+                        }
+                    }
                 }
-                when (destination) {
-                    ReaderMenuDestination.Display -> ReaderMenuItem(
-                        text = stringResource(R.string.settings_display),
-                        icon = {
-                            Icon(
-                                imageVector = readerBottomMenuIcon(ReaderMenuDestination.Display),
-                                contentDescription = null,
-                                tint = Color(colors.menuContent),
-                            )
-                        },
-                        colors = colors,
-                        metrics = metrics,
-                        onClick = onDisplaySettings,
-                    )
-
-                    ReaderMenuDestination.ReadingSettings -> ReaderMenuItem(
-                        text = stringResource(R.string.settings_appearance),
-                        icon = {
-                            Icon(
-                                imageVector = readerBottomMenuIcon(ReaderMenuDestination.ReadingSettings),
-                                contentDescription = null,
-                                tint = Color(colors.menuContent),
-                            )
-                        },
-                        colors = colors,
-                        metrics = metrics,
-                        onClick = onReadingSettings,
-                    )
-
-                    ReaderMenuDestination.GoTo -> ReaderMenuItem(
-                        text = stringResource(R.string.reader_go_to),
-                        icon = {
-                            Icon(
-                                imageVector = readerBottomMenuIcon(ReaderMenuDestination.GoTo),
-                                contentDescription = null,
-                                tint = Color(colors.menuContent),
-                            )
-                        },
-                        colors = colors,
-                        metrics = metrics,
-                        onClick = onGoTo,
-                    )
-
-                    ReaderMenuDestination.Statistics -> ReaderMenuItem(
-                        text = stringResource(R.string.reader_statistics),
-                        icon = {
-                            Icon(
-                                imageVector = readerBottomMenuIcon(ReaderMenuDestination.Statistics),
-                                contentDescription = null,
-                                tint = Color(colors.menuContent),
-                            )
-                        },
-                        colors = colors,
-                        metrics = metrics,
-                        onClick = onStatistics ?: return@forEachIndexed,
-                    )
-
-                    ReaderMenuDestination.Tts -> ReaderMenuItem(
-                        text = stringResource(R.string.tts_title),
-                        icon = { Icon(readerBottomMenuIcon(ReaderMenuDestination.Tts), contentDescription = null, tint = Color(colors.menuContent)) },
-                        colors = colors, metrics = metrics, onClick = onTts ?: return@forEachIndexed,
-                    )
-                    ReaderMenuDestination.Sasayaki -> ReaderMenuItem(
-                        text = stringResource(R.string.sasayaki_title),
-                        icon = {
-                            Icon(
-                                imageVector = readerBottomMenuIcon(ReaderMenuDestination.Sasayaki),
-                                contentDescription = null,
-                                tint = Color(colors.menuContent),
-                            )
-                        },
-                        colors = colors,
-                        metrics = metrics,
-                        onClick = onSasayaki ?: return@forEachIndexed,
-                    )
+            },
+        ) {
+            // A destination opens a modal window in the same frame. Manual dismissal keeps Material's exit.
+            if (!expanded && dismissedBySelection) return@FloatingActionButtonMenu
+            readerBottomMenuVisualOrder(
+                showStatistics = onStatistics != null, showSasayaki = onSasayaki != null, showTts = onTts != null,
+            ).forEach { destination ->
+                val (label, action) = when (destination) {
+                    ReaderMenuDestination.Display -> R.string.settings_display to onDisplaySettings
+                    ReaderMenuDestination.ReadingSettings -> R.string.settings_appearance to onReadingSettings
+                    ReaderMenuDestination.GoTo -> R.string.reader_go_to to onGoTo
+                    ReaderMenuDestination.Statistics -> R.string.reader_statistics to onStatistics
+                    ReaderMenuDestination.Sasayaki -> R.string.sasayaki_title to onSasayaki
+                    ReaderMenuDestination.Tts -> R.string.tts_title to onTts
+                }
+                if (action != null) {
+                    HoshiFabMenuItem(label, readerBottomMenuIcon(destination), expanded) {
+                        if (expanded) {
+                            dismissedBySelection = true
+                            action()
+                        }
+                    }
                 }
             }
         }
@@ -782,54 +836,6 @@ internal fun readerBottomMenuIcon(destination: ReaderMenuDestination): ImageVect
         ReaderMenuDestination.Tts -> Icons.Rounded.GraphicEq
         ReaderMenuDestination.Sasayaki -> Icons.Rounded.GraphicEq
     }
-
-@Composable
-private fun ReaderMenuItem(
-    text: String,
-    icon: @Composable () -> Unit,
-    colors: ReaderChromeColors,
-    metrics: ReaderBottomChromeMetrics,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(
-                horizontal = metrics.menuItemHorizontalPaddingDp.dp,
-                vertical = metrics.menuItemVerticalPaddingDp.dp,
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(metrics.menuItemSpacingDp.dp),
-    ) {
-        Box(
-            modifier = Modifier.size(metrics.menuItemIconBoxSizeDp.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            icon()
-        }
-        Text(
-            text = text,
-            color = Color(colors.menuContent),
-            style = MaterialTheme.typography.titleMedium,
-        )
-    }
-}
-
-@Composable
-private fun ReaderGlassButton(
-    colors: ReaderChromeColors,
-    metrics: ReaderBottomChromeMetrics,
-    onClick: () -> Unit,
-    content: @Composable RowScope.() -> Unit,
-) {
-    ReaderRoundButton(
-        colors = colors,
-        sizeDp = metrics.buttonSizeDp,
-        onClick = onClick,
-        content = content,
-    )
-}
 
 @Composable
 private fun ReaderRoundButton(

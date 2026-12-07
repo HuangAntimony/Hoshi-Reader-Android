@@ -1,28 +1,30 @@
 package moe.antimony.hoshi.features.tts
 
-import moe.antimony.hoshi.ui.asString
-
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.features.reader.ReaderSheetErrorMessage
 import moe.antimony.hoshi.features.reader.ReaderSheetCard
 import moe.antimony.hoshi.features.reader.ReaderSheetSliderRow
 import moe.antimony.hoshi.features.reader.ReaderSheetSwitchRow
 import moe.antimony.hoshi.ui.HoshiButton
+import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
 @Composable
@@ -60,21 +62,24 @@ internal fun TtsVoiceSettings(
     val dialogueConnection = dialogueVoice?.let { stringResource(if (it.network) R.string.tts_online else R.string.tts_offline) }
     Column(modifier.fillMaxWidth()) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
-            Text(stringResource(R.string.tts_profile_language, stringResource(
-                (moe.antimony.hoshi.content.ContentLanguageProfile.fromDictionaryLanguageId(settings.languageId)
-                    ?: moe.antimony.hoshi.content.ContentLanguageProfile.Default).displayNameRes)),
-                style = MaterialTheme.typography.bodySmall, color = hoshiSurfaces.muted,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-            ReaderSheetCard(verticalPadding = 4.dp, shape = RoundedCornerShape(16.dp)) {
-                TtsCurrentVoiceRow(stringResource(R.string.tts_source), sourceTitle, null) { sourcePicker = true }
-            }
-            ReaderSheetSwitchRow(stringResource(R.string.tts_dialogue_routing), routing.enabled, onCheckedChange = { enabled ->
-                onSettings { it.withRouting(it.routing().copy(enabled = enabled)) }
-            })
-            ReaderSheetCard(verticalPadding = 4.dp, shape = RoundedCornerShape(16.dp)) {
-                TtsCurrentVoiceRow(stringResource(if (routing.enabled) R.string.tts_narration_voice else R.string.tts_voice), voiceTitle, connection) { voicePicker = TtsTextRole.Narration }
+            ReaderSheetCard(verticalPadding = 4.dp, horizontalPadding = 0.dp) {
+                Text(
+                    stringResource(R.string.tts_profile_language, stringResource(
+                        (moe.antimony.hoshi.content.ContentLanguageProfile.fromDictionaryLanguageId(settings.languageId)
+                            ?: moe.antimony.hoshi.content.ContentLanguageProfile.Default).displayNameRes)),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
+                )
+                TtsCurrentVoiceRow(stringResource(R.string.tts_source), sourceTitle, null, Icons.Rounded.GraphicEq) { sourcePicker = true }
+                HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = hoshiSurfaces.divider)
+                ReaderSheetSwitchRow(stringResource(R.string.tts_dialogue_routing), routing.enabled, onCheckedChange = { enabled ->
+                    onSettings { it.withRouting(it.routing().copy(enabled = enabled)) }
+                })
+                TtsCurrentVoiceRow(stringResource(if (routing.enabled) R.string.tts_narration_voice else R.string.tts_voice), voiceTitle, connection) {
+                    voicePicker = TtsTextRole.Narration
+                }
                 if (routing.enabled) {
-                    HorizontalDivider(color = hoshiSurfaces.divider)
                     TtsCurrentVoiceRow(stringResource(R.string.tts_dialogue_voice), if (routing.dialogue.isBlank()) automatic else dialogueVoice?.label ?: routing.dialogue,
                         dialogueConnection) { voicePicker = TtsTextRole.Dialogue }
                 }
@@ -82,7 +87,7 @@ internal fun TtsVoiceSettings(
             if (busy && preview == TtsPreviewState.Idle) TtsCatalogLoading(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp))
             failure?.let {
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    Text(it.message.asString(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                    ReaderSheetErrorMessage(it.message.asString())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (custom != null) TextButton(onClick = { onCustom(custom.id) }) { Text(stringResource(R.string.tts_configure_source)) }
                         if (source?.needsKey == true) TextButton(onClick = { onConfigure(source) }) { Text(stringResource(R.string.tts_configure_source)) }
@@ -148,13 +153,20 @@ internal fun TtsVoiceSettings(
 }
 
 @Composable
-private fun TtsCurrentVoiceRow(label: String, value: String, status: String?, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp).padding(vertical = 6.dp),
+private fun TtsCurrentVoiceRow(
+    label: String,
+    value: String,
+    status: String?,
+    icon: ImageVector = Icons.Rounded.RecordVoiceOver,
+    onClick: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 58.dp).padding(horizontal = 20.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(if (status == null) label else stringResource(R.string.tts_voice_status, label, status),
                 style = MaterialTheme.typography.bodyMedium, color = hoshiSurfaces.muted)
-            Text(value, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(value, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Icon(Icons.Rounded.ChevronRight, null, Modifier.size(20.dp), tint = hoshiSurfaces.muted)
     }

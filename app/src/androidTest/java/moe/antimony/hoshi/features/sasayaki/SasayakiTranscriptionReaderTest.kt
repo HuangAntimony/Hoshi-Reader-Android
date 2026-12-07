@@ -2,21 +2,29 @@ package moe.antimony.hoshi.features.sasayaki
 
 import android.content.Context
 import android.content.res.Configuration
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -35,6 +43,8 @@ import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.BookWorkRegistry
 import moe.antimony.hoshi.epub.SasayakiMatchData
 import moe.antimony.hoshi.epub.SasayakiPlaybackData
+import moe.antimony.hoshi.features.reader.ReaderSheetTabPager
+import moe.antimony.hoshi.features.reader.rememberReaderSheetPager
 import moe.antimony.hoshi.features.sasayaki.transcription.SasayakiTranscriptionBackend
 import moe.antimony.hoshi.features.sasayaki.transcription.SasayakiTranscriptionBatch
 import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
@@ -47,12 +57,25 @@ import org.junit.runner.RunWith
 class SasayakiTranscriptionReaderTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun transcriptionIsTheLeftmostDefaultMatchSource() {
+    @Test fun sourceTabsSwitchOnTapAndLeaveSwipesToTheAudiobookPages() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        val mode = mutableStateOf(SasayakiTranscriptionUiState().mode)
+        val page = mutableStateOf(SasayakiSheetTab.Resources)
         compose.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 HoshiReaderTheme {
-                    SasayakiMatchModeControl(SasayakiTranscriptionUiState().mode, enabled = true, onSelected = {})
+                    val tabs = SasayakiSheetTab.entries
+                    val pager = rememberReaderSheetPager(tabs, page.value) { page.value = it }
+                    Column(Modifier.fillMaxSize()) {
+                        ReaderSheetTabPager(tabs, pager, { it.labelRes }) { tab ->
+                            if (tab == SasayakiSheetTab.Resources) {
+                                SasayakiMatchModeControl(
+                                    mode.value, enabled = true, onSelected = { mode.value = it },
+                                    modifier = Modifier.testTag("match-source-tabs"),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -61,6 +84,16 @@ class SasayakiTranscriptionReaderTest {
         val subtitles = compose.onNodeWithText(context.getString(R.string.sasayaki_match_source_subtitles))
         assertTrue(transcription.fetchSemanticsNode().boundsInRoot.right <= subtitles.fetchSemanticsNode().boundsInRoot.left)
         transcription.assertIsSelected()
+        subtitles.assertIsNotSelected().performClick().assertIsSelected()
+        transcription.assertIsNotSelected()
+        compose.runOnIdle { assertEquals(SasayakiSheetTab.Resources, page.value) }
+        compose.onNodeWithTag("match-source-tabs").performTouchInput { swipeLeft() }
+        compose.runOnIdle {
+            assertEquals(SasayakiSheetTab.Chapters, page.value)
+            assertEquals(SasayakiMatchMode.Subtitles, mode.value)
+        }
+        compose.onNodeWithText(context.getString(R.string.sasayaki_tab_resources)).performClick()
+        subtitles.assertIsSelected()
     }
 
     @Test fun transcriptionRemainingTimeShowsSubMinuteLabelInBothLanguages() {
