@@ -8,6 +8,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 ### Added
 
 - Hold the reader’s progress bar to expand it, drag to preview positions and chapter titles (including illustrated chapter openers), and release to jump.
+  Hide the bar independently of progress text under **Appearance → Display**.
 - Create AnkiConnect cards while the server is offline, then send or remove them from **Settings → Anki → Waiting to Send**.
 - Choose **Grid**, **List**, or **Spines** in **Library view**, and swipe across spines to preview covers.
 - Browse automatically grouped **Series** that follow your library sort, with recognized volume numbers shown on book spines.

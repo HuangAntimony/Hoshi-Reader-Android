@@ -153,6 +153,11 @@ class ReaderAppearanceSelectionTest {
             selectTab(R.string.reader_appearance_display)
             node(R.string.reader_appearance_show_title).performScrollTo().performClick().assertIsOff()
             composeRule.runOnIdle { assertFalse(settings.value.showTitle) }
+            val scrubber = node(R.string.reader_appearance_show_progress_scrubber)
+            scrubber.performScrollTo().assertIsOn().performClick().assertIsOff()
+            composeRule.runOnIdle { assertFalse(settings.value.showProgressScrubber) }
+            scrubber.performClick().assertIsOn()
+            composeRule.runOnIdle { assertTrue(settings.value.showProgressScrubber) }
 
             selectTab(R.string.reader_appearance_popup)
             node(R.string.reader_appearance_full_width).performScrollTo().performClick().assertIsOn()

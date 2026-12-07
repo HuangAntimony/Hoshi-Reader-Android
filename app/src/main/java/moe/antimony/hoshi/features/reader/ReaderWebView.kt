@@ -2108,8 +2108,8 @@ fun ReaderWebView(
         settings = effectiveSettings,
     ).dp
     val chromeLayout = readerChromeLayout(chromeState, effectiveSettings, progressDisplay)
-    val hasScrubber = scrubIndex.totalCharacters > 0 && !isFullscreenImageVisible
-    var scrubbing by remember(scrubIndex, stateHolder.webViewRestoreEpoch) { mutableStateOf(false) }
+    val hasScrubber = effectiveSettings.showProgressScrubber && scrubIndex.totalCharacters > 0 && !isFullscreenImageVisible
+    var scrubbing by remember(scrubIndex, stateHolder.webViewRestoreEpoch, hasScrubber) { mutableStateOf(false) }
     val topProgress = if (readerShowsProgressInTopInfo(effectiveSettings)) {
         chromeState.progressText(effectiveSettings, progressDisplay)
     } else ""
