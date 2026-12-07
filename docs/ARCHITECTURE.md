@@ -611,7 +611,9 @@ and copying an asset snapshot creates independent template caches.
   and batch adjacent single-BMP Japanese text nodes only when their rectangles
   map unambiguously within one page, falling back to individual reads otherwise.
   Page boundaries binary-search UTF-16 code-point boundaries and count intervening
-  prefixes once in bounded, yieldable chunks; ruby stabilization remains intact.
+  prefixes once in bounded, yieldable chunks. The shared ruby-adjacent text
+  workaround splits vertical text on older or unrecognized WebView engines.
+  Chromium WebView 158 and later skip the split.
   An overflowing suffix containing
   only uncounted punctuation/whitespace must not claim the next page's text start.
 - Inline narration cue spans reserve their paint boxes with a transparent outline

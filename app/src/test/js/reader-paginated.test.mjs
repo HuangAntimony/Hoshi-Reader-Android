@@ -516,6 +516,7 @@ function loadReader(body, sourceUrl = readerPaginatedUrl, options = {}) {
     };
     const window = {
         addEventListener(event, listener) { options.windowEvents?.set(event, listener); },
+        navigator: { userAgent: options.userAgent },
         innerHeight: 800,
         innerWidth: 480,
         scrollX: 0,
@@ -835,6 +836,26 @@ function assertRubyTextNodesAreNormalized(sourceUrl) {
     );
     assert.equal(ruby.childNodes[0].textContent, '歩');
     assert.equal(ruby.textContent, '歩あゆむ');
+}
+
+for (const [mode, sourceUrl] of [['paginated', readerPaginatedUrl], ['continuous', readerContinuousUrl]]) {
+    for (const [engine, expected] of [
+        ['Chrome/157.0.8103.50', ['。', 'そ', 'れ']],
+        ['Chrome/158.0.0.0', ['。それ']],
+        ['Chrome/160.0.0.0', ['。それ']],
+        ['unknown engine', ['。', 'そ', 'れ']],
+    ]) {
+        test(`${mode} applies the vertical ruby workaround for ${engine} as needed`, () => {
+            const { paragraph, ruby } = rubyParagraph();
+            paragraph.normalize();
+            const { reader } = loadReader(paragraph, sourceUrl, { userAgent: engine });
+
+            reader.normalizeReaderText(paragraph);
+
+            assert.deepEqual(textRunAfter(ruby), expected);
+            assert.deepEqual(ruby.childNodes.map(node => node.tagName), ['SPAN', 'RT']);
+        });
+    }
 }
 
 test('paginated reader re-stabilizes ruby-adjacent text after unwrap normalizes siblings', () => {

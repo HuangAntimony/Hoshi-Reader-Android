@@ -1,6 +1,9 @@
 (function(global) {
   'use strict';
 
+  // Chromium 158 restored the line-end spacing fix that prevents early ruby-adjacent wraps.
+  var chromiumMajorVersion = Number(/\bChrome\/(\d+)\./.exec(global.navigator?.userAgent || '')?.[1]);
+
   // Native handles may end in annotations or element boundaries. Read the body
   // slices without changing the Range or its native selection handles.
   function selectedTextSegments(range) {
@@ -66,6 +69,7 @@
   }
 
   function stabilizeRubyAdjacentTextNodes(context, root) {
+    if (chromiumMajorVersion >= 158) return;
     if (!context || typeof context.isVertical !== 'function' || !context.isVertical()) return;
     var splitLimit = 64;
     var scope = root && root.querySelectorAll ? root : document;
