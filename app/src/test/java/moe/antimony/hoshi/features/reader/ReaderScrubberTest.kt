@@ -91,15 +91,19 @@ class ReaderScrubberTest {
     }
 
     @Test
-    fun previewUsesTheTextChapterLabelWhenAnImageSpineSharesItsStart() {
+    fun zeroPreviewsAndOpensTheCoverWhenTheFirstTextChapterSharesItsStart() {
         val bookWithCover = book.copy(
             chapters = listOf(EpubChapter("cover", "cover.xhtml", "application/xhtml+xml", "")) + book.chapters,
-            toc = listOf(EpubTocItem("Cover", "cover.xhtml")) + book.toc,
+            toc = listOf(EpubTocItem("表紙", "cover.xhtml")) + book.toc,
             bookInfo = book.bookInfo.copy(
                 chapterInfo = mapOf("cover.xhtml" to BookInfo.ChapterInfo(0, 0, 0)) + book.bookInfo.chapterInfo,
             ),
         )
         val scrubber = ReaderScrubIndex(bookWithCover)
+        assertEquals(ReaderChapterPosition(0, 0.0), scrubber.positionAt(0))
+        assertEquals("表紙", scrubber.previewAt(
+            0, ReaderSettings(), ReaderProgressDisplay.characters(), ReaderPageCounts(),
+        )?.title)
         assertEquals(1, scrubber.positionAt(1).index)
         assertEquals("First", scrubber.previewAt(
             1, ReaderSettings(), ReaderProgressDisplay.characters(), ReaderPageCounts(),

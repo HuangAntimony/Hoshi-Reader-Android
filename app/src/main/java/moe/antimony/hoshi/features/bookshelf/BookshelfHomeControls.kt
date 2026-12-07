@@ -2,7 +2,6 @@ package moe.antimony.hoshi.features.bookshelf
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
-import androidx.compose.animation.core.snap
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,41 +14,33 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Checklist
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuScope
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.ToggleFloatingActionButton
-import androidx.compose.material3.ToggleFloatingActionButtonDefaults
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -58,35 +49,25 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.BookSortOption
 import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.HoshiChoiceButtonGroup
+import moe.antimony.hoshi.ui.HoshiFabAction
 import moe.antimony.hoshi.ui.HoshiFabMenuItem
+import moe.antimony.hoshi.ui.HoshiFabMenuToggle
+import moe.antimony.hoshi.ui.hoshiFabMenuColors
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
-internal object BookshelfInkMotion : MotionScheme {
-    override fun <T> defaultSpatialSpec() = snap<T>()
-    override fun <T> fastSpatialSpec() = snap<T>()
-    override fun <T> slowSpatialSpec() = snap<T>()
-    override fun <T> defaultEffectsSpec() = snap<T>()
-    override fun <T> fastEffectsSpec() = snap<T>()
-    override fun <T> slowEffectsSpec() = snap<T>()
-}
-
 internal enum class BookshelfFabMenu { Tools, Add }
+
+private val BookshelfFabOutlineWidth = 1.5.dp
 
 @Composable
 internal fun BookshelfHomeControls(
@@ -118,7 +99,10 @@ internal fun BookshelfHomeControls(
         },
         endExpanded = addExpanded,
         endButton = {
-            MenuToggle(addExpanded, R.string.bookshelf_add_to_library, Icons.Rounded.Add) { toggle(BookshelfFabMenu.Add) }
+            HoshiFabMenuToggle(
+                addExpanded, R.string.bookshelf_add_to_library, Icons.Rounded.Add,
+                outlineWidth = BookshelfFabOutlineWidth,
+            ) { toggle(BookshelfFabMenu.Add) }
         },
         endItems = {
             HoshiFabMenuItem(R.string.bookshelf_import_files, Icons.Rounded.FileOpen, addExpanded) { choose(onImportFiles) }
@@ -153,43 +137,14 @@ private fun BookshelfFabMenus(
                 // Reserve the adjacent 56 dp FAB and a 12 dp gap.
                 modifier = Modifier.padding(end = 68.dp),
                 button = {
-                    MenuToggle(moreExpanded, R.string.action_more, Icons.Rounded.MoreHoriz, moreShowsBack, onMoreClick)
+                    HoshiFabMenuToggle(moreExpanded, R.string.action_more, Icons.Rounded.MoreHoriz,
+                        outlineWidth = BookshelfFabOutlineWidth,
+                        backLabel = R.string.bookshelf_back_to_actions.takeIf { moreShowsBack }, onClick = onMoreClick)
                 },
                 content = { moreItems(groupMaxHeight) },
             )
         }
         FloatingActionButtonMenu(expanded = endExpanded, button = endButton, content = endItems)
-    }
-}
-
-@Composable
-private fun MenuToggle(expanded: Boolean, @StringRes label: Int, image: ImageVector, showsBack: Boolean = false, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    ToggleFloatingActionButton(checked = expanded, onCheckedChange = { onClick() }) {
-        val description = stringResource(when {
-            showsBack -> R.string.bookshelf_back_to_actions
-            expanded -> R.string.action_close
-            else -> label
-        })
-        val progress = checkedProgress.coerceIn(0f, 1f)
-        val iconSize = ToggleFloatingActionButtonDefaults.iconSize()
-        Box(Modifier.size(iconSize(progress)).semantics { contentDescription = description }) {
-            val isAdd = image == Icons.Rounded.Add
-            val rotation = if (isAdd) Modifier.rotate(45f * progress) else Modifier
-            val openIcon = when {
-                isAdd -> image
-                showsBack -> Icons.AutoMirrored.Rounded.ArrowBack
-                else -> Icons.Rounded.Close
-            }
-            // Reveal the new ink across the glyph. Blending both ink colors would wash it out
-            // halfway through Material's container color transition.
-            Icon(image, null, Modifier.matchParentSize().drawWithContent {
-                clipRect(left = size.width * progress) { this@drawWithContent.drawContent() }
-            }.then(rotation), tint = colors.onPrimaryContainer)
-            Icon(openIcon, null, Modifier.matchParentSize().drawWithContent {
-                clipRect(right = size.width * progress) { this@drawWithContent.drawContent() }
-            }.then(rotation), tint = colors.onPrimary)
-        }
     }
 }
 
@@ -214,6 +169,7 @@ internal fun BookshelfSelectionControls(
     val editDate = selected.singleOrNull()?.let { id -> state.bookEntries.find { it.metadata.id == id }?.metadata?.completed?.value } != null
     val submenu = menu == SelectionMenu.Move || menu == SelectionMenu.Mark
     val expanded = menu != null
+    val fabColors = hoshiFabMenuColors()
     fun back() { menu = if (submenu) SelectionMenu.Actions else null }
     BackHandler(enabled = expanded) { back() }
     BookshelfFabMenus(
@@ -224,7 +180,12 @@ internal fun BookshelfSelectionControls(
         moreItems = { groupMaxHeight ->
             if (submenu) {
                 Box(Modifier.padding(horizontal = 4.dp, vertical = 3.dp).width(IntrinsicSize.Max).widthIn(min = 144.dp)) {
-                    BookActionGroup(contentModifier = Modifier.heightIn(max = groupMaxHeight).verticalScroll(rememberScrollState())) {
+                    BookActionGroup(
+                        contentModifier = Modifier.heightIn(max = groupMaxHeight).verticalScroll(rememberScrollState()),
+                        containerColor = fabColors.container,
+                        contentColor = fabColors.content,
+                        border = fabColors.border,
+                    ) {
                         if (menu == SelectionMenu.Move) {
                             MoveDestinationItems(
                                 shelves = state.shelves,
@@ -256,9 +217,10 @@ internal fun BookshelfSelectionControls(
             }
         },
         endButton = {
-            FloatingActionButton(onClick = onFinish, shape = MaterialTheme.shapes.medium) {
-                Icon(Icons.Rounded.Check, stringResource(R.string.bookshelf_finish_selection))
-            }
+            HoshiFabAction(
+                R.string.bookshelf_finish_selection, Icons.Rounded.Check, shape = MaterialTheme.shapes.medium,
+                outlineWidth = BookshelfFabOutlineWidth, onClick = onFinish,
+            )
         },
     )
     if (confirmUnread) {

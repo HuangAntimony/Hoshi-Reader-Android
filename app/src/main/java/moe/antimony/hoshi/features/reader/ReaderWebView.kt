@@ -2107,15 +2107,9 @@ fun ReaderWebView(
         focusMode = false,
         settings = effectiveSettings,
     ).dp
-    val chromeLayout = readerChromeLayout(
-        chromeState,
-        effectiveSettings,
-        progressDisplay = progressDisplay,
-        showSasayakiToggle = reserveSasayakiTopToggle || topPlaybackControl != null,
-        showStatisticsToggle = effectiveSettings.showStatisticsToggle,
-        focusMode = focusMode,
-    )
+    val chromeLayout = readerChromeLayout(chromeState, effectiveSettings, progressDisplay)
     val hasScrubber = scrubIndex.totalCharacters > 0 && !isFullscreenImageVisible
+    var scrubbing by remember(scrubIndex, stateHolder.webViewRestoreEpoch) { mutableStateOf(false) }
     val topProgress = if (readerShowsProgressInTopInfo(effectiveSettings)) {
         chromeState.progressText(effectiveSettings, progressDisplay)
     } else ""
@@ -2138,7 +2132,7 @@ fun ReaderWebView(
         (height - contentChromeInsets.topDp.dp).value.roundToInt().coerceAtLeast(0)
     } else 0
     val bottomBackdropDepth = if (canBlurChrome) {
-        (8.dp + readerBottomChromeControlsHeight(chromeLayout, bottomChromeMetrics, hasScrubber) +
+        (8.dp + readerBottomChromeControlsHeight(chromeLayout, bottomChromeMetrics, hasScrubber, effectiveSettings.eInkMode) +
             bottomChromeMetrics.bottomPaddingDp.dp).value.roundToInt()
     } else 0
     val readerBackdrop = ReaderChromeBackdrop(topBackdropDepth, bottomBackdropDepth, canBlurChrome && !focusMode)
@@ -2425,7 +2419,8 @@ fun ReaderWebView(
             onToggleFocusMode = ::handleReaderTapOutside,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
-        ReaderBottomSafeProgress(
+        if (!scrubbing) ReaderBottomSafeProgress(
+            focusMode = focusMode,
             state = chromeState,
             settings = effectiveSettings,
             progressDisplay = progressDisplay,
@@ -2473,7 +2468,7 @@ fun ReaderWebView(
             metrics = bottomChromeMetrics,
             modifier = Modifier.align(Alignment.BottomCenter),
             scrubber = if (hasScrubber) {
-                { trackOffset, inputEnabled ->
+                { inputEnabled, bottomInfo ->
                     ReaderScrubber(
                         index = scrubIndex,
                         origin = scrubOrigin,
@@ -2485,7 +2480,8 @@ fun ReaderWebView(
                         colors = readerChromeColors(effectiveSettings, systemDarkTheme),
                         enabled = inputEnabled && stateHolder.canAcceptReaderNavigationInput() && !bookDeleted && !applyingBookmark,
                         onInput = pageMeasurementScheduler::onForegroundActivity,
-                        trackOffset = trackOffset,
+                        bottomInfo = bottomInfo,
+                        onExpandedChange = { scrubbing = it },
                         onJump = { target ->
                             if (!stateHolder.showReaderMenu && stateHolder.canAcceptReaderNavigationInput() && !stateHolder.focusMode &&
                                 !bookDeleted && !applyingBookmark && scrubRestoreEpoch == stateHolder.webViewRestoreEpoch &&
@@ -2498,6 +2494,7 @@ fun ReaderWebView(
                     )
                 }
             } else null,
+            scrubbing = scrubbing,
         )
         if (showAppearance) {
             ReaderAppearanceSheet(

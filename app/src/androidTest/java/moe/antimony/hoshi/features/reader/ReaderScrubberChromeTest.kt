@@ -46,6 +46,8 @@ class ReaderScrubberChromeTest {
 
     @Test fun verticalDragPreviewsCancelsAndCommitsOnce() = checkDrag(vertical = true)
 
+    @Test fun verticalEInkTrackStaysOutlinedAndSupportsScrubbing() = checkDrag(vertical = true, eInk = true)
+
     @Test fun ordinaryTitleAndProgressDrawDirectlyOverTheReaderBackground() {
         val settings = ReaderSettings(theme = ReaderTheme.Sepia, showProgressTop = true)
         val background = Color(settings.backgroundColor(systemDark = false))
@@ -78,39 +80,47 @@ class ReaderScrubberChromeTest {
 
     @Test fun openingTheMenuKeepsBottomProgressAndScrubberInPlace() {
         val menu = mutableStateOf(false)
-        val settings = ReaderSettings(showProgressTop = false, alwaysShowProgress = false)
+        val settings = ReaderSettings(showProgressTop = false, alwaysShowProgress = true, showChapterProgress = true,
+            showReadingSpeed = true, showReadingTime = true)
         val book = generateBook()
         val index = ReaderScrubIndex(book)
         val origin = ReaderChapterPosition(0, 0.5)
         val character = book.characterCountAt(origin.index, origin.progress)
-        val state = ReaderChromeState(book.title, character, index.totalCharacters)
+        val statistics = mutableStateOf<ReaderStatisticsChromeState?>(null)
+        val state = ReaderChromeState(book.title, character, index.totalCharacters,
+            chapterCurrentCharacter = character, chapterTotalCharacters = index.totalCharacters / 2)
         val display = ReaderProgressDisplay.characters()
         val colors = readerChromeColors(settings, systemDark = false)
         composeRule.setContent {
+            val chrome = state.copy(statistics = statistics.value)
             Box(Modifier.fillMaxSize()) {
                 ReaderBottomChrome(
-                    state = state, settings = settings, layout = readerChromeLayout(state, settings),
+                    state = chrome, settings = settings, layout = readerChromeLayout(chrome, settings),
                     progressDisplay = display, colors = colors,
                     onClose = {}, onMenu = { menu.value = !menu.value }, menuExpanded = menu.value,
                     onDismissMenu = { menu.value = false }, onGoTo = {}, onDisplaySettings = {},
                     onReadingSettings = {}, onStatistics = null, onSasayaki = null,
                     metrics = readerBottomChromeMetrics(), modifier = Modifier.align(Alignment.BottomCenter),
-                    scrubber = { trackOffset, inputEnabled ->
+                    scrubber = { inputEnabled, bottomInfo ->
                         Box(Modifier.fillMaxSize().testTag("reader-menu-scrubber")) {
                             ReaderScrubber(
                                 index, origin, character, 0, settings, display, ReaderPageCounts(), colors,
                                 enabled = inputEnabled, onInput = {}, onJump = { error("Unexpected scrub jump") },
-                                trackOffset = trackOffset,
+                                bottomInfo = bottomInfo,
                             )
                         }
                     },
                 )
             }
         }
-        val progress = composeRule.onNodeWithText(state.progressText(settings, display))
-        val bounds = progress.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val scrubber = composeRule.onNodeWithTag("reader-menu-scrubber")
-        val scrubberBounds = scrubber.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val (bookLine, chapterLine) = state.progressLines(settings, display)
+        val bookProgress = composeRule.onNodeWithText(bookLine)
+        val chapterProgress = composeRule.onNodeWithText(chapterLine)
+        val bookBounds = bookProgress.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val chapterBounds = chapterProgress.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(bookBounds.bottom <= chapterBounds.top)
+        val visualTrack = composeRule.onNodeWithTag("readerScrubberVisualTrack")
+        val trackBounds = visualTrack.fetchSemanticsNode().boundsInRoot
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val menuLabel = context.getString(R.string.reader_menu)
         val expectedBottom = composeRule.onRoot().fetchSemanticsNode().boundsInRoot.bottom -
@@ -119,27 +129,42 @@ class ReaderScrubberChromeTest {
             val fab = composeRule.onNodeWithContentDescription(description).assertIsDisplayed().fetchSemanticsNode()
             assertEquals(expectedBottom, fab.boundsInRoot.bottom, 1f)
         }
-        composeRule.onNodeWithContentDescription(menuLabel).performClick()
+        val menuButton = composeRule.onNodeWithContentDescription(menuLabel)
+        val buttonBounds = menuButton.fetchSemanticsNode().boundsInRoot
+        val loaded = ReaderStatisticsChromeState(3600, 65.0)
+        composeRule.runOnIdle { statistics.value = loaded }
+        assertEquals(trackBounds, visualTrack.fetchSemanticsNode().boundsInRoot)
+        assertEquals(buttonBounds, menuButton.fetchSemanticsNode().boundsInRoot)
+        val statisticsText = state.copy(statistics = loaded).statisticsText(settings, display)
+        val statisticsBounds = composeRule.onNodeWithText(statisticsText).fetchSemanticsNode().boundsInRoot
+        assertEquals(with(composeRule.density) { ReaderScrubberInfoGap.toPx() }, statisticsBounds.top - trackBounds.bottom, 1f)
+        val scrubber = composeRule.onNodeWithTag("reader-menu-scrubber")
+        val scrubberBounds = scrubber.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        menuButton.performClick()
         composeRule.runOnIdle { assertTrue(menu.value) }
-        composeRule.onAllNodesWithText(state.progressText(settings, display)).assertCountEquals(1)
-        assertEquals(bounds, progress.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
+        assertEquals(bookBounds, bookProgress.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
+        assertEquals(chapterBounds, chapterProgress.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
         assertEquals(scrubberBounds, scrubber.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
+        val themeLabel = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.settings_display)
+        val lowestMenuRow = composeRule.onNodeWithText(themeLabel).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(lowestMenuRow.bottom <= scrubberBounds.top)
         composeRule.onNodeWithTag(ReaderScrubberTrackTag).assertDoesNotExist()
         scrubber.performTouchInput { down(center); up() }
         composeRule.runOnIdle { assertTrue(!menu.value) }
         composeRule.onNodeWithTag(ReaderScrubberTrackTag).assertIsDisplayed()
     }
 
-    private fun checkDrag(vertical: Boolean) {
+    private fun checkDrag(vertical: Boolean, eInk: Boolean = false) {
         val book = generateBook()
         val index = ReaderScrubIndex(book)
-        val settings = ReaderSettings(verticalWriting = vertical, showProgress = false)
+        val settings = ReaderSettings(verticalWriting = vertical, showProgress = false, eInkMode = eInk)
         val display = ReaderProgressDisplay.characters()
         val colors = readerChromeColors(settings, systemDark = false)
         val origin = ReaderChapterPosition(0, 0.5)
         val holder = ReaderWebViewStateHolder(settings, origin)
         holder.markWebViewRestored()
         val commits = mutableListOf<ReaderChapterPosition>()
+        val scrubbing = mutableStateOf(false)
         composeRule.setContent {
             val position = holder.readerPosition.displayedPosition
             val character = book.characterCountAt(position.index, position.progress)
@@ -151,11 +176,13 @@ class ReaderScrubberChromeTest {
                     menuExpanded = false, onDismissMenu = {}, onGoTo = {}, onDisplaySettings = {},
                     onReadingSettings = {}, onStatistics = null, onSasayaki = null,
                     metrics = readerBottomChromeMetrics(), modifier = Modifier.align(Alignment.BottomCenter),
-                    scrubber = { trackOffset, inputEnabled ->
+                    scrubbing = scrubbing.value,
+                    scrubber = { inputEnabled, bottomInfo ->
                         ReaderScrubber(
                             index, position, character, holder.webViewRestoreEpoch, settings, display,
                             ReaderPageCounts(), colors, inputEnabled && holder.canAcceptReaderNavigationInput(), onInput = {},
-                            trackOffset = trackOffset,
+                            bottomInfo = bottomInfo,
+                            onExpandedChange = { scrubbing.value = it },
                             onJump = { target ->
                                 commits += target
                                 holder.jumpToWithHistory(target)
@@ -167,12 +194,23 @@ class ReaderScrubberChromeTest {
         }
 
         val track = composeRule.onNodeWithTag(ReaderScrubberTrackTag)
+        if (eInk) {
+            val image = composeRule.onNodeWithTag("readerScrubberVisualTrack").captureToImage().toPixelMap()
+            val unfilled = image.width / 8
+            assertEquals(Color.Black, image[unfilled, 0])
+            assertEquals(Color.White, image[unfilled, image.height / 2])
+            assertEquals(Color.Black, image[image.width - unfilled, image.height / 2])
+        }
         val menuLabel = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.reader_menu)
         val menuCenter = composeRule.onNodeWithContentDescription(menuLabel).fetchSemanticsNode().boundsInRoot.center.y
         assertEquals(menuCenter, track.fetchSemanticsNode().boundsInRoot.center.y, 1f)
-        fun dragToNextChapter() {
+        fun hold() {
             track.performTouchInput { down(center) }
             composeRule.waitUntil(5_000) { composeRule.onAllNodesWithText("Opening").fetchSemanticsNodes().size == 1 }
+            composeRule.onNodeWithContentDescription(menuLabel).assertDoesNotExist()
+        }
+        fun dragToNextChapter() {
+            hold()
             track.performTouchInput { moveBy(Offset(width * if (vertical) -0.85f else 0.85f, 0f)) }
             composeRule.onNodeWithText("Next chapter").assertIsDisplayed()
             composeRule.runOnIdle {
@@ -184,6 +222,14 @@ class ReaderScrubberChromeTest {
 
         track.performTouchInput { down(center); up() }
         composeRule.onNodeWithText("Opening").assertDoesNotExist()
+        hold()
+        track.performTouchInput { moveBy(Offset(-1f, 1f)); up() }
+        composeRule.onNodeWithContentDescription(menuLabel).assertIsDisplayed()
+        composeRule.runOnIdle {
+            assertEquals(origin, holder.readerPosition.displayedPosition)
+            assertNull(holder.backTargetPosition)
+            assertTrue(commits.isEmpty())
+        }
         dragToNextChapter()
         track.performTouchInput { cancel() }
         composeRule.onNodeWithText("Next chapter").assertDoesNotExist()
@@ -238,7 +284,7 @@ class ReaderScrubberChromeTest {
                 )
                 ReaderBottomSafeProgress(
                     state, settings, display, colors, readerBottomChromeMetrics(settings.bottomSafeAreaDp),
-                    sasayakiPlaybackControls = ReaderSasayakiBottomPlaybackControls(false, 0, 0, 0, 0),
+                    focusMode = focus.value, sasayakiPlaybackControls = ReaderSasayakiBottomPlaybackControls(false, 0, 0, 0, 0),
                     sasayakiPlaying = false, onTapSafeArea = {}, onSasayakiSkipBackward = {},
                     onSasayakiTogglePlayback = {}, onSasayakiSkipForward = {}, onRestartSentence = {},
                     modifier = Modifier.align(Alignment.BottomCenter),

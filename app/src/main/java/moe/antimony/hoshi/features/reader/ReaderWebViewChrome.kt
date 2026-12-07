@@ -431,19 +431,23 @@ internal fun readerBottomChromeControlsHeight(
     layout: ReaderChromeLayout,
     metrics: ReaderBottomChromeMetrics,
     hasScrubber: Boolean,
+    eInkMode: Boolean,
 ): Dp {
-    val infoHeight = readerBottomChromeInfoHeight(layout)
+    val infoHeight = readerBottomChromeInfoHeight(layout, eInkMode)
     val centerHeight = if (hasScrubber) {
-        maxOf(ReaderScrubberTouchHeight, infoHeight + if (layout.bottomCenterLineCount > 0) 20.dp else 0.dp)
-    } else infoHeight + (2 * readerInfoBubbleMetrics().verticalPaddingDp + 2).dp
+        maxOf(ReaderScrubberTouchHeight, infoHeight + ReaderScrubberExpandedHeight + ReaderScrubberInfoGap)
+    } else infoHeight
     return maxOf(metrics.buttonSizeDp.dp, centerHeight)
 }
 
 @Composable
-private fun readerBottomChromeInfoHeight(layout: ReaderChromeLayout): Dp {
+private fun readerBottomChromeInfoHeight(layout: ReaderChromeLayout, eInkMode: Boolean): Dp {
     val lineHeight = readerChromeInfoStyle().lineHeight
-    return with(LocalDensity.current) { lineHeight.toDp() * layout.bottomCenterLineCount }
+    val padding = if (eInkMode && layout.bottomCenterLineCount > 0) BottomInkInfoPadding * 2 else 0.dp
+    return with(LocalDensity.current) { lineHeight.toDp() * layout.bottomCenterLineCount } + padding
 }
+
+private val BottomInkInfoPadding = 3.dp
 
 @Composable
 internal fun BoxScope.ReaderBottomChrome(
@@ -465,18 +469,17 @@ internal fun BoxScope.ReaderBottomChrome(
     metrics: ReaderBottomChromeMetrics,
     modifier: Modifier = Modifier,
     visible: Boolean = true,
-    scrubber: (@Composable (trackOffset: Dp, inputEnabled: Boolean) -> Unit)? = null,
+    scrubbing: Boolean = false,
+    scrubber: (@Composable (inputEnabled: Boolean, bottomInfo: (@Composable () -> Unit)?) -> Unit)? = null,
 ) {
-    val bubbleMetrics = readerInfoBubbleMetrics()
-    val infoHeight = readerBottomChromeInfoHeight(layout)
-    val controlsHeight = readerBottomChromeControlsHeight(layout, metrics, scrubber != null)
+    val controlsHeight = readerBottomChromeControlsHeight(layout, metrics, scrubber != null, settings.eInkMode)
     val buttonSize = metrics.buttonSizeDp.dp
     val fabScheme = rememberReaderFabColorScheme(settings)
     val bottomChromeHeight =
         8.dp + controlsHeight + metrics.bottomPaddingDp.dp + metrics.bottomSafeAreaDp.dp
     var entered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { entered = true }
-    val showFabs = visible && (settings.eInkMode || entered)
+    val showFabs = visible && (settings.eInkMode || entered) && !scrubbing
     if (visible && menuExpanded) {
         Box(
             modifier = Modifier
@@ -501,32 +504,27 @@ internal fun BoxScope.ReaderBottomChrome(
                 .height(controlsHeight)
                 .fillMaxWidth(),
         ) {
-            if (visible && layout.bottomCenterLineCount > 0 && scrubber == null) {
-                ReaderChromeInfoSurface(
-                    colors = colors,
-                    eInkMode = settings.eInkMode,
-                    modifier = Modifier.align(Alignment.Center),
-                ) {
-                    ReaderBottomInfoText(
-                        state, settings, layout, progressDisplay, colors,
-                        modifier = Modifier.padding(
-                            horizontal = bubbleMetrics.horizontalPaddingDp.dp,
-                            vertical = bubbleMetrics.verticalPaddingDp.dp,
-                        ),
-                    )
-                }
-            }
-            if (visible && scrubber != null) {
-                Box(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = (metrics.buttonSizeDp + 8).dp),
-                    contentAlignment = Alignment.BottomCenter,
-                ) {
-                    if (layout.bottomCenterLineCount > 0) {
-                        ReaderBottomInfoText(state, settings, layout, progressDisplay, colors)
+            val bottomInfo: (@Composable () -> Unit)? = if (layout.bottomCenterLineCount > 0) {
+                {
+                    ReaderChromeInfoSurface(
+                        colors = colors,
+                        eInkMode = settings.eInkMode,
+                        cornerRadius = 6.dp,
+                        modifier = Modifier.padding(horizontal = (metrics.buttonSizeDp + 8).dp),
+                    ) {
+                        ReaderBottomInfoText(
+                            state, settings, layout, progressDisplay, colors,
+                            modifier = if (settings.eInkMode) {
+                                Modifier.padding(horizontal = 8.dp, vertical = BottomInkInfoPadding)
+                            } else Modifier,
+                        )
                     }
-                    val trackOffset = if (infoHeight > 0.dp) controlsHeight / 2 - infoHeight - 8.dp else 0.dp
-                    scrubber(trackOffset, !menuExpanded)
                 }
+            } else null
+            if (visible && scrubber != null) {
+                scrubber(!menuExpanded, bottomInfo)
+            } else if (visible && bottomInfo != null) {
+                Box(Modifier.align(Alignment.Center)) { bottomInfo() }
             }
             ReaderFabVisibility(
                 visible = showFabs && settings.showReaderBackButton,
@@ -564,12 +562,13 @@ private fun ReaderChromeInfoSurface(
     colors: ReaderChromeColors,
     eInkMode: Boolean,
     modifier: Modifier,
+    cornerRadius: Dp = readerInfoBubbleMetrics().cornerRadiusDp.dp,
     content: @Composable () -> Unit,
 ) {
     if (eInkMode) {
         Surface(
             modifier = modifier,
-            shape = RoundedCornerShape(readerInfoBubbleMetrics().cornerRadiusDp.dp),
+            shape = RoundedCornerShape(cornerRadius),
             color = Color(colors.menuContainer),
             border = BorderStroke(readerBubbleBorderWidthDp(colors).dp, Color(colors.menuBorder)),
             content = content,
@@ -592,19 +591,18 @@ private fun ReaderBottomInfoText(
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         if (layout.showStatisticsInBottomBar) {
             Text(
-                text = state.statisticsText(settings, progressDisplay),
+                text = state.statisticsText(settings, progressDisplay).ifEmpty { "—" },
                 color = Color(colors.infoText),
                 style = style,
                 maxLines = 1,
             )
         }
-        if (layout.showProgressInBottomBar) {
+        layout.bottomProgressLines.forEach { line ->
             Text(
-                text = state.progressText(settings, progressDisplay),
+                text = line,
                 color = Color(colors.infoText),
                 style = style,
-                maxLines = 2,
-                softWrap = false,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )
@@ -619,6 +617,7 @@ internal fun ReaderBottomSafeProgress(
     progressDisplay: ReaderProgressDisplay,
     colors: ReaderChromeColors,
     metrics: ReaderBottomChromeMetrics,
+    focusMode: Boolean,
     sasayakiPlaybackControls: ReaderSasayakiBottomPlaybackControls,
     sasayakiPlaying: Boolean,
     onTapSafeArea: () -> Unit,
@@ -631,6 +630,7 @@ internal fun ReaderBottomSafeProgress(
     val progress = readerBottomSafeProgressText(
         state = state,
         settings = settings,
+        focusMode = focusMode,
         progressDisplay = progressDisplay,
     )
     Box(

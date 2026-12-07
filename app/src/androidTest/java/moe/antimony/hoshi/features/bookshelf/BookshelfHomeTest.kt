@@ -913,6 +913,42 @@ class BookshelfHomeTest {
     }
 
     @Test
+    fun eInkFabMenusUseHeavierToggleOutlinesAndAnInverseCloseButton() {
+        var dark by mutableStateOf(false)
+        val state = homeWithShelves("Shelf")
+        compose.setContent {
+            HoshiReaderTheme(darkTheme = dark, eInkMode = true) { BookshelfFixture(state) }
+        }
+        for (darkTheme in listOf(false, true)) {
+            compose.runOnIdle { dark = darkTheme }
+            val paper = if (darkTheme) Color.BLACK else Color.WHITE
+            val ink = if (darkTheme) Color.WHITE else Color.BLACK
+            fun checkOutline(node: SemanticsNodeInteraction, widthDp: Float) {
+                val bitmap = node.captureToImage().asAndroidBitmap()
+                val x = bitmap.width / 2
+                val expected = with(compose.density) { widthDp.dp.toPx() }
+                val width = (0 until bitmap.height / 4).takeWhile { bitmap.getPixel(x, it) == ink }.size
+                assertEquals("Outline (dark=$darkTheme)", expected, width.toFloat(), 1f)
+                assertEquals(paper, bitmap.getPixel(x, bitmap.height / 5))
+            }
+            for ((toggleLabel, itemLabel) in listOf(
+                R.string.action_more to R.string.bookshelf_tool_select,
+                R.string.bookshelf_add_to_library to R.string.bookshelf_import_files,
+            )) {
+                val toggle = compose.onNodeWithContentDescription(text(toggleLabel))
+                checkOutline(toggle, 1.5f)
+                toggle.performClick()
+                checkOutline(compose.onNodeWithText(text(itemLabel)), 1f)
+                val close = compose.onNodeWithContentDescription(text(R.string.action_close))
+                val bitmap = close.captureToImage().asAndroidBitmap()
+                assertEquals(ink, bitmap.getPixel(bitmap.width / 2, bitmap.height / 4))
+                assertEquals(paper, bitmap.getPixel(bitmap.width / 2, bitmap.height / 2))
+                close.performClick()
+            }
+        }
+    }
+
+    @Test
     fun addMenuDispatchesEachActionOnce() {
         val events = mutableListOf<String>()
         compose.setContent {

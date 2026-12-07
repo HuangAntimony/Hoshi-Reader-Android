@@ -194,6 +194,7 @@ class ReaderSentenceRestartTest {
         ReaderBottomSafeProgress(
             chrome, appearance.value, ReaderProgressDisplay.characters(),
             readerChromeColors(appearance.value, false), readerBottomChromeMetrics(appearance.value.bottomSafeAreaDp),
+            focusMode = true,
             sasayakiPlaybackControls = readerSasayakiBottomPlaybackControls(settings.value, true,
                 readerBottomChromeMetrics(appearance.value.bottomSafeAreaDp)),
             sasayakiPlaying = playing, onTapSafeArea = {}, onSasayakiSkipBackward = previous,

@@ -170,6 +170,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.antimony.hoshi.LocalHoshiUiDependencies
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.ui.HoshiInkMotion
 import moe.antimony.hoshi.content.ContentLanguageProfile
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookEpubFile
@@ -1168,7 +1169,7 @@ internal fun BooksTab(
 
     MaterialExpressiveTheme(
         colorScheme = MaterialTheme.colorScheme,
-        motionScheme = if (LocalHoshiEInkMode.current) BookshelfInkMotion else MotionScheme.expressive(),
+        motionScheme = if (LocalHoshiEInkMode.current) HoshiInkMotion else MotionScheme.expressive(),
         shapes = bookshelfHomeShapes,
         typography = MaterialTheme.typography,
     ) {

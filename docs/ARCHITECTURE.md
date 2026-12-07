@@ -670,18 +670,31 @@ and copying an asset snapshot creates independent template caches.
 - The bottom chrome's `ReaderScrubber` previews book-relative character targets
   using the TOC anchor labels and the available page index. A TOC link to a
   textless chapter opener labels the following text until the next TOC boundary.
-  The gesture owns its unpublished target until release. `ReaderWebView` validates the origin and restore
-  epoch, then routes the changed target through the same history and bookmark path
+  Position zero can resolve to a cover entry that shares its character offset
+  with the first text chapter. While the scrubber is expanded, the bottom chrome
+  hides its playback controls and live progress. Top progress continues to show
+  the current reading position. The preview uses its measured width to place its caret at
+  the fill endpoint during the track's layout pass. The gesture owns its unpublished
+  target until release. `ReaderWebView` validates the origin and restore epoch,
+  then routes the changed target through the same history and bookmark path
   as Go To. Accepted manual movement clears the forward branch of jump history.
   `ContinuousScrollTouchListener` latches a pan across movement samples until the
   next touch, leaving native scrolling to the WebView.
 - Reader chrome honors the profile's top/bottom progress position in and out of
   focus mode. Always-visible top progress reserves the space needed by the single
-  focus label in both modes. The ordinary title and progress overlay the
-  viewport, so changing focus preserves the WebView size and pagination.
-  Material’s FAB menu staggers the reader’s 56 dp shortcuts above the toggle. The
-  back button and menu use the effective paper and text colors, including
-  custom palettes. E-ink uses outlined items and a solid inverse toggle.
+  focus label in both modes. Ordinary bottom chrome stacks book and chapter
+  progress below the scrubber and anchors the menu above the entire control row.
+  The statistics display settings reserve a row before session data arrives.
+  The side buttons anchor to the bottom of the controls independently of the
+  text height. The reader's back button matches its closed menu toggle in size
+  and appearance. Material staggers its standard FAB menu items above the toggle.
+  Books and Reader share their FAB components in `HoshiFabMenu.kt`.
+  Books uses the app's primary container for its closed toggle and items and primary
+  for its open toggle. The reader scopes those roles to the effective paper and
+  text colors, including custom palettes, independently of the active light/dark slot.
+  In E-Ink these use an outlined page surface and a solid inverse toggle.
+  In focus mode, pinned bottom progress occupies one line in the safe area.
+  These overlays preserve the WebView size and pagination when changing focus.
   While ordinary chrome is visible outside E-ink mode, the WebView covers
   the page edges with the reader's background color. Compose derives the
   backdrop depths from the chrome layout and stable system insets. A wide blur

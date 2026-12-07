@@ -407,6 +407,9 @@ class ReaderChromeTest {
             ),
         )
         assertEquals(3, layout.bottomCenterLineCount)
+        val pinned = ReaderSettings(showProgressTop = false, alwaysShowProgress = true, showChapterProgress = true)
+        assertEquals("355 / 169325 0.21%\n(55 / 325 16.92%)", state.progressText(pinned))
+        assertEquals("355 / 169325 0.21% (55 / 325 16.92%)", readerBottomSafeProgressText(state, pinned, focusMode = true))
     }
 
     @Test
@@ -450,10 +453,10 @@ class ReaderChromeTest {
             totalCharacters = 169325,
         )
 
-        assertFalse(readerChromeLayout(state, ReaderSettings()).showProgressInBottomBar)
+        assertFalse(readerChromeLayout(state, ReaderSettings()).bottomProgressLines.isNotEmpty())
         assertEquals(
             true,
-            readerChromeLayout(state, ReaderSettings(alwaysShowProgress = false, showProgressTop = false)).showProgressInBottomBar,
+            readerChromeLayout(state, ReaderSettings(alwaysShowProgress = false, showProgressTop = false)).bottomProgressLines.isNotEmpty(),
         )
         assertFalse(
             readerChromeLayout(
@@ -464,7 +467,7 @@ class ReaderChromeTest {
                     progressCount = ReaderProgressCount.Off,
                     showPercentage = false,
                 ),
-            ).showProgressInBottomBar,
+            ).bottomProgressLines.isNotEmpty(),
         )
     }
 
@@ -479,14 +482,16 @@ class ReaderChromeTest {
 
         val bottom = settings.copy(showProgressTop = false)
         assertTrue(readerShowsProgressInTopInfo(settings))
-        assertFalse(readerChromeLayout(state, bottom).showProgressInBottomBar)
-        assertEquals("", readerBottomSafeProgressText(state, settings))
-        assertEquals("355 / 169325 0.21%", readerBottomSafeProgressText(state, bottom))
+        assertTrue(readerChromeLayout(state, bottom).bottomProgressLines.isNotEmpty())
+        assertEquals("", readerBottomSafeProgressText(state, bottom, focusMode = false))
+        assertEquals("", readerBottomSafeProgressText(state, settings, focusMode = true))
+        assertEquals("355 / 169325 0.21%", readerBottomSafeProgressText(state, bottom, focusMode = true))
         assertEquals(
             "",
             readerBottomSafeProgressText(
                 state,
                 bottom.copy(progressCount = ReaderProgressCount.Off, showPercentage = false),
+                focusMode = true,
             ),
         )
     }
@@ -500,11 +505,11 @@ class ReaderChromeTest {
         )
         val settings = ReaderSettings(alwaysShowProgress = false)
 
-        assertEquals("", readerBottomSafeProgressText(state, settings))
+        assertEquals("", readerBottomSafeProgressText(state, settings, focusMode = true))
         assertTrue(readerShowsProgressInTopInfo(settings.copy(showProgressTop = true)))
         assertFalse(readerShowsProgressInTopInfo(settings.copy(showProgressTop = false)))
-        assertFalse(readerChromeLayout(state, settings.copy(showProgressTop = true)).showProgressInBottomBar)
-        assertTrue(readerChromeLayout(state, settings.copy(showProgressTop = false)).showProgressInBottomBar)
+        assertFalse(readerChromeLayout(state, settings.copy(showProgressTop = true)).bottomProgressLines.isNotEmpty())
+        assertTrue(readerChromeLayout(state, settings.copy(showProgressTop = false)).bottomProgressLines.isNotEmpty())
     }
 
     @Test
@@ -622,23 +627,19 @@ class ReaderChromeTest {
         val metrics = readerBottomChromeMetrics()
 
         assertEquals(56, metrics.buttonSizeDp)
-        assertEquals(28, metrics.primaryIconSizeDp)
         assertEquals(28, metrics.secondaryIconSizeDp)
         assertEquals(8, metrics.trailingButtonSpacingDp)
         assertEquals(18, metrics.bottomSafeAreaDp)
-        assertEquals(8, metrics.menuButtonGapDp)
-        assertEquals(72, metrics.menuBottomOffsetDp)
         assertEquals(ReaderContentChromeInsets(topDp = 34, bottomDp = 18), readerContentChromeInsets())
     }
 
     @Test
-    fun bottomSafeAreaSettingControlsBottomChromeMetricsAndOffsets() {
+    fun bottomSafeAreaSettingControlsBottomChromeMetrics() {
         val defaultMetrics = readerBottomChromeMetrics()
         val customMetrics = readerBottomChromeMetrics(bottomSafeAreaDp = 40)
 
         assertEquals(18, defaultMetrics.bottomSafeAreaDp)
         assertEquals(40, customMetrics.bottomSafeAreaDp)
-        assertEquals(defaultMetrics.menuBottomOffsetDp + 22, customMetrics.menuBottomOffsetDp)
     }
 
     @Test
@@ -754,18 +755,6 @@ class ReaderChromeTest {
                 reverseVerticalReaderSkipButtons = true,
             ),
         )
-    }
-
-    @Test
-    fun bottomMenuUsesCompactReaderChromeMetrics() {
-        val metrics = readerBottomChromeMetrics()
-
-        assertEquals(204, metrics.menuWidthDp)
-        assertEquals(4, metrics.menuVerticalPaddingDp)
-        assertEquals(16, metrics.menuItemHorizontalPaddingDp)
-        assertEquals(8, metrics.menuItemVerticalPaddingDp)
-        assertEquals(24, metrics.menuItemIconBoxSizeDp)
-        assertEquals(12, metrics.menuItemSpacingDp)
     }
 
     @Test

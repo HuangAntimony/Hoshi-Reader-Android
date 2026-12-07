@@ -7,7 +7,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Added
 
-- Hold and drag the reader’s progress bar to preview a chapter by name, even when it opens with an illustration, and release to jump there.
+- Hold the reader’s progress bar to expand it, drag to preview positions and chapter titles (including illustrated chapter openers), and release to jump.
 - Create AnkiConnect cards while the server is offline, then send or remove them from **Settings → Anki → Waiting to Send**.
 - Choose **Grid**, **List**, or **Spines** in **Library view**, and swipe across spines to preview covers.
 - Browse automatically grouped **Series** that follow your library sort, with recognized volume numbers shown on book spines.
@@ -25,9 +25,11 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Use tabs to switch dictionary types and reading statistics ranges.
 - Long-press a book for a compact menu grouped by task, with manual sync in its own submenu and **Unread** marked as a reset action.
 - Choose the top or bottom of the reader for progress that stays visible in focus mode.
+- With progress set to the bottom, the reader shows book and chapter progress on separate lines below the bar.
 - The reader’s larger Back and menu buttons sit farther above the bottom safe area and follow your paper and text colors, including custom palettes.
 - Progress and reading statistics use larger text while the reader controls are visible.
 - Tapping the reader menu button opens or closes its shortcuts one by one, and choosing a shortcut closes the menu immediately as its panel opens.
+- In E-ink mode, the floating menus in Books and the reader use outlined buttons and a solid close button, with heavier outlines on the two main Books buttons.
 - With E-ink mode off, text behind the reader’s top and bottom controls gradually softens and fades into the paper color.
 - The title at the top of the reader uses larger, bolder type and stronger contrast in the built-in palettes.
 - Each tab in the reader’s Appearance panel now ends with its last setting.
