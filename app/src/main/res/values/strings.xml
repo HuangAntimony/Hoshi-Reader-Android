@@ -1210,6 +1210,7 @@
     <string name="update_installer_blocked">Android blocked the package installer. Allow Hoshi Reader to install unknown apps, then tap Install again.</string>
     <string name="diagnostics_load_failed">Unable to load diagnostics.</string>
     <string name="diagnostics_share_failed">Unable to share diagnostics.</string>
+    <string name="reader_image_load_failed">Unable to display image.</string>
     <string name="reader_image_share_failed">Unable to share image.</string>
     <string name="reader_image_copy_failed">Unable to copy image.</string>
     <string name="bookshelf_update_failed">Could not update the bookshelf.</string>

@@ -65,6 +65,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Fixed
 
+- Open very large illustrations full screen from the page or gallery without crashing.
 - Standalone illustrations use the available width in vertical reading without inserting an extra blank page.
 - After you go back to an earlier reading position and turn a page or scroll, the reader clears the old forward history.
 - A continuous scroll gesture that returns to where it started no longer triggers a tap.

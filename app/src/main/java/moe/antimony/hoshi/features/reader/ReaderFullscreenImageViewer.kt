@@ -5,7 +5,7 @@ import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
-import android.graphics.BitmapFactory
+import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Build
@@ -45,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,12 +61,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
 import androidx.core.content.FileProvider
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.ErrorDetailsText
 import moe.antimony.hoshi.ui.withErrorDetails
@@ -124,6 +129,7 @@ internal fun ReaderFullscreenImageOverlay(
             ReaderFullscreenRasterImage(
                 image = image,
                 panAllowance = panAllowance,
+                onLoadError = { operationError = UiText.Resource(R.string.reader_image_load_failed).withErrorDetails(it) },
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -172,15 +178,29 @@ internal fun ReaderFullscreenImageOverlay(
 private fun ReaderFullscreenRasterImage(
     image: ReaderFullscreenImage,
     panAllowance: ReaderFullscreenImagePanAllowance,
+    onLoadError: (Throwable) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bitmap = remember(image.resource.data) {
-        BitmapFactory.decodeByteArray(image.resource.data, 0, image.resource.data.size)
+    val data = image.resource.data
+    var bitmap by remember(data) { mutableStateOf<Bitmap?>(null) }
+    var viewportPixels by remember { mutableStateOf(IntSize.Zero) }
+    val decodeViewport = viewportPixels
+    val reportLoadError by rememberUpdatedState(onLoadError)
+    LaunchedEffect(data, decodeViewport) {
+        if (decodeViewport.width <= 0 || decodeViewport.height <= 0) return@LaunchedEffect
+        try {
+            bitmap = decodeReaderFullscreenBitmap(data, decodeViewport)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            ensureActive()
+            reportLoadError(failure)
+        }
     }
     val intrinsicSize = remember(bitmap) {
         bitmap?.let { decoded -> Size(width = decoded.width.toFloat(), height = decoded.height.toFloat()) } ?: Size.Zero
     }
-    var viewport by remember(image.sourceUrl) { mutableStateOf(Size.Zero) }
+    val viewport = viewportPixels.toSize()
     val fittedImage = readerFullscreenFittedImageSize(intrinsicSize, viewport)
     var transform by remember(image.sourceUrl) { mutableStateOf(ReaderFullscreenImageTransform()) }
     LaunchedEffect(viewport, fittedImage, panAllowance) {
@@ -188,9 +208,7 @@ private fun ReaderFullscreenRasterImage(
     }
     Box(
         modifier = modifier
-            .onSizeChanged { size ->
-                viewport = Size(width = size.width.toFloat(), height = size.height.toFloat())
-            }
+            .onSizeChanged { viewportPixels = it }
             .pointerInput(image.sourceUrl, viewport, fittedImage, panAllowance) {
                 detectTapGestures(
                     onDoubleTap = { centroid ->

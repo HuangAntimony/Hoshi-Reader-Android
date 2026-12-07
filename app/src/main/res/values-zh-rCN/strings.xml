@@ -1207,6 +1207,7 @@
     <string name="update_installer_blocked">Android 阻止了安装程序。请允许 Hoshi Reader 安装未知应用，然后再次点按“安装”。</string>
     <string name="diagnostics_load_failed">无法加载诊断信息。</string>
     <string name="diagnostics_share_failed">无法分享诊断信息。</string>
+    <string name="reader_image_load_failed">无法显示图片。</string>
     <string name="reader_image_share_failed">无法分享图片。</string>
     <string name="reader_image_copy_failed">无法复制图片。</string>
     <string name="bookshelf_update_failed">无法更新书库。</string>
