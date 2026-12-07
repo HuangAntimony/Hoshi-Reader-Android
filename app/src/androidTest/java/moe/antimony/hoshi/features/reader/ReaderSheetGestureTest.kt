@@ -1,10 +1,14 @@
 package moe.antimony.hoshi.features.reader
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -13,8 +17,12 @@ import androidx.compose.material3.Slider
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -22,16 +30,89 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.math.roundToInt
 
 @RunWith(AndroidJUnit4::class)
 class ReaderSheetGestureTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun eInkOutlineFollowsTheSheetEdgeAcrossTheTopInset() {
+        val backdrop = Color(0xFF336699)
+        var sampleX = 0
+        var bodyTop = 0
+        var safeTop = 0
+        compose.setContent {
+            Box(Modifier.fillMaxSize().background(backdrop))
+            HoshiReaderTheme(darkTheme = false, eInkMode = true) {
+                ReaderBottomPanel(readerSheetStyle(), onDismiss = {}) {
+                    val insets = WindowInsets.safeDrawing
+                    val density = LocalDensity.current
+                    Box(
+                        Modifier.fillMaxSize().testTag("body").onGloballyPositioned {
+                            val position = it.positionOnScreen()
+                            sampleX = (position.x + it.size.width * 0.35f).roundToInt()
+                            bodyTop = position.y.roundToInt()
+                            safeTop = insets.getTop(density)
+                        }.verticalScroll(rememberScrollState()),
+                    ) { Spacer(Modifier.height(200.dp)) }
+                }
+            }
+        }
+        val body = compose.onNodeWithTag("body")
+        compose.waitForIdle()
+        assumeTrue("Requires a visible top window inset", safeTop > 0)
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val sampleDepth = with(compose.density) { 4.dp.roundToPx() }
+        fun captureSheet(backdropVisibleAboveSheet: Boolean): Bitmap {
+            var screenshot: Bitmap? = null
+            compose.waitUntil(timeoutMillis = 5_000) {
+                val frame = automation.takeScreenshot() ?: return@waitUntil false
+                screenshot?.recycle()
+                screenshot = frame
+                // Compose can finish layout before the dialog is on screen.
+                bodyTop in 0 until frame.height &&
+                    frame.getPixel(sampleX, bodyTop) == Color.White.toArgb() &&
+                    (frame.getPixel(sampleX, safeTop) == backdrop.toArgb()) == backdropVisibleAboveSheet
+            }
+            return checkNotNull(screenshot)
+        }
+        fun assertMovingEdge() {
+            val screenshot = captureSheet(backdropVisibleAboveSheet = true)
+            val edge = (safeTop until bodyTop).first { screenshot.getPixel(sampleX, it) != backdrop.toArgb() }
+            assertTrue(
+                "The sheet outline must start where the backdrop ends",
+                (edge until edge + sampleDepth).any { screenshot.getPixel(sampleX, it) == Color.Black.toArgb() },
+            )
+            screenshot.recycle()
+        }
+
+        assertMovingEdge()
+        val halfTop = bodyTop
+        body.performTouchInput { swipe(Offset(centerX, 200f), Offset(centerX, 10f), 100) }
+        compose.waitForIdle()
+        assertTrue("The sheet must expand before checking the inset", bodyTop < halfTop - safeTop)
+        val screenshot = captureSheet(backdropVisibleAboveSheet = false)
+        assertTrue(
+            "The top inset should meet the handle background with no outline between them",
+            (safeTop until safeTop + sampleDepth).all { screenshot.getPixel(sampleX, it) == Color.White.toArgb() },
+        )
+        screenshot.recycle()
+
+        body.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, safeTop + 36.dp.toPx()))
+        }
+        assertMovingEdge()
+        body.performTouchInput { cancel() }
+    }
 
     @Test fun horizontalControlsKeepTheirDragInsideTheSheet() {
         val value = mutableFloatStateOf(.3f)

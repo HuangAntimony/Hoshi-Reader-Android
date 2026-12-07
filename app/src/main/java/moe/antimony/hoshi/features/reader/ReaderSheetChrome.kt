@@ -9,9 +9,13 @@ import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialExpressiveTheme
@@ -109,10 +113,17 @@ internal fun ReaderBottomPanel(
                 shouldDismissOnClickOutside = dismissEnabled,
             ),
             sheetState = sheetState,
+            contentWindowInsets = {
+                val insets = BottomSheetDefaults.modalWindowInsets
+                if (eInkMode) insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom) else insets
+            },
             dragHandle = {
-                val handle = if (eInkMode) Modifier.fillMaxWidth().hoshiGroupOutline(
-                    first = true, last = false, color = outline, radius = 28.dp,
-                ) else Modifier
+                val handle = if (eInkMode) {
+                    // Include the handle's top safe-area padding inside the outline.
+                    Modifier.fillMaxWidth()
+                        .hoshiGroupOutline(first = true, last = false, color = outline, radius = 28.dp)
+                        .windowInsetsPadding(BottomSheetDefaults.modalWindowInsets.only(WindowInsetsSides.Top))
+                } else Modifier
                 Box(handle.keepSideSwipesInSheet(), contentAlignment = Alignment.Center) {
                     BottomSheetDefaults.DragHandle()
                 }
@@ -124,9 +135,10 @@ internal fun ReaderBottomPanel(
         ) {
             ConfigureReaderSheetWindow()
             val size = Modifier.fillMaxSize()
-            val body = if (eInkMode) size.hoshiGroupOutline(
-                first = false, last = false, color = outline, radius = 28.dp,
-            ) else size
+            val body = if (eInkMode) {
+                size.consumeWindowInsets(BottomSheetDefaults.modalWindowInsets.only(WindowInsetsSides.Top))
+                    .hoshiGroupOutline(first = false, last = false, color = outline, radius = 28.dp)
+            } else size
             Column(body.keepSideSwipesInSheet(), content = content)
         }
     }
