@@ -602,6 +602,8 @@
     <string name="audio_name">Name</string>
     <string name="audio_url">URL</string>
     <string name="audio_yomitan_json_supported">Yomitan JSON audio sources are supported</string>
+    <string name="audio_source_duplicate_url">A source already uses this URL.</string>
+    <string name="audio_source_add_failed">Could not add the audio source.</string>
     <string name="audio_auto_play_on_lookup">Auto-play on Lookup</string>
     <string name="audio_background_audio">Background Audio</string>
     <string name="audio_playback_interrupt">Interrupt</string>

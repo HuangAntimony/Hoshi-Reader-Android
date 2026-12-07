@@ -144,6 +144,8 @@ Names without an extension are searchable types, not necessarily filenames.
   owns primary text tabs for content views and statistics ranges. Reader panels
   attach a pager to their primary tabs. The audiobook Resources page uses fixed
   secondary tabs for its matching methods so horizontal swipes stay with that pager.
+- `ui/HoshiContainers.kt` owns the expressive outlined button and the labeled
+  tonal add button used in list headers, including their E-ink outlines.
 - `ui/HoshiVerticalMenu.kt` owns anchored vertical menus, group and item shapes,
   cascading submenus, and the E-ink palette and motion. Feature owners supply
   the selected value, enabled actions, grouping and callbacks. Use standard

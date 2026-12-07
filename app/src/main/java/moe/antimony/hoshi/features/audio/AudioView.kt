@@ -14,12 +14,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -27,7 +24,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -65,18 +61,17 @@ import moe.antimony.hoshi.importing.FileImportContent
 import moe.antimony.hoshi.importing.ImportFileType
 import moe.antimony.hoshi.importing.OpenDocumentContent
 import moe.antimony.hoshi.ui.ErrorDetailsText
+import moe.antimony.hoshi.ui.HoshiAddButton
 import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.HoshiBlockingProgressOverlay
 import moe.antimony.hoshi.ui.HoshiChoiceButtonGroup
+import moe.antimony.hoshi.ui.HoshiOutlinedButton
 import moe.antimony.hoshi.ui.ReorderDragHandle
 import moe.antimony.hoshi.ui.ReorderableGroup
 import moe.antimony.hoshi.ui.ReorderableLazyColumn
 import moe.antimony.hoshi.ui.ReorderableListGeometry
 import moe.antimony.hoshi.ui.UiText
 import moe.antimony.hoshi.ui.asString
-import moe.antimony.hoshi.ui.hoshiSingleLineTextFieldLineLimits
-import moe.antimony.hoshi.ui.hoshiTextFieldCursorBrush
-import moe.antimony.hoshi.ui.rememberSyncedTextFieldState
 import moe.antimony.hoshi.ui.reorderableItemShape
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
@@ -97,8 +92,7 @@ fun AudioSettingsView(
     val localAudio: LocalAudioSettingsViewModel = hiltViewModel()
     val localState by localAudio.state.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { localAudio.refresh() }
-    var nameInput by remember { mutableStateOf("") }
-    var urlInput by remember { mutableStateOf("") }
+    var showAddSource by rememberSaveable { mutableStateOf(false) }
     var showImportOptions by rememberSaveable { mutableStateOf(false) }
     var pendingOnlineOrder by remember { mutableStateOf<OnlineSourceOrderChange?>(null) }
     var onlineOrderError by remember { mutableStateOf<UiText?>(null) }
@@ -198,7 +192,19 @@ fun AudioSettingsView(
                 contentPadding = PaddingValues(bottom = 24.dp),
             ) { reorder ->
                 item {
-                    SectionTitle(stringResource(R.string.audio_sources))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.weight(1f).padding(top = 8.dp)) {
+                            SectionTitle(stringResource(R.string.audio_sources))
+                        }
+                        HoshiAddButton(
+                            text = stringResource(R.string.audio_add_source),
+                            onClick = { showAddSource = true },
+                            enabled = localState.importMode == null,
+                        )
+                    }
                     loadedSettings.audioSources.firstOrNull { it.isBuiltInLocalAudioSource }?.let { source ->
                         Box(Modifier.padding(vertical = AudioSourceRowPadding)) {
                             AudioSourceRow(
@@ -213,46 +219,6 @@ fun AudioSettingsView(
                     onlineOrderError?.let { AudioSettingsError(it) }
                 }
                 with(reorder) { reorderableItems(onlineGroup) }
-                item {
-                    Column(Modifier.padding(top = 18.dp)) {
-                        SectionTitle(stringResource(R.string.audio_add_source))
-                        GroupCard {
-                            TextInputRow(label = stringResource(R.string.audio_name), value = nameInput, onValueChange = { nameInput = it })
-                            GroupDivider()
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(modifier = Modifier.weight(1f)) {
-                                    TextInputRowContent(
-                                        label = stringResource(R.string.audio_url),
-                                        value = urlInput,
-                                        onValueChange = { urlInput = it },
-                                    )
-                                }
-                                IconButton(
-                                    onClick = {
-                                        val source = AudioSource(name = nameInput.trim(), url = urlInput.trim())
-                                        save { it.addSource(source) }
-                                        nameInput = ""
-                                        urlInput = ""
-                                    },
-                                    enabled = nameInput.isNotBlank() && urlInput.isNotBlank(),
-                                ) {
-                                    Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.audio_add_source))
-                                }
-                            }
-                        }
-                        Text(
-                            text = stringResource(R.string.audio_yomitan_json_supported),
-                            color = colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(start = 16.dp, top = 8.dp),
-                        )
-                    }
-                }
                 item {
                     Box(Modifier.padding(top = 18.dp)) {
                         GroupCard {
@@ -340,6 +306,18 @@ fun AudioSettingsView(
                 )
             }
         }
+        if (showAddSource) {
+            AudioSourceEditor(
+                onDismiss = { showAddSource = false },
+                onSave = { source ->
+                    var added = false
+                    audioSettingsRepository.update { current ->
+                        current.addSource(source).also { added = it !== current }
+                    }
+                    added
+                },
+            )
+        }
     }
     if (showImportOptions) {
         LocalAudioImportOptions(
@@ -409,7 +387,7 @@ internal fun LocalAudioDatabaseSettings(
                 )
             },
             trailingContent = {
-                OutlinedButton(enabled = !state.isBusy, onClick = onDelete) {
+                HoshiOutlinedButton(enabled = !state.isBusy, onClick = onDelete) {
                     Text(stringResource(if (availableDatabase.isExternal) R.string.audio_unlink_database else R.string.action_delete))
                 }
             },
@@ -436,7 +414,7 @@ internal fun LocalAudioDatabaseSettings(
             headlineContent = { Text(stringResource(R.string.audio_retained_private_database)) },
             supportingContent = { Text(stringResource(R.string.audio_retained_private_database_hint)) },
             trailingContent = {
-                OutlinedButton(enabled = !state.isBusy, onClick = onDeleteRetainedCopy) {
+                HoshiOutlinedButton(enabled = !state.isBusy, onClick = onDeleteRetainedCopy) {
                     Text(stringResource(R.string.action_delete))
                 }
             },
@@ -536,38 +514,6 @@ private data class OnlineSourceOrderChange(val original: List<String>, val reque
 
 private val AudioSourceRowHeight = 72.dp
 private val AudioSourceRowPadding = 4.dp
-
-@Composable
-private fun TextInputRow(label: String, value: String, onValueChange: (String) -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-    ) {
-        TextInputRowContent(label = label, value = value, onValueChange = onValueChange)
-    }
-}
-
-@Composable
-private fun TextInputRowContent(label: String, value: String, onValueChange: (String) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, modifier = Modifier.width(72.dp))
-        val fieldScrollState = rememberScrollState()
-        val fieldState = rememberSyncedTextFieldState(
-            value = value,
-            onValueChange = onValueChange,
-            scrollState = fieldScrollState,
-        )
-        BasicTextField(
-            state = fieldState,
-            lineLimits = hoshiSingleLineTextFieldLineLimits(),
-            scrollState = fieldScrollState,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-            cursorBrush = hoshiTextFieldCursorBrush(),
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
 
 @Composable
 private fun BackIconButton(onClick: () -> Unit) {

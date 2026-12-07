@@ -57,6 +57,9 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Long-press a book to see its full preview and action menu even when it’s partly offscreen, with both the angled cover and spine visible in **Spines** view.
 - Clear the Dictionary query to type again while keeping the definition, or close search to return to lookup history.
 - Long-press and drag shelves, dictionaries, or word audio sources to reorder them, and swipe a dictionary to reveal **Delete**.
+- Open **Add Source** at the top of Word audio to enter a name and URL, with a message if the URL is already in use.
+- The custom pronunciation list keeps a labeled **Add replacement** button after you add your first entry.
+- Outlined buttons in Settings and the book completion date dialog change shape when pressed.
 
 ### Fixed
 

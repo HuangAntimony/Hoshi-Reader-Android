@@ -1,6 +1,7 @@
 package moe.antimony.hoshi.features.sync
 
 import moe.antimony.hoshi.ui.HoshiMenuChoices
+import moe.antimony.hoshi.ui.HoshiOutlinedButton
 import moe.antimony.hoshi.ui.HoshiVerticalMenu
 import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
@@ -52,7 +53,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -709,7 +709,7 @@ fun SyncSettingsView(
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.SemiBold,
                             )
-                            OutlinedButton(
+                            HoshiOutlinedButton(
                                 onClick = {
                                     context.copyTextToClipboard("Google device code", prompt.userCode)
                                     copyMessage = resources.getString(R.string.sync_device_code_copied)
@@ -813,7 +813,7 @@ fun SyncSettingsView(
                         }
                     }
                     if (connectionActions.showSignOut) {
-                        OutlinedButton(
+                        HoshiOutlinedButton(
                             onClick = { showSignOutConfirmation = true },
                             enabled = connectionActions.signOutEnabled,
                             modifier = Modifier.fillMaxWidth(),
@@ -822,7 +822,7 @@ fun SyncSettingsView(
                         }
                     }
                     if (screenState.showClearCacheAction) {
-                        OutlinedButton(
+                        HoshiOutlinedButton(
                             onClick = { showClearCacheConfirmation = true },
                             modifier = Modifier.fillMaxWidth(),
                         ) {

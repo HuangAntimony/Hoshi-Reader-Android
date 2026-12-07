@@ -42,6 +42,7 @@ import moe.antimony.hoshi.features.sasayaki.SasayakiColorRow
 import moe.antimony.hoshi.features.sasayaki.SharedReaderPlaybackSettings
 import moe.antimony.hoshi.features.settings.SettingsContent
 import moe.antimony.hoshi.features.settings.SettingsLoadState
+import moe.antimony.hoshi.ui.HoshiAddButton
 import moe.antimony.hoshi.ui.HoshiButton
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
@@ -275,9 +276,7 @@ private fun TtsDictionaryList(words: List<TtsWord>, onAdd: () -> Unit, onEdit: (
                     modifier = Modifier.weight(1f),
                 )
                 if (words.isNotEmpty()) {
-                    FilledTonalIconButton(onClick = onAdd) {
-                        Icon(Icons.Rounded.Add, stringResource(R.string.tts_add_word))
-                    }
+                    HoshiAddButton(text = stringResource(R.string.tts_add_word), onClick = onAdd)
                 }
             }
         }

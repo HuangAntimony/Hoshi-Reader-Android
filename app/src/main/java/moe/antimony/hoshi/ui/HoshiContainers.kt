@@ -4,6 +4,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -54,3 +58,37 @@ fun HoshiButton(
     content: @Composable RowScope.() -> Unit,
 ) = Button(onClick, modifier, enabled, shape, colors,
     if (LocalHoshiEInkMode.current) null else elevation, border, contentPadding, interactionSource, content)
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun HoshiOutlinedButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit,
+) = OutlinedButton(
+    onClick = onClick,
+    shapes = ButtonDefaults.shapes(),
+    modifier = modifier,
+    enabled = enabled,
+    border = (if (enabled) hoshiContainerBorder() else null) ?: ButtonDefaults.outlinedButtonBorder(enabled),
+    content = content,
+)
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun HoshiAddButton(text: String, onClick: () -> Unit, enabled: Boolean = true) {
+    val smallButtonHeight = ButtonDefaults.MinHeight
+    FilledTonalButton(
+        onClick = onClick,
+        shapes = ButtonDefaults.shapes(),
+        enabled = enabled,
+        border = if (enabled) hoshiContainerBorder() else null,
+        elevation = null,
+        contentPadding = ButtonDefaults.contentPaddingFor(smallButtonHeight, hasStartIcon = true),
+    ) {
+        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(ButtonDefaults.iconSizeFor(smallButtonHeight)))
+        Spacer(Modifier.size(ButtonDefaults.iconSpacingFor(smallButtonHeight)))
+        Text(text)
+    }
+}

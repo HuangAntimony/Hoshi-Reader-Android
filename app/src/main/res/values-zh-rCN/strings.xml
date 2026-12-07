@@ -600,6 +600,8 @@
     <string name="audio_name">名称</string>
     <string name="audio_url">URL</string>
     <string name="audio_yomitan_json_supported">支持 Yomitan JSON 音频来源</string>
+    <string name="audio_source_duplicate_url">已有来源使用此 URL。</string>
+    <string name="audio_source_add_failed">无法添加音频来源。</string>
     <string name="audio_auto_play_on_lookup">查词时自动播放</string>
     <string name="audio_background_audio">后台音频</string>
     <string name="audio_playback_interrupt">打断</string>

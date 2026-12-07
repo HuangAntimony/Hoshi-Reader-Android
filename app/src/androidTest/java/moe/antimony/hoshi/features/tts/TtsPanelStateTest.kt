@@ -181,6 +181,17 @@ class TtsPanelStateTest {
         compose.onNodeWithText(context.getString(R.string.tts_enabled)).assertDoesNotExist()
     }
 
+    @Test fun populatedReplacementListKeepsLabeledAddAction() {
+        panel(home = true)
+        runBlocking {
+            Assert.assertNull(TtsRepository(speech).save(TtsWord("fixture", "猫", "ねこ")))
+        }
+        compose.onNodeWithText(context.getString(R.string.tts_tab_dictionary)).performClick()
+        compose.onNodeWithText("猫").assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.tts_add_word)).performClick()
+        compose.onNodeWithText(context.getString(R.string.tts_replacement_title)).assertIsDisplayed()
+    }
+
     @Test fun delayedSettingsHomeDoesNotShowDefaultSwitch() {
         val gate = CompletableDeferred<Unit>()
         panel(home = true, storageGate = gate)
