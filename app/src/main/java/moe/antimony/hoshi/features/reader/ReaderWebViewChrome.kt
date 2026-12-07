@@ -771,6 +771,7 @@ private fun ReaderFabMenu(
     onTts: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
+    var dismissedBySelection by remember { mutableStateOf(false) }
     MaterialExpressiveTheme(
         colorScheme = colorScheme,
         motionScheme = if (eInkMode) HoshiInkMotion else MotionScheme.expressive(),
@@ -786,11 +787,16 @@ private fun ReaderFabMenu(
                     modifier = Modifier.padding(top = (bottomRowClearance - 8.dp).coerceAtLeast(0.dp)),
                 ) {
                     HoshiFabMenuToggle(expanded, R.string.reader_menu, Icons.Rounded.MoreHoriz) {
-                        if (visible) onToggle()
+                        if (visible) {
+                            dismissedBySelection = false
+                            onToggle()
+                        }
                     }
                 }
             },
         ) {
+            // A destination opens a modal window in the same frame. Manual dismissal keeps Material's exit.
+            if (!expanded && dismissedBySelection) return@FloatingActionButtonMenu
             readerBottomMenuVisualOrder(
                 showStatistics = onStatistics != null, showSasayaki = onSasayaki != null, showTts = onTts != null,
             ).forEach { destination ->
@@ -804,7 +810,10 @@ private fun ReaderFabMenu(
                 }
                 if (action != null) {
                     HoshiFabMenuItem(label, readerBottomMenuIcon(destination), expanded) {
-                        if (expanded) action()
+                        if (expanded) {
+                            dismissedBySelection = true
+                            action()
+                        }
                     }
                 }
             }

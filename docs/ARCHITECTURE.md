@@ -53,6 +53,11 @@ Names without an extension are searchable types, not necessarily filenames.
 
 - One Android `app` module; Compose/Material 3 UI, Hilt DI, coroutine/Flow state.
   Remaining Compose orchestration is tracked in ARCHITECTURE_REFACTORING.
+- Release builds merge app rules from `app/src/release/baselineProfiles/` with
+  dependency Baseline Profiles. `core-baseline-prof.txt` marks cold launch and
+  initial shelf loading as startup paths, then targets EPUB opening, reader
+  navigation and dictionary lookup after startup. `baseline-prof.txt` covers
+  opening the reader's shortcut menu and its six panels.
 - New dependencies use constructor injection and Hilt modules/qualifiers;
   ViewModels use `@HiltViewModel`, immutable `StateFlow` state and state down /
   events up. `HoshiUiDependencies` resolves the Hilt graph lazily for Compose.
@@ -686,6 +691,7 @@ and copying an asset snapshot creates independent template caches.
   presents ordinary chrome after WebView reports the backdrop ready to draw.
   Focus mode keeps the backdrop geometry and makes it transparent. This paint
   effect leaves content geometry, native touch handling and lookup layers intact.
+- `ReaderFabMenu` removes its items on destination selection and lets Material animate manual menu dismissal.
 - `ReaderBottomPanel` hosts the reader menu destinations in Material modal sheets.
   Contents uses only the expanded height across all its tabs. Other reader panels
   open at half height and expand before scrolling. Material handles downward drags

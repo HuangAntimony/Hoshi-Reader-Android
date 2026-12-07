@@ -1,0 +1,25 @@
+# Opening a reader shortcut is a post-startup interaction. Include the Compose
+# lambdas generated for the menu and for each panel's first composition.
+HPLmoe/antimony/hoshi/features/reader/ReaderWebViewKt;->ReaderWebView(**)**
+HPLmoe/antimony/hoshi/features/reader/ReaderWebViewChromeKt*;->**(**)**
+HPLmoe/antimony/hoshi/ui/HoshiFabMenuKt*;->**(**)**
+HPLmoe/antimony/hoshi/features/reader/ReaderSheetChromeKt*;->**(**)**
+HPLmoe/antimony/hoshi/features/reader/ReaderSheetTabPagerKt*;->**(**)**
+HPLmoe/antimony/hoshi/features/reader/ReaderSheetControlsKt*;->**(**)**
+HPLmoe/antimony/hoshi/ui/HoshiTabRowKt*;->**(**)**
+HPLmoe/antimony/hoshi/features/display/DisplaySettingsViewKt*;->**(**)**
+HPLmoe/antimony/hoshi/features/reader/ReaderAppearanceViewKt*;->**(**)**
+HPLmoe/antimony/hoshi/features/reader/ReaderSheetSliderKt*;->**(**)**
+HPLmoe/antimony/hoshi/features/reader/ReaderGoToSheetKt*;->**(**)**
+HPLmoe/antimony/hoshi/features/reader/ReaderChapterSheetKt*;->**(**)**
+HPLmoe/antimony/hoshi/features/reader/ReaderStatisticsSheetKt*;->**(**)**
+HPLmoe/antimony/hoshi/features/reader/ReaderAudioPlayerKt*;->**(**)**
+HPLmoe/antimony/hoshi/features/sasayaki/SasayakiSheetKt*;->**(**)**
+HPLmoe/antimony/hoshi/features/tts/TtsSheetKt*;->**(**)**
+
+# Material's FAB menu and the independent sheet window are shared by all six shortcuts.
+HPLandroidx/compose/material3/FloatingActionButtonMenuKt*;->**(**)**
+HPLandroidx/compose/material3/ModalBottomSheet*;->**(**)**
+HPLandroidx/compose/material3/SheetState*;->**(**)**
+HPLandroidx/compose/material3/internal/DraggableAnchors*;->**(**)**
+HPLandroidx/compose/ui/platform/WindowRecomposer*;->**(**)**
