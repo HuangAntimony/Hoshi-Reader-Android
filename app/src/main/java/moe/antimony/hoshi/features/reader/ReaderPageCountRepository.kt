@@ -104,7 +104,7 @@ internal fun readerPageCountKey(
     contentLanguage: ContentLanguageProfile,
     renderer: String?,
     systemVersion: String,
-): String = pageCountDigest(listOf("reader-pages-v5", content, geometry, cssSize, density,
+): String = pageCountDigest(listOf("reader-pages-v6", content, geometry, cssSize, density,
     font.copy(revision = 0), fontFingerprint, contentLanguage.id, renderer, systemVersion).joinToString("\n"))
 
 internal fun pageCountDigest(value: String): String = MessageDigest.getInstance("SHA-256").apply { add(value) }.hex()

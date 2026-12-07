@@ -134,6 +134,48 @@ class EpubImageFallbackDeviceTest {
         }
     }
 
+    @Test fun verticalStandaloneImageUsesFullPageWidthUnlessItsMarginsWereSet() {
+        val bitmap = Bitmap.createBitmap(1200, 1600, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
+        val bytes = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        bitmap.recycle()
+        val image = "data:image/png;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+        val content = "<div><p><img src='$image'><a id='image-end'></a></p></div>"
+        withWebView { webView ->
+            val settings = ReaderSettings(verticalWriting = true, horizontalPadding = 4, fontSize = 24)
+            loadFixture(webView, "<div><img src='$image'></div>", settings, "reference cover")
+            val referenceWidth = evaluate(webView, "document.images[0].getBoundingClientRect().width").toDouble()
+            val publisherStyle = "<style>@layer publisher { :where(p) { margin-block: 1.25em; } }</style>"
+            val advancedSettings = settings.copy(layoutAdvanced = true, paragraphSpacing = 1.5, blurImages = true)
+            for ((fixture, fixtureSettings, margin) in listOf(
+                Triple(content, settings, "0px"),
+                Triple(publisherStyle + content, settings, "30px"),
+                Triple(content, advancedSettings, "36px"),
+            )) {
+                for (progress in listOf(0.0, 1.0)) {
+                    val label = "margin=$margin progress=$progress"
+                    loadFixture(webView, fixture, fixtureSettings, label, progress)
+                    val result = JSONObject(evaluate(webView, """
+                        (() => {
+                            const image = document.images[0];
+                            const rect = image.getBoundingClientRect();
+                            const paragraph = getComputedStyle(image.closest('p'));
+                            return { width: rect.width, visible: rect.width > 0 && rect.top >= -1 && rect.bottom <= innerHeight + 1,
+                                pages: hoshiReader.calculatePageStarts().length,
+                                leftMargin: paragraph.marginLeft, rightMargin: paragraph.marginRight };
+                        })()
+                    """.trimIndent()))
+                    assertTrue("$label $result", result.getBoolean("visible"))
+                    assertEquals("$label $result", 1, result.getInt("pages"))
+                    assertEquals(label, margin, result.getString("leftMargin"))
+                    assertEquals(label, margin, result.getString("rightMargin"))
+                    if (margin == "0px") assertEquals(label, referenceWidth, result.getDouble("width"), 0.5)
+                }
+            }
+            loadFixture(webView, "<p>Caption<img src='$image'></p>", settings, "caption")
+            assertEquals("\"24px\"", evaluate(webView, "getComputedStyle(document.querySelector('p')).marginLeft"))
+        }
+    }
+
     @Test fun conflictingCoverSamplesRecoverThroughExistingOpenFlowOnce() = runBlocking {
         val directory = InstrumentationRegistry.getArguments().getString("coverSamplesDir")
         assumeTrue("Requires task-owned EPUB copies supplied through coverSamplesDir", directory != null)
@@ -283,24 +325,28 @@ class EpubImageFallbackDeviceTest {
         }
     }
 
-    private fun renderAndCheck(webView: WebView, content: String, mode: ReaderViewMode, vertical: Boolean, label: String) {
+    private fun loadFixture(webView: WebView, content: String, settings: ReaderSettings, label: String, progress: Double = 0.0) {
         val assets = ReaderWebAssets.load(instrumentation.targetContext)
-        val settings = ReaderSettings(viewMode = mode, verticalWriting = vertical, horizontalPadding = 3, verticalPadding = 0, fontSize = 27)
         val loaded = CountDownLatch(1)
         instrumentation.runOnMainSync {
             val density = webView.resources.displayMetrics.density
             val viewport = readerViewportCssLayout(settings, (webView.width / density).toInt(), (webView.height / density).toInt()).cssVariables()
             val styles = ReaderContentStyles.styleTag(settings = settings, readerCssTemplate = assets.readerCss)
-            val script = ReaderPaginationScripts.shellScript(settings = settings, assets = assets)
+            val script = ReaderPaginationScripts.shellScript(settings = settings, initialProgress = progress, assets = assets)
             val setup = "<script>window.HoshiReaderRestore={postMessage:()=>window.testRestored=true};window.HoshiReaderImage={postMessage:src=>window.testImageTapped=src};</script>$styles<style>$viewport</style>$script"
             webView.webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) { loaded.countDown() }
             }
-            val html = "<html><head>$setup</head>${readerFixtureBody(mode, content)}</html>"
+            val html = "<!doctype html><html><head>$setup</head>${readerFixtureBody(settings.viewMode, content)}</html>"
             webView.loadDataWithBaseURL("https://appassets.androidplatform.net/epub/fixture.xhtml", html, "text/html", "UTF-8", null)
         }
         assertTrue("$label load", loaded.await(15, TimeUnit.SECONDS))
         composeRule.waitUntil(15_000) { evaluate(webView, "Boolean(window.testRestored)") == "true" }
+    }
+
+    private fun renderAndCheck(webView: WebView, content: String, mode: ReaderViewMode, vertical: Boolean, label: String) {
+        val settings = ReaderSettings(viewMode = mode, verticalWriting = vertical, horizontalPadding = 3, verticalPadding = 0, fontSize = 27)
+        loadFixture(webView, content, settings, label)
         val state = JSONObject(evaluate(webView, """
             (() => { const image = [...document.images].find(img => img.getBoundingClientRect().width > 0);
                 if (!image) return {visible:false}; const r = image.getBoundingClientRect();

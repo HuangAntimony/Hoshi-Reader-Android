@@ -295,6 +295,40 @@ __HOSHI_READER_SASAYAKI_SCRIPT__
   stabilizeRubyAdjacentTextNodes: function(root) {
     this.domText().stabilizeRubyAdjacentTextNodes(this, root);
   },
+  fitStandaloneImageParagraphs: function() {
+    if (window.hoshiParagraph?.enabled || !this.isVertical()) return;
+    var illustrations = [];
+    for (var image of document.querySelectorAll('p img.block-img')) {
+      var paragraph = image.closest('p');
+      if (paragraph.textContent.trim()) continue;
+      var isStandalone = Array.from(paragraph.querySelectorAll('*')).every(element =>
+        element.contains(image) ||
+        (element.localName === 'a' && !element.childElementCount && !element.hasAttribute('href'))
+      );
+      if (isStandalone) illustrations.push({ image: image, paragraph: paragraph });
+    }
+    if (!illustrations.length) return;
+
+    // Give image-only paragraphs a default without overriding publisher or user margins.
+    var defaults = document.createElement('style');
+    defaults.textContent = '@layer hoshi-reader-defaults { .hoshi-standalone-image-paragraph { margin-block: 0; } }';
+    document.head.prepend(defaults);
+    illustrations.forEach(({ paragraph }) => paragraph.classList.add('hoshi-standalone-image-paragraph'));
+
+    var horizontalInsets = function(style) {
+      return [style.marginLeft, style.marginRight, style.paddingLeft, style.paddingRight,
+        style.borderLeftWidth, style.borderRightWidth].reduce((sum, value) => sum + (parseFloat(value) || 0), 0);
+    };
+    var pageContentWidth = this.pageWidth - horizontalInsets(window.getComputedStyle(document.body));
+    var pageImageLimit = parseFloat(this.readerCssVariable('--hoshi-image-max-width'));
+    // Read all paragraph styles before applying widths that can reflow the columns.
+    var widths = illustrations.map(({ paragraph }) =>
+      Math.max(1, Math.floor(pageContentWidth - horizontalInsets(window.getComputedStyle(paragraph))))
+    );
+    illustrations.forEach(({ image }, index) => {
+      if (widths[index] < pageImageLimit) image.style.setProperty('--hoshi-image-max-width', widths[index] + 'px');
+    });
+  },
   getScrollContext: function() {
     var vertical = this.isVertical();
     var scrollEl = document.body;
@@ -884,6 +918,7 @@ window.hoshiReader.initialize = function() {
       Promise.resolve(document.fonts && document.fonts.ready),
       imageSetupPromise
     ]).then(function() {
+      if (images.length) window.hoshiReader.fitStandaloneImageParagraphs();
       // Hidden measurement reads geometry after image setup and font readiness;
       // those reads flush layout and do not need the visible image-settle delay.
       if (!images.length || window.hoshiReaderMeasurement) return;

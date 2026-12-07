@@ -566,7 +566,11 @@ and copying an asset snapshot creates independent template caches.
   from the window size while hidden, before any whole-book layout. Both modes
   preload the selected reader-owned font face during DOM preparation. Paginated
   documents await font and image readiness before measuring cross-column fragments
-  and building character indexes. Image counts must settle before cues/highlights and
+  and building character indexes. In ordinary vertical pagination, a paragraph
+  containing only one block illustration has no default block margins. The
+  visible reader and hidden measurement honor publisher and user margins and
+  fit the illustration within the remaining page width before measuring pages.
+  Image counts must settle before cues/highlights and
   position restore so media holds use the correct counts. Unknown counts preserve
   ordinary holds. No counts request blocks structural DOM preparation.
   A fresh paginated document restores saved highlights, installs any supplied narration
