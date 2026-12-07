@@ -83,7 +83,6 @@ import moe.antimony.hoshi.importing.ImportFileType
 import moe.antimony.hoshi.ui.ErrorDetailsText
 import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
 import moe.antimony.hoshi.ui.HoshiBlockingProgressOverlay
-import moe.antimony.hoshi.ui.HoshiButton as Button
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
@@ -140,13 +139,12 @@ internal fun ReaderAppearanceSheet(
     onDismiss: () -> Unit,
     viewModel: ReaderAppearanceViewModel = hiltViewModel(),
 ) {
-    val dismissWithDownloadCancel = {
-        viewModel.cancelDownload()
-        onDismiss()
-    }
     ReaderBottomPanel(
         sheetStyle = readerSheetStyle(),
-        onDismiss = dismissWithDownloadCancel,
+        onDismiss = {
+            viewModel.cancelDownload()
+            onDismiss()
+        },
     ) {
         SettingsContent(sasayakiSettings, Modifier.fillMaxWidth().weight(1f), onRetrySasayakiSettings) { confirmedSasayakiSettings ->
             ReaderAppearanceContent(
@@ -159,7 +157,6 @@ internal fun ReaderAppearanceSheet(
                 viewModel = viewModel,
                 horizontalPadding = 20.dp,
                 background = readerSheetStyle().containerColor,
-                onDone = dismissWithDownloadCancel,
                 modifier = Modifier.fillMaxWidth().weight(1f),
             )
         }
@@ -178,7 +175,6 @@ private fun ReaderAppearanceContent(
     viewModel: ReaderAppearanceViewModel,
     horizontalPadding: Dp,
     background: Color = hoshiSurfaces.page,
-    onDone: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val fontUiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -779,13 +775,6 @@ private fun ReaderAppearanceContent(
                                 }
                             },
                         )
-                    }
-                }
-            }
-            if (onDone != null) {
-                item {
-                    Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.action_done))
                     }
                 }
             }
