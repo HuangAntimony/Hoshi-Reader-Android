@@ -667,7 +667,7 @@ and copying an asset snapshot creates independent template caches.
   at chapter boundaries); actual page callbacks are scoped to the restore epoch.
   `ReaderPageBridge` checks both the loaded and expected document tokens, including
   while chapter cues delay the next load and the old document remains attached.
-- The profile's Appearance → Display tab controls whether `ReaderScrubber`
+- The profile's Appearance → Progress tab controls whether `ReaderScrubber`
   is shown independently of the progress labels. The scrubber previews
   book-relative character targets using TOC anchor labels and the available
   page index. A TOC link to a textless chapter opener labels the following

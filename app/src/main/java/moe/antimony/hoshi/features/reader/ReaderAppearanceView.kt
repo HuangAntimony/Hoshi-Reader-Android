@@ -624,6 +624,14 @@ private fun ReaderAppearanceContent(
                             },
                         )
                     }
+                    AppearanceDivider()
+                    SwitchRow(
+                        label = stringResource(R.string.reader_appearance_show_progress_scrubber),
+                        checked = settings.showProgressScrubber,
+                        onCheckedChange = { checked ->
+                            onSettingsChange { current -> current.copy(showProgressScrubber = checked) }
+                        },
+                    )
                 }
                 AppearanceTab.Display -> appearanceControls {
                     SwitchRow(
@@ -639,14 +647,6 @@ private fun ReaderAppearanceContent(
                         checked = settings.showReaderBackButton,
                         onCheckedChange = { checked ->
                             onSettingsChange { current -> current.copy(showReaderBackButton = checked) }
-                        },
-                    )
-                    AppearanceDivider()
-                    SwitchRow(
-                        label = stringResource(R.string.reader_appearance_show_progress_scrubber),
-                        checked = settings.showProgressScrubber,
-                        onCheckedChange = { checked ->
-                            onSettingsChange { current -> current.copy(showProgressScrubber = checked) }
                         },
                     )
                     readerAppearanceStatisticsRows().forEach { row ->
