@@ -1,6 +1,7 @@
 package moe.antimony.hoshi.features.tts
 
 import android.content.Intent
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -12,6 +13,7 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +51,10 @@ import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
+internal enum class TtsSettingsTab(@param:StringRes val titleRes: Int) {
+    Voice(R.string.tts_tab_voice), Replacements(R.string.tts_tab_dictionary), Reading(R.string.settings_title),
+}
+
 @Composable
 fun TtsSheet(
     viewModel: TtsViewModel,
@@ -62,15 +68,22 @@ fun TtsSheet(
 }
 
 @Composable
-internal fun TtsPanel(viewModel: TtsViewModel, bookId: String?, onStart: (() -> Unit)?, modifier: Modifier, section: TtsSettingsSection? = null) {
+internal fun TtsPanel(viewModel: TtsViewModel, bookId: String?, onStart: (() -> Unit)?, modifier: Modifier) {
     val state by viewModel.preferencesLoadState.collectAsStateWithLifecycle()
     SettingsContent(state, modifier, viewModel::retryPreferences) { preferences ->
-        if (preferences.settings.enabled) TtsLoadedPanel(viewModel, bookId, onStart, modifier, preferences, section)
+        if (preferences.settings.enabled) TtsTabbedPanel(viewModel, bookId, onStart, modifier, preferences)
     }
 }
 
 @Composable
-private fun TtsLoadedPanel(viewModel: TtsViewModel, bookId: String?, onStart: (() -> Unit)?, modifier: Modifier, preferences: TtsPreferences, section: TtsSettingsSection?) {
+internal fun TtsTabbedPanel(
+    viewModel: TtsViewModel,
+    bookId: String?,
+    onStart: (() -> Unit)?,
+    modifier: Modifier,
+    preferences: TtsPreferences,
+    pager: PagerState = rememberPagerState { TtsSettingsTab.entries.size },
+) {
     val readingSettingsState by viewModel.readingSettingsLoadState.collectAsStateWithLifecycle()
     val readingSettings = (readingSettingsState as? SettingsLoadState.Loaded)?.value
     var colorRow by remember { mutableStateOf<SasayakiColorRow?>(null) }
@@ -82,25 +95,24 @@ private fun TtsLoadedPanel(viewModel: TtsViewModel, bookId: String?, onStart: ((
     val preview by viewModel.previewState.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val readingError by viewModel.readingError.collectAsStateWithLifecycle()
-    val tabs = TtsSettingsSection.entries
-    val pager = if (section == null) rememberPagerState { tabs.size } else null
+    val tabs = TtsSettingsTab.entries
     var editor by remember { mutableStateOf<TtsWord?>(null) }
     var customEditor by remember { mutableStateOf<TtsCustomSource?>(null) }
     var configureSource by remember { mutableStateOf<TtsOnlineSource?>(null) }
     val context = LocalContext.current
     val sample = stringResource(preferences.settings.sampleRes())
-    if (section == TtsSettingsSection.Voice || pager?.settledPage == TtsSettingsSection.Voice.ordinal) {
+    if (pager.settledPage == TtsSettingsTab.Voice.ordinal) {
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
     }
     DisposableEffect(viewModel) { onDispose { viewModel.stopPreview() } }
-    val tabContent: @Composable (TtsSettingsSection) -> Unit = { tab ->
-        if (tab == TtsSettingsSection.Replacements) {
+    val tabContent: @Composable (TtsSettingsTab) -> Unit = { tab ->
+        if (tab == TtsSettingsTab.Replacements) {
             TtsDictionaryList(
                 words = preferences.words.filter { bookId == null || it.bookId == null || it.bookId == bookId },
                 onAdd = { editor = TtsWord(UUID.randomUUID().toString(), "", "") },
                 onEdit = { editor = it }, modifier = Modifier.fillMaxSize(),
             )
-        } else if (tab == TtsSettingsSection.Reading) {
+        } else if (tab == TtsSettingsTab.Reading) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
                 SettingsContent(readingSettingsState, Modifier.fillMaxWidth().padding(20.dp), viewModel::retryReadingSettings) { settings ->
                     ReaderSheetCard(verticalPadding = 8.dp, horizontalPadding = 0.dp) {
@@ -159,15 +171,11 @@ private fun TtsLoadedPanel(viewModel: TtsViewModel, bookId: String?, onStart: ((
             )
         }
     }) {
-        if (pager != null) {
-            ReaderSheetTabPager(
-                tabs, pager, { it.titleRes },
-                Modifier.padding(start = 20.dp, end = 20.dp, top = if (onStart == null) 12.dp else 0.dp, bottom = 10.dp),
-                content = tabContent,
-            )
-        } else {
-            tabContent(requireNotNull(section))
-        }
+        ReaderSheetTabPager(
+            tabs, pager, { it.titleRes },
+            Modifier.padding(start = 20.dp, end = 20.dp, top = if (onStart == null) 12.dp else 0.dp, bottom = 10.dp),
+            content = tabContent,
+        )
     }
     customEditor?.let { source ->
         TtsCustomSourceEditor(source, preferences.settings.customSources.any { it.id == source.id },

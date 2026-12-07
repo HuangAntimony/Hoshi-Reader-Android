@@ -1,6 +1,7 @@
 package moe.antimony.hoshi.navigation
 
 import androidx.navigation3.runtime.NavKey
+import moe.antimony.hoshi.features.tts.TtsSettingsTab
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -25,13 +26,23 @@ class AppRouteBackStackTest {
         assertEquals(AppRoute.SettingsDetailRoute(SettingsDetailSection.Advanced), restored.last())
     }
 
-    @Test fun ttsSectionsRestoreAndPopBackToTtsHome() {
-        listOf(AppRoute.TtsVoiceSettingsRoute, AppRoute.TtsReplacementsSettingsRoute, AppRoute.TtsReadingSettingsRoute).forEach { route ->
+    @Test fun legacyTtsSectionsRestoreTheirTabAndReturnToAdvanced() {
+        val advanced = AppRoute.SettingsDetailRoute(SettingsDetailSection.Advanced)
+        listOf(
+            AppRoute.TtsVoiceSettingsRoute to TtsSettingsTab.Voice,
+            AppRoute.TtsReplacementsSettingsRoute to TtsSettingsTab.Replacements,
+            AppRoute.TtsReadingSettingsRoute to TtsSettingsTab.Reading,
+        ).forEach { (route, tab) ->
             val serialized = kotlinx.serialization.json.Json.encodeToString(AppRoute.serializer(), route)
-            assertEquals(route, kotlinx.serialization.json.Json.decodeFromString(AppRoute.serializer(), serialized))
-            val stack = mutableListOf<NavKey>(AppRoute.SettingsRoute, AppRoute.TtsSettingsRoute, route)
+            val restored = kotlinx.serialization.json.Json.decodeFromString(AppRoute.serializer(), serialized)
+            val stack = mutableListOf<NavKey>(AppRoute.SettingsRoute, advanced, AppRoute.TtsSettingsRoute, restored)
+            stack.collapseLegacyTtsSettings()
+            assertEquals(listOf(AppRoute.SettingsRoute, advanced, route), stack)
+            assertEquals(tab, legacyTtsSettingsTab(stack.last()))
+
+            stack.collapseLegacyTtsSettings()
             stack.popAppRoute(onReaderRouteRemoved = { error("TTS settings must not remove a reader") })
-            assertEquals(listOf(AppRoute.SettingsRoute, AppRoute.TtsSettingsRoute), stack)
+            assertEquals(listOf(AppRoute.SettingsRoute, advanced), stack)
         }
     }
 

@@ -719,6 +719,8 @@ and copying an asset snapshot creates independent template caches.
   Theme, Appearance, Sasayaki and TTS share form composables with the corresponding
   Settings routes. Each host supplies its own navigation and the existing settings owners
   apply changes. Book-specific media, matching and transport actions belong to the reader.
+  The Advanced TTS route hosts the same `TtsTabbedPanel` as the reader, with the
+  global enable switch above it. The Settings host shows the tabs once TTS is enabled.
   Sheet height controls how much content is visible. Forms use the same layout at
   every height and start with their tabs, content, or playback controls.
   Contents, Appearance, Sasayaki and TTS use `ReaderSheetTabPager` for tab taps and

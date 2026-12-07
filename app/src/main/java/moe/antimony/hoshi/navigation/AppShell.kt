@@ -106,6 +106,7 @@ fun AppShell(
     val dictionarySession = rememberDictionarySearchSession()
     val statisticsBackStack = rememberNavBackStack(AppRoute.StatisticsRoute)
     val settingsBackStack = rememberNavBackStack(AppRoute.SettingsRoute)
+    LaunchedEffect(settingsBackStack) { settingsBackStack.collapseLegacyTtsSettings() }
     val bookRepository = appContainer.bookRepository
     val epubBookParser = appContainer.epubBookParser
     val readerRouteStateHolder = remember(bookRepository, epubBookParser) {
@@ -372,15 +373,12 @@ fun AppShell(
                     onDuplicated = ::returnFromDuplicatedAnkiFormat,
                     modifier = Modifier.fillMaxSize(),
                 )
-                AppRoute.TtsSettingsRoute -> moe.antimony.hoshi.features.tts.TtsSettingsView(onClose = ::popRoute,
-                    onOpenSection = { section -> settingsBackStack.add(when (section) {
-                        moe.antimony.hoshi.features.tts.TtsSettingsSection.Voice -> AppRoute.TtsVoiceSettingsRoute
-                        moe.antimony.hoshi.features.tts.TtsSettingsSection.Replacements -> AppRoute.TtsReplacementsSettingsRoute
-                        moe.antimony.hoshi.features.tts.TtsSettingsSection.Reading -> AppRoute.TtsReadingSettingsRoute
-                    }) })
-                AppRoute.TtsVoiceSettingsRoute -> moe.antimony.hoshi.features.tts.TtsSettingsSectionView(moe.antimony.hoshi.features.tts.TtsSettingsSection.Voice, ::popRoute)
-                AppRoute.TtsReplacementsSettingsRoute -> moe.antimony.hoshi.features.tts.TtsSettingsSectionView(moe.antimony.hoshi.features.tts.TtsSettingsSection.Replacements, ::popRoute)
-                AppRoute.TtsReadingSettingsRoute -> moe.antimony.hoshi.features.tts.TtsSettingsSectionView(moe.antimony.hoshi.features.tts.TtsSettingsSection.Reading, ::popRoute)
+                AppRoute.TtsSettingsRoute -> moe.antimony.hoshi.features.tts.TtsSettingsView(onClose = ::popRoute)
+                AppRoute.TtsVoiceSettingsRoute, AppRoute.TtsReplacementsSettingsRoute, AppRoute.TtsReadingSettingsRoute ->
+                    moe.antimony.hoshi.features.tts.TtsSettingsView(
+                        onClose = ::popRoute,
+                        initialTab = requireNotNull(legacyTtsSettingsTab(route)),
+                    )
                 AppRoute.AnkiConnectRoute -> AnkiConnectView(onClose = ::popRoute)
                 AppRoute.AnkiQueueRoute -> AnkiQueueView(onClose = ::popRoute)
                 AppRoute.AnkiAdvancedRoute -> AnkiAdvancedView(

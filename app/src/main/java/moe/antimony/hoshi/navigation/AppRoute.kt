@@ -58,6 +58,7 @@ sealed interface AppRoute : NavKey {
     @Serializable
     data object TtsSettingsRoute : AppRoute
 
+    // Retained to decode saved settings back stacks from before TTS used tabs.
     @Serializable
     data object TtsVoiceSettingsRoute : AppRoute
 

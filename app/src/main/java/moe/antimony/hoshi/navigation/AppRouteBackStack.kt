@@ -1,6 +1,21 @@
 package moe.antimony.hoshi.navigation
 
 import androidx.navigation3.runtime.NavKey
+import moe.antimony.hoshi.features.tts.TtsSettingsTab
+
+internal fun legacyTtsSettingsTab(route: NavKey?): TtsSettingsTab? = when (route) {
+    AppRoute.TtsVoiceSettingsRoute -> TtsSettingsTab.Voice
+    AppRoute.TtsReplacementsSettingsRoute -> TtsSettingsTab.Replacements
+    AppRoute.TtsReadingSettingsRoute -> TtsSettingsTab.Reading
+    else -> null
+}
+
+internal fun MutableList<NavKey>.collapseLegacyTtsSettings() {
+    // Use the restored child to select its tab and return directly to Advanced on Back.
+    if (legacyTtsSettingsTab(lastOrNull()) != null && getOrNull(lastIndex - 1) == AppRoute.TtsSettingsRoute) {
+        removeAt(lastIndex - 1)
+    }
+}
 
 internal fun MutableList<NavKey>.popAppRoute(
     onReaderRouteRemoved: () -> Unit = {},
