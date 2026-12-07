@@ -4,6 +4,7 @@ import moe.antimony.hoshi.epub.BookInfo
 import moe.antimony.hoshi.epub.EpubBook
 import moe.antimony.hoshi.epub.EpubChapter
 import moe.antimony.hoshi.epub.EpubTocItem
+import moe.antimony.hoshi.epub.buildBookInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -49,6 +50,36 @@ class ReaderScrubberTest {
         )?.progress)
         assertEquals("First", scrubber.previewAt(39, pages, display, ReaderPageCounts(pageIndex))?.title)
         assertEquals("Second", scrubber.previewAt(100, pages, display, ReaderPageCounts(pageIndex))?.title)
+    }
+
+    @Test
+    fun imageOnlyChapterOpenersNameTheFollowingTextUntilTheNextTocBoundary() {
+        val divider = """<body><div id="heading"><svg><image href="title.jpg"/></svg></div></body>"""
+        val chapters = listOf(
+            "contents" to "目次",
+            "first-title" to divider,
+            "first-body" to "ABCDE",
+            "second-title" to divider,
+            "second-body" to """<body>XY<span id="part">Z</span></body>""",
+        ).map { (id, html) -> EpubChapter(id, "$id.xhtml", "application/xhtml+xml", html) }
+        val toc = listOf(
+            EpubTocItem("目次", "contents.xhtml"),
+            EpubTocItem("First", "first-title.xhtml#heading"),
+            EpubTocItem("Second", "second-title.xhtml#heading", listOf(EpubTocItem("Part", "second-body.xhtml#part"))),
+        )
+        val scrubber = ReaderScrubIndex(EpubBook("Fixture", chapters = chapters, toc = toc,
+            bookInfo = buildBookInfo(chapters, toc)))
+        fun titleAt(character: Int) = scrubber.previewAt(
+            character, ReaderSettings(), ReaderProgressDisplay.characters(), ReaderPageCounts(),
+        )?.title
+
+        assertEquals("目次", titleAt(1))
+        assertEquals("First", titleAt(2))
+        assertEquals("First", titleAt(6))
+        assertEquals("Second", titleAt(7))
+        assertEquals("Second", titleAt(8))
+        assertEquals("Part", titleAt(9))
+        assertEquals(ReaderChapterPosition(4, 0.0), scrubber.positionAt(7))
     }
 
     @Test

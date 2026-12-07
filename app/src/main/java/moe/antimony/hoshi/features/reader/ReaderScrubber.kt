@@ -60,24 +60,29 @@ internal data class ReaderScrubPreview(
 
 internal class ReaderScrubIndex(private val book: EpubBook) {
     val totalCharacters get() = book.bookInfo.characterCount
-    private val chapterTitles = TreeMap<Int, String>()
+    private data class ChapterTitle(val spineIndex: Int, val label: String)
+
+    private val chapterTitles = TreeMap<Int, ChapterTitle>()
 
     init {
         fun visit(item: EpubTocItem) {
-            val start = item.href?.let(::textAnchor)
-            if (start != null && start in 0 until totalCharacters && chapterTitles[start].isNullOrBlank()) {
-                chapterTitles[start] = item.label
-            }
+            if (item.href != null && item.label.isNotBlank()) indexTitle(item.href, item.label)
             item.children.forEach(::visit)
         }
         book.toc.forEach(::visit)
     }
 
-    private fun textAnchor(href: String): Int? {
-        val chapterIndex = book.tocHrefIndex.chapterIndex(href) ?: return null
-        val info = book.bookInfo.chapterInfo[book.chapters[chapterIndex].href] ?: return null
-        // The next text spine owns the character at this spine's exclusive end.
-        return book.tocCharacterStart(href)?.takeIf { it < info.currentTotal + info.chapterCount }
+    private fun indexTitle(href: String, label: String) {
+        val spine = book.tocHrefIndex.chapterIndex(href) ?: return
+        val info = book.bookInfo.chapterInfo[book.chapters[spine].href] ?: return
+        val fragment = href.substringAfter('#', "").ifBlank { null }
+        val start = book.tocCharacterStart(spine, fragment) ?: return
+        if (start >= totalCharacters) return
+        // An end anchor in a text file belongs to the preceding text. A zero-text title page
+        // introduces the following text at this same offset.
+        if (info.chapterCount > 0 && start == info.currentTotal + info.chapterCount) return
+        val existing = chapterTitles[start]
+        if (existing == null || spine > existing.spineIndex) chapterTitles[start] = ChapterTitle(spine, label)
     }
 
     fun positionAt(character: Int): ReaderChapterPosition = book.chapterPositionForCharacter(character)
@@ -94,7 +99,7 @@ internal class ReaderScrubIndex(private val book: EpubBook) {
             index.pageAt(character, position.index, preferSpineStart = position.progress == 0.0) to index.totalPages
         }
         return ReaderScrubPreview(
-            title = chapterTitles.floorEntry(character)?.value.orEmpty(),
+            title = chapterTitles.floorEntry(character)?.value?.label.orEmpty(),
             progress = readerProgressLine(character, totalCharacters, settings, progressDisplay, pages,
                 pageCountsFailed = pageCounts.failed, full = true),
         )

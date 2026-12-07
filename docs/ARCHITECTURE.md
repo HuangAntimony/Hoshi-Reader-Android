@@ -668,8 +668,9 @@ and copying an asset snapshot creates independent template caches.
   `ReaderPageBridge` checks both the loaded and expected document tokens, including
   while chapter cues delay the next load and the old document remains attached.
 - The bottom chrome's `ReaderScrubber` previews book-relative character targets
-  using the TOC anchor labels and the available page index. The gesture owns its
-  unpublished target until release. `ReaderWebView` validates the origin and restore
+  using the TOC anchor labels and the available page index. A TOC link to a
+  textless chapter opener labels the following text until the next TOC boundary.
+  The gesture owns its unpublished target until release. `ReaderWebView` validates the origin and restore
   epoch, then routes the changed target through the same history and bookmark path
   as Go To. Accepted manual movement clears the forward branch of jump history.
   `ContinuousScrollTouchListener` latches a pan across movement samples until the
