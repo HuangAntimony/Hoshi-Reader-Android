@@ -21,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -110,7 +111,14 @@ class ReaderScrubberChromeTest {
         val bounds = progress.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val scrubber = composeRule.onNodeWithTag("reader-menu-scrubber")
         val scrubberBounds = scrubber.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val menuLabel = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.reader_menu)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val menuLabel = context.getString(R.string.reader_menu)
+        val expectedBottom = composeRule.onRoot().fetchSemanticsNode().boundsInRoot.bottom -
+            with(composeRule.density) { (settings.bottomSafeAreaDp.dp + 16.dp).toPx() }
+        for (description in listOf(context.getString(R.string.action_back), menuLabel)) {
+            val fab = composeRule.onNodeWithContentDescription(description).assertIsDisplayed().fetchSemanticsNode()
+            assertEquals(expectedBottom, fab.boundsInRoot.bottom, 1f)
+        }
         composeRule.onNodeWithContentDescription(menuLabel).performClick()
         composeRule.runOnIdle { assertTrue(menu.value) }
         composeRule.onAllNodesWithText(state.progressText(settings, display)).assertCountEquals(1)
@@ -288,7 +296,7 @@ class ReaderScrubberChromeTest {
         val body = composeRule.onNodeWithTag("reader-text").fetchSemanticsNode().boundsInRoot
         composeRule.runOnIdle { focus.value = true }
         val focused = label.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        assertEquals(normal.height, focused.height, 1f)
+        assertTrue("Ordinary progress should use larger type than the focus label", normal.height > focused.height)
         assertTrue("Top progress bounds of $focused should fit above reader text at ${body.top}",
             focused.width > 0 && focused.bottom <= body.top)
         assertEquals(body, composeRule.onNodeWithTag("reader-text").fetchSemanticsNode().boundsInRoot)

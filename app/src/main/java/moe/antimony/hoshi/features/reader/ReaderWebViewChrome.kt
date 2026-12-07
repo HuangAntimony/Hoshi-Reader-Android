@@ -168,7 +168,7 @@ internal fun ReaderTopInfo(
                         Text(
                             text = progress,
                             color = Color(colors.infoText),
-                            style = MaterialTheme.typography.labelMedium,
+                            style = readerChromeInfoStyle(),
                             maxLines = if (settings.alwaysShowProgress) 1 else Int.MAX_VALUE,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -397,10 +397,15 @@ private fun readerTopTitleStyle(): TextStyle = MaterialTheme.typography.titleMed
 )
 
 @Composable
+private fun readerChromeInfoStyle(): TextStyle = MaterialTheme.typography.labelLarge.copy(
+    lineHeight = 18.sp, letterSpacing = 0.sp,
+)
+
+@Composable
 internal fun readerTopChromeInfoHeight(showTitle: Boolean, showProgress: Boolean): Dp {
     if (!showTitle && !showProgress) return 0.dp
     val titleLineHeight = readerTopTitleStyle().lineHeight
-    val progressLineHeight = MaterialTheme.typography.labelMedium.lineHeight
+    val progressLineHeight = readerChromeInfoStyle().lineHeight
     return with(LocalDensity.current) {
         val titleHeight = if (showTitle) titleLineHeight.toDp() else 0.dp
         val progressHeight = if (showProgress) progressLineHeight.toDp() else 0.dp
@@ -436,7 +441,7 @@ internal fun readerBottomChromeControlsHeight(
 
 @Composable
 private fun readerBottomChromeInfoHeight(layout: ReaderChromeLayout): Dp {
-    val lineHeight = MaterialTheme.typography.labelMedium.lineHeight
+    val lineHeight = readerChromeInfoStyle().lineHeight
     return with(LocalDensity.current) { lineHeight.toDp() * layout.bottomCenterLineCount }
 }
 
@@ -583,12 +588,13 @@ private fun ReaderBottomInfoText(
     colors: ReaderChromeColors,
     modifier: Modifier = Modifier,
 ) {
+    val style = readerChromeInfoStyle()
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         if (layout.showStatisticsInBottomBar) {
             Text(
                 text = state.statisticsText(settings, progressDisplay),
                 color = Color(colors.infoText),
-                style = MaterialTheme.typography.labelMedium,
+                style = style,
                 maxLines = 1,
             )
         }
@@ -596,7 +602,7 @@ private fun ReaderBottomInfoText(
             Text(
                 text = state.progressText(settings, progressDisplay),
                 color = Color(colors.infoText),
-                style = MaterialTheme.typography.labelMedium,
+                style = style,
                 maxLines = 2,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,

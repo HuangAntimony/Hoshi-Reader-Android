@@ -328,7 +328,7 @@ fun readerBottomChromeMetrics(
         primaryIconSizeDp = 28,
         secondaryIconSizeDp = 28,
         horizontalPaddingDp = 22,
-        bottomPaddingDp = 2,
+        bottomPaddingDp = 16,
         bottomSafeAreaDp = bottomSafeAreaDp.coerceReaderBottomSafeAreaDp(),
         menuButtonGapDp = ReaderMenuButtonGapDp,
         trailingButtonSpacingDp = 8,
