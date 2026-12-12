@@ -7,7 +7,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -37,8 +36,9 @@ import moe.antimony.hoshi.features.settings.StaticSettingsDetailScaffold
 import moe.antimony.hoshi.ui.ErrorDetailsText
 import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.UiText
+import moe.antimony.hoshi.ui.HoshiLoadingIndicator
+import moe.antimony.hoshi.ui.HoshiLinearProgressIndicator
 import moe.antimony.hoshi.ui.asString
-import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 
 @Composable
 internal fun SyncQueueView(onClose: () -> Unit, modifier: Modifier = Modifier) {
@@ -153,13 +153,7 @@ internal fun SyncQueueContent(state: GoogleDriveSyncState, onError: (UiText) -> 
 
 @Composable
 internal fun SyncBusyIndicator() {
-    val modifier = Modifier.size(18.dp)
-    val color = MaterialTheme.colorScheme.onSurfaceVariant
-    if (LocalHoshiEInkMode.current) {
-        Icon(Icons.Rounded.HourglassTop, contentDescription = null, modifier = modifier, tint = color)
-    } else {
-        CircularProgressIndicator(modifier, color = color, strokeWidth = 2.dp)
-    }
+    HoshiLoadingIndicator(Modifier.size(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
@@ -173,9 +167,10 @@ internal fun SyncTransferSummaryView(
         Text(stringResource(label, transferRate(summary?.bytesPerSecond ?: 0.0)), style = MaterialTheme.typography.bodyMedium)
         if (summary != null) {
             val color = MaterialTheme.colorScheme.onSurfaceVariant
-            summary.fraction?.let { fraction ->
-                LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
-            }
+            HoshiLinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth(),
+                progress = summary.fraction?.let { fraction -> { fraction } },
+            )
             val done = transferSize(summary.doneBytes)
             val amount = summary.totalBytes?.let {
                 stringResource(R.string.sync_transfer_amount, done, transferSize(it))
@@ -234,8 +229,9 @@ private fun SyncQueueRow(item: SyncQueueItem, active: SyncFileTransfer?, syncing
 @Composable
 private fun SyncFileProgress(transfer: SyncFileTransfer, interrupted: Boolean) {
     val colors = MaterialTheme.colorScheme
-    LinearProgressIndicator(
-        progress = { transfer.fraction ?: 0f },
+    HoshiLinearProgressIndicator(
+        progress = transfer.fraction?.let { fraction -> { fraction } },
+        active = !interrupted,
         modifier = Modifier.fillMaxWidth(),
         color = if (interrupted) colors.onSurfaceVariant else colors.primary,
     )

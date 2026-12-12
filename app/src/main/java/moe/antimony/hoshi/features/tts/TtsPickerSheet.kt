@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.reader.ReaderBottomPanel
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
+import moe.antimony.hoshi.ui.HoshiLinearProgressIndicator
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 
 internal enum class TtsSourceGroup(val labelRes: Int) {
@@ -162,5 +163,5 @@ private fun TtsVoiceRow(title: String, subtitle: String?, selected: Boolean, onC
 internal fun TtsCatalogLoading(modifier: Modifier = Modifier) {
     if (LocalHoshiEInkMode.current) Text(stringResource(R.string.tts_loading_voices), modifier,
         style = MaterialTheme.typography.bodySmall, color = hoshiSurfaces.muted)
-    else LinearProgressIndicator(modifier)
+    else HoshiLinearProgressIndicator(modifier)
 }

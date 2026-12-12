@@ -55,6 +55,7 @@ internal data class BookshelfUiState(
     val hasLoadedBooks: Boolean = false,
     val isLoading: Boolean = false,
     val blockingProgressMessage: UiText? = null,
+    val migrationProgressMessage: UiText? = null,
     val statusMessage: UiText? = null,
     val errorMessage: UiText? = null,
     val openReaderBookId: String? = null,
@@ -118,11 +119,29 @@ internal fun BookshelfUiState.withShelfEdit(edit: SavedShelfEdit): BookshelfUiSt
     )
 }
 
+/** Only imports may add entries. A reused ID or directory requires a fresh storage snapshot. */
 internal fun BookshelfUiState.withEditedBooks(
     snapshots: Map<String, BookshelfBookSnapshot>,
     membershipChanged: Boolean,
-): BookshelfUiState {
-    val entries = bookEntries.map { snapshots[it.metadata.id]?.entry ?: it }.sortedBooks(sortOption, sortReversed)
+    importing: Boolean,
+): BookshelfUiState? {
+    val additions = snapshots.toMutableMap()
+    val incomingRoots = if (importing) snapshots.values.mapTo(mutableSetOf()) { it.entry.root } else emptySet()
+    if (importing && incomingRoots.size != snapshots.size) return null
+    val merged = ArrayList<BookEntry>(bookEntries.size + snapshots.size)
+    for (book in bookEntries) {
+        val replacement = additions.remove(book.metadata.id)?.entry
+        if (replacement != null) {
+            if (replacement.root != book.root) return null
+            merged.add(replacement)
+        } else {
+            if (book.root in incomingRoots) return null
+            merged.add(book)
+        }
+    }
+    if (!importing && additions.isNotEmpty()) return null
+    additions.values.mapTo(merged) { it.entry }
+    val entries = merged.sortedBooks(sortOption, sortReversed)
     val reading = bookReadingStateById + snapshots.mapValues { it.value.readingState }
     val progress = bookProgressById + snapshots.mapValues { it.value.readingState.progress }
     val updatedShelves = if (!membershipChanged) shelves else shelves.map { shelf ->
@@ -130,7 +149,9 @@ internal fun BookshelfUiState.withEditedBooks(
         val ids = shelf.bookIds.filterNot { it in snapshots } + added.map { it.entry.metadata.id }
         if (ids == shelf.bookIds) shelf else shelf.copy(bookIds = ids)
     }
-    val updatedCatalog = if (snapshots.size == 1) {
+    val updatedCatalog = if (additions.isNotEmpty()) {
+        resolveBookSeries(entries, seriesLibrary, seriesCatalog)
+    } else if (snapshots.size == 1) {
         val (id, snapshot) = snapshots.entries.single()
         updatedSeriesCatalog(id, snapshot.entry, entries)
     } else {

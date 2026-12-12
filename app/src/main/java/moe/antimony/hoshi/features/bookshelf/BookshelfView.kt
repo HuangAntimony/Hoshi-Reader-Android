@@ -88,12 +88,10 @@ import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
 import moe.antimony.hoshi.ui.HoshiButton as Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
@@ -115,8 +113,11 @@ import moe.antimony.hoshi.ui.HoshiSearchButton
 import moe.antimony.hoshi.ui.HoshiSearchField
 import moe.antimony.hoshi.ui.hoshiContentKeyboardOptions
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.runtime.State
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.onEach
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
@@ -124,6 +125,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -185,11 +187,31 @@ import moe.antimony.hoshi.ui.hoshiSingleLineTextFieldLineLimits
 import moe.antimony.hoshi.ui.replaceTextAndSelectStart
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.features.settings.SettingsGroup
+import moe.antimony.hoshi.ui.HoshiPageLoading
+import moe.antimony.hoshi.ui.HoshiLinearProgressIndicator
 import moe.antimony.hoshi.features.settings.SettingsNavigationRow
+
+@Composable
+internal fun BookshelfViewModel.collectBookshelfState(
+    onOpenReader: (String, Boolean) -> Unit,
+): State<BookshelfUiState> {
+    val openReader by rememberUpdatedState(onOpenReader)
+    val initialState = remember(this, calculation = uiState::value)
+    // Navigate in the same update as the last-access sort, before a frame of reordered covers.
+    return remember(this) {
+        uiState.onEach { state ->
+            state.openReaderBookId?.let { bookId ->
+                openReader(bookId, state.openReaderSkipSync)
+                consumeOpenReaderEvent()
+            }
+        }
+    }.collectAsStateWithLifecycle(initialValue = initialState)
+}
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun BookshelfView(
+    homeRequests: Flow<Unit>,
     pendingImportUri: Uri? = null,
     onPendingImportConsumed: () -> Unit = {},
     onOpenReader: (String, Boolean) -> Unit,
@@ -210,7 +232,7 @@ fun BookshelfView(
         initialValue = moe.antimony.hoshi.features.sasayaki.SasayakiSettings(),
     )
     val booksViewModel: BookshelfViewModel = hiltViewModel()
-    val uiState by booksViewModel.uiState.collectAsStateWithLifecycle()
+    val uiState by booksViewModel.collectBookshelfState(onOpenReader)
     val profileState by appContainer.profileRepository.state.collectAsStateWithLifecycle()
     val contentLanguageProfile = profileState.effectiveContentLanguageProfile
     var contextMenuTarget by remember { mutableStateOf<BookContextMenuTarget?>(null) }
@@ -303,12 +325,6 @@ fun BookshelfView(
         booksViewModel.importBook(uri)
     }
 
-    LaunchedEffect(uiState.openReaderBookId) {
-        val bookId = uiState.openReaderBookId ?: return@LaunchedEffect
-        onOpenReader(bookId, uiState.openReaderSkipSync)
-        booksViewModel.consumeOpenReaderEvent()
-    }
-
     val shelfMoveSuccess = uiState.shelfCreationMoveStatus as? ShelfCreationMoveStatus.Succeeded
     val shelfMoveSuccessMessage = shelfMoveSuccess?.let { success ->
         pluralStringResource(
@@ -329,6 +345,7 @@ fun BookshelfView(
     }
 
     BooksTab(
+        homeRequests = homeRequests,
         modifier = modifier,
         snackbarHostState = snackbarHostState,
         layoutSpec = layoutSpec,
@@ -885,6 +902,7 @@ private fun LazyGridScope.googleDriveSection(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun BooksTab(
+    homeRequests: Flow<Unit>,
     layoutSpec: MainShellLayoutSpec,
     state: BookshelfUiState,
     onViewSettingsChange: ((BookshelfSettings) -> BookshelfSettings) -> Unit,
@@ -972,7 +990,7 @@ internal fun BooksTab(
     var renameSeriesKey by rememberSaveable { mutableStateOf<String?>(null) }
     var resetOrderShelf by remember(openSectionKey) { mutableStateOf<BookShelf?>(null) }
     val emptyLibrary = state.bookEntries.isEmpty() && state.remoteBookEntries.isEmpty() && home.shelves.isEmpty()
-    val fileTaskBlocked = state.blockingProgressMessage != null || state.isMarkingBooks
+    val fileTaskBlocked = state.blockingProgressMessage != null || state.migrationProgressMessage != null || state.isMarkingBooks
     val homeGridState = rememberLazyGridState()
     val searchGridState = rememberLazyGridState()
 
@@ -991,6 +1009,18 @@ internal fun BooksTab(
         query.clearText()
     }
 
+    // A tab re-tap leaves the entire drill-down, including a search behind a shelf.
+    // Back still unwinds one level and restores the previous search.
+    LaunchedEffect(homeRequests) {
+        homeRequests.collect {
+            if (openSectionKey != null || searchActive) {
+                openSectionKey = null
+                expandedMenu = null
+                if (searchActive) closeSearch()
+            }
+        }
+    }
+
     fun openShelf(key: String) {
         focusManager.clearFocus()
         if (searchActive) keyboard?.hide()
@@ -1006,9 +1036,9 @@ internal fun BooksTab(
             openedSectionHadBooks = true
         }
     }
-    BackHandler(enabled = searchVisible || state.isSelecting || openedSection != null || expandedMenu != null) {
+    BackHandler(enabled = fileTaskBlocked || searchVisible || state.isSelecting || openedSection != null || expandedMenu != null) {
         when {
-            state.isMarkingBooks -> Unit
+            fileTaskBlocked -> Unit
             expandedMenu != null -> expandedMenu = null
             searchVisible -> closeSearch()
             openedSection != null -> openSectionKey = null
@@ -1055,8 +1085,8 @@ internal fun BooksTab(
                 val searchKeyboardVisible = searchVisible && WindowInsets.isImeVisible
                 val contentWidthDp = layoutSpec.constrainedContentWidthDp(maxWidth.value.toInt())
                 when {
-                    state.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
+                    !state.hasLoadedBooks && state.isLoading && !fileTaskBlocked -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        HoshiPageLoading()
                     }
                     !state.hasLoadedBooks -> Unit
                     emptyLibrary && !searching -> EmptyBooksView(
@@ -1487,7 +1517,7 @@ internal fun BooksTab(
                         }
                     }
                 }
-                if (!state.isSelecting && !fileTaskBlocked && !dragging) {
+                if (!state.isSelecting && !dragging) {
                     BookshelfHomeControls(
                         expandedMenu = expandedMenu,
                         onMenuChange = { expandedMenu = it },
@@ -1502,7 +1532,7 @@ internal fun BooksTab(
                         onCreateShelf = onCreateShelf.takeIf { openedSection == null },
                     )
                 }
-                if (state.isSelecting && !fileTaskBlocked) {
+                if (state.isSelecting) {
                     BookshelfSelectionControls(
                         state = state,
                         canMoveTo = { name -> state.selectedBookIds.any { shelfNamesByBook[it] != name } },
@@ -1518,9 +1548,10 @@ internal fun BooksTab(
                     start = 16.dp, end = 16.dp, bottom = if (searchKeyboardVisible) 16.dp else 96.dp,
                 ))
                 val progressMessage = state.blockingProgressMessage?.asString()
+                    ?: state.migrationProgressMessage?.asString()
                     ?: if (state.isMarkingBooks) stringResource(R.string.bookshelf_marking_books) else null
                 progressMessage?.let { message ->
-                    HoshiBlockingProgressOverlay(message = message)
+                    HoshiBlockingProgressOverlay(message = message, delayFeedback = true)
                 }
             }
         }
@@ -1556,7 +1587,7 @@ internal fun BooksTab(
                             focus.requestFocus()
                             keyboard?.show()
                         }
-                    } else if (showSearchEntry && (state.isLoading || !state.hasLoadedBooks || emptyLibrary)) {
+                    } else if (showSearchEntry && (!state.hasLoadedBooks || emptyLibrary)) {
                         Box(Modifier.fillMaxWidth()) {
                             HoshiSearchButton(
                                 placeholder = stringResource(R.string.bookshelf_home_search),
@@ -1849,7 +1880,7 @@ private fun BookGridCell(
                 )
             }
             downloadProgress?.let { value ->
-                LinearProgressIndicator(progress = { value.toFloat() }, modifier = Modifier.fillMaxWidth())
+                HoshiLinearProgressIndicator(progress = { value.toFloat() }, modifier = Modifier.fillMaxWidth())
             }
         },
     )
@@ -1896,7 +1927,7 @@ private fun RemoteBookGridCell(
             )
             downloadProgress?.let { value ->
                 Spacer(Modifier.height(4.dp))
-                LinearProgressIndicator(
+                HoshiLinearProgressIndicator(
                     progress = { value.coerceIn(0.0, 1.0).toFloat() },
                     modifier = Modifier.fillMaxWidth(),
                 )

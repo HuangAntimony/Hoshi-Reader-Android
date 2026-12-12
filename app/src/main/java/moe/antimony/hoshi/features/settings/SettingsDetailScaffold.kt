@@ -39,9 +39,11 @@ import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.ErrorDetailsText
 import moe.antimony.hoshi.ui.asString
+import moe.antimony.hoshi.ui.HoshiPageLoading
+import moe.antimony.hoshi.ui.LoadingIndicatorDelayMillis
+import androidx.compose.runtime.remember
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
-internal const val SettingsLoadingDelayMillis = 200
 internal val LocalSettingsPageTransition = compositionLocalOf<Transition<EnterExitState>?> { null }
 
 /** Only confirmed persisted settings reach the controls inside [content]. */
@@ -59,13 +61,18 @@ fun <T> SettingsDetailScaffold(
     titleMaxLines: Int = Int.MAX_VALUE,
     content: @Composable (PaddingValues, T) -> Unit,
 ) {
+    // The entering scene already waits with the previous page visible.
+    val transition = LocalSettingsPageTransition.current
+    val alreadyWaited = state is SettingsLoadState.Loading && remember {
+        transition?.currentState == EnterExitState.PreEnter
+    }
     StaticSettingsDetailScaffold(
         title, onClose, modifier, containerColor, contentColor, actions,
         loading = state is SettingsLoadState.Loading,
         backEnabled = backEnabled,
         titleMaxLines = titleMaxLines,
     ) { padding ->
-        SettingsContent(state, Modifier.fillMaxSize().padding(padding), onRetry) { settings ->
+        SettingsContent(state, Modifier.fillMaxSize().padding(padding), onRetry, alreadyWaited = alreadyWaited) { settings ->
             content(padding, settings)
         }
     }
@@ -77,12 +84,13 @@ internal fun <T> SettingsContent(
     state: SettingsLoadState<T>,
     modifier: Modifier = Modifier,
     onRetry: (() -> Unit)? = null,
+    alreadyWaited: Boolean = false,
     content: @Composable (T) -> Unit,
 ) {
     when (state) {
         is SettingsLoadState.Loaded -> content(state.value)
         SettingsLoadState.Loading -> Box(modifier, contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.loading))
+            HoshiPageLoading(alreadyWaited)
         }
         is SettingsLoadState.Failed -> Box(modifier, contentAlignment = Alignment.Center) {
             Column(
@@ -119,7 +127,7 @@ fun StaticSettingsDetailScaffold(
         // This child exists only while waiting. Removing it releases the outgoing scene
         // as soon as the body (or an error) can be drawn, without a fade or a blank frame.
         val showLoading by transition.animateInt(
-            transitionSpec = { snap(delayMillis = SettingsLoadingDelayMillis) },
+            transitionSpec = { snap(delayMillis = LoadingIndicatorDelayMillis) },
             label = "Settings loading page",
         ) { if (it == EnterExitState.Visible) 1 else 0 }
         if (showLoading == 0) {

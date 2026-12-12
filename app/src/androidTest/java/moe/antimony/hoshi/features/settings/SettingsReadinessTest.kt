@@ -4,6 +4,7 @@ import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -11,17 +12,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStore
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
@@ -36,6 +44,9 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.ui.LoadingIndicatorDelayMillis
+import moe.antimony.hoshi.features.bookshelf.MainShellLayoutSpec
+import moe.antimony.hoshi.features.bookshelf.SettingsTab
 import moe.antimony.hoshi.features.dictionary.DictionarySettingsNavigation
 import moe.antimony.hoshi.features.reader.HttpReaderFontRemoteDataSource
 import moe.antimony.hoshi.features.reader.ReaderAppearanceScreen
@@ -47,7 +58,8 @@ import moe.antimony.hoshi.features.reader.ReaderSettings
 import moe.antimony.hoshi.features.sasayaki.SasayakiSettings
 import moe.antimony.hoshi.navigation.AppRoute
 import moe.antimony.hoshi.navigation.SettingsDetailSection
-import moe.antimony.hoshi.navigation.SettingsNavDisplay
+import moe.antimony.hoshi.navigation.RetainedRootNavDisplay
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -60,17 +72,51 @@ class SettingsReadinessTest {
     @get:Rule val compose = createComposeRule()
     @get:Rule val temporary = TemporaryFolder()
 
+    @Test fun backRestoresScrolledMenuOnTheFirstFrame() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val open = mutableStateOf(false)
+        val menu = NavEntry<NavKey>(AppRoute.SettingsRoute) {
+            SettingsTab(onDestination = { open.value = true }, layoutSpec = MainShellLayoutSpec.forWidthDp(360))
+        }
+        val detail = NavEntry<NavKey>(AppRoute.SettingsDetailRoute(SettingsDetailSection.About)) {
+            StaticSettingsDetailScaffold("Detail", { open.value = false }) {}
+        }
+        lateinit var back: () -> Unit
+        compose.setContent {
+            val dispatcher = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
+            back = dispatcher::onBackPressed
+            MaterialTheme {
+                Box(Modifier.requiredSize(360.dp, 380.dp)) {
+                    RetainedRootNavDisplay(true, if (open.value) listOf(menu, detail) else listOf(menu)) { open.value = false }
+                }
+            }
+        }
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(1)
+        val about = compose.onNodeWithText(context.getString(R.string.settings_about))
+        val before = about.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        about.performClick()
+        compose.onNodeWithText("Detail").assertIsDisplayed()
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.runOnUiThread { back() }
+            compose.mainClock.advanceTimeByFrame()
+            assertEquals(before, about.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
     @Test fun quickLoadKeepsMenuUntilControlsAreReady() = checkPageChange(nested = false, slow = false)
 
     @Test fun dictionaryStackKeepsMenuUntilControlsAreReady() = checkPageChange(nested = true, slow = false)
 
-    @Test fun slowLoadReplacesMenuWithTitleAndMessageTogether() = checkPageChange(nested = false, slow = true)
+    @Test fun slowLoadReplacesMenuWithTitleAndIndicatorTogether() = checkPageChange(nested = false, slow = true)
 
     @Test fun backWhileLoadingCancelsPendingDictionaryPage() =
         checkPageChange(nested = true, slow = false, cancel = true)
 
     private fun checkPageChange(nested: Boolean, slow: Boolean, cancel: Boolean = false) {
-        val loading = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.loading)
+        val loading = compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate))
         val state = mutableStateOf<SettingsLoadState<String>>(SettingsLoadState.Loading)
         val open = mutableStateOf(false)
         lateinit var back: () -> Unit
@@ -94,38 +140,38 @@ class SettingsReadinessTest {
                         else body()
                     }
                 }
-                SettingsNavDisplay(if (open.value) listOf(menu, detail) else listOf(menu)) { open.value = false }
+                RetainedRootNavDisplay(true, if (open.value) listOf(menu, detail) else listOf(menu)) { open.value = false }
             }
         }
         val original = compose.onRoot().captureToImage().asAndroidBitmap()
         compose.mainClock.autoAdvance = false
         try {
             compose.runOnUiThread { open.value = true }
-            compose.mainClock.advanceTimeBy(SettingsLoadingDelayMillis / 2L)
+            compose.mainClock.advanceTimeBy(LoadingIndicatorDelayMillis / 2L)
             compose.onNodeWithText("Fixture").assertDoesNotExist()
-            compose.onNodeWithText(loading).assertDoesNotExist()
+            loading.assertDoesNotExist()
             assertTrue("Menu disappeared before content arrived", original.sameAs(compose.onRoot().captureToImage().asAndroidBitmap()))
             if (cancel) {
                 compose.runOnUiThread { back() }
                 compose.mainClock.advanceTimeByFrame()
                 compose.runOnUiThread { state.value = SettingsLoadState.Loaded("Ready") }
-                compose.mainClock.advanceTimeBy(SettingsLoadingDelayMillis * 2L)
+                compose.mainClock.advanceTimeBy(LoadingIndicatorDelayMillis * 2L)
                 compose.onNodeWithText("Ready").assertDoesNotExist()
                 compose.onNodeWithText("Menu").assertExists()
                 return
             }
             if (slow) {
-                compose.mainClock.advanceTimeBy(SettingsLoadingDelayMillis.toLong())
+                compose.mainClock.advanceTimeBy(LoadingIndicatorDelayMillis.toLong())
                 compose.onNodeWithText("Fixture").assertExists()
-                compose.onNodeWithText(loading).assertExists()
+                loading.assertExists()
             }
             compose.runOnUiThread { state.value = SettingsLoadState.Loaded("Ready") }
             compose.mainClock.advanceTimeByFrame()
             compose.onNodeWithText("Fixture").assertExists()
             compose.onNodeWithText("Ready").assertExists()
-            compose.onNodeWithText(loading).assertDoesNotExist()
-            compose.mainClock.advanceTimeBy(SettingsLoadingDelayMillis.toLong())
-            compose.onNodeWithText("Menu").assertDoesNotExist()
+            loading.assertDoesNotExist()
+            compose.mainClock.advanceTimeBy(LoadingIndicatorDelayMillis.toLong())
+            compose.onNodeWithText("Menu").assertExists().assertIsNotDisplayed()
         } finally {
             compose.mainClock.autoAdvance = true
         }

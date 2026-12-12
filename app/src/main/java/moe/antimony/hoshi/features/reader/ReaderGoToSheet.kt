@@ -19,7 +19,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
@@ -74,6 +73,7 @@ import moe.antimony.hoshi.ui.rememberInitiallyCenteredLazyListState
 import moe.antimony.hoshi.ui.rememberSyncedTextFieldState
 import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
+import moe.antimony.hoshi.ui.HoshiLoadingIndicator
 import moe.antimony.hoshi.ui.withErrorDetails
 
 internal enum class ReaderGoToTab(@get:StringRes val labelRes: Int) {
@@ -574,7 +574,7 @@ private fun ReaderGoToLoadingState(modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+            HoshiLoadingIndicator(modifier = Modifier.size(20.dp))
             Text(
                 text = stringResource(R.string.reader_searching),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -134,7 +134,8 @@ private fun ReaderGalleryStrip(
     pager: PagerState,
     modifier: Modifier,
 ) {
-    val selected = pager.currentPage
+    val selected = pager.targetPage
+    val selectPage = rememberReaderPagerSelection(pager, animateDistantPages = true)
     val strip = rememberLazyListState()
     val eInkMode = LocalHoshiEInkMode.current
     val thumbWidth = with(LocalDensity.current) { ThumbnailWidth.roundToPx() }
@@ -171,7 +172,7 @@ private fun ReaderGalleryStrip(
                         .then(outline)
                         .clip(ThumbnailShape)
                         .background(hoshiSurfaces.group)
-                        .selectable(selected = active, onClick = { pager.requestScrollToPage(index) }),
+                        .selectable(selected = active, onClick = { selectPage(index) }),
                 )
             }
         }

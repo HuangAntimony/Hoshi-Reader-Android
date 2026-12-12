@@ -43,10 +43,12 @@ class StatisticsViewModelTest {
         runCurrent()
         val message = requireNotNull(model.uiState.value.loadError).resolve({ _, _ -> "Unable to read statistics." }, { _, _, _ -> "" })
         org.junit.Assert.assertTrue(message.contains("Statistics directory unavailable"))
+        assertEquals(false, model.uiState.value.hasSnapshot)
         fail = false
         model.reload()
         runCurrent()
         assertNull(model.uiState.value.loadError)
+        assertEquals(true, model.uiState.value.hasSnapshot)
     }
 
     @Test
@@ -464,6 +466,29 @@ class StatisticsViewModelTest {
             yield()
 
             assertEquals(LocalDate.parse("2026-06-30"), viewModel.uiState.value.today.date)
+        }
+    }
+
+    @Test
+    fun refreshKeepsTheLastDashboardUntilAnotherSnapshotArrives() = runBlocking {
+        val first = CompletableDeferred<StatisticsSnapshot>()
+        val refresh = CompletableDeferred<StatisticsSnapshot>()
+        viewModel(repository = DeferredStatisticsRepository(first, refresh)).use { vm ->
+            vm.reload()
+            yield()
+            assertEquals(false, vm.uiState.value.hasSnapshot)
+            first.complete(snapshot(day("2026-06-30", 2000)))
+            yield()
+            val ready = vm.uiState.value
+            assertEquals(true, ready.hasSnapshot)
+            vm.reload()
+            yield()
+            assertEquals(ready.copy(isLoading = true), vm.uiState.value)
+            refresh.complete(snapshot())
+            yield()
+            assertEquals(true, vm.uiState.value.hasSnapshot)
+            assertEquals(false, vm.uiState.value.isLoading)
+            assertEquals(0, vm.uiState.value.history.readingDays)
         }
     }
 

@@ -69,16 +69,30 @@ Names without an extension are searchable types, not necessarily filenames.
 - Books, Dictionary, Statistics and Settings own independent Navigation3 back
   stacks and per-entry ViewModel/saveable stores. `MainShell.kt` hosts one navigation
   bar or rail around the tab stacks. Only the Reader hides navigation.
+  Switch the Books scene and navigation visibility together so the outgoing
+  page never uses the incoming page's bounds. The bottom bar reserves its
+  system navigation inset even while Android is restoring the system bars.
+  Switching tabs preserves each stack and shows the page immediately. Only
+  the selection indicator animates outside E-ink mode. Navigation items disable
+  press ripples in both modes. Reselecting Statistics or Settings pops
+  to its existing root. Dictionary requests search focus. Books asks the mounted
+  `BooksTab` to close its local shelf, series and search views without resetting
+  the overview grid. Back from a search result still restores the query.
   Statistics settings and book records use the same `SettingsNavDisplay` and
   `SettingsDetailScaffold` as Settings subpages. Advanced pages use the Settings
   stack. Dictionary preferences, collapsed dictionaries and CSS use a nested
   Navigation3 stack with the parent dictionary ViewModel. Both hierarchies
   use `SettingsNavDisplay` inside the Settings tab. The main shell hosts blocking
   progress above the page and its navigation bar or rail.
-  `RetainedTabContent` keeps the Dictionary WebView and Statistics dashboard
-  composed after their first visit.
-  Hidden tabs are unplaced with lifecycle capped at CREATED. Statistics refreshes
-  on resume. Its detail screens and reader are excluded from retention.
+  `RetainedTabContent` keeps the Dictionary WebView, Statistics dashboard and
+  Settings overview composed after their first visit. For Statistics and
+  Settings, `RetainedRootNavDisplay` renders the decorated root once outside
+  `SettingsNavDisplay`. Its matching scene keeps the overview visible during
+  short loads. Popping to the root unplaces the outgoing page immediately.
+  Only the roots are retained across tab switches. Hidden roots are unplaced
+  with lifecycle capped at CREATED. Statistics waits for the first successful
+  snapshot (which may be empty) before composing charts, and keeps the last
+  dashboard visible during refresh on resume.
   Book records start loading at STARTED so the dashboard can stay visible
   while the incoming entry waits for data before RESUMED.
   Each main tab stack uses `rememberSaveableStateHolderNavEntryDecorator()` and
@@ -92,10 +106,11 @@ Names without an extension are searchable types, not necessarily filenames.
   `SettingsDetailScaffold`, embedded controls use `SettingsContent`. Profile
   switches reset readiness and reject late results from the previous profile.
   All required sources must load. On entry, `SettingsNavDisplay` keeps the
-  previous scene visible while the full page loads (up to 200 ms at normal
-  system animation speed). The scaffold shows confirmed content or errors
-  immediately. Longer waits and restores without a previous scene show an
-  explicit loading message. Embedded sheets keep their own loading feedback.
+  previous scene visible while waiting for data (up to 200 ms at normal
+  system animation speed). The delay ends on success or failure and cannot
+  interrupt composition or layout. Longer data waits and restores without a
+  previous scene show a loading indicator. Embedded sheets keep their
+  own loading feedback.
   Theme uses the host's confirmed display projection and color scheme. Only
   the accent editor generates a draft scheme. The standalone Theme sheet
   collects display preferences on demand. Appearance, playback and sync share
@@ -145,7 +160,8 @@ Names without an extension are searchable types, not necessarily filenames.
   Shared TTS reading controls preserve audiobook-specific preferences.
 - `AppDisplaySettingsRepository` owns display persistence; `resolveDisplaySettings`
   resolves it with `SystemThemeObserver`'s Application-level system brightness.
-  Activity `uiMode` contains the resolved app theme.
+  Activity `uiMode` contains the resolved app theme. `HoshiReaderTheme`
+  suppresses Material press ripples in E-ink mode for both Activity hosts.
   `HoshiSurfaceRoles` owns native container colors/outlines; reader content and
   dictionary HTML keep their separate styling paths.
 
@@ -182,11 +198,22 @@ Names without an extension are searchable types, not necessarily filenames.
   secondary tabs for its matching methods so horizontal swipes stay with that pager.
 - Use `ui/HoshiModalBottomSheet.kt` for modal bottom sheets. It owns Material
   sheet state, dismissal, swipe handling, insets, E-ink outlines and the backdrop.
+  Full-height sheets without a half-height stop reserve the consumed top inset
+  below the body during a drag. This keeps the viewport height constant and
+  moves fixed footers with the header.
   Reader panels use it through `ReaderBottomPanel` for reader motion and hardware keys.
+- Use `ui/HoshiProgressIndicators.kt` for page loading, inline busy states and
+  task progress. Show results immediately and suppress indicators for the first
+  200 ms. An entering Settings scene handles that delay itself. The reader moves
+  the same loading page from EPUB opening to WebView restoration. Choose a
+  loading indicator for expected short waits and a progress bar for longer
+  work such as imports, including the phase before a total is known. Keep
+  interrupted transfers, saved reading positions and all E-ink indicators static.
 - For blocking operations, compose `HoshiBlockingProgressOverlay` while the operation
-  is active. It registers with the nearest `BlockingProgressHost`. The main shell
-  blocks tab changes. Each sheet hosts progress above its own window, replaces the
-  sheet backdrop and locks dismissal until completion. Standalone content uses a
+  is active. It registers with the nearest `BlockingProgressHost`. Use `delayFeedback`
+  to intercept input immediately and defer both the scrim and dialog for 200 ms.
+  The main shell blocks tab changes. Each sheet hosts progress above its own window,
+  replaces the sheet backdrop and locks dismissal until completion. Standalone content uses a
   full-window progress dialog. All three paths leave the background undimmed in
   E-ink mode.
 - `ui/HoshiContainers.kt` owns the expressive outlined button and the labeled
@@ -391,14 +418,21 @@ Validation guidance and failure injection methods are in
   The view sheet reads the current library settings. Each control updates its field
   through `BookshelfSettingsRepository` in tap order. In-flight library loads
   preserve view settings committed since the load began.
-- `BookshelfViewModel` owns import progress from folder scanning through the final
-  shelf load. File and folder pickers retain the originating shelf across Activity
-  recreation. New EPUBs record that membership with their initial metadata;
-  duplicate local files keep their existing membership. Background reloads cannot clear or replace that progress; local/sync
-  notifications during import are coalesced into the final refresh, with changes
-  arriving during that load refreshed afterward. Cloud transfers continue normally.
-  A final shelf-load failure is reported as a shelf refresh error independently
-  of per-book import results.
+- `BookshelfViewModel` keeps the loaded library visible during file operations.
+  Only initial discovery uses page loading. File tasks own the blocking overlay
+  from folder scanning through publication, independently of background loads
+  and legacy migration. File and folder pickers retain the originating shelf
+  across Activity recreation. New EPUBs record that membership with their
+  initial metadata. Duplicate local files keep their existing membership.
+  A local import returns the book identity and directory. `SyncStorage.handleBookImport`
+  keeps statistics notifications, pending records and sync scheduling, leaving
+  only the bookshelf update to the importing command. Restore and TTU imports
+  retain the default library invalidation. The ViewModel reads one saved snapshot
+  per distinct imported book and publishes the batch together. Partial writes,
+  uncertain identity or membership, and concurrent library changes fall back
+  to full discovery. Changes arriving during that load refresh afterward.
+  Cloud transfers continue normally. A refresh failure is reported separately
+  from per-book import results.
 - Bookshelf progress and read/unread capabilities come from `BookRepository`'s
   persisted reading state, including cached bookinfo or a positive character count
   on cloud placeholders. During full discovery, a disposable count index under the
@@ -426,7 +460,8 @@ Validation guidance and failure injection methods are in
   EPUB archival refresh the affected entries. Statistics still receive file
   invalidations, and uncertain deletions, partial writes and external changes keep
   full discovery. Trashing a TTU listing updates the remote list only.
-  Opening updates cached recency immediately. Returning refreshes only that
+  Opening updates cached recency immediately. `BookshelfView` handles the open
+  event before displaying the reordered covers. Returning refreshes only that
   book's metadata, reading state and cover after joining registered Reader saves;
   return results are versioned per book, so opening another book does not discard
   a pending update. Reopening the same book rejects its older snapshot, and
@@ -794,7 +829,10 @@ and copying an asset snapshot creates independent template caches.
   returns to the mounted gallery. Opening from the page enters focus mode.
   Raster gestures and the SVG WebView share `ReaderImageControls`. Only an
   expanded action menu consumes Back before the viewer closes.
-  `ReaderSheetTabPager` confines swipe navigation to its page content. Inside a page,
+  `ReaderSheetTabPager` confines swipe navigation to its page content.
+  `rememberReaderPagerSelection` uses the native Pager animation for adjacent
+  panel tabs and any Gallery thumbnail. E-ink and nonadjacent panel tabs jump
+  directly to the requested page. Inside a page,
   `ReaderSheetSlider` gives track drags to the pager or list, handles track taps on
   release and gives thumb drags to Material. Outside the pager it uses the standard
   Material slider. The fixed audiobook timeline accepts drags across the whole track.

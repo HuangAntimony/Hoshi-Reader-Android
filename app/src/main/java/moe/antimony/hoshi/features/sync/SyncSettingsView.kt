@@ -34,7 +34,6 @@ import moe.antimony.hoshi.ui.HoshiButton as Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
@@ -91,6 +90,7 @@ import moe.antimony.hoshi.features.settings.SettingsSection
 import moe.antimony.hoshi.features.settings.SettingsMenuRow
 import moe.antimony.hoshi.features.settings.SettingsActionRow
 import moe.antimony.hoshi.features.settings.SettingsNavigationIcon
+import moe.antimony.hoshi.ui.HoshiLinearProgressIndicator
 import moe.antimony.hoshi.features.settings.SettingsNavigationRow
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -794,7 +794,7 @@ private fun SyncQueueSettingsControls(
             }
         })
         progress != null -> ({
-            LinearProgressIndicator(
+            HoshiLinearProgressIndicator(
                 progress = { progress.done.toFloat() / progress.total },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )

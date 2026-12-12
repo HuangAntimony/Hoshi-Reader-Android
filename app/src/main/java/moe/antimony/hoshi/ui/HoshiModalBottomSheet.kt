@@ -6,12 +6,14 @@ import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -24,13 +26,16 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiGroupOutline
 import moe.antimony.hoshi.ui.theme.hoshiScrimColor
@@ -51,6 +56,8 @@ internal fun HoshiModalBottomSheet(
 ) {
     val shape = BottomSheetDefaults.ExpandedShape
     val eInkMode = LocalHoshiEInkMode.current
+    val keepContentHeight = fillHeight && !allowHalfHeight
+    val handleOwnsTopInset = keepContentHeight || eInkMode
     val outline = MaterialTheme.colorScheme.outline
     val progressHost = remember { BlockingProgressHost() }
     val progress = progressHost.current
@@ -75,16 +82,16 @@ internal fun HoshiModalBottomSheet(
         sheetState = sheetState,
         contentWindowInsets = {
             val insets = BottomSheetDefaults.modalWindowInsets
-            if (eInkMode) insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom) else insets
+            if (handleOwnsTopInset) insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom) else insets
         },
         dragHandle = {
+            val top = BottomSheetDefaults.modalWindowInsets.only(WindowInsetsSides.Top)
             val handle = if (eInkMode) {
-                // Include the handle's top safe-area padding inside the outline.
                 Modifier.fillMaxWidth()
                     .hoshiGroupOutline(first = true, last = false, color = outline, radius = 28.dp)
-                    .windowInsetsPadding(BottomSheetDefaults.modalWindowInsets.only(WindowInsetsSides.Top))
             } else Modifier
-            Box(handle.keepSideSwipesInSheet(), contentAlignment = Alignment.Center) {
+            val paddedHandle = if (handleOwnsTopInset) handle.windowInsetsPadding(top) else handle
+            Box(paddedHandle.keepSideSwipesInSheet(), contentAlignment = Alignment.Center) {
                 BottomSheetDefaults.DragHandle()
             }
         },
@@ -96,16 +103,31 @@ internal fun HoshiModalBottomSheet(
         ConfigureOverlayWindow()
         configureWindow()
         val size = if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
+        val top = BottomSheetDefaults.modalWindowInsets.only(WindowInsetsSides.Top)
         val body = if (eInkMode) {
-            size.consumeWindowInsets(BottomSheetDefaults.modalWindowInsets.only(WindowInsetsSides.Top))
-                .hoshiGroupOutline(first = false, last = false, color = outline, radius = 28.dp)
+            size.hoshiGroupOutline(first = false, last = false, color = outline, radius = 28.dp)
         } else size
+        val stableBody = if (keepContentHeight) body.balanceSheetInset(top) else body
+        val insetBody = if (handleOwnsTopInset) stableBody.consumeWindowInsets(top) else stableBody
         CompositionLocalProvider(LocalBlockingProgressHost provides progressHost) {
-            Column(body.keepSideSwipesInSheet(), content = content)
+            Column(insetBody.keepSideSwipesInSheet(), content = content)
         }
         // A half-open sheet still measures at full height. Center progress in the window.
         if (progress != null) BlockingProgressDialog(progress.value, configureWindow)
     }
+}
+
+// Material consumes the sheet offset from the handle's top inset. Reserve the
+// same pixels below the body so its header and footer start moving together.
+@Composable
+private fun Modifier.balanceSheetInset(top: WindowInsets): Modifier {
+    val consumed = remember { mutableStateOf(WindowInsets(0, 0, 0, 0)) }
+    return onConsumedWindowInsetsChanged { consumed.value = it }
+        .layout { measurable, constraints ->
+            val bottom = minOf(consumed.value.getTop(this), top.getTop(this), constraints.maxHeight)
+            val child = measurable.measure(constraints.offset(vertical = -bottom))
+            layout(child.width, child.height + bottom) { child.placeRelative(0, 0) }
+        }
 }
 
 private fun Modifier.keepSideSwipesInSheet() = pointerInput(Unit) {

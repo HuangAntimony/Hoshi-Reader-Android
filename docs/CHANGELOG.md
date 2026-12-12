@@ -20,11 +20,14 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Changed
 
-- Switch tabs from any Settings page and return to the same page when you tap **Settings** again.
+- Switch tabs from any Settings page and return to the same page when you switch back.
+- Tap the active **Books**, **Statistics** or **Settings** tab to return to where you left off on its main page.
 - Related settings appear in groups, with arrows for subpages and external link icons for browser links.
 - In **Syncing**, account actions appear with the connection status and **Queue** appears only when there are transfers to view, including failed ones.
 - **Theme** opens with your current choices, and during short waits for other Settings pages the previous page stays visible until the new one is ready.
 - The main tabs use a shorter bottom bar in narrow windows and a wider side rail in wide windows.
+- Outside E-ink mode, the main navigation highlights your selection with an animated pill while the page switches immediately.
+- In E-ink mode, tapping controls no longer produces a ripple.
 - Settings menus mark the current choice, with an inverted selection in E-ink mode.
 - In custom themes and highlight settings for audiobooks and TTS, each color shows its hex code below its name and a preview on the right.
 - The color editor shows a live preview inside the hex field and fits each slider beside its label and value when space allows.
@@ -33,6 +36,8 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - In **Book Cover Lock Screen**, a pencil marks the **Export file** row where you can change the destination.
 - Theme switches now show their state on neutral rows, and single-choice settings keep the selected button visible when disabled in E-ink mode.
 - Use tabs to switch dictionary types and reading statistics ranges.
+- Outside E-ink mode, an animated shape appears when a book or page takes a moment to load, and downloads, imports and transcription use wavy progress bars.
+- When you first open **Statistics**, charts appear once your reading totals are ready.
 - Keep the main navigation visible in Statistics settings and individual book records, and tap the reset time below its label to edit it.
 - In **Settings → Dictionaries**, the floating **+** imports dictionaries, hides as you scroll down and returns as you scroll up.
 - In **Dictionaries**, find **Custom CSS** directly above **Settings**, between downloads and updates.
@@ -47,27 +52,29 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - In E-ink mode, the floating menus in Books and the reader use outlined buttons and a solid close button, with heavier outlines on the two main Books buttons.
 - With E-ink mode off, text behind the reader’s top and bottom controls gradually softens and fades into the paper color.
 - The title at the top of the reader uses larger, bolder type and stronger contrast in the built-in palettes.
-- Each tab in the reader’s Appearance panel now ends with its last setting.
+- On phones, **Appearance** uses the same side margins in the reader and Settings, and each tab ends with its last setting.
 - In **Appearance → Text**, **Font**, **Variant** and **Import Font** appear together, and tapping anywhere on **Import Font** opens the file picker.
-- Tap or swipe between tabs in Contents, Appearance, Audiobook and Text-to-Speech. The reader and Settings share the same preference controls, including paper previews and full-width choices for text direction and reading mode in Appearance.
+- Tap or swipe between tabs in Contents, Appearance, Audiobook and Text-to-Speech. Outside E-ink mode, tapping a neighboring tab slides to it, while farther tabs open directly.
+- The reader and Settings share the same preference controls, including paper previews and full-width choices for text direction and reading mode in Appearance.
 - In **Settings → Advanced → TTS**, tap or swipe between the same tabs as in the reader, with the global TTS switch above them.
 - In Audiobook Resources, tap **Transcription** or **Subtitles** to switch matching methods. Swiping still moves between the main audiobook tabs.
 - Audiobook and text-to-speech players emphasize play and pause between two smaller skip controls. Long text-to-speech titles wrap across the card. When narration starts, a replay button appears beside the current sentence without shifting the controls. The player card, current chapter and playback errors use distinct theme colors.
 - Tap or drag anywhere on the audiobook timeline to seek. The played portion forms a wave during playback and flattens in place when you pause or drag. In E-ink mode, the wave stays still as the handle advances.
 - See the book title, book and chapter progress, and **Jump** together in a compact Contents header. Contents and Audiobook use shorter chapter rows with room for long titles to wrap. Both highlight the current chapter, and audiobook rows show the start time.
 - Search the book from the bottom of any **Contents** tab, clear the text with the × inside the field, or tap the × beside it to return to where you left off.
-- **Contents → Gallery** shows your position as you swipe or tap thumbnails and returns to the same illustration when you exit full screen.
+- **Contents → Gallery** shows your position as you browse and returns to the same illustration when you exit full screen. Tapping a thumbnail slides to that image outside E-ink mode.
 - Full-screen illustrations have a **⋯** menu for copying, saving and sharing at the bottom right and a close button at the bottom left.
 - Tap a full-screen illustration to hide or show the buttons, which also hide automatically when you zoom in.
 - Double-tapping a full-screen image now animates the zoom unless E-ink mode is on.
 - Drag any edge of a zoomed image toward the center to read text near a camera cutout or curved screen edge.
 - Tap an illustration on the reading page to open it full screen and return to the page in focus mode.
 - Scroll through the current session, today’s totals and all-time totals in a single reader Statistics panel.
-- Contents opens full screen with a shorter pause for long chapter lists. Other reader panels open at half height and keep their controls in place as you expand them. Sideways swipes keep the panel at its current height, and a long downward swipe from the top of the content can close it.
+- Contents opens full screen with a shorter pause for long chapter lists. As you drag it down, the search bar moves with the content and Gallery previews keep their size. Other reader panels open at half height and keep their controls in place as you expand them. Sideways swipes keep the panel at its current height, and a long downward swipe from the top of the content can close it.
 - Font and audiobook import progress stays visible even when the reader panel is only halfway open.
 - Edit a reading session in a centered dialog that keeps the background undimmed in E-ink mode.
 - In E-ink mode, opening **Library view** leaves the background undimmed.
 - In E-ink mode, reader panel outlines follow the panel edge as it expands behind the status bar or moves down.
+- In **Settings → Anki → Advanced**, tap a dictionary to change the category shown below its name.
 - In **Settings → Anki**, tap **Fetch decks and note types** below the selected Anki app or connected AnkiConnect server.
 - Open **AnkiConnect** to edit the address and API key, or use **Connect** on the Anki page to retry a failed connection.
 - In continuous mode, you can scroll and select text across chapters, and the page stays still when you swipe past either end of the book. ([#110](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/110), [#185](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/185))
@@ -97,6 +104,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Tap anywhere on the **Sync Now** and **Download All Books** rows in **Syncing** when the actions are available.
 - Lookup history no longer jumps down when you first open **Dictionary** after starting the app.
 - Switching back to **Books** could briefly freeze scrolling when dictionaries were installed.
+- When you open a book, the covers stay in place until the reader appears.
 - Open very large illustrations full screen from the page or gallery without crashing.
 - Standalone illustrations use the available width in vertical reading without inserting an extra blank page.
 - After you go back to an earlier reading position and turn a page or scroll, the reader clears the old forward history.
@@ -104,7 +112,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Going back after a dictionary link opens another word keeps each lookup's entries with the correct word.
 - The Dictionary tab reloads the latest lookup if Android stops its WebView renderer.
 - Hoshi Drive setup recognizes empty shelves as library data and protects a newly connected library from old local deletion records during automatic setup.
-- Saved shelf edits, book downloads, and book or local-copy deletions update the library in place.
+- The library stays visible while you import, export or delete books, and shelf edits, downloads and local-copy removals update in place.
 - EPUB imports prefer creators tagged as authors, and older local books recover missing authors where possible.
 - EPUB tables of contents omit furigana readings and their fallback parentheses from chapter titles.
 - Read-aloud skips EPUB 2 contents pages even when the book’s metadata starts with extra whitespace.

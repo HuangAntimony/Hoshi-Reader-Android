@@ -191,6 +191,7 @@ internal fun AboutScreen(
                             else if (checkState.hasError(actionableRecord)) null
                             else updateStatusText(resources, checkState, actionableRecord),
                         busy = checkState is AboutUpdateCheckState.Checking,
+                        downloading = actionableRecord?.status == UpdateDownloadRecordStatus.Downloading,
                         onClick = {
                             scope.launch {
                                 checkState = AboutUpdateCheckState.Checking

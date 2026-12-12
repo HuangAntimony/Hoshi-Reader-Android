@@ -32,6 +32,7 @@ import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.HoshiButton
 import moe.antimony.hoshi.ui.hoshiContentKeyboardOptions
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
+import moe.antimony.hoshi.ui.HoshiLoadingIndicator
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
 @Composable
@@ -161,7 +162,7 @@ internal fun TtsWordEditorDialog(
                 enabled = !busy && !saving && !displayedPreview.text.isNullOrBlank(),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 colors = ButtonDefaults.filledTonalButtonColors()) {
-                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                if (busy) HoshiLoadingIndicator(Modifier.size(18.dp))
                 else Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.tts_preview))

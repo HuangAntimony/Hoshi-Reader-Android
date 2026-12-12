@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.graphics.withSave
 import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 import kotlin.math.cos
+import moe.antimony.hoshi.ui.HoshiLinearProgressIndicator
 import kotlin.math.sin
 
 @Composable
@@ -135,7 +136,7 @@ private fun BookSpineArtwork(
             Spacer(Modifier.height(statusHeight))
         } else Box(Modifier.fillMaxWidth().height(statusHeight), contentAlignment = Alignment.Center) {
             when {
-                book.downloadProgress != null -> LinearProgressIndicator(
+                book.downloadProgress != null -> HoshiLinearProgressIndicator(
                     progress = { book.downloadProgress.coerceIn(0.0, 1.0).toFloat() }, modifier = Modifier.fillMaxWidth(0.78f),
                 )
                 book.archived -> Icon(Icons.Rounded.Inventory2, androidx.compose.ui.res.stringResource(moe.antimony.hoshi.R.string.bookshelf_archive_icon), Modifier.size(13.dp), tint = lettering)

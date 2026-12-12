@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
@@ -169,6 +170,7 @@ fun HoshiReaderTheme(
         LocalHoshiEInkMode provides eInkMode,
         LocalHoshiDarkTheme provides darkTheme,
         LocalOverscrollFactory provides null,
+        LocalRippleConfiguration provides if (eInkMode) null else LocalRippleConfiguration.current,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

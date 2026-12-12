@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,7 +35,12 @@ import moe.antimony.hoshi.ui.theme.hoshiScrimColor
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
 // Operations own their lifetimes. The nearest window host draws one scrim for the active operation.
-internal data class BlockingProgress(val message: String, val progress: Float?, val supportingText: String?)
+internal data class BlockingProgress(
+    val message: String,
+    val progress: Float?,
+    val supportingText: String?,
+    val delayFeedback: Boolean,
+)
 internal val LocalBlockingProgressHost = compositionLocalOf<BlockingProgressHost?> { null }
 
 internal class BlockingProgressHost {
@@ -59,9 +62,10 @@ fun HoshiBlockingProgressOverlay(
     message: String,
     progress: Float? = null,
     supportingText: String? = null,
+    delayFeedback: Boolean = false,
 ) {
     val host = LocalBlockingProgressHost.current
-    val state = BlockingProgress(message, progress, supportingText)
+    val state = BlockingProgress(message, progress, supportingText, delayFeedback)
     if (host != null) host.Register(state) else BlockingProgressDialog(state)
 }
 
@@ -96,11 +100,13 @@ internal fun ConfigureOverlayWindow() {
 
 @Composable
 internal fun BlockingProgressScrim(state: BlockingProgress) {
-    val (message, progress, supportingText) = state
+    val (message, progress, supportingText, delayFeedback) = state
+    // Block input immediately, including during the short grace period before drawing the scrim.
+    val visible = !delayFeedback || loadingIndicatorDue()
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(hoshiScrimColor())
+            .then(if (visible) Modifier.background(hoshiScrimColor()) else Modifier)
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
@@ -111,6 +117,7 @@ internal fun BlockingProgressScrim(state: BlockingProgress) {
             },
         contentAlignment = Alignment.Center,
     ) {
+        if (!visible) return@Box
         Surface(
             modifier = Modifier
                 .padding(24.dp)
@@ -125,14 +132,11 @@ internal fun BlockingProgressScrim(state: BlockingProgress) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                if (progress == null) {
-                    CircularProgressIndicator()
-                } else {
-                    LinearProgressIndicator(
-                        progress = { progress.coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+                HoshiLinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                    alreadyWaited = delayFeedback,
+                    progress = progress?.let { value -> { value.coerceIn(0f, 1f) } },
+                )
                 Text(
                     text = message,
                     maxLines = 1,

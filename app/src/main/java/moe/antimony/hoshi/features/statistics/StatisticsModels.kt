@@ -164,6 +164,7 @@ internal data class StatisticsHistoryUi(
 )
 
 internal data class StatisticsUiState(
+    val hasSnapshot: Boolean,
     val isLoading: Boolean = true,
     val today: TodayStatisticsUi,
     val settings: StatisticsTargetSettingsUi,

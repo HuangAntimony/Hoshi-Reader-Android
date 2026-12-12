@@ -5,7 +5,6 @@ import moe.antimony.hoshi.ui.asString
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -14,8 +13,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.reader.ReaderSheetErrorMessage
+import moe.antimony.hoshi.ui.HoshiLoadingIndicator
 import moe.antimony.hoshi.ui.HoshiButton
-import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 
 @Composable
 internal fun TtsConnectionTestControls(
@@ -32,8 +31,7 @@ internal fun TtsConnectionTestControls(
         }
         HoshiButton(onClick = onTest, enabled = enabled, modifier = Modifier.fillMaxWidth().height(48.dp)) {
             if (testing) {
-                if (LocalHoshiEInkMode.current) Icon(Icons.Rounded.HourglassTop, null, Modifier.size(18.dp))
-                else CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
+                HoshiLoadingIndicator(Modifier.size(18.dp), color = LocalContentColor.current)
                 Spacer(Modifier.width(8.dp))
             }
             Text(stringResource(R.string.tts_test_connection))

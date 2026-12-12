@@ -131,6 +131,7 @@
     <string name="bookshelf_scanning_folder">Scanning folder...</string>
     <string name="bookshelf_no_epub_files_found">No EPUB files found.</string>
     <string name="bookshelf_importing_epub">Importing EPUB...</string>
+    <string name="bookshelf_deleting">Deleting…</string>
     <string name="bookshelf_exporting_epub">Exporting EPUB...</string>
     <string name="bookshelf_export_failed">Failed to export EPUB.</string>
     <string name="bookshelf_exported_epub_format">Exported %1$s.</string>

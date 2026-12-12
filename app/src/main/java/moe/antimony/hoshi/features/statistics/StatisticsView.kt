@@ -38,9 +38,11 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.ErrorDetailsText
 import moe.antimony.hoshi.ui.asString
+import moe.antimony.hoshi.ui.HoshiPageLoading
 import moe.antimony.hoshi.features.bookshelf.MainShellLayoutSpec
 
 @Composable
@@ -55,7 +57,10 @@ internal fun StatisticsView(
     // not recompose the chart, heatmap and book rows twice when resuming the tab.
     val state = viewModel.uiState.collectAsStateWithLifecycle()
     val uiState by remember(state) {
-        derivedStateOf(structuralEqualityPolicy()) { state.value.copy(isLoading = false) }
+        derivedStateOf(structuralEqualityPolicy()) {
+            val current = state.value
+            if (current.hasSnapshot && current.isLoading) current.copy(isLoading = false) else current
+        }
     }
     val lifecycleOwner = LocalLifecycleOwner.current
     val scrollState = rememberScrollState()
@@ -90,6 +95,19 @@ internal fun StatisticsView(
         contentWindowInsets = WindowInsets(0.dp, 0.dp, 0.dp, 0.dp),
         topBar = { StatisticsHeader(onOpenSettings = onOpenSettings) },
     ) { innerPadding ->
+        if (!uiState.hasSnapshot) {
+            // A retained, hidden dashboard stops collecting snapshots. Stop its spinner too.
+            if (!lifecycleOwner.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)) return@Scaffold
+            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
+                when {
+                    !uiState.isLoading -> TextButton(onClick = viewModel::reload) {
+                        Text(stringResource(R.string.settings_retry))
+                    }
+                    else -> HoshiPageLoading()
+                }
+            }
+            return@Scaffold
+        }
         // These fixed dashboard sections stay composed when scrolled out of view.
         // Recreating whole cards also recreates the heatmap and chart during a fling.
         Column(

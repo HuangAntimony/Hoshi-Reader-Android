@@ -24,15 +24,13 @@ internal fun RetainedTabContent(active: Boolean, content: @Composable () -> Unit
         maxLifecycle = if (active) Lifecycle.State.RESUMED else Lifecycle.State.CREATED,
     )
     CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
-        Box(
-            Modifier.layout { measurable, constraints ->
-                val placeable = measurable.measure(constraints)
-                layout(placeable.width, placeable.height) {
-                    if (active) placeable.placeRelative(0, 0)
-                }
-            },
-        ) {
-            content()
-        }
+        Box(Modifier.placeIf(active)) { content() }
+    }
+}
+
+internal fun Modifier.placeIf(visible: Boolean): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, placeable.height) {
+        if (visible) placeable.placeRelative(0, 0)
     }
 }

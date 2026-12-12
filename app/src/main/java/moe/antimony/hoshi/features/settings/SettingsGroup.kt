@@ -19,7 +19,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
@@ -29,7 +28,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,9 +84,7 @@ internal fun SettingsSection(
 @Composable
 internal fun SettingsListTheme(content: @Composable () -> Unit) {
     val ink = LocalHoshiEInkMode.current
-    CompositionLocalProvider(LocalRippleConfiguration provides if (ink) null else LocalRippleConfiguration.current) {
-        MaterialTheme(motionScheme = if (ink) HoshiInkMotion else MotionScheme.expressive(), content = content)
-    }
+    MaterialTheme(motionScheme = if (ink) HoshiInkMotion else MotionScheme.expressive(), content = content)
 }
 
 /**
@@ -306,7 +302,9 @@ internal fun <T> SettingsMenuRow(
     menuModifier: Modifier = Modifier,
     onSelect: (T) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    // Before the first tap, skip the popup and its transition. Keep it composed
+    // after dismissal so Material can finish its exit animation.
+    var expanded by remember { mutableStateOf<Boolean?>(null) }
     SettingsItem(
         modifier = modifier,
         headlineContent = { Text(label) },
@@ -322,8 +320,9 @@ internal fun <T> SettingsMenuRow(
         trailingContent = {
             Box {
                 Icon(Icons.Rounded.ExpandMore, null)
+                val open = expanded ?: return@Box
                 HoshiVerticalMenu(
-                    expanded = expanded && enabled,
+                    expanded = open && enabled,
                     onDismissRequest = { expanded = false },
                     modifier = menuModifier,
                 ) {

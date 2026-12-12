@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,6 +41,7 @@ import moe.antimony.hoshi.features.settings.SettingsRemoveButton
 import moe.antimony.hoshi.features.settings.settingsLoadStates
 import moe.antimony.hoshi.ui.UiText
 import moe.antimony.hoshi.ui.asString
+import moe.antimony.hoshi.ui.HoshiLoadingIndicator
 import moe.antimony.hoshi.ui.withErrorDetails
 
 internal data class AnkiQueueUiState(
@@ -159,7 +159,7 @@ internal fun AnkiQueueScreen(
                     )
                 }
                 item {
-                    if (queue.isSending) CircularProgressIndicator()
+                    if (queue.isSending) HoshiLoadingIndicator()
                     else TextButton(onClick = onSend, enabled = queue.canSend) {
                         Text(stringResource(R.string.anki_queue_send_now))
                     }

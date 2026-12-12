@@ -3,7 +3,9 @@ package moe.antimony.hoshi.features.bookshelf
 import android.graphics.Bitmap
 import android.os.SystemClock
 import android.util.Log
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -94,22 +96,35 @@ class BookshelfReaderReturnTest {
                 books.saveBookmark(opened.root, Bookmark(0, 0.1, 100))
             }
             instrumentation.runOnMainSync { viewModel = BookshelfViewModel(repository, CoroutineScope(viewModelJob + Dispatchers.Main.immediate)) }
+            var readerId by mutableStateOf<String?>(null)
+            val firstCovers = mutableSetOf<String>()
             compose.setContent {
-                val state by viewModel.uiState.collectAsState()
-                HoshiReaderTheme(eInkMode = eInk) { BookshelfFixture(state) }
+                if (readerId == null) {
+                    val state by viewModel.collectBookshelfState { id, _ -> readerId = id }
+                    val first = state.bookEntries.firstOrNull()?.metadata?.id
+                    SideEffect { if (first != null) firstCovers.add(first) }
+                    HoshiReaderTheme(eInkMode = eInk) { BookshelfFixture(state) }
+                }
             }
             compose.runOnIdle { viewModel.onBookshelfVisible() }
             compose.waitUntil { viewModel.uiState.value.hasLoadedBooks }
             compose.onNodeWithText("10.0%").assertIsDisplayed()
             compose.runOnIdle { viewModel.openBook(opened) }
-            compose.waitUntil { viewModel.uiState.value.openReaderBookId != null }
-            compose.runOnIdle { viewModel.consumeOpenReaderEvent() }
+            compose.waitUntil { readerId != null }
+            compose.runOnIdle {
+                assertEquals(opened.metadata.id, readerId)
+                assertNull(viewModel.uiState.value.openReaderBookId)
+                assertEquals(setOf(entries.first().metadata.id), firstCovers)
+            }
             val pendingSave = saveScope.launch {
                 saveGate.await()
                 books.saveBookmark(opened.root, Bookmark(0, 0.65, 650))
             }
             books.trackReaderSave(opened.root, pendingSave)
-            compose.runOnIdle { viewModel.onBookshelfVisible() }
+            compose.runOnIdle {
+                readerId = null
+                viewModel.onBookshelfVisible()
+            }
             compose.onNodeWithText("10.0%").assertIsDisplayed()
             val start = SystemClock.elapsedRealtime()
             saveGate.complete(Unit)

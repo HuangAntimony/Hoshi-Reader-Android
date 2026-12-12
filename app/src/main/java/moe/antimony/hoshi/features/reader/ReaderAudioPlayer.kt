@@ -16,7 +16,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
+import moe.antimony.hoshi.ui.loadingIndicatorDue
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
@@ -119,8 +120,8 @@ internal fun ReaderAudioTransport(
             ),
         ) {
             Box(contentAlignment = Alignment.Center) {
-                if (preparing && !ink) {
-                    CircularProgressIndicator(Modifier.size(51.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
+                if (preparing && !ink && loadingIndicatorDue()) {
+                    CircularWavyProgressIndicator(Modifier.size(51.dp), color = LocalContentColor.current)
                 }
                 Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, toggleLabel, Modifier.size(40.dp))
             }

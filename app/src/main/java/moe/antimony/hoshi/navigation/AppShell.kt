@@ -9,9 +9,11 @@ import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -78,6 +80,9 @@ import moe.antimony.hoshi.features.update.AboutDependenciesScreen
 import moe.antimony.hoshi.features.update.AboutScreen
 import moe.antimony.hoshi.features.update.UpdateDownloadRecord
 import moe.antimony.hoshi.features.update.UpdateSettings
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 
 private const val ReportIssueUrl = "https://github.com/HuangAntimony/Hoshi-Reader-Android/issues"
@@ -114,6 +119,7 @@ fun AppShell(
     val pendingImportRouteCoordinator = remember { PendingImportRouteCoordinator() }
     var selectedTab by rememberSaveable { mutableStateOf(MainTab.Books) }
     val booksBackStack = rememberNavBackStack(AppRoute.BooksRoute)
+    val booksHomeRequests = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
     val dictionaryBackStack = rememberNavBackStack(AppRoute.DictionaryRoute)
     val dictionarySession = rememberDictionarySearchSession()
     val statisticsBackStack = rememberNavBackStack(AppRoute.StatisticsRoute)
@@ -162,12 +168,13 @@ fun AppShell(
     }
 
     fun selectMainTab(tab: MainTab) {
-        dictionaryFocusRequestKey = nextDictionaryFocusRequestKey(
+        selectedBackStack().handleMainTabClick(
             selectedTab = selectedTab,
             requestedTab = tab,
-            currentKey = dictionaryFocusRequestKey,
+            onSwitch = { selectedTab = it },
+            onBooksHome = { booksHomeRequests.tryEmit(Unit) },
+            onDictionaryFocus = { dictionaryFocusRequestKey++ },
         )
-        selectedTab = tab
     }
 
     fun clearLoadedReaderProfile() {
@@ -294,6 +301,7 @@ fun AppShell(
             when (route) {
                 AppRoute.BooksRoute -> TopLevelRouteContent(
                     selectedTab = MainTab.Books,
+                    booksHomeRequests = booksHomeRequests,
                     pendingImportUri = currentPendingImportUri,
                     onPendingImportConsumed = currentOnPendingImportConsumed,
                     readerSettings = currentReaderSettings,
@@ -421,6 +429,7 @@ fun AppShell(
                 }
                 AppRoute.MainRoute -> TopLevelRouteContent(
                     selectedTab = MainTab.Books,
+                    booksHomeRequests = booksHomeRequests,
                     pendingImportUri = currentPendingImportUri,
                     onPendingImportConsumed = currentOnPendingImportConsumed,
                     readerSettings = currentReaderSettings,
@@ -465,33 +474,63 @@ fun AppShell(
         modifier = modifier,
         showNavigation = appShellMainShellRoute(currentEntries) != null,
     ) {
-        MainTabContent(selectedTab, currentEntries, dictionaryEntries, statisticsEntries, onBack = ::popRoute)
+        MainTabContent(
+            selectedTab = selectedTab,
+            booksEntries = booksEntries,
+            dictionaryEntries = dictionaryEntries,
+            statisticsEntries = statisticsEntries,
+            settingsEntries = settingsEntries,
+            onBack = ::popRoute,
+        )
     }
 }
 
 @Composable
 internal fun MainTabContent(
     selectedTab: MainTab,
-    currentEntries: List<NavEntry<NavKey>>,
+    booksEntries: List<NavEntry<NavKey>>,
     dictionaryEntries: List<NavEntry<NavKey>>,
     statisticsEntries: List<NavEntry<NavKey>>,
+    settingsEntries: List<NavEntry<NavKey>>,
     onBack: () -> Unit,
 ) {
     RetainedTabContent(active = selectedTab == MainTab.Dictionary) {
         TabNavDisplay(dictionaryEntries, onBack)
     }
-    // Retain the visited dashboard, never a reader or detail opened from Statistics.
-    if (selectedTab == MainTab.Statistics || statisticsEntries.size == 1) {
-        RetainedTabContent(active = selectedTab == MainTab.Statistics) {
-            SettingsNavDisplay(statisticsEntries, onBack)
+    RetainedRootNavDisplay(selectedTab == MainTab.Statistics, statisticsEntries, onBack)
+    RetainedRootNavDisplay(selectedTab == MainTab.Settings, settingsEntries, onBack)
+    if (selectedTab == MainTab.Books) {
+        // Even a zero-duration NavDisplay transition can lay out the outgoing scene once
+        // with the new constraints. Switch the scene with the bar/rail, keeping entry stores above.
+        key(appShellMainShellRoute(booksEntries) != null) {
+            TabNavDisplay(booksEntries, onBack)
         }
     }
-    if (selectedTab != MainTab.Dictionary && selectedTab != MainTab.Statistics) {
-        // A different stack should appear immediately, without a scene transition inside NavDisplay.
-        key(selectedTab) {
-            if (selectedTab == MainTab.Settings) SettingsNavDisplay(currentEntries, onBack)
-            else TabNavDisplay(currentEntries, onBack)
+}
+
+@Composable
+internal fun RetainedRootNavDisplay(active: Boolean, entries: List<NavEntry<NavKey>>, onBack: () -> Unit) {
+    val atRoot = entries.size == 1
+    var rootInScene by remember { mutableStateOf(false) }
+    RetainedTabContent(active = active && (atRoot || rootInScene)) {
+        entries.first().Content()
+    }
+    if (!active) return
+
+    // Keep the root in Navigation 3 for back and loading transitions. Its decorated
+    // content lives only above, so it survives when the incoming page is ready.
+    val pages = remember(entries) {
+        val root = NavEntry<NavKey>(entries.first()) {
+            DisposableEffect(Unit) {
+                rootInScene = true
+                onDispose { rootInScene = false }
+            }
         }
+        listOf(root) + entries.drop(1)
+    }
+    // A pop can leave the old scene composed briefly. Give the root the first frame.
+    Box(Modifier.placeIf(!atRoot)) {
+        SettingsNavDisplay(pages, onBack)
     }
 }
 
@@ -565,6 +604,7 @@ private fun TopLevelRouteContent(
     onOpenReader: (String, Boolean) -> Unit,
     bookshelfRefreshKey: Int,
     dictionaryFocusRequestKey: Int,
+    booksHomeRequests: Flow<Unit> = emptyFlow(),
     pendingDictionaryLookupRequest: PendingDictionaryLookupRequest? = null,
     onPendingDictionaryLookupConsumed: () -> Unit = {},
     dictionarySession: DictionarySearchSession? = null,
@@ -576,6 +616,7 @@ private fun TopLevelRouteContent(
     val layoutSpec = checkNotNull(LocalMainShellLayoutSpec.current)
     when (selectedTab) {
         MainTab.Books -> BookshelfView(
+            homeRequests = booksHomeRequests,
             pendingImportUri = pendingImportUri,
             onPendingImportConsumed = onPendingImportConsumed,
             onOpenReader = onOpenReader,
@@ -706,17 +747,6 @@ private fun SettingsDetailDestination(
         )
     }
 }
-
-internal fun nextDictionaryFocusRequestKey(
-    selectedTab: MainTab,
-    requestedTab: MainTab,
-    currentKey: Int,
-): Int =
-    if (selectedTab == MainTab.Dictionary && requestedTab == MainTab.Dictionary) {
-        currentKey + 1
-    } else {
-        currentKey
-    }
 
 private fun AppRoute.toMainTab(): MainTab = when (this) {
     AppRoute.MainRoute, AppRoute.BooksRoute -> MainTab.Books

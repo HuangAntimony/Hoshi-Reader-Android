@@ -149,6 +149,7 @@ fun ReaderWebView(
     contentLanguageProfile: ContentLanguageProfile = ContentLanguageProfile.Default,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    loadingPage: @Composable (Color, Modifier) -> Unit = { color, layout -> ReaderLoadingPage(color, layout) },
 ) {
     var bookDeleted by remember(bookRoot) { mutableStateOf(false) }
     var applyingBookmark by remember(bookRoot) { mutableStateOf(false) }
@@ -2136,7 +2137,7 @@ fun ReaderWebView(
     } else 0
     val readerBackdrop = ReaderChromeBackdrop(topBackdropDepth, bottomBackdropDepth, canBlurChrome && !focusMode)
     val backdropView = webView as? HoshiReaderWebView
-    // During restore the spinner is the backdrop; the document prepares its effects before reveal.
+    // During restore the loading page is the backdrop; the document prepares its effects before reveal.
     val awaitingBackdrop = readerBackdrop.visible && !stateHolder.isWebViewRestoring &&
         backdropView?.chromeBackdropReady != true
     val displayInFocusMode = focusMode || awaitingBackdrop
@@ -2368,11 +2369,8 @@ fun ReaderWebView(
                 )
             }
         }
-        if (restoreLoadingPresentation == ReaderRestoreLoadingPresentation.BehindChromeStaticSpinner) {
-            ReaderLoadingPage(
-                backgroundColor = Color(effectiveSettings.backgroundColor(systemDarkTheme)),
-                modifier = Modifier.fillMaxSize(),
-            )
+        if (restoreLoadingPresentation == ReaderRestoreLoadingPresentation.BehindChromeIndicator) {
+            loadingPage(Color(effectiveSettings.backgroundColor(systemDarkTheme)), Modifier.fillMaxSize())
         }
         ReaderTopInfo(
             state = chromeState,
@@ -2665,13 +2663,13 @@ fun ReaderWebView(
 }
 
 internal enum class ReaderRestoreLoadingPresentation {
-    BehindChromeStaticSpinner,
+    BehindChromeIndicator,
 }
 
 internal fun readerRestoreLoadingPresentation(
     isWebViewRestoring: Boolean,
 ): ReaderRestoreLoadingPresentation? =
-    if (isWebViewRestoring) ReaderRestoreLoadingPresentation.BehindChromeStaticSpinner else null
+    if (isWebViewRestoring) ReaderRestoreLoadingPresentation.BehindChromeIndicator else null
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this

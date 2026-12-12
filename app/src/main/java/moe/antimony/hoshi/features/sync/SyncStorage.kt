@@ -384,7 +384,7 @@ class SyncStorage @Inject constructor(
         if (changed) notifyBooksChanged()
     }
 
-    suspend fun handleBookImport(book: BookMetadata, root: File) = transaction {
+    suspend fun handleBookImport(book: BookMetadata, root: File, publishToBookshelf: Boolean = true) = transaction {
         val key = book.folder!!.syncKey()
         val archive = bookDirectory(key, true)
         if (books.loadMetadata(archive) != null) prepareBook(archive)
@@ -398,7 +398,9 @@ class SyncStorage @Inject constructor(
         prepareBook(root)
         for (type in SyncFileType.entries) if (sourceURL(key, type) != null) markFileChanged(key, type)
         updateRecord(key) { it.copy(pending = true, cleanup = it.cleanup + it.generation) }
-        saveChanges()
+        save()
+        notifyLocalFileEdit(publishToBookshelf)
+        onChange?.invoke()
     }
 
     internal suspend fun removeBookEpub(entry: BookEntry, expected: BookEpubFile? = null): Boolean = books.workRegistry.delete(entry.root) {

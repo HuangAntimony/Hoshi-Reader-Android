@@ -1,6 +1,5 @@
 package moe.antimony.hoshi.features.anki
 
-import moe.antimony.hoshi.ui.HoshiChoiceButtonGroup
 import moe.antimony.hoshi.ui.HoshiMenuChoices
 import moe.antimony.hoshi.ui.HoshiOutlinedButton
 import moe.antimony.hoshi.ui.HoshiVerticalMenu
@@ -35,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +66,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.dictionary.DictionaryType
 import moe.antimony.hoshi.dictionary.DictionaryCategory
+import moe.antimony.hoshi.dictionary.DictionaryInfo
 import moe.antimony.hoshi.features.dictionary.DictionaryViewModel
 import moe.antimony.hoshi.features.dictionary.DictionaryUiState
 import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
@@ -81,7 +82,6 @@ import moe.antimony.hoshi.features.settings.SettingsGroup
 import moe.antimony.hoshi.features.settings.SettingsItem
 import moe.antimony.hoshi.features.settings.SettingsNavigationRow
 import moe.antimony.hoshi.features.settings.SettingsSwitchRow
-import moe.antimony.hoshi.features.settings.settingsSegment
 import moe.antimony.hoshi.features.settings.SettingsMenuRow
 import moe.antimony.hoshi.features.settings.SettingsNavigationIcon
 import moe.antimony.hoshi.features.settings.SettingsListTheme
@@ -499,23 +499,32 @@ fun AnkiAdvancedView(onClose: () -> Unit, modifier: Modifier = Modifier) {
                         }
                         if (termDictionaries.isNotEmpty()) {
                             item {
-                                SettingsGroup(Modifier.padding(bottom = 12.dp)) {
-                                    termDictionaries.forEach { dictionary ->
-                                        Column(modifier = Modifier.settingsSegment().padding(horizontal = 16.dp, vertical = 12.dp)) {
-                                            Text(dictionary.index.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            HoshiChoiceButtonGroup(
-                                                labels = DictionaryCategory.entries.map { stringResource(it.labelRes) },
-                                                selectedIndex = dictionary.category.ordinal,
-                                                onSelected = { dictionaryViewModel.setDictionaryCategory(dictionary, DictionaryCategory.entries[it]) },
-                                                modifier = Modifier.padding(top = 8.dp),
-                                            )
-                                        }
-                                    }
-                                }
+                                AnkiDictionaryCategories(termDictionaries, dictionaryViewModel::setDictionaryCategory)
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AnkiDictionaryCategories(
+    dictionaries: List<DictionaryInfo>,
+    onSelect: (DictionaryInfo, DictionaryCategory) -> Unit,
+) {
+    SettingsGroup {
+        dictionaries.forEach { dictionary ->
+            key(dictionary.path) {
+                SettingsMenuRow(
+                    label = dictionary.index.title,
+                    value = stringResource(dictionary.category.labelRes),
+                    options = DictionaryCategory.entries,
+                    isSelected = { it == dictionary.category },
+                    itemLabel = { stringResource(it.labelRes) },
+                    onSelect = { onSelect(dictionary, it) },
+                )
             }
         }
     }

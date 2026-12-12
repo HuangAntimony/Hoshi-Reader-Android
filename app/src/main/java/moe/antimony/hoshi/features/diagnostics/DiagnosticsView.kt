@@ -208,6 +208,7 @@ internal fun DiagnosticsScreen(
     ) { innerPadding ->
         SettingsContent(
             state = if (report == null) SettingsLoadState.Loading else SettingsLoadState.Loaded(report),
+            alreadyWaited = true,
             modifier = Modifier.fillMaxSize().padding(innerPadding),
         ) { report ->
             LazyColumn(

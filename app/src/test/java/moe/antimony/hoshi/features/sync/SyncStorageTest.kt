@@ -248,6 +248,26 @@ class SyncStorageTest {
         assertEquals(remote(), storage.loadBook("book-a"))
     }
 
+    @Test fun localImportStillSchedulesSyncAndInvalidatesStatisticsWithoutRediscovery() = runBlocking {
+        val root = local()
+        val metadata = repository.loadMetadata(root)!!
+        val library = storage.bookshelfChanged.value
+        val stats = storage.booksChanged.value
+        var requests = 0
+        storage.onChange = { requests++ }
+        storage.handleBookImport(metadata, root, publishToBookshelf = false)
+        assertEquals(library, storage.bookshelfChanged.value)
+        assertTrue(storage.booksChanged.value > stats)
+        assertEquals(1, requests)
+        storage.reload()
+        val record = storage.state.books.getValue(root.name)
+        assertTrue(record.pending)
+        assertTrue(SyncFileType.epub in record.sources)
+        storage.handleBookImport(metadata, root)
+        assertTrue(storage.bookshelfChanged.value > library)
+        assertEquals(2, requests)
+    }
+
     @Test fun deleteLocalPreservesRemoteReferenceAndReadingState() = runBlocking {
         val root = local()
         storage.prepareLibrary()
@@ -503,7 +523,7 @@ class SyncStorageTest {
         assertEquals(setOf(1), storage.state.books.getValue("book-a").cleanup)
         val reimported = repository.createBookDirectory("book-a")
         val newMetadata = BookMetadata("new-local-id", "Book", folder = "book-a", lastAccess = 0.0)
-        storage.handleBookImport(newMetadata, reimported)
+        storage.handleBookImport(newMetadata, reimported, publishToBookshelf = false)
         val restored = requireNotNull(repository.loadMetadata(reimported))
         assertEquals("new-local-id", restored.id)
         assertEquals("", repository.loadSeriesLibrary().assignments[restored.seriesMembershipKey])

@@ -22,6 +22,7 @@ import moe.antimony.hoshi.ui.HoshiButton
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import moe.antimony.hoshi.features.settings.SettingsSwitchRow
+import moe.antimony.hoshi.ui.HoshiLoadingIndicator
 import moe.antimony.hoshi.features.settings.SettingsItem
 
 @Composable
@@ -120,7 +121,7 @@ internal fun TtsVoiceSettings(
             HoshiButton(onClick = if (preview == TtsPreviewState.Idle) onPreview else onStopPreview,
                 enabled = preview != TtsPreviewState.Idle || !busy,
                 modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                if (preview == TtsPreviewState.Preparing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
+                if (preview == TtsPreviewState.Preparing) HoshiLoadingIndicator(Modifier.size(18.dp), color = LocalContentColor.current)
                 else Icon(if (preview == TtsPreviewState.Playing) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(if (preview == TtsPreviewState.Idle) R.string.tts_preview_voice else R.string.tts_stop_preview))

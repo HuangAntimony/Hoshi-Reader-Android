@@ -1,5 +1,6 @@
 package moe.antimony.hoshi.navigation
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +20,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.test.hasProgressBarRangeInfo
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onRoot
@@ -46,7 +50,7 @@ import moe.antimony.hoshi.features.bookshelf.BookshelfUiState
 import moe.antimony.hoshi.features.bookshelf.MainTab
 import moe.antimony.hoshi.ui.HoshiBlockingProgressOverlay
 import moe.antimony.hoshi.ui.UiText
-import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
+import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -113,6 +117,70 @@ class MainShellTest {
         settings.assertIsSelected()
     }
 
+    @Test
+    fun settingsMenuResumesInPlaceAfterOpeningDetailsAndSwitchingTabs() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val owners = mutableListOf<LifecycleOwner>()
+        composeRule.setContent {
+            MaterialTheme { DynamicStatisticsTabHarness(onMenu = { owners.add(it) }) }
+        }
+        val menu = composeRule.onNodeWithText("Open sync")
+        menu.assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Open queue").assertIsDisplayed()
+        menu.assertIsNotDisplayed()
+        composeRule.runOnIdle { assertEquals(Lifecycle.State.CREATED, owners.single().lifecycle.currentState) }
+        composeRule.onNodeWithText(context.getString(R.string.main_tab_books)).performClick()
+        composeRule.onNodeWithText("Open queue").assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.main_tab_settings)).performClick()
+        composeRule.onNodeWithText("Open queue").assertIsDisplayed()
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.onNodeWithText("Back to settings").performClick()
+            composeRule.mainClock.advanceTimeByFrame()
+            menu.assertIsDisplayed()
+            composeRule.onNodeWithText("Open queue").assertIsNotDisplayed()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.runOnIdle { assertEquals(Lifecycle.State.RESUMED, owners.single().lifecycle.currentState) }
+        menu.performClick()
+        composeRule.onNodeWithText("Open queue").assertIsDisplayed()
+    }
+
+    @Test fun bottomBarReselectionPopsNestedSettings() = checkSettingsReselection(360)
+
+    @Test fun railReselectionPopsNestedSettings() = checkSettingsReselection(720)
+
+    private fun checkSettingsReselection(width: Int) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        composeRule.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                    Box(Modifier.requiredSize(width.dp, 720.dp)) { DynamicStatisticsTabHarness() }
+                }
+            }
+        }
+        val settings = composeRule.onNodeWithText(context.getString(R.string.main_tab_settings))
+        composeRule.onNodeWithText("Open sync").performClick()
+        composeRule.onNodeWithText("Open queue").performClick()
+        composeRule.onNodeWithText(context.getString(R.string.main_tab_books)).performClick()
+        settings.performClick()
+        composeRule.onNodeWithText("Leave queue").assertIsDisplayed()
+        settings.performClick()
+        composeRule.onNodeWithText("Open sync").assertIsDisplayed()
+        composeRule.onNodeWithText("Open queue").assertDoesNotExist()
+    }
+
+    @Test fun statisticsReselectionLeavesBookRecords() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        composeRule.setContent { MaterialTheme { DynamicStatisticsTabHarness() } }
+        composeRule.onNodeWithText("Enable statistics").performClick()
+        composeRule.onNodeWithText("Open records").performClick()
+        composeRule.onNodeWithText("Statistics book content").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.main_tab_statistics)).performClick()
+        composeRule.onNodeWithText("Statistics content").assertIsDisplayed()
+    }
+
     @Test fun progressCoversAppBarAndBottomBar() = checkBlockingProgress(360)
 
     @Test fun progressCoversAppBarAndRail() = checkBlockingProgress(720)
@@ -135,8 +203,9 @@ class MainShellTest {
                     if (tab == MainTab.Books) {
                         BookshelfFixture(
                             BookshelfUiState(
-                                hasLoadedBooks = true,
-                                isLoading = busy.value,
+                                // Exercise both an import on a loaded shelf and one racing cold start.
+                                hasLoadedBooks = width == 360,
+                                isLoading = width != 360,
                                 blockingProgressMessage = if (busy.value) UiText.Literal(message) else null,
                             ),
                         )
@@ -153,7 +222,22 @@ class MainShellTest {
         val otherTab = composeRule.onNodeWithText(context.getString(target))
         val navigation = otherTab.fetchSemanticsNode().boundsInRoot
         val before = composeRule.onRoot().captureToImage().asAndroidBitmap()
-        composeRule.runOnIdle { busy.value = true }
+        if (tab == MainTab.Books) {
+            composeRule.mainClock.autoAdvance = false
+            try {
+                composeRule.runOnIdle { busy.value = true }
+                composeRule.mainClock.advanceTimeBy(100)
+                composeRule.onNodeWithText(message).assertDoesNotExist()
+                otherTab.performTouchInput { click() }
+                composeRule.runOnIdle { assertEquals(0, clicks) }
+                composeRule.mainClock.advanceTimeBy(200)
+                composeRule.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertIsDisplayed()
+            } finally {
+                composeRule.mainClock.autoAdvance = true
+            }
+        } else {
+            composeRule.runOnIdle { busy.value = true }
+        }
         composeRule.onNodeWithText(message).assertIsDisplayed()
         val blocked = composeRule.onRoot().captureToImage().asAndroidBitmap()
         fun checkDimmed(x: Int, y: Int) {
@@ -175,21 +259,57 @@ class MainShellTest {
     }
 
     @Test
-    fun compactTabsShowTheirFinalContentOnTheFirstFrame() = checkImmediateTabChange(360, ink = false)
+    fun compactTabsAnimateOnlyTheIndicator() = checkTabMotion(360, ink = false)
 
     @Test
-    fun railTabsShowTheirFinalContentOnTheFirstFrame() = checkImmediateTabChange(700, ink = false)
+    fun railTabsAnimateOnlyTheIndicator() = checkTabMotion(700, ink = false)
 
     @Test
-    fun inkTabsShowTheirFinalContentOnTheFirstFrame() = checkImmediateTabChange(360, ink = true)
+    fun inkTabsShowTheirFinalContentOnTheFirstFrame() = checkTabMotion(360, ink = true)
 
-    private fun checkImmediateTabChange(width: Int, ink: Boolean) {
+    @Test
+    fun inkRailShowsItsFinalContentOnTheFirstFrame() = checkTabMotion(700, ink = true)
+
+    @Test
+    fun pressRippleIsOffOnNavigationAndFollowsTheThemeOnPageContent() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        var ink by mutableStateOf(false)
+        composeRule.setContent {
+            HoshiReaderTheme(eInkMode = ink, dynamicColor = false) {
+                HoshiMainShell(MainTab.Books, {}) {
+                    Text("Action", Modifier.clickable {}.padding(24.dp))
+                }
+            }
+        }
+
+        val navigation = context.getString(R.string.main_tab_settings)
+        for (mode in listOf(false, true, false)) {
+            composeRule.runOnIdle { ink = mode }
+            for (label in listOf(navigation, "Action")) {
+                val target = composeRule.onNodeWithText(label)
+                val before = target.captureToImage().asAndroidBitmap()
+                target.performTouchInput { down(center) }
+                val pressed = try {
+                    // Android draws the press ripple on RenderThread, outside the Compose test clock.
+                    android.os.SystemClock.sleep(200)
+                    target.captureToImage().asAndroidBitmap()
+                } finally {
+                    target.performTouchInput { cancel() }
+                }
+                assertEquals("Press feedback on $label with ink=$mode", mode || label == navigation, before.sameAs(pressed))
+            }
+        }
+    }
+
+    private fun checkTabMotion(width: Int, ink: Boolean) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         composeRule.setContent {
             // Keep the rail inside the captured window even on a phone.
-            CompositionLocalProvider(LocalHoshiEInkMode provides ink, LocalDensity provides Density(1f)) {
-                Box(Modifier.requiredSize(width.dp, 600.dp)) {
-                    DynamicStatisticsTabHarness()
+            HoshiReaderTheme(eInkMode = ink, dynamicColor = false) {
+                CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                    Box(Modifier.requiredSize(width.dp, 600.dp)) {
+                        DynamicStatisticsTabHarness()
+                    }
                 }
             }
         }
@@ -204,9 +324,15 @@ class MainShellTest {
             val page = composeRule.onNodeWithText("${tab.name} content")
             val first = page.assertIsDisplayed().captureToImage().asAndroidBitmap()
             val indicator = button.captureToImage().asAndroidBitmap()
+            composeRule.mainClock.advanceTimeBy(64)
+            val during = page.captureToImage().asAndroidBitmap()
+            val moving = button.captureToImage().asAndroidBitmap()
             composeRule.mainClock.advanceTimeBy(500)
-            assertTrue("Unexpected transition on $tab", first.sameAs(page.captureToImage().asAndroidBitmap()))
-            assertTrue("Late selection indicator on $tab", indicator.sameAs(button.captureToImage().asAndroidBitmap()))
+            val last = page.captureToImage().asAndroidBitmap()
+            val settled = button.captureToImage().asAndroidBitmap()
+            assertTrue("Unexpected page transition on $tab", first.sameAs(during) && first.sameAs(last))
+            assertEquals("Indicator starts on $tab with ink=$ink", ink, indicator.sameAs(moving))
+            assertEquals("Indicator settles on $tab with ink=$ink", ink, moving.sameAs(settled))
         }
         composeRule.mainClock.autoAdvance = true
     }
@@ -217,7 +343,10 @@ class MainShellTest {
     }
 
     @Composable
-    private fun DynamicStatisticsTabHarness(onDashboard: (LifecycleOwner) -> Unit = {}) {
+    private fun DynamicStatisticsTabHarness(
+        onMenu: (LifecycleOwner) -> Unit = {},
+        onDashboard: (LifecycleOwner) -> Unit = {},
+    ) {
         var selectedTab by remember { mutableStateOf(MainTab.Settings) }
         var visibleTabs by remember {
             mutableStateOf(listOf(MainTab.Books, MainTab.Dictionary, MainTab.Settings))
@@ -238,11 +367,21 @@ class MainShellTest {
                             onDashboard(owner)
                             onDispose {}
                         }
-                        TestPage("Statistics content")
+                        Column {
+                            Button(onClick = { statisticsBackStack.add(AppRoute.StatisticsBookRoute("test")) }) {
+                                Text("Open records")
+                            }
+                            TestPage("Statistics content")
+                        }
                     }
                     AppRoute.StatisticsSettingsRoute -> Text("Statistics settings content")
                     is AppRoute.StatisticsBookRoute -> Text("Statistics book content")
                     AppRoute.SettingsRoute -> Column {
+                        val owner = LocalLifecycleOwner.current
+                        DisposableEffect(owner) {
+                            onMenu(owner)
+                            onDispose {}
+                        }
                         Button(onClick = { settingsBackStack.add(AppRoute.SyncSettingsRoute) }) {
                             Text("Open sync")
                         }
@@ -259,8 +398,9 @@ class MainShellTest {
                     is AppRoute.ReaderRoute -> Text("Reader content")
                     is AppRoute.SettingsDetailRoute -> Text("Settings detail content")
                     is AppRoute.DiagnosticsRecordsRoute -> Text("Diagnostics records content")
-                    AppRoute.SyncSettingsRoute -> Button(onClick = { settingsBackStack.add(AppRoute.SyncQueueRoute) }) {
-                        Text("Open queue")
+                    AppRoute.SyncSettingsRoute -> Column {
+                        Button(onClick = { settingsBackStack.add(AppRoute.SyncQueueRoute) }) { Text("Open queue") }
+                        Button(onClick = { settingsBackStack.popAppRoute() }) { Text("Back to settings") }
                     }
                     AppRoute.SyncQueueRoute -> Button(onClick = { settingsBackStack.popAppRoute() }) {
                         Text("Leave queue")
@@ -303,10 +443,18 @@ class MainShellTest {
         HoshiMainShell(
             selectedTab = selectedTab,
             visibleTabs = visibleTabs,
-            onSelectedTabChange = { selectedTab = it },
+            onSelectedTabChange = { requested ->
+                val stack = when (selectedTab) {
+                    MainTab.Books -> booksBackStack
+                    MainTab.Dictionary -> dictionaryBackStack
+                    MainTab.Statistics -> statisticsBackStack
+                    MainTab.Settings -> settingsBackStack
+                }
+                stack.handleMainTabClick(selectedTab, requested, { selectedTab = it }, {}, {})
+            },
             showNavigation = appShellMainShellRoute(currentEntries) != null,
         ) {
-            MainTabContent(selectedTab, currentEntries, dictionaryEntries, statisticsEntries, onBack = {})
+            MainTabContent(selectedTab, booksEntries, dictionaryEntries, statisticsEntries, settingsEntries, onBack = {})
         }
     }
 }

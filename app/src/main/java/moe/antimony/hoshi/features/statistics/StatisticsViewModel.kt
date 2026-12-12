@@ -66,12 +66,12 @@ internal class StatisticsViewModel internal constructor(
     private val scope: CoroutineScope
         get() = coroutineScope ?: viewModelScope
 
-    private val snapshot = MutableStateFlow(StatisticsSnapshot(days = emptyList(), availableYears = emptyList()))
+    private val snapshot = MutableStateFlow<StatisticsSnapshot?>(null)
     private val selection = MutableStateFlow(StatisticsSelectionState(today = dateProvider.currentDate(0)))
     private val isLoading = MutableStateFlow(true)
     private val _uiState = MutableStateFlow(
         buildStatisticsUiState(
-            snapshot = snapshot.value,
+            loadedSnapshot = snapshot.value,
             settings = StatisticsTargetSettings(),
             selection = selection.value,
             isLoading = true,
@@ -96,7 +96,7 @@ internal class StatisticsViewModel internal constructor(
                     combine(snapshot, settings, confirmedSelection, isLoading) { snapshot, settings, selection, isLoading ->
                         withContext(calculationDispatcher) {
                             buildStatisticsUiState(
-                                snapshot = snapshot,
+                                loadedSnapshot = snapshot,
                                 settings = settings,
                                 selection = selection,
                                 isLoading = isLoading,
@@ -234,11 +234,12 @@ private data class StatisticsSelectionState(
 )
 
 private fun buildStatisticsUiState(
-    snapshot: StatisticsSnapshot,
+    loadedSnapshot: StatisticsSnapshot?,
     settings: StatisticsTargetSettings,
     selection: StatisticsSelectionState,
     isLoading: Boolean,
 ): StatisticsUiState {
+    val snapshot = loadedSnapshot ?: StatisticsSnapshot(days = emptyList(), availableYears = emptyList())
     val today = selection.today
     val daysByDate = snapshot.days.associateBy { it.date }
     val rangeMode = selection.rangeMode
@@ -258,6 +259,7 @@ private fun buildStatisticsUiState(
     val detailDays = selectedBucket?.let { bucket -> rangeDays.filter { bucket.contains(it.date) } } ?: rangeDays
     val distributionRows = distributionRows(detailDays)
     return StatisticsUiState(
+        hasSnapshot = loadedSnapshot != null,
         isLoading = isLoading,
         today = todaySummary(daysByDate, today, settings),
         settings = StatisticsTargetSettingsUi(

@@ -1,8 +1,14 @@
 package moe.antimony.hoshi.navigation
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
@@ -11,6 +17,7 @@ import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.WideNavigationRailDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
@@ -35,6 +42,7 @@ import moe.antimony.hoshi.ui.BlockingProgressHost
 import moe.antimony.hoshi.ui.BlockingProgressScrim
 import moe.antimony.hoshi.ui.LocalBlockingProgressHost
 import moe.antimony.hoshi.ui.LocalTabTextMeasurer
+import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
 internal const val AppShellRouteMetadataKey = "moe.antimony.hoshi.navigation.AppRoute"
@@ -69,6 +77,15 @@ internal fun HoshiMainShell(
             else -> NavigationSuiteType.WideNavigationRailCollapsed
         }
         NavigationSuiteScaffold(
+            // Android restores the gesture bar after the reader leaves composition.
+            // Consume its final inset now so the bottom bar starts in its resting position.
+            modifier = if (type == NavigationSuiteType.ShortNavigationBarCompact) {
+                Modifier.background(hoshiSurfaces.navigation).windowInsetsPadding(
+                    WindowInsets.navigationBarsIgnoringVisibility.only(WindowInsetsSides.Bottom),
+                )
+            } else {
+                Modifier
+            },
             navigationSuiteType = type,
             navigationSuiteColors = NavigationSuiteDefaults.colors(
                 shortNavigationBarContainerColor = hoshiSurfaces.navigation,
@@ -77,12 +94,14 @@ internal fun HoshiMainShell(
             containerColor = hoshiSurfaces.page,
             contentColor = MaterialTheme.colorScheme.onBackground,
             navigationItems = {
+                val ink = LocalHoshiEInkMode.current
+                // The press ripple and the selected indicator occupy the same pill.
                 CompositionLocalProvider(LocalRippleConfiguration provides null) {
-                    MaterialTheme(motionScheme = HoshiInkMotion) {
+                    MaterialTheme(motionScheme = if (ink) HoshiInkMotion else MotionScheme.expressive()) {
                         visibleTabs.forEach { tab ->
                             val selected = tab == selectedTab
-                            // Even a snap animation updates the indicator after the first frame.
-                            key(tab, selected) {
+                            // Only E-ink recreates the indicator to avoid a one-frame delay with snap().
+                            key(tab, ink && selected) {
                                 NavigationSuiteItem(
                                     navigationSuiteType = type,
                                     selected = selected,

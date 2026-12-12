@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -20,8 +21,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import kotlin.enums.EnumEntries
+import kotlin.math.abs
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
 import moe.antimony.hoshi.ui.HoshiTabRow
+import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 
 internal val LocalReaderSheetTabContent = staticCompositionLocalOf { false }
 
@@ -54,8 +58,8 @@ internal fun <T : Enum<T>> ColumnScope.ReaderSheetTabPager(
 ) {
     HoshiTabRow(
         labels = tabs.map { stringResource(labelRes(it)) },
-        selectedIndex = pager.currentPage,
-        onSelected = { pager.requestScrollToPage(it) },
+        selectedIndex = pager.targetPage,
+        onSelected = rememberReaderPagerSelection(pager, animateDistantPages = false),
         modifier = tabModifier,
         labelStyle = labelStyle,
         selectedWeight = selectedWeight,
@@ -63,5 +67,19 @@ internal fun <T : Enum<T>> ColumnScope.ReaderSheetTabPager(
     )
     HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), key = { tabs[it].name }) { page ->
         CompositionLocalProvider(LocalReaderSheetTabContent provides true) { content(tabs[page]) }
+    }
+}
+
+/** Panel tabs skip intermediate settings pages. Gallery thumbnails can animate over any distance. */
+@Composable
+internal fun rememberReaderPagerSelection(pager: PagerState, animateDistantPages: Boolean): (Int) -> Unit {
+    val scope = rememberCoroutineScope()
+    val ink = LocalHoshiEInkMode.current
+    return { page ->
+        if (!ink && (animateDistantPages || abs(page - pager.currentPage) == 1)) {
+            scope.launch { pager.animateScrollToPage(page) }
+        } else {
+            pager.requestScrollToPage(page)
+        }
     }
 }

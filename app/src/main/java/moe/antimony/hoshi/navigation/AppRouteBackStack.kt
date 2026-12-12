@@ -1,6 +1,7 @@
 package moe.antimony.hoshi.navigation
 
 import androidx.navigation3.runtime.NavKey
+import moe.antimony.hoshi.features.bookshelf.MainTab
 import moe.antimony.hoshi.features.tts.TtsSettingsTab
 
 internal fun legacyTtsSettingsTab(route: NavKey?): TtsSettingsTab? = when (route) {
@@ -14,6 +15,27 @@ internal fun MutableList<NavKey>.collapseLegacyTtsSettings() {
     // Use the restored child to select its tab and return directly to Advanced on Back.
     if (legacyTtsSettingsTab(lastOrNull()) != null && getOrNull(lastIndex - 1) == AppRoute.TtsSettingsRoute) {
         removeAt(lastIndex - 1)
+    }
+}
+
+internal fun MutableList<NavKey>.handleMainTabClick(
+    selectedTab: MainTab,
+    requestedTab: MainTab,
+    onSwitch: (MainTab) -> Unit,
+    onBooksHome: () -> Unit,
+    onDictionaryFocus: () -> Unit,
+) {
+    if (requestedTab != selectedTab) {
+        onSwitch(requestedTab)
+        return
+    }
+    when (selectedTab) {
+        MainTab.Books -> onBooksHome()
+        MainTab.Dictionary -> onDictionaryFocus()
+        MainTab.Statistics, MainTab.Settings -> {
+            // Keep the original root entry and its saved state. Readers hide the tab bar.
+            if (size > 1 && !containsReaderRoute()) subList(1, size).clear()
+        }
     }
 }
 

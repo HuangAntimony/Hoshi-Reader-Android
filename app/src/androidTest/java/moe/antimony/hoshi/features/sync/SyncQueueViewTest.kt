@@ -32,6 +32,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import android.graphics.Bitmap
 import java.io.File
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.ui.LoadingIndicatorDelayMillis
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.click
@@ -56,6 +57,21 @@ class SyncQueueViewTest {
             SyncTransferDirection.Upload to SyncTransferSummary(512L * active.size, 1024L * keys.size, 1024.0 * active.size, 4.0),
         ),
     )
+
+    @Test fun fileProgressUsesTheActualFractionOnlyOnceTheSizeIsKnown() {
+        val known = queue(listOf(1), setOf(1)).copy(transferSummaries = emptyMap())
+        val state = mutableStateOf(known.copy(activeTransfers = known.activeTransfers.mapValues {
+            it.value.copy(totalBytes = null)
+        }))
+        compose.setContent { HoshiReaderTheme { SyncQueueContent(state.value, {}) } }
+        compose.mainClock.advanceTimeBy(250)
+        compose.onNode(indeterminateProgress).assertIsDisplayed()
+        compose.runOnIdle { state.value = known }
+        compose.onNode(indeterminateProgress).assertDoesNotExist()
+        compose.onNode(SemanticsMatcher.expectValue(
+            SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo(.5f, 0f..1f),
+        )).assertIsDisplayed()
+    }
 
     @Test fun keepsQueueTopWhenActiveBooksReorderAndCompletedBooksLeave() {
         val keys = (0..39).toList()
@@ -117,6 +133,7 @@ class SyncQueueViewTest {
 
         compose.onNodeWithText(allSynced).assertDoesNotExist()
         compose.onNodeWithText(context.getString(moe.antimony.hoshi.R.string.sync_queue_checking)).assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(LoadingIndicatorDelayMillis.toLong() + 32)
         compose.onNode(indeterminateProgress).assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.sync_upload_speed, "0 B/s")).assertDoesNotExist()
         compose.runOnIdle { state.value = GoogleDriveSyncState(isSyncing = true, lastSync = 1L) }
@@ -217,6 +234,7 @@ class SyncQueueViewTest {
         compose.onNodeWithText(checking).assertIsDisplayed()
         val entry = compose.onNodeWithText(context.getString(R.string.sync_queue))
         entry.assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(LoadingIndicatorDelayMillis.toLong() + 32)
         compose.onNode(indeterminateProgress).assertIsDisplayed()
         syncNow.assertIsNotEnabled()
         compose.runOnIdle { state.value = state.value.copy(isCheckingForChanges = false) }

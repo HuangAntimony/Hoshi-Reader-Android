@@ -45,6 +45,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.FontScale
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -74,6 +75,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import kotlinx.coroutines.flow.MutableSharedFlow
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookReadingState
@@ -82,6 +84,9 @@ import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.StoredSeries
 import moe.antimony.hoshi.epub.SeriesLibrary
 import moe.antimony.hoshi.epub.BookSortOption
+import moe.antimony.hoshi.navigation.AppRoute
+import moe.antimony.hoshi.navigation.HoshiMainShell
+import moe.antimony.hoshi.navigation.handleMainTabClick
 import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -2414,6 +2419,23 @@ class BookshelfHomeTest {
     }
 
     @Test
+    fun returningHomeFromAShelfOpenedThroughSearchSkipsTheResults() {
+        val requests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val state = homeWithShelves("Novels", "History")
+        compose.setContent { HoshiReaderTheme { BookshelfFixture(state, homeRequests = requests) } }
+        openSearch()
+        compose.onNode(hasSetTextAction()).performTextInput("Novels")
+        compose.onNode(hasText("Novels") and hasAnyAncestor(hasTestTag(BookshelfSearchListTag))).performClick()
+        compose.onNodeWithContentDescription(text(R.string.action_back)).assertIsDisplayed()
+        compose.runOnIdle { assertTrue(requests.tryEmit(Unit)) }
+        compose.onNodeWithText(text(R.string.bookshelf_home_search)).assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        compose.onNodeWithText("History").assertIsDisplayed()
+        compose.onNodeWithText("Novels").performClick()
+        compose.onNodeWithContentDescription(text(R.string.action_back)).assertIsDisplayed()
+    }
+
+    @Test
     fun searchEntryIsOnlyOnHomeAndReturningFromAShelfRestoresTheQuery() {
         val books = listOf(testBook("book", "Another book"))
         val shelves = listOf(BookShelf("Novels", emptyList()), BookShelf("Another shelf", listOf("book")))
@@ -2456,6 +2478,35 @@ class BookshelfHomeTest {
         compose.onNode(hasText("Shelf 38") and inSearch).performClick()
         compose.onNodeWithContentDescription(text(R.string.action_back)).performClick()
         compose.onNode(hasText("Shelf 38") and inSearch).assertIsDisplayed()
+    }
+
+    @Test
+    fun tappingBooksRestoresTheSameOverviewPositionAsBack() {
+        val requests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val stack = mutableListOf<androidx.navigation3.runtime.NavKey>(AppRoute.BooksRoute)
+        val state = homeWithShelves(*(1..40).map { "Shelf $it" }.toTypedArray())
+        compose.setContent {
+            HoshiReaderTheme {
+                HoshiMainShell(MainTab.Books, { tab ->
+                    stack.handleMainTabClick(MainTab.Books, tab, { error("Unexpected switch") },
+                        { requests.tryEmit(Unit) }, { error("Unexpected dictionary focus") })
+                }) { BookshelfFixture(state, homeRequests = requests) }
+            }
+        }
+        val books = compose.onNode(hasText(text(R.string.main_tab_books)) and hasClickAction())
+        val shelf = compose.onNodeWithText("Shelf 38")
+        compose.onNodeWithTag(BookshelfHomeGridTag).performScrollToNode(hasText("Shelf 38"))
+        fun shelfTop() = shelf.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+        val before = shelfTop()
+        shelf.performClick()
+        compose.onNodeWithContentDescription(text(R.string.action_back)).performClick()
+        assertEquals(before, shelfTop(), 1f)
+        shelf.performClick()
+        books.performClick()
+        compose.onNodeWithContentDescription(text(R.string.action_back)).assertDoesNotExist()
+        assertEquals(before, shelfTop(), 1f)
+        books.performClick()
+        assertEquals(before, shelfTop(), 1f)
     }
 
     @Test

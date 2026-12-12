@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Tab
@@ -25,6 +24,7 @@ import moe.antimony.hoshi.features.reader.ReaderSheetErrorMessage
 import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
 import moe.antimony.hoshi.ui.HoshiButton
 import moe.antimony.hoshi.ui.HoshiChoiceButtonGroup
+import moe.antimony.hoshi.ui.HoshiLinearProgressIndicator
 import moe.antimony.hoshi.ui.asString
 
 @Composable
@@ -124,11 +124,11 @@ internal fun SasayakiTranscriptionSection(
                     else -> null
                 }
                 if (state.stage != SasayakiTranscriptionStage.AwaitingDownload) {
-                    if (progress != null) {
-                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-                    } else {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    }
+                    HoshiLinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        progress = progress?.let { value -> { value } },
+                        active = state.running,
+                    )
                 }
                 if (showAudioProgress) {
                     Text(

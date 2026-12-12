@@ -85,6 +85,7 @@ internal fun PreviewUpdateControls(model: PreviewUpdateViewModel) {
         ).joinToString("\n").ifEmpty { null },
         busy = state.loading || state.busy || state.preparingInstall,
         enabled = !downloading,
+        downloading = downloading,
         onClick = model::check,
     )
     if (downloaded) AboutRow(stringResource(R.string.preview_install_title),

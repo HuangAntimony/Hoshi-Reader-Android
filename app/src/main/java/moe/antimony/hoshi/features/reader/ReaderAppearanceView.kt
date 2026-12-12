@@ -31,7 +31,6 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -81,7 +80,8 @@ import moe.antimony.hoshi.features.settings.SettingsGroup
 import moe.antimony.hoshi.features.settings.SettingsSwitchRow
 import moe.antimony.hoshi.features.settings.settingsSegment
 import moe.antimony.hoshi.features.settings.SettingsItem
-import moe.antimony.hoshi.features.settings.LocalSettingsMargin
+import moe.antimony.hoshi.features.settings.SettingsPageMargin
+import moe.antimony.hoshi.ui.HoshiLinearProgressIndicator
 import moe.antimony.hoshi.features.settings.SettingsActionRow
 
 @Composable
@@ -890,15 +890,14 @@ private enum class AppearanceTab(@get:StringRes val labelRes: Int) {
 
 @Composable
 private fun AppearanceTabPager(content: LazyListScope.(AppearanceTab) -> Unit) {
-    val horizontalPadding = LocalSettingsMargin.current
     val tabs = AppearanceTab.entries
     val pager = rememberPagerState { tabs.size }
     Column(Modifier.fillMaxSize()) {
-        ReaderSheetTabPager(tabs, pager, { it.labelRes }, Modifier.padding(horizontal = horizontalPadding)) { tab ->
+        ReaderSheetTabPager(tabs, pager, { it.labelRes }, Modifier.padding(horizontal = SettingsPageMargin)) { tab ->
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    start = horizontalPadding, end = horizontalPadding, top = 8.dp, bottom = 24.dp,
+                    start = SettingsPageMargin, end = SettingsPageMargin, top = 8.dp, bottom = 24.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) { content(tab) }
@@ -1065,7 +1064,7 @@ private fun ReaderFontDownloadStatus(
     } else {
         0f
     }
-    LinearProgressIndicator(
+    HoshiLinearProgressIndicator(
         progress = { fraction.coerceIn(0f, 1f) },
         modifier = Modifier
             .fillMaxWidth()

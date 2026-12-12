@@ -453,11 +453,11 @@ class ReaderWebViewStateHolderTest {
     }
 
     @Test
-    fun restoreLoadingUsesBehindChromeStaticSpinnerImmediatelyWhileRestoring() {
+    fun restoreLoadingUsesBehindChromeIndicatorImmediatelyWhileRestoring() {
         val holder = stateHolder(initialIndex = 2)
 
         assertEquals(
-            ReaderRestoreLoadingPresentation.BehindChromeStaticSpinner,
+            ReaderRestoreLoadingPresentation.BehindChromeIndicator,
             readerRestoreLoadingPresentation(
                 isWebViewRestoring = holder.isWebViewRestoring,
             ),
@@ -472,7 +472,7 @@ class ReaderWebViewStateHolderTest {
 
         holder.goToNextChapter(lastIndex = 3)
         assertEquals(
-            ReaderRestoreLoadingPresentation.BehindChromeStaticSpinner,
+            ReaderRestoreLoadingPresentation.BehindChromeIndicator,
             readerRestoreLoadingPresentation(
                 isWebViewRestoring = holder.isWebViewRestoring,
             ),

@@ -3,6 +3,8 @@ package moe.antimony.hoshi.features.reader
 import android.graphics.Bitmap
 import android.view.KeyEvent
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Alignment
@@ -10,13 +12,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyChild
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.isSelectable
@@ -55,6 +60,90 @@ class ReaderGalleryTest {
     @get:Rule val compose = createComposeRule()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
+
+    @Test fun galleryMovesWithSearchDuringDismissal() = checkSheetDrag(eInk = false)
+
+    @Test fun inkGalleryMovesWithSearchDuringDismissal() = checkSheetDrag(eInk = true)
+
+    private fun checkSheetDrag(eInk: Boolean) {
+        val path = "image.png"
+        val book = EpubBook(
+            title = "Illustrations",
+            chapters = emptyList(),
+            bookInfo = BookInfo(0, emptyMap(), listOf(path)),
+            resources = mapOf(path to image(1)),
+        )
+        var safeTop = 0.dp
+        compose.setContent {
+            val density = LocalDensity.current
+            safeTop = with(density) { WindowInsets.safeDrawing.getTop(this).toDp() }
+            HoshiReaderTheme(eInkMode = eInk) {
+                ReaderGoToSheet(
+                    book = book, contentLanguageProfile = ContentLanguageProfile.English,
+                    currentPosition = ReaderChapterPosition(0, 0.0),
+                    progressDisplay = readerProgressDisplay(ContentLanguageProfile.English),
+                    highlights = emptyList(), selectedTab = ReaderGoToTab.Gallery, onSelectedTabChange = {},
+                    onChapterJump = { _, _ -> }, onCharacterJump = {}, onSearchResultJump = {},
+                    onHighlightJump = {}, onHighlightDelete = {}, onDismiss = {}, onGalleryImageSelected = {},
+                )
+            }
+        }
+        val description = context.getString(R.string.reader_gallery_image)
+        compose.waitUntil(5_000) { compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty() }
+        val preview = compose.onNodeWithContentDescription(description)
+        val search = compose.onNodeWithText(context.getString(R.string.reader_search_in_book))
+        val before = preview.getUnclippedBoundsInRoot()
+        val searchTop = search.getUnclippedBoundsInRoot().top
+        preview.performTouchInput { down(center) }
+        try {
+            // Hold the drag across the status bar inset before releasing the sheet.
+            listOf(18.dp, safeTop + 24.dp).forEachIndexed { index, delta ->
+                preview.performTouchInput { moveBy(Offset(0f, delta.toPx()), delayMillis = 60) }
+                val now = preview.getUnclippedBoundsInRoot()
+                val movement = search.getUnclippedBoundsInRoot().top - searchTop
+                if (index == 0 && safeTop >= delta) {
+                    assertEquals("Search should wait inside the top inset", 0f, movement.value, 1f)
+                }
+                if (index == 1) assertTrue("Search should move past the top inset", movement > 0.dp)
+                assertEquals("Preview and search displacement", movement.value, (now.top - before.top).value, 1f)
+                assertEquals("Preview height", (before.bottom - before.top).value, (now.bottom - now.top).value, 1f)
+            }
+        } finally {
+            preview.performTouchInput { cancel() }
+        }
+    }
+
+    @Test fun distantThumbnailUsesPagerAnimation() = checkThumbnailMotion(ink = false)
+
+    @Test fun inkThumbnailChangesPagesImmediately() = checkThumbnailMotion(ink = true)
+
+    private fun checkThumbnailMotion(ink: Boolean) {
+        val paths = List(4) { "image $it.png" }
+        val book = EpubBook(
+            title = "Illustrations",
+            chapters = emptyList(),
+            bookInfo = BookInfo(0, emptyMap(), paths),
+            resources = paths.mapIndexed { index, path -> path to image(index) }.toMap(),
+        )
+        compose.setContent {
+            HoshiReaderTheme(eInkMode = ink) { ReaderGalleryTab(book, {}, Modifier.fillMaxSize()) }
+        }
+        val strip = compose.onNode(hasScrollToIndexAction() and hasAnyChild(isSelectable()))
+        val pages = compose.onNode(hasScrollToIndexAction() and !hasAnyChild(isSelectable()))
+        val range = pages.fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange]
+        compose.mainClock.autoAdvance = false
+        try {
+            strip.onChildren()[3].performClick()
+            compose.mainClock.advanceTimeBy(64)
+            strip.onChildren()[3].assertIsSelected()
+            if (ink) assertEquals(range.maxValue(), range.value(), 1f)
+            else assertTrue(range.value() > 0f && range.value() < range.maxValue())
+            compose.mainClock.advanceTimeBy(800)
+            assertEquals(range.maxValue(), range.value(), 1f)
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+    }
 
     @Test fun gallerySwipesAndThumbnailsStayInSyncAcrossFullscreenAndTabChanges() {
         val paths = List(4) { "image $it.png" }

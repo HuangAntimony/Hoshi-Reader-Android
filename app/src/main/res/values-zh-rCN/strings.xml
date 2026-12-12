@@ -129,6 +129,7 @@
     <string name="bookshelf_scanning_folder">正在扫描文件夹...</string>
     <string name="bookshelf_no_epub_files_found">未找到 EPUB 文件。</string>
     <string name="bookshelf_importing_epub">正在导入 EPUB...</string>
+    <string name="bookshelf_deleting">正在删除…</string>
     <string name="bookshelf_exporting_epub">正在导出 EPUB...</string>
     <string name="bookshelf_export_failed">无法导出 EPUB。</string>
     <string name="bookshelf_exported_epub_format">已导出 %1$s。</string>

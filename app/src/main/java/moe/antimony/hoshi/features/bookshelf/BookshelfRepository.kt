@@ -72,7 +72,7 @@ internal interface BookshelfRepository {
     suspend fun loadRemoteBooks(localEntries: List<BookEntry>): RemoteBookshelfLoadResult
     suspend fun openBook(entry: BookEntry): BookEntry
     suspend fun downloadBook(entry: BookEntry, onProgress: (Double) -> Unit)
-    suspend fun importBook(uri: Uri, targetShelf: String? = null): String
+    suspend fun importBook(uri: Uri, targetShelf: String? = null): BookEntry
     suspend fun exportBook(entry: BookEntry, uri: Uri)
     suspend fun importRemoteBook(
         entry: RemoteBookEntry,
@@ -217,22 +217,25 @@ internal class AndroidBookshelfRepository @Inject constructor(
             entry.copy(metadata = opened)
         }
 
-    override suspend fun importBook(uri: Uri, targetShelf: String?): String = withContext(ioDispatcher) {
+    override suspend fun importBook(uri: Uri, targetShelf: String?): BookEntry = withContext(ioDispatcher) {
         var shelfAvailable = true
-        var imported = false
+        var imported: BookEntry? = null
         val root = bookRepository.importBook(contentResolver, uri) { root, epub ->
             val parsedBook = bookParser.parse(epub)
             val metadata = importedMetadata(root, parsedBook, bookRepository.loadMetadata(root), epub.name)
             shelfAvailable = bookRepository.saveImportedMetadata(root, metadata, targetShelf)
             bookRepository.saveProcessedBookInfo(BookEntry(root, metadata), parsedBook.bookInfo)
             hoshiSync.store.transaction {
-                hoshiSync.store.handleBookImport(checkNotNull(bookRepository.loadMetadata(root)), root)
+                val saved = checkNotNull(bookRepository.loadMetadata(root))
+                hoshiSync.store.handleBookImport(saved, root, publishToBookshelf = false)
+                imported = BookEntry(root, saved)
             }
-            imported = true
         }
-        if (imported) prewarmBookCover(root)
+        if (imported != null) prewarmBookCover(root)
         check(shelfAvailable) { "Imported EPUB, but the destination shelf no longer exists: $targetShelf" }
-        readerBookId(root)
+        // A duplicate skips the import callback and keeps its existing shelf membership.
+        val entry = imported ?: BookEntry(root, checkNotNull(bookRepository.loadMetadata(root)))
+        hoshiSync.store.reconcileEpubRemovals(listOf(entry)).single()
     }
 
     override suspend fun exportBook(entry: BookEntry, uri: Uri): Unit = withContext(ioDispatcher) {

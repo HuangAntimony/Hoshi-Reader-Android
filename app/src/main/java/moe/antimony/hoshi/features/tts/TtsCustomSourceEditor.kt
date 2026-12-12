@@ -10,7 +10,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,8 +25,8 @@ import moe.antimony.hoshi.features.settings.SettingsGroup
 import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.HoshiButton
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
+import moe.antimony.hoshi.ui.HoshiLoadingIndicator
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
-import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 
 @Composable
 internal fun TtsCustomSourceEditor(
@@ -98,9 +97,8 @@ internal fun TtsCustomSourceEditor(
                                 catch (error: Exception) { models = emptyList(); modelsLoaded = false; modelsExpanded = false; failure = error.toTtsError(TtsFailure.Network) }
                                 finally { busy = false; modelsLoading = false }
                             } }) {
-                                if (modelsLoading && !LocalHoshiEInkMode.current)
-                                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                                else Icon(if (modelsLoading) Icons.Rounded.HourglassTop else Icons.Rounded.ExpandMore, null)
+                                if (modelsLoading) HoshiLoadingIndicator(Modifier.size(20.dp))
+                                else Icon(Icons.Rounded.ExpandMore, null)
                             }
                             HoshiVerticalMenu(modelsExpanded, onDismissRequest = { modelsExpanded = false }, modifier = Modifier.widthIn(max = 320.dp)) {
                                 HoshiMenuChoices(

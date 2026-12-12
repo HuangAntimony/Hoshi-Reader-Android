@@ -5,18 +5,22 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -32,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.test.platform.app.InstrumentationRegistry
+import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,15 +44,17 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.flowOf
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.ui.LoadingIndicatorDelayMillis
 import moe.antimony.hoshi.epub.ReadingSession
 import moe.antimony.hoshi.epub.StatisticsArchiveSummary
+import moe.antimony.hoshi.features.bookshelf.MainShellLayoutSpec
 import moe.antimony.hoshi.features.bookshelf.MainTab
 import moe.antimony.hoshi.features.reader.ReaderSettings
-import moe.antimony.hoshi.features.settings.SettingsLoadingDelayMillis
 import moe.antimony.hoshi.features.sync.Timestamped
 import moe.antimony.hoshi.navigation.AppRoute
 import moe.antimony.hoshi.navigation.HoshiMainShell
 import moe.antimony.hoshi.navigation.MainTabContent
+import moe.antimony.hoshi.navigation.RetainedTabContent
 import moe.antimony.hoshi.navigation.appShellMainShellRoute
 import moe.antimony.hoshi.navigation.appShellNavEntryMetadata
 import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
@@ -61,6 +68,7 @@ class StatisticsNavigationTest {
     @get:Rule val compose = createComposeRule()
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var dashboardMounts = 0
     private val ready = CompletableDeferred<Unit>()
     private val edits = mutableListOf<Pair<Int?, Double?>>()
     private val deletions = mutableListOf<String>()
@@ -103,6 +111,10 @@ class StatisticsNavigationTest {
                 CompositionLocalProvider(LocalDensity provides Density(1f)) {
                     val dashboard = remember {
                         NavEntry<NavKey>(AppRoute.StatisticsRoute, metadata = appShellNavEntryMetadata(AppRoute.StatisticsRoute)) {
+                            DisposableEffect(Unit) {
+                                dashboardMounts++
+                                onDispose {}
+                            }
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Dashboard") }
                         }
                     }
@@ -124,7 +136,7 @@ class StatisticsNavigationTest {
                         selected.value, { selected.value = it }, Modifier.requiredSize(width.dp, 720.dp),
                         showNavigation = appShellMainShellRoute(current) != null,
                     ) {
-                        MainTabContent(selected.value, current, emptyList(), stats, close)
+                        MainTabContent(selected.value, books, emptyList(), stats, emptyList(), close)
                     }
                 }
             }
@@ -133,13 +145,14 @@ class StatisticsNavigationTest {
         compose.mainClock.autoAdvance = false
         try {
             compose.runOnUiThread { open.value = true }
-            compose.mainClock.advanceTimeBy(SettingsLoadingDelayMillis / 2L)
+            compose.mainClock.advanceTimeBy(LoadingIndicatorDelayMillis / 2L)
             statisticsTab().assertIsSelected()
             assertTrue(original.sameAs(compose.onRoot().captureToImage().asAndroidBitmap()))
             compose.runOnUiThread { ready.complete(Unit) }
             compose.mainClock.advanceTimeBy(48)
-            compose.onNodeWithText("Dashboard").assertDoesNotExist()
             row(R.string.loading).assertDoesNotExist()
+            compose.mainClock.advanceTimeBy(LoadingIndicatorDelayMillis.toLong())
+            compose.onNodeWithText("Dashboard").assertExists().assertIsNotDisplayed()
         } finally {
             compose.mainClock.autoAdvance = true
         }
@@ -147,9 +160,64 @@ class StatisticsNavigationTest {
     }
 
     private fun returnToDashboard() {
-        compose.onNodeWithContentDescription(context.getString(R.string.action_back)).performClick()
-        compose.onNodeWithText("Dashboard").assertIsDisplayed()
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onNodeWithContentDescription(context.getString(R.string.action_back)).performClick()
+            compose.mainClock.advanceTimeByFrame()
+            compose.onNodeWithText("Dashboard").assertIsDisplayed()
+            compose.runOnIdle { assertEquals(1, dashboardMounts) }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
         statisticsTab().assertIsSelected()
+    }
+
+    @Test fun firstLoadWaitsForRealStatisticsAndRefreshKeepsTheDashboard() = checkFirstLoad(eInk = true)
+
+    @Test fun leavingBeforeTheFirstSnapshotStopsTheSpinner() = checkFirstLoad(eInk = false)
+
+    private fun checkFirstLoad(eInk: Boolean) {
+        val active = mutableStateOf(true)
+        var pending = CompletableDeferred<StatisticsSnapshot>()
+        val dashboardRepository = object : StatisticsRepository by repository {
+            override suspend fun loadSnapshot() = pending.await()
+        }
+        val model = compose.runOnUiThread {
+            StatisticsViewModel(dashboardRepository, flowOf(StatisticsTargetSettings()), {}, flowOf(0),
+                object : StatisticsDateProvider {
+                    override fun currentDate(resetMinutes: Int) = LocalDate.of(2026, 6, 30)
+                }, Dispatchers.Main.immediate, scope)
+        }
+        compose.setContent {
+            HoshiReaderTheme(darkTheme = false, dynamicColor = false, eInkMode = eInk) {
+                RetainedTabContent(active.value) {
+                    StatisticsView(MainShellLayoutSpec.forWidthDp(360), {}, {}, viewModel = model)
+                }
+            }
+        }
+        val spinner = compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate))
+        compose.mainClock.advanceTimeBy(LoadingIndicatorDelayMillis.toLong() + 32)
+        if (eInk) {
+            row(R.string.loading).assertIsDisplayed()
+            spinner.assertDoesNotExist()
+        } else {
+            spinner.assertIsDisplayed()
+            compose.runOnIdle { active.value = false }
+            spinner.assertDoesNotExist()
+            compose.runOnIdle { active.value = true }
+            compose.mainClock.advanceTimeBy(LoadingIndicatorDelayMillis.toLong() + 32)
+            spinner.assertIsDisplayed()
+        }
+        row(R.string.statistics_today).assertDoesNotExist()
+        compose.runOnIdle { pending.complete(StatisticsSnapshot(emptyList(), emptyList())) }
+        row(R.string.statistics_today).assertIsDisplayed()
+        compose.runOnIdle {
+            pending = CompletableDeferred()
+            model.reload()
+        }
+        row(R.string.loading).assertDoesNotExist()
+        spinner.assertDoesNotExist()
+        row(R.string.statistics_today).assertIsDisplayed()
     }
 
     @Test fun settingsKeepBottomBarAndOnlyConfirmedTimeIsSaved() {

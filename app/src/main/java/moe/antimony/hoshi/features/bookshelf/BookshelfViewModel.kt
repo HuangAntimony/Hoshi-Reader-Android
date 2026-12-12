@@ -41,6 +41,7 @@ import moe.antimony.hoshi.features.sync.isTransientDriveNetworkFailure
 import moe.antimony.hoshi.features.sync.StatisticsSyncMode
 import moe.antimony.hoshi.features.sync.SyncDirection
 import moe.antimony.hoshi.features.sync.SyncResult
+import moe.antimony.hoshi.ui.ErrorDiagnosticEvents
 import moe.antimony.hoshi.ui.UiText
 import moe.antimony.hoshi.ui.withErrorDetails
 
@@ -52,7 +53,7 @@ internal data class BookImportItem(
 internal data class PendingBookImport(
     val importKey: String,
     val displayName: String? = null,
-    val importOperation: suspend () -> String,
+    val importOperation: suspend () -> BookEntry,
 )
 
 @HiltViewModel
@@ -122,9 +123,11 @@ internal class BookshelfViewModel private constructor(
     private var menuDownloads: Job? = null
     private val downloads = mutableMapOf<String, Deferred<Result<Unit>>>()
     private var syncReload: SyncReloadScheduler? = null
-    @Volatile private var importInProgress = false
+    private var importInProgress = false
     private var reloadAfterImport = false
     private var reloadGeneration = 0
+    @Volatile private var activeDiscovery: Int? = null
+    private val fileTaskMutex = Mutex()
     private val editRefreshMutex = Mutex()
     private val viewSettingsMutex = Mutex()
     private var viewSettingsRevision = 0
@@ -344,12 +347,9 @@ internal class BookshelfViewModel private constructor(
     internal fun importBook(
         importKey: String,
         displayName: String? = null,
-        importOperation: suspend () -> String,
+        importOperation: suspend () -> BookEntry,
     ) {
-        runImport(importKey, importProgressMessage(displayName)) {
-            importOperation()
-            reloadAfterImport = true
-        }
+        importBooks(listOf(PendingBookImport(importKey, displayName, importOperation)))
     }
 
     internal fun importBooks(imports: List<PendingBookImport>) {
@@ -368,16 +368,16 @@ internal class BookshelfViewModel private constructor(
             val imports = importsProvider()
             if (imports.isEmpty()) {
                 _uiState.update { it.copy(errorMessage = UiText.Resource(R.string.bookshelf_no_epub_files_found)) }
+                emptyList()
             } else {
                 importBooksBatch(imports)
             }
         }
     }
 
-    private fun runImport(importKey: String, progressMessage: UiText, block: suspend () -> Unit) {
+    private fun runImport(importKey: String, progressMessage: UiText, block: suspend () -> List<BookEntry>) {
         if (!importGate.tryStart(importKey)) return
-        importInProgress = true
-        runLoading(
+        runFileOperation(
             errorPrefix = UiText.Resource(R.string.bookshelf_import_failed),
             blockingProgressMessage = progressMessage,
             onComplete = {
@@ -391,44 +391,60 @@ internal class BookshelfViewModel private constructor(
                 }
             },
         ) {
-            block()
-            if (reloadAfterImport) {
+            importInProgress = true
+            val generation = reloadGeneration
+            val imported = block()
+            if (imported.isEmpty() && !reloadAfterImport) return@runFileOperation
+            try {
+                if (!reloadAfterImport && publishImports(imported, generation)) {
+                    reloadRemoteBookEntries(_uiState.value.bookEntries, suppressTransientNetworkErrors = true)
+                    return@runFileOperation
+                }
                 reloadAfterImport = false
                 syncReload?.cancel()
-                try {
-                    reloadBookEntriesSync()
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    val refreshError = UiText.Resource(R.string.bookshelf_update_failed).withErrorDetails(error)
-                    _uiState.update { state ->
-                        state.copy(errorMessage = state.errorMessage?.let { UiText.Joined(listOf(it, refreshError), "\n\n") } ?: refreshError)
-                    }
+                reloadBookEntriesSync()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                val refreshError = UiText.Resource(R.string.bookshelf_update_failed).withErrorDetails(error)
+                _uiState.update { state ->
+                    state.copy(errorMessage = state.errorMessage?.let { UiText.Joined(listOf(it, refreshError), "\n\n") } ?: refreshError)
                 }
             }
         }
     }
 
-    private suspend fun importBooksBatch(imports: List<PendingBookImport>) {
-        if (imports.size == 1) {
-            val import = imports.single()
-            _uiState.update { it.copy(blockingProgressMessage = importProgressMessage(import.displayName)) }
-            reloadAfterImport = true
-            import.importOperation()
-            return
+    private suspend fun publishImports(imported: List<BookEntry>, generation: Int): Boolean = editRefreshMutex.withLock {
+        if (generation != reloadGeneration) return@withLock false
+        try {
+            // Multiple picks of the same EPUB may resolve to the same local book.
+            val unique = imported.distinctBy { it.metadata.id to it.root }
+            applyBookSnapshots(unique, membershipChanged = true, importing = true)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            ErrorDiagnosticEvents.buffer.record(UiText.Resource(R.string.bookshelf_update_failed), error)
+            false
         }
+    }
+
+    private suspend fun importBooksBatch(imports: List<PendingBookImport>): List<BookEntry> {
+        val imported = mutableListOf<BookEntry>()
         val failed = mutableListOf<UiText>()
         imports.forEachIndexed { index, import ->
             _uiState.update { it.copy(blockingProgressMessage = imports.progressMessage(index + 1)) }
             try {
-                import.importOperation()
+                imported += import.importOperation()
             } catch (error: CancellationException) {
+                if (imported.isNotEmpty()) reloadAfterImport = true
                 throw error
             } catch (error: Exception) {
+                // A write may have succeeded before a later step (e.g. target shelf validation) failed.
+                reloadAfterImport = true
+                if (imports.size == 1) throw error
                 failed += UiText.Literal(import.failureDisplayName()).withErrorDetails(error)
             }
         }
-        reloadAfterImport = true
         if (failed.isNotEmpty()) {
             _uiState.update {
                 it.copy(errorMessage = UiText.Resource(
@@ -437,6 +453,7 @@ internal class BookshelfViewModel private constructor(
                 ))
             }
         }
+        return imported
     }
 
     private fun List<PendingBookImport>.progressMessage(current: Int = 1): UiText =
@@ -449,13 +466,19 @@ internal class BookshelfViewModel private constructor(
         ?: UiText.Resource(R.string.bookshelf_importing_epub)
 
     fun deleteBook(entry: BookEntry) {
-        runLoading(errorPrefix = UiText.Resource(R.string.bookshelf_delete_failed)) {
+        runFileOperation(
+            errorPrefix = UiText.Resource(R.string.bookshelf_delete_failed),
+            blockingProgressMessage = UiText.Resource(R.string.bookshelf_deleting),
+        ) {
             deleteAndRefresh(listOf(entry)) { repository.deleteBook(entry) }
         }
     }
 
     fun deleteLocalBook(entry: BookEntry) {
-        runLoading(errorPrefix = UiText.Resource(R.string.bookshelf_delete_failed)) {
+        runFileOperation(
+            errorPrefix = UiText.Resource(R.string.bookshelf_delete_failed),
+            blockingProgressMessage = UiText.Resource(R.string.bookshelf_deleting),
+        ) {
             try {
                 repository.deleteLocalBook(entry)
             } catch (error: Exception) {
@@ -468,7 +491,7 @@ internal class BookshelfViewModel private constructor(
     }
 
     fun exportBook(entry: BookEntry, uri: Uri) {
-        runLoading(
+        runFileOperation(
             errorPrefix = UiText.Resource(R.string.bookshelf_export_failed),
             blockingProgressMessage = UiText.Resource(R.string.bookshelf_exporting_epub),
             block = {
@@ -559,7 +582,10 @@ internal class BookshelfViewModel private constructor(
         val selected = state.selectedBookIds.intersect(confirmedIds)
         val selectedEntries = state.bookEntries.filter { it.metadata.id in selected }
         if (selectedEntries.isEmpty()) return
-        runLoading(errorPrefix = UiText.Resource(R.string.bookshelf_delete_failed)) {
+        runFileOperation(
+            errorPrefix = UiText.Resource(R.string.bookshelf_delete_failed),
+            blockingProgressMessage = UiText.Resource(R.string.bookshelf_deleting),
+        ) {
             deleteAndRefresh(selectedEntries) { repository.deleteBooks(selectedEntries) }
             clearSelection()
         }
@@ -1053,10 +1079,9 @@ internal class BookshelfViewModel private constructor(
         statsSyncMode: StatisticsSyncMode,
         syncAudioBook: Boolean,
     ) {
-        runLoading(
+        runFileOperation(
             errorPrefix = UiText.Resource(R.string.bookshelf_sync_failed),
             blockingProgressMessage = UiText.Resource(R.string.bookshelf_syncing),
-            replaceShelfWithLoading = false,
             block = {
                 val result = repository.syncBook(
                     entry = entry,
@@ -1112,7 +1137,7 @@ internal class BookshelfViewModel private constructor(
         remoteLoadJob?.cancel()
         val volumesAtStart = volumeEdits
         val seriesAtStart = lastSeriesWrite
-        val loaded = loadBookEntries(sortOption)
+        val loaded = loadBookEntries(sortOption, generation)
         var result = loaded
         while (generation == reloadGeneration) {
             val volumes = volumeEdits
@@ -1159,17 +1184,29 @@ internal class BookshelfViewModel private constructor(
                 showSeries = settings.showSeries,
                 selectedBookIds = validSelectedIds,
                 hasLoadedBooks = true,
-                // An already-running reload may finish after an import has started.
-                isLoading = if (importInProgress) it.isLoading else false,
-                blockingProgressMessage = if (importInProgress) it.blockingProgressMessage else null,
             )
         }
         reloadRemoteBookEntries(result.entries, suppressTransientNetworkErrors = true)
         if (libraryReloadRequired && !importInProgress && !_uiState.value.isMarkingBooks) syncReload?.schedule()
     }
 
-    private suspend fun loadBookEntries(sortOption: BookSortOption): BookshelfLoadResult =
-        repository.loadBooks(sortOption, ::showLegacyBookMigrationProgress, _uiState.value::seriesForReload)
+    private suspend fun loadBookEntries(sortOption: BookSortOption, generation: Int): BookshelfLoadResult {
+        // A later discovery owns its own migration progress, independent of file tasks.
+        activeDiscovery = generation
+        _uiState.update { it.copy(isLoading = !it.hasLoadedBooks, migrationProgressMessage = null) }
+        try {
+            return repository.loadBooks(
+                sortOption,
+                { progress -> showLegacyBookMigrationProgress(progress, generation) },
+                _uiState.value::seriesForReload,
+            )
+        } finally {
+            if (activeDiscovery == generation) {
+                activeDiscovery = null
+                _uiState.update { it.copy(isLoading = false, migrationProgressMessage = null) }
+            }
+        }
+    }
 
     private suspend fun saveShelfEdit(save: suspend () -> SavedShelfEdit?): SavedShelfEdit? = editRefreshMutex.withLock {
         val generation = reloadGeneration
@@ -1221,9 +1258,9 @@ internal class BookshelfViewModel private constructor(
         if (importInProgress) reloadAfterImport = true else reloadBookEntriesSync()
     }
 
-    private fun canPublishEdit(generation: Int) =
+    private fun canPublishEdit(generation: Int, importing: Boolean = false) =
         generation == reloadGeneration && _uiState.value.hasLoadedBooks && !libraryReloadRequired &&
-            !importInProgress && returningBookLoads.isEmpty()
+            importing == importInProgress && !reloadAfterImport && returningBookLoads.isEmpty()
 
     private fun requireLibraryRefresh() {
         libraryRevision += 1
@@ -1271,18 +1308,22 @@ internal class BookshelfViewModel private constructor(
         }
     }
 
-    private suspend fun applyBookSnapshots(books: List<BookEntry>, membershipChanged: Boolean): Boolean {
+    private suspend fun applyBookSnapshots(
+        books: List<BookEntry>,
+        membershipChanged: Boolean,
+        importing: Boolean = false,
+    ): Boolean {
         val generation = reloadGeneration
-        if (!canPublishEdit(generation)) return false
         val volumes = volumeEdits
         val snapshots = mutableMapOf<String, BookshelfBookSnapshot>()
         for (book in books) {
-            val snapshot = repository.loadBook(book) ?: break
+            if (!canPublishEdit(generation, importing)) return false
+            val snapshot = repository.loadBook(book) ?: return false
+            if (snapshot.entry.root != book.root || snapshot.entry.metadata.id != book.metadata.id) return false
             snapshots[book.metadata.id] = snapshot
         }
-        while (snapshots.size == books.size && canPublishEdit(generation)) {
+        while (snapshots.size == books.size && canPublishEdit(generation, importing)) {
             val state = _uiState.value
-            if (state.bookEntries.count { snapshots[it.metadata.id]?.entry?.root == it.root } != snapshots.size) break
             val latestVolumes = volumeEdits
             val current = snapshots.mapValues { (_, snapshot) ->
                 snapshot.copy(entry = snapshot.entry.withConcurrentVolumeEdit(volumes, latestVolumes))
@@ -1290,8 +1331,10 @@ internal class BookshelfViewModel private constructor(
             if (membershipChanged && current.values.any { snapshot ->
                 snapshot.entry.metadata.shelves.orEmpty().any { (name, membership) -> membership.value && state.shelves.none { it.name == name } }
             }) break
-            val updated = withContext(calculationContext) { state.withEditedBooks(current, membershipChanged) }
-            if (canPublishEdit(generation) && latestVolumes === volumeEdits && _uiState.compareAndSet(state, updated)) return true
+            val updated = withContext(calculationContext) {
+                state.withEditedBooks(current, membershipChanged, importing)
+            } ?: return false
+            if (canPublishEdit(generation, importing) && latestVolumes === volumeEdits && _uiState.compareAndSet(state, updated)) return true
         }
         return false
     }
@@ -1318,11 +1361,11 @@ internal class BookshelfViewModel private constructor(
         }
     }
 
-    private fun showLegacyBookMigrationProgress(progress: LegacyBookMigrationProgress) {
+    private fun showLegacyBookMigrationProgress(progress: LegacyBookMigrationProgress, generation: Int) {
         _uiState.update {
-            if (importInProgress) it else it.copy(
-                isLoading = true,
-                blockingProgressMessage = UiText.Resource(
+            if (activeDiscovery != generation) return@update it
+            it.copy(
+                migrationProgressMessage = UiText.Resource(
                     R.string.bookshelf_legacy_migration_progress_format,
                     progress.current,
                     progress.total,
@@ -1390,35 +1433,27 @@ internal class BookshelfViewModel private constructor(
         }
     }
 
-    private fun runLoading(
+    private fun runFileOperation(
         errorPrefix: UiText,
+        blockingProgressMessage: UiText,
         onComplete: () -> Unit = {},
-        blockingProgressMessage: UiText? = null,
-        replaceShelfWithLoading: Boolean = true,
         block: suspend () -> Unit,
     ) {
         workScope.launch {
-            _uiState.update {
-                it.copy(
-                    isLoading = replaceShelfWithLoading,
-                    blockingProgressMessage = blockingProgressMessage,
-                    statusMessage = null,
-                    errorMessage = null,
-                )
-            }
-            try {
-                block()
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Throwable) {
+            fileTaskMutex.withLock {
                 _uiState.update {
-                    it.copy(
-                        errorMessage = errorPrefix.withErrorDetails(error),
-                    )
+                    it.copy(blockingProgressMessage = blockingProgressMessage, statusMessage = null, errorMessage = null)
                 }
-            } finally {
-                _uiState.update { it.copy(isLoading = false, blockingProgressMessage = null) }
-                onComplete()
+                try {
+                    block()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Throwable) {
+                    _uiState.update { it.copy(errorMessage = errorPrefix.withErrorDetails(error)) }
+                } finally {
+                    _uiState.update { it.copy(blockingProgressMessage = null) }
+                    onComplete()
+                }
             }
         }
     }
