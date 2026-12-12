@@ -25,6 +25,23 @@ class BookReadingStateTest {
         return root
     }
 
+    @Test fun coldShelfJoinsEveryPendingReaderWhileSingleBookReadsRemainIndependent() = runBlocking {
+        val first = book("first")
+        val other = book("second")
+        val gate = CompletableDeferred<Unit>()
+        val save = launch {
+            gate.await()
+            repository.saveBookmark(first, Bookmark(0, 0.5, 100))
+        }
+        repository.trackReaderSave(first, save)
+        val all = launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { repository.awaitReaderSaves() }
+        assertFalse(all.isCompleted)
+        repository.awaitReaderSaves(other)
+        gate.complete(Unit)
+        all.join()
+        assertEquals(100, repository.loadBookmark(first)?.characterCount)
+    }
+
     @Test fun bulkCountCacheMustTrackSidecarContentsAcrossColdLoads() = runBlocking {
         val root = book()
         val cacheFile = temporary.root.resolve("counts.json")

@@ -17,40 +17,32 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.ErrorDiagnosticEvents
 import moe.antimony.hoshi.ui.UiText
-import moe.antimony.hoshi.di.ApplicationScope
-import moe.antimony.hoshi.di.IoDispatcher
 import java.util.concurrent.TimeUnit
 
 @Singleton
 internal class UpdateScheduler @Inject constructor(
     private val updateSettingsRepository: UpdateSettingsRepository,
     private val workManager: Lazy<WorkManager>,
-    @param:ApplicationScope private val appScope: CoroutineScope,
-    @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    private val promptEvents: UpdatePromptEvents,
 ) {
-    fun sync() {
-        appScope.launch(ioDispatcher) {
-            syncNow()
-        }
-    }
-
-    suspend fun syncNow() {
-        val enabled = updateSettingsRepository.settings.first().autoCheckUpdates
-        if (enabled) {
-            schedule()
-            scheduleImmediateCheck()
-        } else {
-            cancel()
+    suspend fun sync() {
+        promptEvents.awaitStartup()
+        try {
+            if (updateSettingsRepository.settings.first().autoCheckUpdates) {
+                schedule()
+                scheduleImmediateCheck()
+            } else {
+                cancel()
+            }
+        } catch (error: Exception) {
+            recordUpdateStartupFailure(error)
         }
     }
 

@@ -123,7 +123,11 @@ internal class AndroidUpdateDownloadManager internal constructor(
     internal fun updateFile(fileName: String): File =
         File(updateDirectory(), fileName)
 
-    internal fun updateApkFiles(): List<File> =
+    internal suspend fun prepareStartupRecord(): UpdateDownloadRecord? = mutex.withLock {
+        store.removeInstalledApks(updateApkFiles(), appContext::isInstalledUpdate)
+    }
+
+    private fun updateApkFiles(): List<File> =
         updateDirectory()
             .listFiles { file -> file.isFile && file.extension.equals("apk", ignoreCase = true) }
             ?.toList()

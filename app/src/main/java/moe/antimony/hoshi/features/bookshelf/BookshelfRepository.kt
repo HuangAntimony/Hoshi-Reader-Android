@@ -59,8 +59,11 @@ import java.text.Collator
 import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.StateFlow
 
 internal interface BookshelfRepository {
+    val remoteBooksRevision: StateFlow<Long>
+
     suspend fun loadBooks(
         sortOption: BookSortOption,
         onLegacyBookMigrationProgress: (LegacyBookMigrationProgress) -> Unit,
@@ -128,11 +131,15 @@ internal class AndroidBookshelfRepository @Inject constructor(
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     @param:DefaultDispatcher private val calculationDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : BookshelfRepository {
+    override val remoteBooksRevision get() = syncSettingsRepository.remoteBooksRevision
+
     override suspend fun loadBooks(
         sortOption: BookSortOption,
         onLegacyBookMigrationProgress: (LegacyBookMigrationProgress) -> Unit,
         resolveSeries: (List<BookEntry>, SeriesLibrary) -> BookSeriesCatalog,
     ): BookshelfLoadResult = withContext(ioDispatcher) {
+        // A restored route or media intent can open Reader before any shelf snapshot exists.
+        bookRepository.awaitReaderSaves()
         val entries = hoshiSync.store.reconcileEpubRemovals(bookRepository.loadBookEntries(sortOption, onLegacyBookMigrationProgress))
         val library = bookRepository.loadSeriesLibrary()
         val catalog = async(calculationDispatcher) { resolveSeries(entries, library) }

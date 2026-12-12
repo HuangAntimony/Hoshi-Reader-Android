@@ -239,6 +239,42 @@ class AppShellCoordinatorTest {
     }
 
     @Test
+    fun lateDiscoveryCannotOverrideNavigationOrFallBackToDictionary() = runBlocking {
+        for (bookId in listOf("recent", null)) {
+            val holder = AppLaunchRouteStateHolder()
+            val result = holder.defaultRouteAfterSettingsLoad(
+                readerSettings = ReaderSettings(openLastReadBookOnLaunch = true),
+                dictionarySettings = DictionarySettings(dictionaryTabDefault = true),
+                hasPendingImport = false,
+                isBooksTabSelected = true,
+                backStack = listOf(AppRoute.BooksRoute),
+                recentBookIdProvider = {
+                    holder.dismiss()
+                    bookId
+                },
+            )
+            assertNull(result)
+        }
+    }
+
+    @Test
+    fun openingAnotherBookWhileDiscoveringPreservesThatRoute() = runBlocking {
+        val stack = mutableListOf<NavKey>(AppRoute.BooksRoute)
+        val result = AppLaunchRouteStateHolder().defaultRouteAfterSettingsLoad(
+            readerSettings = ReaderSettings(openLastReadBookOnLaunch = true),
+            dictionarySettings = DictionarySettings(dictionaryTabDefault = true),
+            hasPendingImport = false,
+            isBooksTabSelected = true,
+            backStack = stack,
+            recentBookIdProvider = {
+                stack.add(AppRoute.ReaderRoute("manual"))
+                "recent"
+            },
+        )
+        assertNull(result)
+    }
+
+    @Test
     fun pendingImportCoordinatorRoutesOnlyWhenImportIsPending() {
         val coordinator = PendingImportRouteCoordinator()
         val backStack = mutableListOf<NavKey>(AppRoute.SettingsRoute, AppRoute.ReaderRoute("book-a"))

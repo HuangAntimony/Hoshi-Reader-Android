@@ -7,6 +7,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import moe.antimony.hoshi.features.settings.SettingsTab
+import moe.antimony.hoshi.navigation.MainShellLayoutSpec
+import moe.antimony.hoshi.navigation.MainShellNavigationLayout
+import moe.antimony.hoshi.navigation.MainTab
 import moe.antimony.hoshi.features.settings.AdvancedSettingsView
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -58,6 +62,25 @@ class MainShellAdaptiveUiTest {
         }
         more.performClick()
         for (action in actions) composeRule.onNodeWithText(context.getString(action)).assertIsDisplayed()
+    }
+
+    @Test
+    fun longShelfHeaderLeavesRoomForItsCount() {
+        val name = "Long shelf title ".repeat(12)
+        composeRule.setContent {
+            MaterialTheme {
+                BookshelfSectionHeader(
+                    title = name,
+                    count = 1234,
+                    showChevron = true,
+                    modifier = Modifier.requiredSize(240.dp, 56.dp),
+                )
+            }
+        }
+        val title = composeRule.onNodeWithText(name).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val count = composeRule.onNodeWithText("1234").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(title.right < count.left)
+        assertTrue(count.right <= composeRule.onRoot().getUnclippedBoundsInRoot().right)
     }
 
     @Test

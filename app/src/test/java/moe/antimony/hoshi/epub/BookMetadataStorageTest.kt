@@ -10,6 +10,7 @@ import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import moe.antimony.hoshi.ui.ErrorDiagnosticEvents
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -80,7 +81,7 @@ class BookMetadataStorageTest {
 
     @Test
     fun saveMetadataWritesIosCompatibleMetadataJson() = runBlocking {
-        val storage = BookStorage(Files.createTempDirectory("hoshi-metadata").toFile())
+        val storage = BookRepository(Files.createTempDirectory("hoshi-metadata").toFile())
         val bookRoot = storage.createBookDirectory("book-a")
         val bookId = UUID.randomUUID().toString()
         val metadata = BookMetadata(
@@ -110,7 +111,7 @@ class BookMetadataStorageTest {
 
     @Test
     fun metadataWithoutRenamedTitleStillLoadsFromOldSidecar() = runBlocking {
-        val storage = BookStorage(Files.createTempDirectory("hoshi-metadata-old-title").toFile())
+        val storage = BookRepository(Files.createTempDirectory("hoshi-metadata-old-title").toFile())
         val bookRoot = storage.createBookDirectory("book")
         bookRoot.resolve("metadata.json").writeText(
             """
@@ -219,7 +220,7 @@ class BookMetadataStorageTest {
 
     @Test
     fun loadBookEntriesMigratesLegacyExtractedBookToPackedEpub() = runBlocking {
-        val storage = BookStorage(Files.createTempDirectory("hoshi-packed-migration").toFile())
+        val storage = BookRepository(Files.createTempDirectory("hoshi-packed-migration").toFile())
         val root = storage.createBookDirectory("legacy-book")
         writeMinimalExtractedEpub(root, title = "Legacy Book")
         root.resolve("cover.jpg").writeBytes(byteArrayOf(9, 8, 7))
@@ -292,7 +293,7 @@ class BookMetadataStorageTest {
 
     @Test
     fun loadBookEntriesSerializesConcurrentLegacyPackedMigration() = runBlocking {
-        val storage = BookStorage(Files.createTempDirectory("hoshi-packed-migration-concurrent").toFile())
+        val storage = BookRepository(Files.createTempDirectory("hoshi-packed-migration-concurrent").toFile())
         val root = storage.createBookDirectory("legacy-book")
         writeMinimalExtractedEpub(root, title = "Legacy Book")
         root.resolve("OPS/padding.bin").writeBytes(ByteArray(2_000_000) { (it % 251).toByte() })
@@ -322,7 +323,7 @@ class BookMetadataStorageTest {
 
     @Test
     fun loadBookEntriesMigratesLegacyBookWithoutPackingOrDeletingSasayakiAudio() = runBlocking {
-        val storage = BookStorage(Files.createTempDirectory("hoshi-packed-migration-sasayaki").toFile())
+        val storage = BookRepository(Files.createTempDirectory("hoshi-packed-migration-sasayaki").toFile())
         val root = storage.createBookDirectory("legacy-book")
         writeMinimalExtractedEpub(root, title = "Legacy Book")
         root.resolve("Sasayaki").mkdirs()
@@ -355,7 +356,7 @@ class BookMetadataStorageTest {
 
     @Test
     fun loadBookEntriesLeavesLegacyBookUntouchedWhenPackedMigrationCannotParse() = runBlocking {
-        val storage = BookStorage(Files.createTempDirectory("hoshi-packed-migration-fail").toFile())
+        val storage = BookRepository(Files.createTempDirectory("hoshi-packed-migration-fail").toFile())
         val root = storage.createBookDirectory("broken-book")
         root.resolve("OPS/text").mkdirs()
         root.resolve("OPS/text/chapter.xhtml").writeText("<html><body>Broken</body></html>")
@@ -380,7 +381,7 @@ class BookMetadataStorageTest {
 
     @Test
     fun loadBookEntriesDoesNotTrustExistingPackedEpubUntilItCanParse() = runBlocking {
-        val storage = BookStorage(Files.createTempDirectory("hoshi-packed-existing-corrupt").toFile())
+        val storage = BookRepository(Files.createTempDirectory("hoshi-packed-existing-corrupt").toFile())
         val root = storage.createBookDirectory("legacy-book")
         writeMinimalExtractedEpub(root, title = "Legacy Book")
         root.resolve("legacy-book.epub").writeText("not an epub")
@@ -405,7 +406,7 @@ class BookMetadataStorageTest {
 
     @Test
     fun loadBookEntriesReturnsMetadataBackedBooksSortedByLastAccessDescending() = runBlocking {
-        val storage = BookStorage(Files.createTempDirectory("hoshi-metadata-list").toFile())
+        val storage = BookRepository(Files.createTempDirectory("hoshi-metadata-list").toFile())
         val olderRoot = storage.createBookDirectory("older")
         val newerRoot = storage.createBookDirectory("newer")
         val olderId = UUID.randomUUID().toString()
@@ -427,7 +428,7 @@ class BookMetadataStorageTest {
 
     @Test
     fun loadBookEntriesCanSortByTitleLikeIos() = runBlocking {
-        val storage = BookStorage(Files.createTempDirectory("hoshi-metadata-title").toFile())
+        val storage = BookRepository(Files.createTempDirectory("hoshi-metadata-title").toFile())
         val zRoot = storage.createBookDirectory("z")
         val aRoot = storage.createBookDirectory("a")
         storage.saveMetadata(
@@ -446,7 +447,7 @@ class BookMetadataStorageTest {
 
     @Test
     fun loadBookEntryFindsBooksByStableMetadataId() = runBlocking {
-        val storage = BookStorage(Files.createTempDirectory("hoshi-metadata-id").toFile())
+        val storage = BookRepository(Files.createTempDirectory("hoshi-metadata-id").toFile())
         val root = storage.createBookDirectory("folder-a")
         val bookId = UUID.randomUUID().toString()
         storage.saveMetadata(
@@ -462,7 +463,7 @@ class BookMetadataStorageTest {
 
     @Test
     fun loadBookEntryMigratesLegacyFolderLookupToUuidMetadata() = runBlocking {
-        val storage = BookStorage(Files.createTempDirectory("hoshi-metadata-fallback-id").toFile())
+        val storage = BookRepository(Files.createTempDirectory("hoshi-metadata-fallback-id").toFile())
         val root = storage.createBookDirectory("folder-only")
         storage.saveMetadata(root, BookMetadata("folder-only", folder = "folder-only", lastAccess = 0.0))
         storage.saveShelves(listOf(BookShelf(name = "Legacy", bookIds = listOf("folder-only"))))
@@ -479,7 +480,7 @@ class BookMetadataStorageTest {
 
     @Test
     fun deleteBookRemovesBookDirectory() = runBlocking {
-        val storage = BookStorage(Files.createTempDirectory("hoshi-metadata-delete").toFile())
+        val storage = BookRepository(Files.createTempDirectory("hoshi-metadata-delete").toFile())
         val root = storage.createBookDirectory("delete-me")
         storage.saveMetadata(root, BookMetadata(id = UUID.randomUUID().toString(), title = "Delete me", folder = root.name, lastAccess = 0.0))
 
@@ -492,7 +493,7 @@ class BookMetadataStorageTest {
     @Test
     fun saveShelvesWritesIosCompatibleShelvesJsonAtBooksRoot() = runBlocking {
         val filesDir = Files.createTempDirectory("hoshi-shelves").toFile()
-        val storage = BookStorage(filesDir)
+        val storage = BookRepository(filesDir)
         val bookA = UUID.randomUUID().toString()
         val bookB = UUID.randomUUID().toString()
         val shelves = listOf(
@@ -541,8 +542,48 @@ class BookMetadataStorageTest {
     }
 
     @Test
+    fun discoverySkipsUnreadableMetadataWithoutChangingItsIdentityOrOtherBooks() = runBlocking {
+        val files = Files.createTempDirectory("hoshi-damaged-metadata").toFile()
+        try {
+            val repository = BookRepository(files)
+            val valid = repository.createBookDirectory("valid")
+            val id = UUID.randomUUID().toString()
+            repository.saveMetadata(valid, BookMetadata(id, lastAccess = 2.0, folder = valid.name))
+            val damaged = repository.createBookDirectory("damaged")
+            damaged.resolve("META-INF/container.xml").apply { parentFile!!.mkdirs(); writeText("legacy") }
+            val file = damaged.resolve("metadata.json")
+            val originals = listOf(
+                """{"id":"preserve","title":"unfinished""",
+                """{"id":"preserve","lastAccess":{}}""",
+            )
+            for (original in originals) {
+                file.writeText(original)
+                ErrorDiagnosticEvents.buffer.drain()
+                assertEquals(null, repository.loadBookEntry("unrelated"))
+                assertEquals(original, file.readText())
+                val progress = mutableListOf<LegacyBookMigrationProgress>()
+                assertEquals(listOf(id), repository.loadBookEntries { progress.add(it) }.map { it.metadata.id })
+                assertTrue(progress.isEmpty())
+                assertEquals(original, file.readText())
+                assertTrue(ErrorDiagnosticEvents.buffer.drain().any {
+                    it.error?.message?.contains(damaged.name) == true && it.error.cause != null
+                })
+                assertTrue(runCatching { repository.saveMetadata(damaged, BookMetadata("new", lastAccess = 0.0)) }.isFailure)
+                assertEquals(original, file.readText())
+            }
+            file.delete()
+            file.mkdir()
+            assertTrue(runCatching { repository.loadMetadata(damaged) }.isFailure)
+            assertEquals(listOf(id), repository.loadBookEntries().map { it.metadata.id })
+            assertTrue(file.isDirectory)
+        } finally {
+            files.deleteRecursively()
+        }
+    }
+
+    @Test
     fun loadBookEntriesCreatesIosCompatibleFallbackMetadataWhenMetadataIsMissing() = runBlocking {
-        val storage = BookStorage(Files.createTempDirectory("hoshi-metadata-fallback-migration").toFile())
+        val storage = BookRepository(Files.createTempDirectory("hoshi-metadata-fallback-migration").toFile())
         val root = storage.createBookDirectory("folder-only")
 
         val entry = storage.loadBookEntries().single()
@@ -554,7 +595,7 @@ class BookMetadataStorageTest {
 
     @Test
     fun loadBookEntriesMigratesLegacyRootRelativeCoverPathForIosBackupCompatibility() = runBlocking {
-        val storage = BookStorage(Files.createTempDirectory("hoshi-cover-path-migration").toFile())
+        val storage = BookRepository(Files.createTempDirectory("hoshi-cover-path-migration").toFile())
         val root = storage.createBookDirectory("book")
         root.resolve("OPS/images").mkdirs()
         root.resolve("OPS/images/cover.jpg").writeBytes(byteArrayOf(1, 2, 3))
@@ -578,7 +619,7 @@ class BookMetadataStorageTest {
 
     @Test
     fun metadataCoverPathCopiesCoverToIosStyleBookRelativePath() = runBlocking {
-        val storage = BookStorage(Files.createTempDirectory("hoshi-cover-metadata-path").toFile())
+        val storage = BookRepository(Files.createTempDirectory("hoshi-cover-metadata-path").toFile())
         val root = storage.createBookDirectory("book")
         root.resolve("OPS/images").mkdirs()
         root.resolve("OPS/images/cover.jpg").writeBytes(byteArrayOf(1, 2, 3))
@@ -591,7 +632,7 @@ class BookMetadataStorageTest {
 
     @Test
     fun importedBookDirectoryNameMatchesIosSanitizedTitleAndDeduplicates() = runBlocking {
-        val storage = BookStorage(Files.createTempDirectory("hoshi-metadata-dedupe").toFile())
+        val storage = BookRepository(Files.createTempDirectory("hoshi-metadata-dedupe").toFile())
 
         val first = storage.createBookDirectoryForImportedTitle("屍人荘/の:殺人")
         first.resolve("metadata.json").writeText("{}")
@@ -603,7 +644,7 @@ class BookMetadataStorageTest {
 
     @Test
     fun importedBookDirectoryCapsLongUtf8TitleForPackedEpubName() = runBlocking {
-        val storage = BookStorage(Files.createTempDirectory("hoshi-long-book-title").toFile())
+        val storage = BookRepository(Files.createTempDirectory("hoshi-long-book-title").toFile())
         val title = "長".repeat(86)
 
         val root = storage.createBookDirectoryForImportedTitle(title)
@@ -616,7 +657,7 @@ class BookMetadataStorageTest {
 
     @Test
     fun importedBookDirectoryKeepsByteSafeTitleUnchanged() = runBlocking {
-        val storage = BookStorage(Files.createTempDirectory("hoshi-safe-book-title").toFile())
+        val storage = BookRepository(Files.createTempDirectory("hoshi-safe-book-title").toFile())
         val title = "a".repeat(250)
 
         val root = storage.createBookDirectoryForImportedTitle(title)
@@ -626,7 +667,7 @@ class BookMetadataStorageTest {
 
     @Test
     fun importedBookDirectoryShortensTitleOneByteOverLimit() = runBlocking {
-        val storage = BookStorage(Files.createTempDirectory("hoshi-overlong-book-title").toFile())
+        val storage = BookRepository(Files.createTempDirectory("hoshi-overlong-book-title").toFile())
         val title = "a".repeat(251)
 
         val root = storage.createBookDirectoryForImportedTitle(title)
@@ -638,7 +679,7 @@ class BookMetadataStorageTest {
 
     @Test
     fun importedBookDirectoryMapsLongTitlesDeterministicallyWithoutPrefixCollisions() = runBlocking {
-        val storage = BookStorage(Files.createTempDirectory("hoshi-long-book-dedupe").toFile())
+        val storage = BookRepository(Files.createTempDirectory("hoshi-long-book-dedupe").toFile())
         val sharedPrefix = "長".repeat(86)
 
         val first = storage.createBookDirectoryForImportedTitle("${sharedPrefix}甲")
@@ -653,7 +694,7 @@ class BookMetadataStorageTest {
 
     @Test
     fun importedBookDirectoryDoesNotSplitEmojiSurrogatePairAtUtf8Boundary() = runBlocking {
-        val storage = BookStorage(Files.createTempDirectory("hoshi-emoji-book-title").toFile())
+        val storage = BookRepository(Files.createTempDirectory("hoshi-emoji-book-title").toFile())
         val title = "a".repeat(232) + "📚".repeat(8)
 
         val root = storage.createBookDirectoryForImportedTitle(title)
@@ -664,7 +705,7 @@ class BookMetadataStorageTest {
 
     @Test
     fun importedBookDirectoryKeepsCombiningCodePointsValidAtUtf8Boundary() = runBlocking {
-        val storage = BookStorage(Files.createTempDirectory("hoshi-combining-book-title").toFile())
+        val storage = BookRepository(Files.createTempDirectory("hoshi-combining-book-title").toFile())
         val title = "e\u0301".repeat(100)
 
         val root = storage.createBookDirectoryForImportedTitle(title)
@@ -676,7 +717,7 @@ class BookMetadataStorageTest {
 
     @Test
     fun sasayakiMatchSourceSurvivesStorageAndRecognizesLegacyTranscription() = runBlocking {
-        val storage = BookStorage(Files.createTempDirectory("hoshi-sasayaki-source").toFile())
+        val storage = BookRepository(Files.createTempDirectory("hoshi-sasayaki-source").toFile())
         val root = storage.createBookDirectory("book")
         val sidecar = root.resolve("sasayaki_match.json")
         fun legacy(id: String) = """{"matches":[{"id":"$id","startTime":1.0,"endTime":2.0,"text":"本文","chapterIndex":3,"start":10,"length":2}],"unmatched":0}"""
@@ -702,7 +743,7 @@ class BookMetadataStorageTest {
 
     @Test
     fun savesAndLoadsIosCompatibleSasayakiSidecars() = runBlocking {
-        val storage = BookStorage(Files.createTempDirectory("hoshi-sasayaki-sidecars").toFile())
+        val storage = BookRepository(Files.createTempDirectory("hoshi-sasayaki-sidecars").toFile())
         val root = storage.createBookDirectory("book")
         val match = SasayakiMatchData(
             matches = listOf(SasayakiMatch("0", 1.0, 2.0, "本文", chapterIndex = 3, start = 10, length = 2)),
@@ -736,7 +777,7 @@ class BookMetadataStorageTest {
 
     @Test
     fun savesAndLoadsIosCompatibleHighlightSidecar() = runBlocking {
-        val storage = BookStorage(Files.createTempDirectory("hoshi-highlight-sidecars").toFile())
+        val storage = BookRepository(Files.createTempDirectory("hoshi-highlight-sidecars").toFile())
         val root = storage.createBookDirectory("book")
         val highlightId = UUID.randomUUID().toString().uppercase()
         val highlights = listOf(
@@ -766,7 +807,7 @@ class BookMetadataStorageTest {
 
     @Test
     fun loadsExistingIosSasayakiSidecarJsonWithoutMigration() = runBlocking {
-        val storage = BookStorage(Files.createTempDirectory("hoshi-ios-sasayaki-sidecars").toFile())
+        val storage = BookRepository(Files.createTempDirectory("hoshi-ios-sasayaki-sidecars").toFile())
         val root = storage.createBookDirectory("book")
         root.resolve("sasayaki_match.json").writeText(
             """

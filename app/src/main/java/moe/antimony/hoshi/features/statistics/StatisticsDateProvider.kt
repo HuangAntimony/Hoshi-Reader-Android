@@ -6,13 +6,14 @@ import java.time.ZoneId
 import javax.inject.Inject
 
 internal interface StatisticsDateProvider {
+    val zoneId: ZoneId get() = ZoneId.systemDefault()
     fun currentDate(resetMinutes: Int): LocalDate
 }
 
 internal class SystemStatisticsDateProvider @Inject constructor() : StatisticsDateProvider {
     override fun currentDate(resetMinutes: Int): LocalDate = statisticsDateAt(
         instant = Instant.now(),
-        zoneId = ZoneId.systemDefault(),
+        zoneId = zoneId,
         resetMinutes = resetMinutes,
     )
 }

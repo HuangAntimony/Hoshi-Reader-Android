@@ -48,6 +48,23 @@ class SyncStorageTest {
         shelves = mapOf("Shelf" to Timestamped(100, true)),
     ).let { if (deleted) it.delete() else it }
 
+    @Test fun syncCannotReplaceOrDeleteABookWhoseMetadataCannotBeRead() = runBlocking {
+        val root = local()
+        val file = root.resolve("metadata.json")
+        val original = """{"id":"ABC","lastAccess":false}"""
+        file.writeText(original)
+        val healthy = local("other")
+        storage.prepareLibrary()
+        assertNotNull(storage.state.books[healthy.name])
+        assertNull(storage.state.books[root.name])
+        for (deleted in listOf(false, true)) {
+            assertTrue(runCatching { storage.applyBook(root.name, remote(deleted = deleted)) }.isFailure)
+            assertEquals(original, file.readText())
+            assertEquals("epub", root.resolve("book-a.epub").readText())
+            assertNull(storage.state.books[root.name])
+        }
+    }
+
     @Test fun completionSurvivesStaleReaderMetadataAndArchivingWithoutSessions() = runBlocking {
         val root = local()
         val stale = repository.loadMetadata(root)!!

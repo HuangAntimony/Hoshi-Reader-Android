@@ -49,8 +49,7 @@ import java.time.ZoneId
 import moe.antimony.hoshi.ui.HoshiRemovalDialog
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import moe.antimony.hoshi.features.settings.SectionTitle
 import moe.antimony.hoshi.features.settings.SettingsActionRow
 import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
@@ -71,7 +70,10 @@ internal fun StatisticsBookView(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var confirmDeleteAll by rememberSaveable { mutableStateOf(false) }
     // The incoming entry is STARTED while the previous page is still visible.
-    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.load(folder) }
+    LifecycleStartEffect(viewModel, folder) {
+        val observer = viewModel.observeBook(folder)
+        onStopOrDispose { observer.cancel() }
+    }
     LaunchedEffect(state.closeRequested) { if (state.closeRequested) onClose() }
     SettingsDetailScaffold(
         state = if (state.isLoading && state.book == null) SettingsLoadState.Loading else SettingsLoadState.Loaded(state.book),

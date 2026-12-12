@@ -1,6 +1,8 @@
 package moe.antimony.hoshi.features.bookshelf
 
 import kotlinx.coroutines.runBlocking
+import moe.antimony.hoshi.navigation.MainShellLayoutSpec
+import moe.antimony.hoshi.navigation.MainShellNavigationLayout
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookEntry
@@ -23,43 +25,7 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 
-class MainShellUiTest {
-    @Test
-    fun mainTabsMatchIosOrder() {
-        assertEquals(listOf(MainTab.Books, MainTab.Dictionary, MainTab.Statistics, MainTab.Settings), MainTab.entries)
-        assertEquals(
-            listOf(
-                R.string.main_tab_books,
-                R.string.main_tab_dictionary,
-                R.string.main_tab_statistics,
-                R.string.main_tab_settings,
-            ),
-            MainTab.entries.map { it.labelRes },
-        )
-    }
-
-    @Test
-    fun settingsGroupsIncludeAndroidReaderBehaviorEntry() {
-        val groups = settingsGroups()
-
-        assertEquals(
-            listOf(
-                R.string.settings_profiles,
-                R.string.settings_dictionaries,
-                R.string.settings_anki,
-                R.string.settings_display,
-                R.string.settings_appearance,
-                R.string.settings_behavior,
-                R.string.settings_advanced,
-            ),
-            groups.first().map { it.labelRes },
-        )
-        assertEquals(
-            listOf(R.string.settings_report_issue, R.string.settings_diagnostics, R.string.settings_about),
-            groups.last().map { it.labelRes },
-        )
-    }
-
+class BookshelfSectionsTest {
     @Test
     fun importedBooksAreDisplayedInUnshelvedSection() {
         val entries = listOf(
@@ -293,32 +259,6 @@ class MainShellUiTest {
         assertEquals(MainShellNavigationLayout.NavigationRail, spec.navigationLayout)
         assertTrue(spec.collapsedShelfPreviewColumns(contentWidth) > 4)
         assertTrue(spec.collapsedShelfPreviewCoverWidthDp(contentWidth) >= CollapsedShelfCoverTargetWidthDp)
-    }
-
-    @Test
-    fun bookshelfHeaderUsesCompactMaterialTypography() {
-        val spec = MainShellLayoutSpec.forWidthDp(360)
-
-        assertEquals(MainShellTextStyle.TitleMedium, spec.shelfTitleTextStyle)
-        assertEquals(MainShellFontWeight.SemiBold, spec.shelfTitleFontWeight)
-        assertEquals(MainShellTextStyle.BodyMedium, spec.shelfCountTextStyle)
-        assertEquals(0, spec.shelfHeaderVerticalPaddingDp)
-        assertEquals(8, spec.bookGridTopPaddingDp)
-        assertEquals(6, spec.bookGridVerticalSpacingDp)
-        assertEquals(0, spec.bookGridBottomPaddingDp)
-        assertEquals(MainShellTextStyle.BodyLarge, spec.bookTitleTextStyle)
-        assertEquals(MainShellFontWeight.Normal, spec.bookTitleFontWeight)
-    }
-
-    @Test
-    fun bookshelfHeaderKeepsTrailingMetadataVisibleForLongShelfNames() {
-        val textLayout = bookshelfHeaderTextLayout()
-
-        assertEquals(1, textLayout.titleMaxLines)
-        assertEquals(MainShellTextOverflow.Ellipsis, textLayout.titleOverflow)
-        assertTrue(textLayout.titleUsesRemainingWidth)
-        assertEquals(1, textLayout.countMaxLines)
-        assertFalse(textLayout.countSoftWrap)
     }
 
     @Test

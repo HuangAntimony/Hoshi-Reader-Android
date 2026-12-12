@@ -265,158 +265,22 @@ private fun DictionaryPage(
         dictionaryViewModel.importDictionaries(importItems)
     }
 
-    val selectedType = uiState.selectedType
-    val currentDictionaries = uiState.currentDictionaries
-    val isBusy = uiState.isMutationInProgress ||
-        uiState.isImporting ||
-        uiState.isUpdating ||
-        uiState.isInstallingStrokeOrderFont
-    val lastDictionaryUpdateText = settings.lastDictionaryUpdateEpochMillis
-        ?.let { millis ->
-            remember(millis) {
-                DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(millis))
-            }
-        }
-        ?: stringResource(R.string.dictionary_last_update_never)
-    val listState = rememberLazyListState()
-    var dragging by remember { mutableStateOf(false) }
-    val colorScheme = MaterialTheme.colorScheme
-
-    SettingsDetailScaffold(
-        state = uiState.settingsPageState,
+    DictionaryLibraryContent(
+        uiState = uiState,
+        onClose = onClose,
+        onOpen = onOpen,
         onRetry = dictionaryViewModel::retrySettings,
-        title = stringResource(R.string.settings_dictionaries),
-        onClose = {
-            if (!isBusy) {
-                onClose()
-            }
-        },
-        modifier = modifier.fillMaxSize(),
-        containerColor = hoshiSurfaces.page,
-        contentColor = colorScheme.onBackground,
-    ) { innerPadding, _ ->
-        DictionaryImportLayout(
-            listState = listState,
-            showImport = !isBusy && !dragging && !uiState.showBlockingProgress,
-            onImport = { importer.launch(ImportFileType.DictionaryArchive.mimeTypes) },
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
-            DictionaryReorderableList(
-                dictionaries = currentDictionaries,
-                profileId = uiState.profileId,
-                type = selectedType,
-                listState = listState,
-                onDraggingChange = { dragging = it },
-                enabled = !isBusy,
-                onMove = dictionaryViewModel::moveDictionary,
-                onEnabledChange = dictionaryViewModel::setDictionaryEnabled,
-                onDelete = dictionaryViewModel::deleteDictionary,
-                emptyContent = {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 80.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(stringResource(R.string.dictionary_empty_type_format, stringResource(selectedType.displayNameRes)))
-                    }
-                },
-                header = {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = SettingsPageMargin, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(SettingsGroupSpacing),
-                    ) {
-                        SettingsSection(footer = stringResource(R.string.dictionary_supported_archive_types)) {
-                            SettingsActionRow(
-                                label = stringResource(R.string.dictionary_download_recommended),
-                                enabled = !isBusy,
-                                onClick = { showDownloadConfirmation = true },
-                            )
-                            if (uiState.showStrokeOrderFontDownload) {
-                                SettingsActionRow(
-                                    label = stringResource(R.string.dictionary_download_stroke_order_font),
-                                    enabled = uiState.canDownloadStrokeOrderFont,
-                                    onClick = { showStrokeOrderFontConfirmation = true },
-                                )
-                            }
-                        }
-                        SettingsGroup {
-                            SettingsSwitchRow(
-                                label = stringResource(R.string.dictionary_default_tab),
-                                checked = uiState.settings.dictionaryTabDefault,
-                                onCheckedChange = { checked ->
-                                    dictionaryViewModel.updateSettings { it.copy(dictionaryTabDefault = checked) }
-                                },
-                                enabled = !isBusy,
-                            )
-                            DictionaryNavigationRow(R.string.dictionary_custom_css, Icons.Rounded.DataObject, enabled = !isBusy) {
-                                onOpen(DictionaryDestination.CustomCss)
-                            }
-                            DictionaryNavigationRow(R.string.settings_title, Icons.Rounded.Settings, enabled = !isBusy) {
-                                onOpen(DictionaryDestination.Settings)
-                            }
-                        }
-                        if (uiState.updatableDictionaries.isNotEmpty()) {
-                            SettingsSection(title = stringResource(R.string.dictionary_updates_section)) {
-                                SettingsSwitchRow(
-                                    label = stringResource(R.string.dictionary_update_automatically),
-                                    checked = settings.autoUpdateDictionaries,
-                                    onCheckedChange = { checked ->
-                                        dictionaryViewModel.updateSettings {
-                                            it.copy(autoUpdateDictionaries = checked)
-                                        }
-                                    },
-                                    enabled = !isBusy,
-                                )
-                                if (settings.autoUpdateDictionaries) {
-                                    SettingsMenuRow(
-                                        label = stringResource(R.string.dictionary_update_interval),
-                                        value = stringResource(settings.dictionaryUpdateInterval.labelRes),
-                                        options = DictionaryUpdateInterval.entries,
-                                        isSelected = { it == settings.dictionaryUpdateInterval },
-                                        itemLabel = { stringResource(it.labelRes) },
-                                        enabled = !isBusy,
-                                    ) { interval ->
-                                        dictionaryViewModel.updateSettings { it.copy(dictionaryUpdateInterval = interval) }
-                                    }
-                                }
-                                SettingsItem(
-                                    headlineContent = { Text(stringResource(R.string.dictionary_last_update)) },
-                                    supportingContent = { Text(lastDictionaryUpdateText) },
-                                )
-                                SettingsActionRow(
-                                    label = stringResource(R.string.action_update),
-                                    enabled = !isBusy,
-                                    onClick = {
-                                        showUpdateConfirmation = true
-                                    },
-                                )
-                            }
-                        }
-                        HoshiTabRow(
-                            labels = DictionaryType.entries.map { stringResource(it.displayNameRes) },
-                            selectedIndex = selectedType.ordinal,
-                            onSelected = { dictionaryViewModel.selectType(DictionaryType.entries[it]) },
-                            enabled = !isBusy,
-                        )
-                    }
-                },
-            )
-            if (uiState.showBlockingProgress ||
-                uiState.isImporting ||
-                uiState.isUpdating ||
-                uiState.isInstallingStrokeOrderFont
-            ) {
-                HoshiBlockingProgressOverlay(
-                    message = uiState.currentImportMessage?.asString() ?: stringResource(R.string.loading),
-                )
-            }
-        }
-    }
+        onImport = { importer.launch(ImportFileType.DictionaryArchive.mimeTypes) },
+        onDownload = { showDownloadConfirmation = true },
+        onDownloadFont = { showStrokeOrderFontConfirmation = true },
+        onUpdate = { showUpdateConfirmation = true },
+        onSettingsChange = dictionaryViewModel::updateSettings,
+        onSelectType = dictionaryViewModel::selectType,
+        onMove = dictionaryViewModel::moveDictionary,
+        onEnabledChange = dictionaryViewModel::setDictionaryEnabled,
+        onDelete = dictionaryViewModel::deleteDictionary,
+        modifier = modifier,
+    )
     uiState.errorMessage?.let { message ->
         AlertDialog(
             onDismissRequest = dictionaryViewModel::consumeErrorMessage,
@@ -525,6 +389,176 @@ private fun DictionaryPage(
                 }
             },
         )
+    }
+}
+
+@Composable
+internal fun DictionaryLibraryContent(
+    uiState: DictionaryUiState,
+    onClose: () -> Unit,
+    onOpen: (DictionaryDestination) -> Unit,
+    onRetry: () -> Unit,
+    onImport: () -> Unit,
+    onDownload: () -> Unit,
+    onDownloadFont: () -> Unit,
+    onUpdate: () -> Unit,
+    onSettingsChange: ((DictionarySettings) -> DictionarySettings) -> Unit,
+    onSelectType: (DictionaryType) -> Unit,
+    onMove: (Int, Int) -> Unit,
+    onEnabledChange: (DictionaryInfo, Boolean) -> Unit,
+    onDelete: (DictionaryInfo) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val settings = uiState.settings
+    val selectedType = uiState.selectedType
+    val currentDictionaries = uiState.currentDictionaries
+    val isBusy = uiState.isMutationInProgress ||
+        uiState.isImporting ||
+        uiState.isUpdating ||
+        uiState.isInstallingStrokeOrderFont
+    val lastDictionaryUpdateText = settings.lastDictionaryUpdateEpochMillis
+        ?.let { millis ->
+            remember(millis) {
+                DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(millis))
+            }
+        }
+        ?: stringResource(R.string.dictionary_last_update_never)
+    val listState = rememberLazyListState()
+    var dragging by remember { mutableStateOf(false) }
+    val colorScheme = MaterialTheme.colorScheme
+
+    SettingsDetailScaffold(
+        state = uiState.settingsPageState,
+        onRetry = onRetry,
+        title = stringResource(R.string.settings_dictionaries),
+        onClose = {
+            if (!isBusy) {
+                onClose()
+            }
+        },
+        modifier = modifier.fillMaxSize(),
+        containerColor = hoshiSurfaces.page,
+        contentColor = colorScheme.onBackground,
+    ) { innerPadding, _ ->
+        DictionaryImportLayout(
+            listState = listState,
+            showImport = !isBusy && !dragging && !uiState.showBlockingProgress,
+            onImport = onImport,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            DictionaryReorderableList(
+                dictionaries = currentDictionaries,
+                profileId = uiState.profileId,
+                type = selectedType,
+                listState = listState,
+                onDraggingChange = { dragging = it },
+                enabled = !isBusy,
+                onMove = onMove,
+                onEnabledChange = onEnabledChange,
+                onDelete = onDelete,
+                emptyContent = {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 80.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(stringResource(R.string.dictionary_empty_type_format, stringResource(selectedType.displayNameRes)))
+                    }
+                },
+                header = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = SettingsPageMargin, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(SettingsGroupSpacing),
+                    ) {
+                        SettingsSection(footer = stringResource(R.string.dictionary_supported_archive_types)) {
+                            SettingsActionRow(
+                                label = stringResource(R.string.dictionary_download_recommended),
+                                enabled = !isBusy,
+                                onClick = onDownload,
+                            )
+                            if (uiState.showStrokeOrderFontDownload) {
+                                SettingsActionRow(
+                                    label = stringResource(R.string.dictionary_download_stroke_order_font),
+                                    enabled = uiState.canDownloadStrokeOrderFont,
+                                    onClick = onDownloadFont,
+                                )
+                            }
+                        }
+                        SettingsGroup {
+                            SettingsSwitchRow(
+                                label = stringResource(R.string.dictionary_default_tab),
+                                checked = uiState.settings.dictionaryTabDefault,
+                                onCheckedChange = { checked ->
+                                    onSettingsChange { it.copy(dictionaryTabDefault = checked) }
+                                },
+                                enabled = !isBusy,
+                            )
+                            DictionaryNavigationRow(R.string.dictionary_custom_css, Icons.Rounded.DataObject, enabled = !isBusy) {
+                                onOpen(DictionaryDestination.CustomCss)
+                            }
+                            DictionaryNavigationRow(R.string.settings_title, Icons.Rounded.Settings, enabled = !isBusy) {
+                                onOpen(DictionaryDestination.Settings)
+                            }
+                        }
+                        if (uiState.updatableDictionaries.isNotEmpty()) {
+                            SettingsSection(title = stringResource(R.string.dictionary_updates_section)) {
+                                SettingsSwitchRow(
+                                    label = stringResource(R.string.dictionary_update_automatically),
+                                    checked = settings.autoUpdateDictionaries,
+                                    onCheckedChange = { checked ->
+                                        onSettingsChange {
+                                            it.copy(autoUpdateDictionaries = checked)
+                                        }
+                                    },
+                                    enabled = !isBusy,
+                                )
+                                if (settings.autoUpdateDictionaries) {
+                                    SettingsMenuRow(
+                                        label = stringResource(R.string.dictionary_update_interval),
+                                        value = stringResource(settings.dictionaryUpdateInterval.labelRes),
+                                        options = DictionaryUpdateInterval.entries,
+                                        isSelected = { it == settings.dictionaryUpdateInterval },
+                                        itemLabel = { stringResource(it.labelRes) },
+                                        enabled = !isBusy,
+                                    ) { interval ->
+                                        onSettingsChange { it.copy(dictionaryUpdateInterval = interval) }
+                                    }
+                                }
+                                SettingsItem(
+                                    headlineContent = { Text(stringResource(R.string.dictionary_last_update)) },
+                                    supportingContent = { Text(lastDictionaryUpdateText) },
+                                )
+                                SettingsActionRow(
+                                    label = stringResource(R.string.action_update),
+                                    enabled = !isBusy,
+                                    onClick = onUpdate,
+                                )
+                            }
+                        }
+                        HoshiTabRow(
+                            labels = DictionaryType.entries.map { stringResource(it.displayNameRes) },
+                            selectedIndex = selectedType.ordinal,
+                            onSelected = { onSelectType(DictionaryType.entries[it]) },
+                            enabled = !isBusy,
+                        )
+                    }
+                },
+            )
+            if (uiState.showBlockingProgress ||
+                uiState.isImporting ||
+                uiState.isUpdating ||
+                uiState.isInstallingStrokeOrderFont
+            ) {
+                HoshiBlockingProgressOverlay(
+                    message = uiState.currentImportMessage?.asString() ?: stringResource(R.string.loading),
+                )
+            }
+        }
     }
 }
 

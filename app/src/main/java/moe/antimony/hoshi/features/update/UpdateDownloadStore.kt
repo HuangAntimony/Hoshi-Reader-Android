@@ -70,7 +70,7 @@ internal class UpdateDownloadStore(
 ) {
     val record: Flow<UpdateDownloadRecord?> = dataStore.data.map { it.toRecord() }
 
-    suspend fun load(): UpdateDownloadRecord? = dataStore.data.map { it.toRecord() }.first()
+    suspend fun load(): UpdateDownloadRecord? = record.first()
 
     suspend fun saveDownloading(
         update: AvailableUpdate,
@@ -149,8 +149,9 @@ internal class UpdateDownloadStore(
         }
     }
 
-    suspend fun clear() {
+    suspend fun clear(expected: UpdateDownloadRecord? = null) {
         dataStore.edit { preferences ->
+            if (expected != null && preferences.toRecord() != expected) return@edit
             preferences.remove(KEY_PREVIEW_SHA)
             preferences.remove(KEY_PREVIEW_TAG)
             preferences.remove(KEY_PREVIEW_PUBLISHED)

@@ -3,9 +3,11 @@ package moe.antimony.hoshi.epub
 import android.content.ContentResolver
 import android.net.Uri
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.FileOutputStream
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.StandardCopyOption
 import java.time.Instant
 import java.util.zip.CRC32
@@ -50,6 +52,18 @@ import moe.antimony.hoshi.ui.ErrorDiagnosticEvents
 import moe.antimony.hoshi.ui.UiText
 import uniffi.hoshiepub.EpubException
 
+internal class BookMetadataReadException(root: File, cause: Exception) :
+    IOException("Could not read ${root.name}/metadata.json", cause)
+
+// Only discovery may skip a damaged book. Mutations and sync must fail before
+// interpreting unreadable metadata as an empty destination or a deletion.
+internal inline fun <T> discoverBook(read: () -> T): T? = try {
+    read()
+} catch (error: BookMetadataReadException) {
+    ErrorDiagnosticEvents.buffer.record(UiText.Resource(R.string.bookshelf_update_failed), error)
+    null
+}
+
 @Singleton
 class BookRepository private constructor(
     private val filesDir: File,
@@ -85,12 +99,13 @@ class BookRepository private constructor(
     private val archiveExtractor = EpubArchiveExtractor()
     private val importDataSource = BookImportDataSource(filesDir, fileDataSource, ioDispatcher = ioDispatcher, sidecarDataSource = sidecarDataSource)
     private val pendingReaderSaves = mutableMapOf<File, MutableSet<Job>>()
+    // Only discovered or imported roots, never metadata. A restore or sync can reuse the same path.
+    // Protected by storageLock and rebuilt on every full discovery.
+    private val knownBookRoots = mutableMapOf<String, File>()
 
     internal val storageLock get() = statisticsStore.storageLock
     var onBookChange: (suspend (String, moe.antimony.hoshi.features.sync.SyncFileType?) -> Unit)? = null
     internal var onShelvesChange: (suspend (ShelfChange) -> Unit)? = null
-
-    val currentBookFile: File get() = fileDataSource.currentBookFile
 
     internal suspend fun migrateCacheGroups(cacheDirectory: File, completionMarker: File) = withContext(ioDispatcher) {
         try {
@@ -117,9 +132,10 @@ class BookRepository private constructor(
         val roots = loadAllBooks()
         val legacyRoots = withContext(ioDispatcher) {
             roots.filterTo(mutableSetOf()) { root ->
-                root.resolve("META-INF/container.xml").isFile && loadMetadata(root).let { metadata ->
+                root.resolve("META-INF/container.xml").isFile && discoverBook {
+                    val metadata = loadMetadata(root)
                     metadata?.epubRemoved != true && metadata?.epub.isNullOrBlank()
-                }
+                } == true
             }
         }
         var legacyMigrationCurrent = 0
@@ -134,7 +150,7 @@ class BookRepository private constructor(
                         ),
                     )
                 }
-                val migration = migrateLegacyBookForIosBackupCompatibility(root) ?: return@mapNotNull null
+                val migration = discoverBook { migrateLegacyBookForIosBackupCompatibility(root) } ?: return@mapNotNull null
                 if (migration.oldId != migration.metadata.id) {
                     idReplacements[migration.oldId] = migration.metadata.id
                 }
@@ -143,6 +159,10 @@ class BookRepository private constructor(
         if (idReplacements.isNotEmpty()) {
             replaceShelfBookIds(idReplacements)
         }
+        storageLock.withLock {
+            knownBookRoots.clear()
+            entries.forEach { knownBookRoots.putIfAbsent(it.metadata.id, it.root) }
+        }
         return when (sortOption) {
             BookSortOption.Recent -> entries.sortedByDescending { it.metadata.lastAccess }
             BookSortOption.Title -> entries.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.displayTitle })
@@ -150,13 +170,28 @@ class BookRepository private constructor(
     }
 
     override suspend fun loadBookEntry(bookId: String): BookEntry? {
+        val known = withContext(ioDispatcher) {
+            storageLock.withLock {
+                val root = knownBookRoots[bookId] ?: return@withLock null
+                val current = if (root.isDirectory) discoverBook { loadMetadata(root) } else null
+                if (current?.id == bookId) {
+                    BookEntry(root, current)
+                } else {
+                    knownBookRoots.remove(bookId)
+                    null
+                }
+            }
+        }
+        if (known != null) return known
+
         loadShelfList()
         for (root in loadAllBooks()) {
-            val migration = migrateLegacyBookForIosBackupCompatibility(root) ?: continue
+            val migration = discoverBook { migrateLegacyBookForIosBackupCompatibility(root) } ?: continue
             if (migration.oldId != migration.metadata.id) {
                 replaceShelfBookIds(mapOf(migration.oldId to migration.metadata.id))
             }
             if (migration.metadata.id == bookId || migration.oldId == bookId) {
+                storageLock.withLock { knownBookRoots[migration.metadata.id] = root }
                 return BookEntry(root = root, metadata = migration.metadata)
             }
         }
@@ -240,6 +275,11 @@ class BookRepository private constructor(
         )
         val changed = old != null && (old.displayTitle != updated.displayTitle || old.author != updated.author)
         sidecarDataSource.saveMetadata(bookRoot, updated)
+        if (old?.id != updated.id || old.displayTitle != updated.displayTitle ||
+            old.cover != updated.cover || old.epubRemoved != updated.epubRemoved
+        ) {
+            statisticsStore.invalidateSnapshot()
+        }
         if (changed || old?.completed != completed || old?.shelves != metadata.shelves || old?.characterCount != metadata.characterCount) onBookChange?.invoke(bookRoot.name.syncKey(), null)
     }
 
@@ -318,6 +358,7 @@ class BookRepository private constructor(
                     try {
                         sidecarDataSource.saveMetadata(bookRoot, metadata.copy(cover = cover))
                         onBookChange?.invoke(bookRoot.name.syncKey(), SyncFileType.cover)
+                        statisticsStore.invalidateSnapshot()
                     } catch (error: Exception) {
                         try {
                             sidecarDataSource.saveMetadata(bookRoot, metadata)
@@ -347,6 +388,7 @@ class BookRepository private constructor(
                 runCatching { releasePersistedSasayakiAudioUri(uri) }
             }
             fileDataSource.deleteBook(bookRoot)
+            knownBookRoots.remove(removedId)
         }
         updateShelves { shelves ->
             shelves.map { shelf -> shelf.copy(bookIds = shelf.bookIds.filterNot { it == removedId }) }
@@ -417,6 +459,8 @@ class BookRepository private constructor(
             result
         } ?: memberships
         saveMetadata(root, metadata.copy(shelves = updated))
+        // An incremental import can be opened before the next discovery.
+        if (metadata.id.isUuidString()) knownBookRoots[metadata.id] = root
         targetShelf == null || storedName != null
     }
 
@@ -714,10 +758,13 @@ class BookRepository private constructor(
         }
     }
 
-    internal suspend fun awaitReaderSaves(bookRoot: File) {
-        val key = bookRoot.canonicalFile
+    internal suspend fun awaitReaderSaves(bookRoot: File? = null) {
+        val key = bookRoot?.canonicalFile
         while (true) {
-            val jobs = synchronized(pendingReaderSaves) { pendingReaderSaves[key]?.toList().orEmpty() }
+            val jobs = synchronized(pendingReaderSaves) {
+                if (key == null) pendingReaderSaves.values.flatten()
+                else pendingReaderSaves[key]?.toList().orEmpty()
+            }
             if (jobs.isEmpty()) return
             jobs.joinAll()
         }
@@ -963,8 +1010,6 @@ class BookFileDataSource(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     val booksDirectory: File = File(filesDir, "Books")
-
-    val currentBookFile: File = File(booksDirectory, "current.epub")
 
     suspend fun loadAllBooks(): List<File> = withContext(ioDispatcher) {
         migrateReservedStatisticsBook(booksDirectory)
@@ -1225,8 +1270,18 @@ class BookSidecarDataSource(
         ignoreUnknownKeys = true
     }
 
-    suspend fun loadMetadata(bookRoot: File): BookMetadata? =
-        loadJson(BookMetadata.serializer(), bookRoot.resolve(METADATA_FILE_NAME))
+    // Only a confirmed absence permits creation of fallback metadata.
+    suspend fun loadMetadata(bookRoot: File): BookMetadata? = locked {
+        val file = bookRoot.resolve(METADATA_FILE_NAME)
+        try {
+            if (Files.notExists(file.toPath(), LinkOption.NOFOLLOW_LINKS)) return@locked null
+            json.decodeFromString(BookMetadata.serializer(), file.readText())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            throw BookMetadataReadException(bookRoot, failure)
+        }
+    }
 
     suspend fun saveMetadata(bookRoot: File, metadata: BookMetadata) {
         saveJson(bookRoot, METADATA_FILE_NAME, BookMetadata.serializer(), metadata)
@@ -1354,7 +1409,8 @@ class BookSidecarDataSource(
         val element = json.parseToJsonElement(file.readText())
         if (element !is JsonArray) return@locked SyncFormat.json.decodeFromJsonElement(shelfSerializer, element)
         val legacy = json.decodeFromJsonElement(ListSerializer(BookShelf.serializer()), element)
-        val books = booksRoot.listFiles().orEmpty().mapNotNull { root -> loadMetadata(root)?.let { root to it } }
+        val books = booksRoot.listFiles().orEmpty().filter { it.isDirectory }
+            .mapNotNull { root -> loadMetadata(root)?.let { root to it } }
         val shelves = legacy.mapIndexed { index, shelf -> shelf.name.syncKey() to Timestamped<Int?>(0, index) }.toMap()
         books.forEach { (root, book) ->
             val memberships = book.shelves.orEmpty().toMutableMap()

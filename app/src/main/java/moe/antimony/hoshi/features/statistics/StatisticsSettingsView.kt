@@ -31,9 +31,8 @@ import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
 import moe.antimony.hoshi.features.reader.ReaderSettings
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
-import androidx.compose.runtime.DisposableEffect
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.features.settings.SettingsGroupSpacing
@@ -50,11 +49,9 @@ internal fun StatisticsSettingsView(
     viewModel: StatisticsSettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, viewModel) {
-        val observer = StatisticsLifecycleReloader(viewModel::reload)
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    LifecycleStartEffect(viewModel) {
+        val observer = viewModel.observeArchive()
+        onStopOrDispose { observer.cancel() }
     }
     SettingsDetailScaffold(
         state = state.loadState,

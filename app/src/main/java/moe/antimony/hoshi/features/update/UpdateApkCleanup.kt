@@ -3,11 +3,7 @@ package moe.antimony.hoshi.features.update
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
-import dagger.hilt.android.qualifiers.ApplicationContext
-import javax.inject.Inject
-import javax.inject.Singleton
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import java.io.File
 import moe.antimony.hoshi.BuildConfig
 
 internal data class UpdateApkArchiveInfo(
@@ -23,29 +19,28 @@ internal fun shouldDeleteUpdateApk(
     archiveInfo?.packageName == currentPackageName &&
         archiveInfo.versionName == currentVersionName
 
-@Singleton
-internal class UpdateApkCleanup @Inject constructor(
-    @param:ApplicationContext private val context: Context,
-    private val downloadManager: AndroidUpdateDownloadManager,
-    private val store: UpdateDownloadStore,
-) {
-    suspend fun deleteCurrentVersionApks() = withContext(Dispatchers.IO) {
-        val deletedFileNames = downloadManager.updateApkFiles()
-            .filter { file ->
-                shouldDeleteUpdateApk(
-                    archiveInfo = context.packageManager.archiveInfo(file.absolutePath),
-                    currentPackageName = context.packageName,
-                    currentVersionName = BuildConfig.VERSION_NAME,
-                )
-            }
-            .filter { file -> file.delete() }
-            .map { file -> file.name }
-            .toSet()
-        val record = store.load()
-        if (record?.fileName?.let { it in deletedFileNames } == true) {
-            store.clear()
+internal fun Context.isInstalledUpdate(file: File): Boolean =
+    shouldDeleteUpdateApk(
+        archiveInfo = packageManager.archiveInfo(file.absolutePath),
+        currentPackageName = packageName,
+        currentVersionName = BuildConfig.VERSION_NAME,
+    )
+
+internal suspend fun UpdateDownloadStore.removeInstalledApks(
+    files: List<File>,
+    isInstalled: (File) -> Boolean,
+): UpdateDownloadRecord? {
+    val original = load()
+    for (file in files) {
+        val matches = original?.fileName == file.name
+        if (matches && original.status == UpdateDownloadRecordStatus.Downloading) continue
+        if (!isInstalled(file) || !file.delete()) continue
+        // Available and Skipped also use the fixed APK file name. They do not own this file.
+        if (matches && original.status == UpdateDownloadRecordStatus.Downloaded) {
+            clear(expected = original)
         }
     }
+    return original
 }
 
 private fun PackageManager.archiveInfo(path: String): UpdateApkArchiveInfo? {

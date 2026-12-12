@@ -150,7 +150,7 @@ class GoogleDriveSyncManager internal constructor(
     private val ioDispatcher: CoroutineDispatcher,
     private val isAuthenticated: suspend () -> Boolean,
     private val revokeAccess: suspend () -> Unit,
-    private val clearTtuCache: () -> Unit,
+    private val clearTtuCache: suspend () -> Unit,
     private val fileTransfer: DriveFileTransfer,
     nowMillis: () -> Long = { System.nanoTime() / 1_000_000 },
     private val authorizationRecoveryRequired: suspend () -> Boolean = { false },
@@ -164,7 +164,6 @@ class GoogleDriveSyncManager internal constructor(
         auth: GoogleDriveAuth,
         fileTransfer: GoogleDriveFileTransfer,
         settings: SyncSettingsRepository,
-        ttu: TtuDriveHandler,
         books: BookRepository,
         @FilesDir filesDir: File,
         @ApplicationScope scope: CoroutineScope,
@@ -172,7 +171,7 @@ class GoogleDriveSyncManager internal constructor(
         @IoDispatcher ioDispatcher: CoroutineDispatcher,
         epubParser: EpubBookParser,
     ) : this(store, drive, client, settings, books, filesDir, scope, mainDispatcher, ioDispatcher,
-        { auth.status(SyncProvider.Gdrive).isLinked }, auth::revokeAccess, ttu::clearCache, fileTransfer,
+        { auth.status(SyncProvider.Gdrive).isLinked }, auth::revokeAccess, settings::clearGoogleDriveCache, fileTransfer,
         SystemClock::elapsedRealtime, auth::recoveryRequired, auth::completeRecovery, epubParser)
 
     private val mutableState = MutableStateFlow(GoogleDriveSyncState())

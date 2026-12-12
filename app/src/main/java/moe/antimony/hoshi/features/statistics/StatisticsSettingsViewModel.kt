@@ -19,7 +19,6 @@ import moe.antimony.hoshi.features.settings.SettingsLoadState
 import moe.antimony.hoshi.features.settings.map
 import moe.antimony.hoshi.features.reader.ReaderSettings
 import moe.antimony.hoshi.features.reader.ReaderSettingsRepository
-import moe.antimony.hoshi.features.sync.SyncStorage
 import moe.antimony.hoshi.ui.UiText
 import moe.antimony.hoshi.ui.ErrorDiagnosticEvents
 import moe.antimony.hoshi.ui.withErrorDetails
@@ -70,20 +69,13 @@ internal class StatisticsSettingsViewModel internal constructor(
     @Inject
     constructor(
         readerSettingsRepository: ReaderSettingsRepository,
-        syncStorage: SyncStorage,
         repository: StatisticsRepository,
     ) : this(
         readerSettingsRepository.settings,
         readerSettingsRepository::update,
         repository,
         null,
-    ) {
-        scope.launch {
-            syncStorage.booksChanged.collect {
-                if (syncStorage.applyReaderState == null) reload()
-            }
-        }
-    }
+    )
 
     private val scope get() = coroutineScope ?: viewModelScope
     private val _uiState = MutableStateFlow(StatisticsSettingsUiState())
@@ -91,6 +83,7 @@ internal class StatisticsSettingsViewModel internal constructor(
     private var settingsJob: Job? = null
     private var reloadJob: Job? = null
     private var generation = 0
+    private var requestedRevision: StatisticsChanges.Revision? = null
 
     init {
         retryLoad()
@@ -117,7 +110,14 @@ internal class StatisticsSettingsViewModel internal constructor(
         reload()
     }
 
+    fun observeArchive(): Job = scope.launch {
+        repository.changes.revisions.collect {
+            if (!_uiState.value.isWorking && requestedRevision != repository.changes.current) reload()
+        }
+    }
+
     fun reload() {
+        requestedRevision = repository.changes.current
         val request = ++generation
         reloadJob?.cancel()
         reloadJob = scope.launch {
@@ -140,6 +140,7 @@ internal class StatisticsSettingsViewModel internal constructor(
             } catch (error: Exception) {
                 if (request == generation) {
                     if (_uiState.value.archive is SettingsLoadState.Loaded) {
+                        requestedRevision = null
                         showError(error)
                     } else {
                         _uiState.update {

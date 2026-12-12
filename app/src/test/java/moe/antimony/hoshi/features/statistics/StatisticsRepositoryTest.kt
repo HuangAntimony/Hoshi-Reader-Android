@@ -2,6 +2,7 @@ package moe.antimony.hoshi.features.statistics
 
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookRepository
@@ -15,6 +16,9 @@ import org.junit.rules.TemporaryFolder
 class StatisticsRepositoryTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
+
+    private fun BookRepository.statisticsRepository() =
+        AndroidStatisticsRepository(statisticsStore, Dispatchers.IO, MutableStateFlow(0))
 
     @Test
     fun aggregatesSameDateAcrossBooksWithBookContributions() = runBlocking {
@@ -32,7 +36,7 @@ class StatisticsRepositoryTest {
             statistics = listOf(ReadingStatistics("Beta", "2026-06-30", charactersRead = 2_000, readingTime = 900.0)),
         )
 
-        val snapshot = AndroidStatisticsRepository(bookRepository.statisticsStore).loadSnapshot()
+        val snapshot = bookRepository.statisticsRepository().loadSnapshot()
         val day = snapshot.days.single()
 
         assertEquals(alpha.name, "alpha")
@@ -62,7 +66,7 @@ class StatisticsRepositoryTest {
             """.trimIndent(),
         )
 
-        val day = AndroidStatisticsRepository(bookRepository.statisticsStore).loadSnapshot().days.single()
+        val day = bookRepository.statisticsRepository().loadSnapshot().days.single()
 
         assertEquals(300, day.totalCharacters)
         assertEquals(30.0, day.readingSeconds, 0.0)
@@ -91,7 +95,7 @@ class StatisticsRepositoryTest {
             statistics = emptyList(),
         ).resolve("statistics.json").delete()
 
-        val snapshot = AndroidStatisticsRepository(bookRepository.statisticsStore).loadSnapshot()
+        val snapshot = bookRepository.statisticsRepository().loadSnapshot()
 
         assertEquals(listOf("2025-12-31"), snapshot.days.map { it.date.toString() })
         assertEquals(setOf(InvalidId), snapshot.skippedCorruptBookIds)
@@ -111,7 +115,7 @@ class StatisticsRepositoryTest {
             ),
         )
 
-        val snapshot = AndroidStatisticsRepository(bookRepository.statisticsStore).loadSnapshot()
+        val snapshot = bookRepository.statisticsRepository().loadSnapshot()
 
         assertEquals(listOf(2026, 2025, 2024), snapshot.availableYears)
     }
@@ -136,7 +140,7 @@ class StatisticsRepositoryTest {
             """.trimIndent(),
         )
 
-        val snapshot = AndroidStatisticsRepository(bookRepository.statisticsStore).loadSnapshot()
+        val snapshot = bookRepository.statisticsRepository().loadSnapshot()
 
         assertTrue(snapshot.days.isEmpty())
         assertEquals(setOf("book-id"), snapshot.skippedCorruptBookIds)
@@ -153,7 +157,7 @@ class StatisticsRepositoryTest {
             ReadingStatistics("Book", "2026-06-30", charactersRead = 99, lastStatisticModified = 10),
             ReadingStatistics("Book", "2026-06-29", charactersRead = 5),
         ))
-        val repository = AndroidStatisticsRepository(books.statisticsStore)
+        val repository = books.statisticsRepository()
         val snapshot = repository.loadSnapshot()
         assertEquals(listOf(5, 20), snapshot.days.map { it.totalCharacters })
         assertTrue(snapshot.days.all { it.activeBookCount == 1 })
@@ -169,7 +173,7 @@ class StatisticsRepositoryTest {
         val books = BookRepository(files)
         val root = books.createStoredBook("active-id", "book", "Archived title", listOf(ReadingStatistics("Book", "2026-06-30", charactersRead = 20)))
         books.deleteBook(root)
-        val repository = AndroidStatisticsRepository(books.statisticsStore)
+        val repository = books.statisticsRepository()
         assertEquals(1, repository.loadArchiveSummary().bookCount)
         val corrupt = files.resolve("Books/statistics_archive/corrupt").apply { mkdirs() }
         corrupt.resolve("statistics.json").writeText("broken")

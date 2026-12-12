@@ -37,6 +37,7 @@ import androidx.compose.material3.FloatingActionButtonMenuScope
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleFloatingActionButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +64,21 @@ import moe.antimony.hoshi.ui.HoshiModalBottomSheet
 internal enum class BookshelfFabMenu { Tools, Add }
 
 private val BookshelfFabOutlineWidth = 1.5.dp
+private val BookshelfFabGap = 12.dp
+private val BookshelfFabMargin = 16.dp
+
+@Composable
+internal fun bookshelfGridBottomPadding(trailingSpace: Dp, keyboardVisible: Boolean): Dp {
+    if (keyboardVisible) return 20.dp
+    val size = ToggleFloatingActionButtonDefaults.containerSize()(0f)
+    // Material positions the closed buttons 16 dp from the safe edges.
+    val buttonsWidth = BookshelfFabMargin + size * 2 + BookshelfFabGap
+    return if (trailingSpace >= buttonsWidth + BookshelfFabMargin) {
+        BookshelfFabMargin
+    } else {
+        size + BookshelfFabMargin * 2
+    }
+}
 
 @Composable
 internal fun BookshelfHomeControls(
@@ -129,8 +145,7 @@ private fun BookshelfFabMenus(
         if (onMoreClick != null) {
             FloatingActionButtonMenu(
                 expanded = moreExpanded,
-                // Reserve the adjacent 56 dp FAB and a 12 dp gap.
-                modifier = Modifier.padding(end = 68.dp),
+                modifier = Modifier.padding(end = ToggleFloatingActionButtonDefaults.containerSize()(0f) + BookshelfFabGap),
                 button = {
                     HoshiFabMenuToggle(moreExpanded, R.string.action_more, Icons.Rounded.MoreHoriz,
                         outlineWidth = BookshelfFabOutlineWidth,

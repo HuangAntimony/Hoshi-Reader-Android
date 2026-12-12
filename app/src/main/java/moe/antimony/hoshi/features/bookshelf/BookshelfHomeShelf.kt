@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.size.Size
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.navigation.MainShellLayoutSpec
 import moe.antimony.hoshi.content.ContentLanguageProfile
 import moe.antimony.hoshi.ui.HoshiEditDialog
 import moe.antimony.hoshi.ui.HoshiDestructiveDialog
@@ -102,7 +103,6 @@ internal fun LazyGridScope.seriesShelfSection(
         BookshelfSectionHeader(
             title = stringResource(R.string.bookshelf_section_series),
             count = groups.size,
-            layoutSpec = layoutSpec,
             showChevron = onToggle != null,
             isExpanded = expanded,
             modifier = if (onToggle == null) Modifier else Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onToggle),

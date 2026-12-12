@@ -50,7 +50,6 @@ import moe.antimony.hoshi.features.settings.SettingsSection
 @Composable
 fun BackupSettingsView(
     onClose: () -> Unit,
-    onBooksRestored: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -153,9 +152,6 @@ fun BackupSettingsView(
             if (result.isFailure) appContainer.syncSettingsRepository.update { it.copy(enabled = false) }
             appContainer.googleDriveSyncManager.start()
             operation = null
-            if (result.isSuccess) {
-                onBooksRestored()
-            }
             showOperationMessage(
                 if (result.isSuccess) {
                     booksRestored
@@ -196,9 +192,6 @@ fun BackupSettingsView(
             }
             operation = null
             val restoredCount = result.getOrNull() ?: 0
-            if (restoredCount > 0) {
-                onBooksRestored()
-            }
             showOperationMessage(
                 when {
                     result.isSuccess && restoredCount > 0 -> ttuImported

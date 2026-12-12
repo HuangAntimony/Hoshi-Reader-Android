@@ -1,5 +1,6 @@
 package moe.antimony.hoshi.features.backup
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -14,6 +15,8 @@ import moe.antimony.hoshi.epub.SasayakiPlaybackData
 import moe.antimony.hoshi.epub.SeriesLibrary
 import moe.antimony.hoshi.epub.StoredSeries
 import moe.antimony.hoshi.epub.writeMinimalExtractedEpub
+import moe.antimony.hoshi.features.sync.SyncStorage
+import moe.antimony.hoshi.features.sync.TtuBookDataConverter
 import moe.antimony.hoshi.profiles.ProfileRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -175,8 +178,17 @@ class HoshiBackupRepositoryTest {
             "new/metadata.json" to """{"id":"new"}""".toByteArray(),
         )
 
-        HoshiBackupRepository(filesDir).restoreBooks(ByteArrayInputStream(archive))
+        val repository = BookRepository(filesDir)
+        val storage = SyncStorage(filesDir, repository, Dispatchers.IO)
+        val backup = HoshiBackupRepository(
+            filesDir, Dispatchers.IO, repository,
+            TtuBookDataConverter(repository, EpubBookParser(), filesDir, Dispatchers.IO),
+            ProfileRepository(filesDir), storage,
+        )
+        val revision = storage.bookshelfChanged.value
+        backup.restoreBooks(ByteArrayInputStream(archive))
 
+        assertEquals(revision + 1, storage.bookshelfChanged.value)
         assertFalse(booksDir.resolve("old/metadata.json").exists())
         assertEquals(SeriesLibrary(names = mapOf("inferred" to "Legacy alias")), BookRepository(filesDir).loadSeriesLibrary())
         assertEquals("""[{"name":"Restored","bookIds":["new"]}]""", booksDir.resolve("shelves.json").readText())
@@ -196,8 +208,17 @@ class HoshiBackupRepositoryTest {
             """{"id":"book-a"}""".toByteArray(),
         )
 
-        HoshiBackupRepository(filesDir).restoreBooks(ByteArrayInputStream(archive))
+        val repository = BookRepository(filesDir)
+        val storage = SyncStorage(filesDir, repository, Dispatchers.IO)
+        val backup = HoshiBackupRepository(
+            filesDir, Dispatchers.IO, repository,
+            TtuBookDataConverter(repository, EpubBookParser(), filesDir, Dispatchers.IO),
+            ProfileRepository(filesDir), storage,
+        )
+        val revision = storage.bookshelfChanged.value
+        backup.restoreBooks(ByteArrayInputStream(archive))
 
+        assertEquals(revision + 1, storage.bookshelfChanged.value)
         assertFalse(booksDir.resolve("old/metadata.json").exists())
         assertEquals("""{"id":"book-a"}""", booksDir.resolve("book-a/metadata.json").readText())
     }
@@ -264,6 +285,7 @@ class HoshiBackupRepositoryTest {
         assertEquals(crossBookMetadata, filesDir.resolve("Books/cross-book/metadata.json").readText())
 
         val entry = BookRepository(filesDir).loadBookEntries().single { it.metadata.id == "00000000-0000-0000-0000-000000000001" }
+        assertEquals(invalidMetadata, filesDir.resolve("Books/invalid-book/metadata.json").readText())
         assertEquals(restoredRoot.resolve(nfcEpub).canonicalFile, BookRepository(filesDir).epubFile(entry)?.canonicalFile)
         assertEquals(restoredRoot.resolve(nfcCover).canonicalFile, BookRepository(filesDir).coverFile(entry)?.canonicalFile)
     }
@@ -626,6 +648,44 @@ class HoshiBackupRepositoryTest {
         assertTrue(restored.root.resolve(restored.metadata.epub!!).isFile)
         assertEquals(5, targetRepository.loadBookmark(restored.root)?.characterCount)
         assertEquals(5, targetRepository.loadStatistics(restored.root).single().charactersRead)
+    }
+
+    @Test
+    fun partialTtuRestoreInvalidatesTheShelfEvenIfProgressFailsAfterInstallingTheBook() = runBlocking {
+        val source = Files.createTempDirectory("hoshi-ttu-partial-source").toFile()
+        val target = Files.createTempDirectory("hoshi-ttu-partial-target").toFile()
+        try {
+            BookRepository(source).createPackedTestBook("Imported")
+            val bytes = ByteArrayOutputStream()
+            HoshiBackupRepository(source).exportTtuBookData(bytes)
+            val bookData = ZipInputStream(bytes.toByteArray().inputStream()).use { zip ->
+                while (true) {
+                    val entry = checkNotNull(zip.nextEntry)
+                    if (entry.name.contains("/bookdata_")) break
+                }
+                zip.readBytes()
+            }
+            val archive = zipBytes(
+                "Imported/bookdata_1.zip" to bookData,
+                "Imported/progress_1.json" to "{".toByteArray(),
+            )
+            val books = BookRepository(target)
+            val storage = SyncStorage(target, books, Dispatchers.IO)
+            val backup = HoshiBackupRepository(
+                target, Dispatchers.IO, books,
+                TtuBookDataConverter(books, EpubBookParser(), target, Dispatchers.IO),
+                ProfileRepository(target), storage,
+            )
+            val revision = storage.bookshelfChanged.value
+            val error = runCatching { backup.restoreTtuBookData(archive.inputStream()) }.exceptionOrNull()
+            assertTrue(error is kotlinx.serialization.SerializationException)
+            assertEquals("Imported", books.loadBookEntries().single().displayTitle)
+            assertEquals(revision + 1, storage.bookshelfChanged.value)
+            assertTrue(storage.state.books.values.single().pending)
+        } finally {
+            source.deleteRecursively()
+            target.deleteRecursively()
+        }
     }
 
     @Test

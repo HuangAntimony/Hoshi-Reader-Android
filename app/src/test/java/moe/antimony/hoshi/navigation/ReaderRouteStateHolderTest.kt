@@ -189,6 +189,24 @@ class ReaderRouteStateHolderTest {
     }
 
     @Test
+    fun movingTheFolderDuringOpeningSyncCannotMixTwoBookRoots() = runBlocking {
+        val filesDir = Files.createTempDirectory("hoshi-reader-sync-moved").toFile()
+        try {
+            val repository = BookRepository(filesDir)
+            val root = repository.createBookDirectory("before")
+            val entry = repository.loadBookEntries().single()
+            val state = ReaderRouteStateHolder(repository, FakeReaderRouteEpubParser(readerBook()))
+                .load(entry.metadata.id) {
+                    check(root.renameTo(root.resolveSibling("after")))
+                }
+            assertTrue(state is ReaderRouteLoadState.Error)
+            assertTrue(!root.exists())
+        } finally {
+            filesDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun removalDuringOpeningSyncPreventsReadyState() = runBlocking {
         val repository = BookRepository(Files.createTempDirectory("hoshi-reader-sync-removed").toFile())
         val root = repository.createBookDirectory("book")
@@ -202,12 +220,11 @@ class ReaderRouteStateHolderTest {
     }
 
     @Test
-    fun saveBookmarkCalculatesCharacterCountAndNotifiesRefresh() = runBlocking {
+    fun saveBookmarkPersistsTheCalculatedCharacterCountAndTimestamp() = runBlocking {
         val root = File("book-a")
         val book = readerBook(html = "1234567890")
         val repository = FakeReaderRouteBookRepository(entry = null, now = 99.0)
         val stateHolder = ReaderRouteStateHolder(repository, FakeReaderRouteEpubParser(book))
-        var refreshCount = 0
 
         stateHolder.saveBookmark(
             state = ReaderRouteLoadState.Ready(
@@ -219,7 +236,6 @@ class ReaderRouteStateHolderTest {
             ),
             chapterIndex = 0,
             progress = 0.5,
-            onBookmarkSaved = { refreshCount += 1 },
         )
 
         assertEquals(
@@ -231,7 +247,6 @@ class ReaderRouteStateHolderTest {
             ),
             repository.savedBookmark,
         )
-        assertEquals(1, refreshCount)
     }
 
     @Test
@@ -253,7 +268,6 @@ class ReaderRouteStateHolderTest {
             chapterIndex = 0,
             progress = 0.5,
             statistics = statistics,
-            onBookmarkSaved = {},
         )
 
         assertEquals(statistics, repository.savedStatistics)

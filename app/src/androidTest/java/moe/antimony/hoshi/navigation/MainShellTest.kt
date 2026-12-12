@@ -47,7 +47,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.bookshelf.BookshelfFixture
 import moe.antimony.hoshi.features.bookshelf.BookshelfUiState
-import moe.antimony.hoshi.features.bookshelf.MainTab
 import moe.antimony.hoshi.ui.HoshiBlockingProgressOverlay
 import moe.antimony.hoshi.ui.UiText
 import moe.antimony.hoshi.ui.theme.HoshiReaderTheme

@@ -33,7 +33,7 @@ internal class UpdateCheckService @Inject constructor(
     private val releaseRepository: ReleaseUpdateRepository,
     private val downloadController: UpdateDownloadController,
     private val updateStore: UpdateDownloadStore,
-    private val updatePromptEvents: UpdatePromptEvents = UpdatePromptEvents(),
+    private val updatePromptEvents: UpdatePromptEvents,
 ) {
     suspend fun check(
         ignoreSkipped: Boolean = false,
@@ -44,6 +44,8 @@ internal class UpdateCheckService @Inject constructor(
         val currentVersion = AppVersion.parse(currentVersionName) ?: return UpdateCheckOutcome.UpToDate
         if (releaseVersion <= currentVersion) return UpdateCheckOutcome.UpToDate
         val update = release.availableUpdateOrNull(currentVersionName) ?: return UpdateCheckOutcome.NoInstallableAsset
+        // A manual check must never become the process-start notification.
+        updatePromptEvents.awaitStartup()
         return when (val status = downloadController.statusFor(update)) {
             is UpdateDownloadStatus.Downloaded -> UpdateCheckOutcome.DownloadAlreadyFinished(update, status.file)
             is UpdateDownloadStatus.Downloading -> UpdateCheckOutcome.DownloadInProgress(update, status.downloadId)

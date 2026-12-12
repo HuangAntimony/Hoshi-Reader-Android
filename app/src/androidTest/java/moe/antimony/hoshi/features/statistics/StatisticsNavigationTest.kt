@@ -42,13 +42,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import moe.antimony.hoshi.navigation.MainShellLayoutSpec
+import moe.antimony.hoshi.navigation.MainTab
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.LoadingIndicatorDelayMillis
 import moe.antimony.hoshi.epub.ReadingSession
 import moe.antimony.hoshi.epub.StatisticsArchiveSummary
-import moe.antimony.hoshi.features.bookshelf.MainShellLayoutSpec
-import moe.antimony.hoshi.features.bookshelf.MainTab
 import moe.antimony.hoshi.features.reader.ReaderSettings
 import moe.antimony.hoshi.features.sync.Timestamped
 import moe.antimony.hoshi.navigation.AppRoute
@@ -74,14 +75,18 @@ class StatisticsNavigationTest {
     private val deletions = mutableListOf<String>()
     private val updates = mutableListOf<ReaderSettings>()
     private val settings = ReaderSettings(statisticsResetMinutes = 315)
+    private var detailReads = 0
     private val repository = object : StatisticsRepository {
+        override val changes = StatisticsChanges(MutableStateFlow(0), MutableStateFlow(0))
         override suspend fun loadBookStatistics(folder: String): StatisticsBookRecords {
+            detailReads++
             ready.await()
             return StatisticsBookRecords(folder, "Fixture", false, mapOf(
                 "session" to Timestamped<ReadingSession?>(1, ReadingSession(0, 60000, charactersRead = 123, readingTime = 60.0)),
             ))
         }
         override suspend fun loadArchiveSummary(): StatisticsArchiveSummary {
+            detailReads++
             ready.await()
             return StatisticsArchiveSummary(0)
         }
@@ -157,6 +162,7 @@ class StatisticsNavigationTest {
             compose.mainClock.autoAdvance = true
         }
         statisticsTab().assertIsSelected()
+        compose.runOnIdle { assertEquals(1, detailReads) }
     }
 
     private fun returnToDashboard() {
@@ -179,8 +185,12 @@ class StatisticsNavigationTest {
     private fun checkFirstLoad(eInk: Boolean) {
         val active = mutableStateOf(true)
         var pending = CompletableDeferred<StatisticsSnapshot>()
+        var reads = 0
         val dashboardRepository = object : StatisticsRepository by repository {
-            override suspend fun loadSnapshot() = pending.await()
+            override suspend fun loadSnapshot(): StatisticsSnapshot {
+                reads++
+                return pending.await()
+            }
         }
         val model = compose.runOnUiThread {
             StatisticsViewModel(dashboardRepository, flowOf(StatisticsTargetSettings()), {}, flowOf(0),
@@ -211,9 +221,14 @@ class StatisticsNavigationTest {
         row(R.string.statistics_today).assertDoesNotExist()
         compose.runOnIdle { pending.complete(StatisticsSnapshot(emptyList(), emptyList())) }
         row(R.string.statistics_today).assertIsDisplayed()
+        compose.runOnIdle { active.value = false }
+        compose.runOnIdle { active.value = true }
+        row(R.string.statistics_today).assertIsDisplayed()
         compose.runOnIdle {
+            assertEquals(1, reads)
             pending = CompletableDeferred()
             model.reload()
+            assertEquals(2, reads)
         }
         row(R.string.loading).assertDoesNotExist()
         spinner.assertDoesNotExist()

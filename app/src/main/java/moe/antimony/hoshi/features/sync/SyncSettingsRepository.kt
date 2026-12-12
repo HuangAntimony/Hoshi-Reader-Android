@@ -12,6 +12,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withContext
@@ -27,6 +30,10 @@ class SyncSettingsRepository(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val hasTtuLogin: suspend () -> Boolean = { false },
 ) {
+    // Process-local only. No account identifiers or credentials belong in the shelf.
+    private val listingRevision = MutableStateFlow(0L)
+    internal val remoteBooksRevision = listingRevision.asStateFlow()
+
     val settings: Flow<SyncSettings> = dataStore.data
         .onStart {
             dataStore.edit { preferences ->
@@ -36,14 +43,22 @@ class SyncSettingsRepository(
         .map { preferences -> preferences.toSyncSettings() }
 
     suspend fun update(transform: (SyncSettings) -> SyncSettings) {
+        var sourceChanged = false
         dataStore.edit { preferences ->
             val current = preferences.toSyncSettings()
-            preferences.writeSyncSettings(transform(current))
+            val next = transform(current)
+            sourceChanged = current.enabled != next.enabled || current.provider != next.provider
+            preferences.writeSyncSettings(next)
         }
+        if (sourceChanged) listingRevision.update { it + 1 }
     }
 
     suspend fun clearGoogleDriveCache() = withContext(ioDispatcher) {
-        drive.clearCache()
+        try {
+            drive.clearCache()
+        } finally {
+            listingRevision.update { it + 1 }
+        }
     }
 
     private fun Preferences.toSyncSettings(): SyncSettings =

@@ -17,6 +17,7 @@ import kotlinx.coroutines.withContext
 import moe.antimony.hoshi.di.DefaultDispatcher
 import moe.antimony.hoshi.epub.BookMetadata
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -78,8 +79,17 @@ internal class BookshelfViewModel private constructor(
         calculationContext = calculationDispatcher,
     ) {
         syncReload = SyncReloadScheduler(viewModelScope, { syncStorage.applyReaderState != null }, ::reloadBookEntries)
+        var observed = syncStorage.bookshelfChanged.value
         viewModelScope.launch {
-            syncStorage.bookshelfChanged.collect { requireLibraryRefresh() }
+            syncStorage.bookshelfChanged.collect { revision ->
+                if (observed != revision) {
+                    observed = revision
+                    requireLibraryRefresh()
+                }
+            }
+        }
+        viewModelScope.launch {
+            repository.remoteBooksRevision.collect { checkRemoteSource() }
         }
         viewModelScope.launch {
             syncStorage.downloadedBooks.collect { entry ->
@@ -133,13 +143,17 @@ internal class BookshelfViewModel private constructor(
     private var viewSettingsRevision = 0
     private var libraryRevision = 0
     private var libraryReloadRequired = false
-    private var returningBook: BookEntry? = null
+    private val firstDiscovery = CompletableDeferred<Unit>()
+    private var bookshelfVisible = false
+    private var requestedDiscovery: Job? = null
     private val returningBookLoads = mutableSetOf<Deferred<BookshelfBookSnapshot?>>()
     private val bookRefreshGenerations = mutableMapOf<String, Int>()
     private val seriesWriteMutex = Mutex()
     private var lastSeriesWrite: SeriesLibrary? = null
     private var volumeEdits = emptyMap<String, SavedVolume>()
 
+    private var remoteSourceRevision = repository.remoteBooksRevision.value
+    private var remoteLoadRequired = false
     private var remoteLoadGeneration = 0
     private var remoteLoadJob: Job? = null
     private val remoteImportsInFlight = mutableSetOf<String>()
@@ -170,13 +184,43 @@ internal class BookshelfViewModel private constructor(
         }
     }
 
-    fun onBookshelfVisible() {
-        val opened = returningBook
-        if (opened == null || !_uiState.value.hasLoadedBooks || importInProgress) {
-            reloadBookEntries()
+    suspend fun recentBookIdForLaunch(): String? {
+        firstDiscovery.await()
+        val entries = _uiState.value.bookEntries
+        return withContext(calculationContext) { entries.maxByOrNull { it.metadata.lastAccess }?.metadata?.id }
+    }
+
+    fun onBookshelfHidden() {
+        bookshelfVisible = false
+        syncReload?.cancel()
+    }
+
+    fun onBookshelfVisible(visitedBookIds: Set<String> = emptySet()) {
+        bookshelfVisible = true
+        syncReload?.cancel()
+        invalidateChangedRemoteSource()
+        val state = _uiState.value
+        if (importInProgress) {
+            if (visitedBookIds.isNotEmpty()) reloadAfterImport = true
             return
         }
-        syncReload?.cancel()
+        if (!state.hasLoadedBooks && visitedBookIds.isNotEmpty() && activeDiscovery != null) {
+            requireLibraryRefresh()
+        }
+        if (state.hasLoadedBooks && visitedBookIds.isNotEmpty()) {
+            val visited = state.bookEntries.filter { it.metadata.id in visitedBookIds }
+            if (visited.size != visitedBookIds.size) libraryReloadRequired = true
+            visited.forEach(::refreshReturnedBook)
+            if (visited.isNotEmpty()) return
+        }
+        if (activeDiscovery != null || requestedDiscovery?.isActive == true) return
+        when {
+            !state.hasLoadedBooks || libraryReloadRequired -> reloadBookEntries()
+            remoteLoadRequired -> reloadRemoteBookEntries(state.bookEntries, suppressTransientNetworkErrors = true)
+        }
+    }
+
+    private fun refreshReturnedBook(opened: BookEntry) {
         launchBookshelfOperation {
             val id = opened.metadata.id
             val generation = ++reloadGeneration
@@ -187,13 +231,18 @@ internal class BookshelfViewModel private constructor(
             returningBookLoads += load
             val snapshot = try {
                 load.await()
+            } catch (error: Exception) {
+                if (error !is CancellationException && bookRefreshGenerations[id] == generation) {
+                    bookRefreshGenerations.remove(id)
+                    requireLibraryRefresh()
+                }
+                throw error
             } finally {
                 returningBookLoads -= load
             }
             // Another book can open/return while this book is still saving.
             // Only a newer refresh of this book or a full load supersedes its snapshot.
             if (bookRefreshGenerations[id] != generation) return@launchBookshelfOperation
-            if (returningBook == opened) returningBook = null
             updateReaderBookState({ bookRefreshGenerations[id] == generation }) { state, volumes ->
                 val replacement = snapshot?.entry?.withConcurrentVolumeEdit(volumesAtStart, volumes)
                 val entries = state.bookEntries.mapNotNull { entry ->
@@ -216,7 +265,10 @@ internal class BookshelfViewModel private constructor(
             if (bookRefreshGenerations[id] != generation) return@launchBookshelfOperation
             bookRefreshGenerations.remove(id)
             // Sync may have changed other books while Reader suppressed scheduled reloads.
-            if (libraryReloadRequired) reloadBookEntriesSync()
+            if (bookRefreshGenerations.isEmpty() && bookshelfVisible) {
+                if (libraryReloadRequired) reloadBookEntriesSync()
+                else if (remoteLoadRequired) reloadRemoteBookEntries(_uiState.value.bookEntries, suppressTransientNetworkErrors = true)
+            }
         }
     }
 
@@ -257,7 +309,6 @@ internal class BookshelfViewModel private constructor(
                 download?.await()?.getOrThrow()
                 val volumesAtStart = volumeEdits
                 val saved = repository.openBook(entry)
-                returningBook = saved.withConcurrentVolumeEdit(volumesAtStart)
                 // A load started before this write must not restore the old access time.
                 reloadGeneration += 1
                 bookRefreshGenerations.remove(saved.metadata.id)
@@ -829,7 +880,7 @@ internal class BookshelfViewModel private constructor(
                 }
             } finally {
                 _uiState.update { it.copy(isMarkingBooks = false) }
-                if (libraryReloadRequired) syncReload?.schedule()
+                if (bookshelfVisible && libraryReloadRequired) syncReload?.schedule()
             }
         }
     }
@@ -1115,7 +1166,7 @@ internal class BookshelfViewModel private constructor(
             reloadAfterImport = true
             return
         }
-        launchBookshelfOperation {
+        requestedDiscovery = launchBookshelfOperation {
             reloadBookEntriesSync(sortOption)
         }
     }
@@ -1137,7 +1188,12 @@ internal class BookshelfViewModel private constructor(
         remoteLoadJob?.cancel()
         val volumesAtStart = volumeEdits
         val seriesAtStart = lastSeriesWrite
-        val loaded = loadBookEntries(sortOption, generation)
+        val loaded = try {
+            loadBookEntries(sortOption, generation)
+        } catch (error: Exception) {
+            if (generation == reloadGeneration && error !is CancellationException) firstDiscovery.complete(Unit)
+            throw error
+        }
         var result = loaded
         while (generation == reloadGeneration) {
             val volumes = volumeEdits
@@ -1186,8 +1242,9 @@ internal class BookshelfViewModel private constructor(
                 hasLoadedBooks = true,
             )
         }
+        firstDiscovery.complete(Unit)
         reloadRemoteBookEntries(result.entries, suppressTransientNetworkErrors = true)
-        if (libraryReloadRequired && !importInProgress && !_uiState.value.isMarkingBooks) syncReload?.schedule()
+        if (bookshelfVisible && libraryReloadRequired && !importInProgress && !_uiState.value.isMarkingBooks) syncReload?.schedule()
     }
 
     private suspend fun loadBookEntries(sortOption: BookSortOption, generation: Int): BookshelfLoadResult {
@@ -1266,7 +1323,7 @@ internal class BookshelfViewModel private constructor(
         libraryRevision += 1
         libraryReloadRequired = true
         if (importInProgress) reloadAfterImport = true
-        else if (_uiState.value.hasLoadedBooks && !_uiState.value.isMarkingBooks) syncReload?.schedule()
+        else if (bookshelfVisible && _uiState.value.hasLoadedBooks && !_uiState.value.isMarkingBooks) syncReload?.schedule()
     }
 
     private suspend fun refreshDownloadedBook(entry: BookEntry) {
@@ -1376,16 +1433,43 @@ internal class BookshelfViewModel private constructor(
         }
     }
 
+    private fun checkRemoteSource() {
+        if (invalidateChangedRemoteSource() && bookshelfVisible && _uiState.value.hasLoadedBooks &&
+            !libraryReloadRequired && !importInProgress
+        ) {
+            reloadRemoteBookEntries(_uiState.value.bookEntries, suppressTransientNetworkErrors = true)
+        }
+    }
+
+    private fun invalidateChangedRemoteSource(): Boolean {
+        val revision = repository.remoteBooksRevision.value
+        if (revision == remoteSourceRevision) return false
+        remoteSourceRevision = revision
+        remoteLoadGeneration++
+        remoteLoadJob?.cancel()
+        remoteLoadRequired = true
+        _uiState.update {
+            it.copy(
+                remoteBookEntries = emptyList(),
+                remoteProgressById = emptyMap(),
+                remoteCoverSourcesById = emptyMap(),
+            )
+        }
+        return true
+    }
+
     private fun reloadRemoteBookEntries(
         localEntries: List<BookEntry>,
         suppressTransientNetworkErrors: Boolean,
     ) {
+        invalidateChangedRemoteSource()
+        remoteLoadRequired = false
         val generation = ++remoteLoadGeneration
         remoteLoadJob?.cancel()
         remoteLoadJob = workScope.launch {
             try {
                 val remoteResult = repository.loadRemoteBooks(localEntries)
-                if (generation != remoteLoadGeneration) return@launch
+                if (generation != remoteLoadGeneration || remoteSourceRevision != repository.remoteBooksRevision.value) return@launch
                 _uiState.update {
                     it.copy(
                         remoteBookEntries = remoteResult.remoteEntries.sortedRemoteBooks(it.sortOption, it.sortReversed),
@@ -1395,7 +1479,8 @@ internal class BookshelfViewModel private constructor(
                 }
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
-                if (generation != remoteLoadGeneration) return@launch
+                if (generation != remoteLoadGeneration || remoteSourceRevision != repository.remoteBooksRevision.value) return@launch
+                remoteLoadRequired = true
                 if (suppressTransientNetworkErrors && error.isTransientDriveNetworkFailure()) return@launch
                 _uiState.update {
                     it.copy(
@@ -1418,17 +1503,15 @@ internal class BookshelfViewModel private constructor(
         }
     }
 
-    private fun launchBookshelfOperation(block: suspend () -> Unit) {
-        workScope.launch {
-            try {
-                block()
-            } catch (error: Throwable) {
-                if (error is CancellationException) throw error
-                _uiState.update {
-                    it.copy(
-                        errorMessage = UiText.Resource(R.string.bookshelf_update_failed).withErrorDetails(error),
-                    )
-                }
+    private fun launchBookshelfOperation(block: suspend () -> Unit): Job = workScope.launch {
+        try {
+            block()
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            _uiState.update {
+                it.copy(
+                    errorMessage = UiText.Resource(R.string.bookshelf_update_failed).withErrorDetails(error),
+                )
             }
         }
     }

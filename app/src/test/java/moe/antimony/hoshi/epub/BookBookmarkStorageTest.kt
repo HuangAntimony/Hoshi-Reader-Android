@@ -15,8 +15,8 @@ class BookBookmarkStorageTest {
     @Test
     fun saveBookmarkWritesIosCompatibleBookmarkJson() = runBlocking {
         val root = Files.createTempDirectory("hoshi-bookmark").toFile()
-        val storage = BookStorage(root)
-        val bookRoot = storage.currentBookFile.apply { mkdirs() }
+        val storage = BookRepository(root)
+        val bookRoot = storage.createBookDirectory("test-book")
 
         val bookmark = Bookmark(
             chapterIndex = 3,
@@ -37,8 +37,8 @@ class BookBookmarkStorageTest {
     @Test
     fun loadBookmarkReturnsNullWhenBookmarkJsonIsMissing() = runBlocking {
         val root = Files.createTempDirectory("hoshi-bookmark-missing").toFile()
-        val storage = BookStorage(root)
-        val bookRoot = storage.currentBookFile.apply { mkdirs() }
+        val storage = BookRepository(root)
+        val bookRoot = storage.createBookDirectory("test-book")
 
         assertNull(storage.loadBookmark(bookRoot))
     }
@@ -46,8 +46,8 @@ class BookBookmarkStorageTest {
     @Test
     fun loadBookmarkReadsSavedBookmark() = runBlocking {
         val root = Files.createTempDirectory("hoshi-bookmark-load").toFile()
-        val storage = BookStorage(root)
-        val bookRoot = storage.currentBookFile.apply { mkdirs() }
+        val storage = BookRepository(root)
+        val bookRoot = storage.createBookDirectory("test-book")
         bookRoot.resolve("bookmark.json").writeText(
             """
             {
@@ -73,8 +73,8 @@ class BookBookmarkStorageTest {
     @Test
     fun bookProgressUsesBookmarkCharacterCountOverBookInfoCharacterCount() = runBlocking {
         val root = Files.createTempDirectory("hoshi-book-progress").toFile()
-        val storage = BookStorage(root)
-        val bookRoot = storage.currentBookFile.apply { mkdirs() }
+        val storage = BookRepository(root)
+        val bookRoot = storage.createBookDirectory("test-book")
         storage.saveBookmark(
             bookRoot,
             Bookmark(

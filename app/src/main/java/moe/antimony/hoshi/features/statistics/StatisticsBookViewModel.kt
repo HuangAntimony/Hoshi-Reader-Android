@@ -8,9 +8,11 @@ import kotlin.math.roundToLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import moe.antimony.hoshi.R
@@ -55,9 +57,7 @@ internal class StatisticsBookViewModel internal constructor(
     private val repository: StatisticsRepository,
     private val coroutineScope: CoroutineScope?,
 ) : ViewModel() {
-    @Inject constructor(repository: StatisticsRepository, statisticsStore: moe.antimony.hoshi.epub.BookStatisticsStore, syncStorage: moe.antimony.hoshi.features.sync.SyncStorage) : this(repository, null) {
-        scope.launch { combine(statisticsStore.changes, syncStorage.booksChanged) { _, _ -> Unit }.collect { folder?.let(::load) } }
-    }
+    @Inject constructor(repository: StatisticsRepository) : this(repository, null)
 
     private val scope get() = coroutineScope ?: viewModelScope
     private val _uiState = MutableStateFlow(StatisticsBookUiState())
@@ -65,10 +65,22 @@ internal class StatisticsBookViewModel internal constructor(
     private var folder: String? = null
     private var loadJob: Job? = null
     private var generation = 0
+    private var requestedRevision: StatisticsChanges.Revision? = null
+
+    fun observeBook(folder: String): Job = scope.launch {
+        // A write refreshes its own records. Recheck changes that arrived during that read.
+        val saving = uiState.map { it.isSaving }.distinctUntilChanged()
+        combine(repository.changes.revisions, saving) { _, busy -> busy }.collect { busy ->
+            if (!busy && (folder != this@StatisticsBookViewModel.folder || requestedRevision != repository.changes.current)) {
+                load(folder)
+            }
+        }
+    }
 
     fun load(folder: String) {
         if (_uiState.value.isSaving) return
         this.folder = folder
+        requestedRevision = repository.changes.current
         val request = ++generation
         loadJob?.cancel()
         _uiState.update { it.copy(isLoading = true) }
@@ -82,7 +94,10 @@ internal class StatisticsBookViewModel internal constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                if (request == generation) _uiState.update { it.copy(isLoading = false, error = failure(error)) }
+                if (request == generation) {
+                    requestedRevision = null
+                    _uiState.update { it.copy(isLoading = false, error = failure(error)) }
+                }
             }
         }
     }
@@ -128,7 +143,9 @@ internal class StatisticsBookViewModel internal constructor(
         scope.launch {
             try {
                 operation(target)
+                val revision = repository.changes.current
                 val book = repository.loadBookStatistics(target)
+                requestedRevision = revision
                 _uiState.update {
                     it.copy(book = book, draft = null, closeRequested = closeAfter || book == null)
                 }

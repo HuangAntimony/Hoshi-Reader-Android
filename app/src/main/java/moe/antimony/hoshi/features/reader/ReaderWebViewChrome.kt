@@ -12,17 +12,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.waterfall
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -449,6 +454,12 @@ private fun readerBottomChromeInfoHeight(layout: ReaderChromeLayout, eInkMode: B
 
 private val BottomInkInfoPadding = 3.dp
 
+// Navigation is hidden while reading. Reserve the larger of the reader's
+// clearance and any physical obstruction without changing the WebView bounds.
+@Composable
+internal fun readerFabInsets(bottom: Dp, top: Dp = 0.dp): WindowInsets =
+    WindowInsets.displayCutout.union(WindowInsets.waterfall).union(WindowInsets(top = top, bottom = bottom))
+
 @Composable
 internal fun BoxScope.ReaderBottomChrome(
     state: ReaderChromeState,
@@ -475,8 +486,8 @@ internal fun BoxScope.ReaderBottomChrome(
     val controlsHeight = readerBottomChromeControlsHeight(layout, metrics, scrubber != null, settings.eInkMode)
     val buttonSize = metrics.buttonSizeDp.dp
     val fabScheme = rememberReaderFabColorScheme(settings)
-    val bottomChromeHeight =
-        8.dp + controlsHeight + metrics.bottomPaddingDp.dp + metrics.bottomSafeAreaDp.dp
+    val safeArea = readerFabInsets(bottom = metrics.bottomSafeAreaDp.dp)
+    val bottomChromeHeight = 8.dp + controlsHeight + metrics.bottomPaddingDp.dp
     var entered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { entered = true }
     val showFabs = visible && (settings.eInkMode || entered) && !scrubbing
@@ -491,6 +502,7 @@ internal fun BoxScope.ReaderBottomChrome(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .windowInsetsPadding(safeArea.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
             .height(bottomChromeHeight)
             .padding(
                 start = metrics.horizontalPaddingDp.dp,
@@ -549,11 +561,14 @@ internal fun BoxScope.ReaderBottomChrome(
         bottomRowClearance = controlsHeight - buttonSize,
         onGoTo = onGoTo, onDisplaySettings = onDisplaySettings, onReadingSettings = onReadingSettings,
         onStatistics = onStatistics, onSasayaki = onSasayaki, onTts = onTts,
-        modifier = Modifier.align(Alignment.BottomEnd).statusBarsPadding().padding(
-            // FloatingActionButtonMenu already includes 16 dp on these edges.
-            end = metrics.horizontalPaddingDp.dp - 16.dp,
-            bottom = (metrics.bottomSafeAreaDp + metrics.bottomPaddingDp).dp - 16.dp,
-        ),
+        modifier = Modifier.align(Alignment.BottomEnd)
+            .statusBarsPadding()
+            .windowInsetsPadding(safeArea)
+            .padding(
+                // FloatingActionButtonMenu already includes 16 dp on these edges.
+                end = metrics.horizontalPaddingDp.dp - 16.dp,
+                bottom = metrics.bottomPaddingDp.dp - 16.dp,
+            ),
     )
 }
 

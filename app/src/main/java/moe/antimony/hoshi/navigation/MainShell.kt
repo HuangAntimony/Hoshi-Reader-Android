@@ -9,11 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.automirrored.rounded.ShowChart
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
@@ -34,9 +29,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
-import moe.antimony.hoshi.features.bookshelf.MainShellLayoutSpec
-import moe.antimony.hoshi.features.bookshelf.MainShellNavigationLayout
-import moe.antimony.hoshi.features.bookshelf.MainTab
 import moe.antimony.hoshi.ui.HoshiInkMotion
 import moe.antimony.hoshi.ui.BlockingProgressHost
 import moe.antimony.hoshi.ui.BlockingProgressScrim
@@ -125,11 +117,4 @@ internal fun HoshiMainShell(
         }
         blockingProgress.current?.let { BlockingProgressScrim(it.value) }
     }
-}
-
-private fun MainTab.icon() = when (this) {
-    MainTab.Books -> Icons.AutoMirrored.Rounded.MenuBook
-    MainTab.Dictionary -> Icons.Rounded.Translate
-    MainTab.Statistics -> Icons.AutoMirrored.Rounded.ShowChart
-    MainTab.Settings -> Icons.Rounded.Settings
 }

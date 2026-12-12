@@ -60,6 +60,24 @@ class SyncSettingsRepositoryTest {
     }
 
     @Test
+    fun remoteListingChangesForProviderConnectionAndCacheButNotTransferOptions() = runBlocking {
+        repository().use { repository ->
+            val revision = repository.remoteBooksRevision
+            val initial = revision.value
+            repository.update { it.copy(transferConcurrency = 2, autoSyncEnabled = true) }
+            assertEquals(initial, revision.value)
+            repository.update { it.copy(enabled = true) }
+            assertEquals(initial + 1, revision.value)
+            repository.update { it.copy(provider = SyncProvider.Ttu) }
+            assertEquals(initial + 2, revision.value)
+            repository.clearGoogleDriveCache()
+            assertEquals(initial + 3, revision.value)
+            repository.update { it.copy(enabled = false) }
+            assertEquals(initial + 4, revision.value)
+        }
+    }
+
+    @Test
     fun clearsGoogleDriveCacheThroughRepositoryBoundary() = runBlocking {
         val drive = FakeDriveSyncDataSource()
         repository(drive).use { repository ->
@@ -83,6 +101,7 @@ class SyncSettingsRepositoryTest {
         private val scope: CoroutineScope,
     ) : AutoCloseable {
         val settings = repository.settings
+        val remoteBooksRevision = repository.remoteBooksRevision
 
         suspend fun update(transform: (SyncSettings) -> SyncSettings) {
             repository.update(transform)

@@ -39,7 +39,10 @@ internal class ReaderRouteStateHolder(
             }
             beforeBookmarkLoad(displayEntry)
             val bookmark = repository.loadBookmark(entry.root)
-            val refreshed = repository.loadBookEntry(bookId) ?: error("Book not found.")
+            val refreshed = repository.loadBookEntry(entry.metadata.id) ?: error("Book not found.")
+            check(entry.root == refreshed.root || entry.root.canonicalFile == refreshed.root.canonicalFile) {
+                "Book moved while processing its EPUB"
+            }
             entry.requireCurrentEpub(refreshed.metadata)
             val bookCoverFile = resolveMetadataCoverFile(entry.root, refreshed.metadata.cover)
             ReaderRouteLoadState.Ready(
@@ -60,7 +63,6 @@ internal class ReaderRouteStateHolder(
         chapterIndex: Int,
         progress: Double,
         statistics: ReadingSessions? = null,
-        onBookmarkSaved: () -> Unit,
     ) {
         withContext(ioDispatcher) {
             val old = repository.loadBookmark(state.bookRoot)
@@ -76,7 +78,6 @@ internal class ReaderRouteStateHolder(
                 repository.saveTrackedSessions(state.bookRoot, statistics)
             }
         }
-        onBookmarkSaved()
     }
 }
 

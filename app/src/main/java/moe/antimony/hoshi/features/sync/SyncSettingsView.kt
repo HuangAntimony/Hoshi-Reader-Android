@@ -239,7 +239,7 @@ internal fun SyncSettingsView(
             }
             when (result) {
                 is DriveAuthorizationResult.Authorized -> {
-                    googleAuth.clearHoshiLogin()
+                    googleAuth.acceptTtuLogin()
                     hoshiSync.start()
                     isAuthorizing = false
                     devicePrompt = null

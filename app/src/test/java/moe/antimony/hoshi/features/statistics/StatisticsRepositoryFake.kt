@@ -1,8 +1,12 @@
 package moe.antimony.hoshi.features.statistics
 
+import kotlinx.coroutines.flow.MutableStateFlow
 import moe.antimony.hoshi.epub.StatisticsArchiveSummary
 
 internal open class StatisticsRepositoryFake : StatisticsRepository {
+    val statisticsRevision = MutableStateFlow(0)
+    val booksRevision = MutableStateFlow(0)
+    override val changes = StatisticsChanges(statisticsRevision, booksRevision)
     var storedBook: StatisticsBookRecords? = null
     var archiveCount = 0
     var failWrites = false

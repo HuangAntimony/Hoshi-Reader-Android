@@ -13,6 +13,25 @@ import org.junit.rules.TemporaryFolder
 class BookStatisticsStoreTest {
     @get:Rule val temporary = TemporaryFolder()
 
+    @Test fun displayMetadataAndCorruptArchiveRemovalInvalidateStatisticsButAccessTimeDoesNot() = runBlocking {
+        val files = temporary.newFolder()
+        val books = BookRepository(files)
+        val root = books.createBookDirectory("title")
+        val record = BookMetadata("id", title = "Original", folder = root.name, lastAccess = 0.0)
+        books.saveMetadata(root, record)
+        val store = books.statisticsStore
+        val initial = store.changes.value
+        books.saveMetadata(root, record.copy(lastAccess = 1234.0))
+        assertEquals(initial, store.changes.value)
+        books.saveMetadata(root, record.copy(renamedTitle = "Renamed"))
+        assertEquals(initial + 1, store.changes.value)
+        val archive = files.resolve("Books/statistics_archive/broken").apply { mkdirs() }
+        archive.resolve("statistics.json").writeText("{")
+        store.clearArchive()
+        assertFalse(archive.exists())
+        assertEquals(initial + 2, store.changes.value)
+    }
+
     @Test fun readingArchiveEligibilityDoesNotMigrateLegacyStatistics() = runBlocking {
         val files = temporary.newFolder()
         val store = BookRepository(files).statisticsStore

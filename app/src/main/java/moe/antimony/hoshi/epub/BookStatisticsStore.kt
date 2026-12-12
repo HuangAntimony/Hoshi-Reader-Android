@@ -329,6 +329,11 @@ class BookStatisticsStore private constructor(
     private fun writeSessions(root: File, sessions: ReadingSessions) {
         writeBookJson(root.resolve("statistics.json"), json.encodeToString(serializer, sessions))
         if (root.parentFile == archiveDirectory && sessions.values.all { it.value == null }) root.resolve("cover.jpg").delete()
+        invalidateSnapshot()
+    }
+
+    // Called under the shared book storage lock for session, archive and display metadata writes.
+    internal fun invalidateSnapshot() {
         revision.value += 1
     }
 
@@ -346,6 +351,7 @@ class BookStatisticsStore private constructor(
 
     private fun removeArchive(root: File) {
         check(root.deleteRecursively()) { "Unable to remove the statistics archive." }
+        invalidateSnapshot()
     }
 
     private fun resolveCover(root: File, path: String?): File? {

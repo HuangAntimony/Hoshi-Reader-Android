@@ -60,7 +60,7 @@ class HoshiBackupRepository @Inject constructor(
     constructor(filesDir: File, ioDispatcher: CoroutineDispatcher) : this(filesDir, ioDispatcher, BookRepository(filesDir, ioDispatcher))
 
     private constructor(filesDir: File, ioDispatcher: CoroutineDispatcher, books: BookRepository) : this(
-        filesDir, ioDispatcher, books, createStandaloneTtuConverter(filesDir, ioDispatcher), ProfileRepository(filesDir),
+        filesDir, ioDispatcher, books, TtuBookDataConverter(books, EpubBookParser(), filesDir, ioDispatcher), ProfileRepository(filesDir),
         SyncStorage(filesDir, books, ioDispatcher),
     )
 
@@ -168,20 +168,20 @@ class HoshiBackupRepository @Inject constructor(
         withContext(ioDispatcher) {
             val archiveFile = filesDir.resolve(".ttu-restore-${UUID.randomUUID()}.zip")
             val tempRoot = filesDir.resolve(".ttu-restore-${UUID.randomUUID()}")
+            var restoredCount = 0
             archiveFile.delete()
             tempRoot.deleteRecursively()
             tempRoot.mkdirs()
             try {
                 archiveFile.outputStream().use { output -> input.copyTo(output) }
                 unzipInto(archiveFile, tempRoot, ::remapTtuRestoreEntryName)
-                var restoredCount = 0
                 tempRoot.listFiles().orEmpty().filter(File::isDirectory).forEach { folder ->
                     val files = folder.listFiles().orEmpty()
                     val bookData = files.firstOrNull { it.isFile && it.name.startsWith("bookdata_") && it.extension == "zip" }
                         ?: return@forEach
                     val entry = ttuConverter.importBookData(bookData)
-                    syncStorage.handleBookImport(entry.metadata, entry.root)
                     restoredCount += 1
+                    syncStorage.handleBookImport(entry.metadata, entry.root, publishToBookshelf = false)
                     files.firstOrNull { it.name.startsWith("statistics_") }?.let { statsFile ->
                         val stats = backupJson.decodeFromString(ListSerializer(ReadingStatistics.serializer()), statsFile.readText())
                         bookRepository.statisticsStore.importHistory(entry.root, stats)
@@ -203,6 +203,8 @@ class HoshiBackupRepository @Inject constructor(
                 }
                 restoredCount
             } finally {
+                // Earlier books are already published if a later import or sidecar fails.
+                if (restoredCount > 0) syncStorage.notifyBooksChanged()
                 archiveFile.delete()
                 tempRoot.deleteRecursively()
             }
@@ -304,6 +306,7 @@ class HoshiBackupRepository @Inject constructor(
                         RestoredFolder(books, filesDir.resolve(target.folderName), "books"),
                         RestoredFolder(bookshelf, filesDir.resolve(BOOKSHELF_DIRECTORY), "bookshelf"),
                     ))
+                    syncStorage.notifyBooksChanged()
                 }
             } finally {
                 archiveFile.delete()
@@ -669,14 +672,6 @@ fun ttuBookDataBackupFileName(
         .withZone(zoneId)
         .format(now)
     return "hoshi_ttu_export_$timestamp.zip"
-}
-
-private fun createStandaloneTtuConverter(
-    filesDir: File,
-    ioDispatcher: CoroutineDispatcher,
-): TtuBookDataConverter {
-    val repository = BookRepository(filesDir)
-    return TtuBookDataConverter(repository, EpubBookParser(), filesDir, ioDispatcher)
 }
 
 internal fun remapBooksRestoreEntryName(entryName: String): String {

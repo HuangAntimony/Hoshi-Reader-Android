@@ -51,7 +51,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Long-press a book for a compact menu grouped by task, with manual sync in its own submenu and **Unread** marked as a reset action.
 - Choose the top or bottom of the reader for progress that stays visible in focus mode.
 - With progress set to the bottom, the reader shows book and chapter progress on separate lines below the bar.
-- The reader’s larger Back and menu buttons sit farther above the bottom safe area and follow your paper and text colors, including custom palettes.
+- The reader’s larger Back and menu buttons sit above the bottom safe area, avoid camera cutouts and follow your paper and text colors, including custom palettes.
 - Progress and reading statistics use larger text while the reader controls are visible.
 - Tapping the reader menu button opens or closes its shortcuts one by one, and choosing a shortcut closes the menu immediately as its panel opens.
 - In E-ink mode, the floating menus in Books and the reader use outlined buttons and a solid close button, with heavier outlines on the two main Books buttons.
@@ -109,6 +109,9 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Fixed
 
+- In wide or landscape windows, all four main tabs keep content and controls clear of system buttons and camera cutouts.
+- Switching tabs or opening a book or lookup during startup keeps your choice even when **Open last read book on launch** is enabled.
+- Opening the library or another book no longer replaces a book’s unreadable metadata with a new identity.
 - When deleting books, **Cancel** and **Delete** appear together at the bottom of the dialog when both fit on one line.
 - Tap anywhere on the **Sync Now** and **Download All Books** rows in **Syncing** when the actions are available.
 - Lookup history no longer jumps down when you first open **Dictionary** after starting the app.

@@ -14,6 +14,78 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class StatisticsBookViewModelTest {
     @Test
+    fun visibleBookReusesTheReadAndCatchesUpAfterHiddenChanges() = runTest {
+        val repository = object : StatisticsRepositoryFake() {
+            var reads = 0
+            override suspend fun loadBookStatistics(folder: String): StatisticsBookRecords? {
+                reads++
+                return storedBook
+            }
+        }.apply { storedBook = book() }
+        val model = StatisticsBookViewModel(repository, backgroundScope)
+        val first = model.observeBook("book")
+        runCurrent()
+        first.cancel()
+        val second = model.observeBook("book")
+        runCurrent()
+        assertEquals(1, repository.reads)
+        model.edit("2026-09-17")
+        model.changeDraft { it.copy(characters = "1234") }
+        second.cancel()
+        repository.statisticsRevision.value++
+        repository.booksRevision.value++
+        runCurrent()
+        assertEquals(1, repository.reads)
+        model.observeBook("book")
+        runCurrent()
+        assertEquals(2, repository.reads)
+        assertEquals("1234", model.uiState.value.draft?.characters)
+        repository.deleteSessions("book", listOf("2026-09-17"))
+        repository.statisticsRevision.value++
+        runCurrent()
+        assertEquals(3, repository.reads)
+        assertNull(model.uiState.value.draft)
+    }
+
+    @Test
+    fun ownWriteReadsBackOnceAndALaterSyncDuringReadbackStillWins() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val repository = object : StatisticsRepositoryFake() {
+            var reads = 0
+            override suspend fun editSession(folder: String, id: String, characters: Int?, readingTime: Double?) {
+                super.editSession(folder, id, characters, readingTime)
+                statisticsRevision.value++
+            }
+            override suspend fun loadBookStatistics(folder: String): StatisticsBookRecords? {
+                val snapshot = storedBook
+                if (++reads == 3) gate.await()
+                return snapshot
+            }
+        }.apply { storedBook = book() }
+        val model = StatisticsBookViewModel(repository, backgroundScope)
+        model.observeBook("book")
+        runCurrent()
+        model.edit("2026-09-17")
+        model.changeDraft { it.copy(characters = "1234") }
+        model.saveSession()
+        runCurrent()
+        assertEquals(2, repository.reads)
+        model.edit("2026-09-17")
+        model.changeDraft { it.copy(characters = "555") }
+        model.saveSession()
+        runCurrent()
+        repository.storedBook = requireNotNull(repository.storedBook).copy(title = "Updated")
+        repository.booksRevision.value++
+        runCurrent()
+        assertEquals(3, repository.reads)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(4, repository.reads)
+        assertEquals("Updated", model.uiState.value.book?.title)
+        assertFalse(model.uiState.value.isSaving)
+    }
+
+    @Test
     fun cloudDeletionWhileEditingClosesDraftAndSaveDoesNotRestoreSession() = runTest {
         val repository = StatisticsRepositoryFake().apply { storedBook = book() }
         val model = StatisticsBookViewModel(repository, backgroundScope)

@@ -17,10 +17,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.WindowInsets as overrideInsets
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.navigation3.runtime.NavEntry
@@ -29,8 +38,18 @@ import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import moe.antimony.hoshi.features.bookshelf.MainTab
+import moe.antimony.hoshi.R
+import moe.antimony.hoshi.epub.BookShelf
+import moe.antimony.hoshi.features.bookshelf.BookshelfFixture
+import moe.antimony.hoshi.features.bookshelf.BookshelfHomeGridTag
+import moe.antimony.hoshi.features.bookshelf.BookshelfUiState
+import moe.antimony.hoshi.features.dictionary.DictionaryLookupHistoryContent
+import moe.antimony.hoshi.features.dictionary.DictionaryLookupHistoryState
+import moe.antimony.hoshi.features.dictionary.DictionarySearchUiState
+import moe.antimony.hoshi.features.settings.SettingsTab
+import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,6 +64,111 @@ class ReaderShellTest {
 
     @Test
     fun sideRailAndReaderNeverResizeTheDepartingPage() = checkRoundTrip(840)
+
+    @Test
+    fun railKeepsInkLibraryActionsAboveSystemButtons() = checkLibraryFabs(840, bottom = 48, right = 0)
+
+    @Test
+    fun railKeepsLibraryActionsClearOfSideButtons() = checkLibraryFabs(840, bottom = 0, right = 48)
+
+    @Test
+    fun bottomBarConsumesSystemButtonsOnlyOnce() = checkLibraryFabs(360, bottom = 48, right = 0)
+
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    fun tabBodyWithAndWithoutAnAppBarExcludesSystemControlsOnce() {
+        compose.activityRule.scenario.onActivity { it.enableEdgeToEdge() }
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 32, 0, 0))
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 48, 0))
+            .setInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 48, 0))
+            .build()
+        val settings = mutableStateOf(false)
+        compose.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.overrideInsets(insets)) {
+                CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                    HoshiReaderTheme(eInkMode = true) {
+                        HoshiMainShell(MainTab.Dictionary, {}, Modifier.requiredSize(840.dp, 640.dp)) {
+                            Box(Modifier.fillMaxSize().testTag("tab")) {
+                                if (settings.value) {
+                                    SettingsTab({}, MainShellLayoutSpec.forWidthDp(840))
+                                } else {
+                                    MainTabScaffold {
+                                        DictionaryLookupHistoryContent(
+                                            searchState = DictionarySearchUiState(),
+                                            historyState = DictionaryLookupHistoryState(listOf("Test"), isLoaded = true),
+                                            onSelect = {}, onDelete = {}, onClear = {}, onRetry = {},
+                                            modifier = Modifier.fillMaxSize().testTag("history"),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val tab = compose.onNodeWithTag("tab").fetchSemanticsNode().boundsInRoot
+        val history = compose.onNodeWithTag("history").fetchSemanticsNode().boundsInRoot
+        assertEquals(tab.top + 32f, history.top, 1f)
+        assertEquals(tab.right - 48f, history.right, 1f)
+        val delete = compose.onNodeWithContentDescription(compose.activity.getString(R.string.action_delete))
+        val deleteBounds = delete.fetchSemanticsNode().boundsInRoot
+        // Keep the full 48 dp target inside the viewport even when the icon is smaller.
+        assertTrue(deleteBounds.center.x + 24f <= history.right)
+        compose.runOnIdle { settings.value = true }
+        val row = compose.onNodeWithText(compose.activity.getString(R.string.settings_profiles))
+        assertEquals(history.right - 32f, row.fetchSemanticsNode().boundsInRoot.right, 1f)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    private fun checkLibraryFabs(width: Int, bottom: Int, right: Int) {
+        compose.activityRule.scenario.onActivity { it.enableEdgeToEdge() }
+        val bars = Insets.of(0, 0, right, bottom)
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), bars)
+            .setInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars(), bars)
+            .build()
+        val state = mutableStateOf(BookshelfUiState(isLoading = true))
+        compose.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.overrideInsets(insets)) {
+                CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                    HoshiReaderTheme(eInkMode = true) {
+                        HoshiMainShell(MainTab.Books, {}, Modifier.requiredSize(width.dp, 640.dp)) {
+                            Box(Modifier.fillMaxSize().testTag("library")) {
+                                BookshelfFixture(
+                                    state = state.value,
+                                    layoutSpec = MainShellLayoutSpec.forWidthDp(width),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val page = compose.onNodeWithTag("library").fetchSemanticsNode().boundsInRoot
+        val expectedBottom = page.bottom - 16f - if (width == 840) bottom else 0
+        val search = compose.onNodeWithText(compose.activity.getString(R.string.bookshelf_home_search))
+        val loading = search.fetchSemanticsNode().boundsInRoot
+        compose.runOnIdle { state.value = BookshelfUiState(hasLoadedBooks = true) }
+        assertEquals(loading, search.fetchSemanticsNode().boundsInRoot)
+        compose.runOnIdle { state.value = state.value.copy(shelves = listOf(BookShelf("Novels", emptyList()))) }
+        assertEquals(loading, search.fetchSemanticsNode().boundsInRoot)
+        val grid = compose.onNodeWithTag(BookshelfHomeGridTag).fetchSemanticsNode().boundsInRoot
+        assertEquals(page.right - right, grid.right, 1f)
+        assertEquals(expectedBottom + 16f, grid.bottom, 1f)
+        fun button(label: Int) = compose.onNodeWithContentDescription(compose.activity.getString(label))
+        val add = button(R.string.bookshelf_add_to_library)
+        val bounds = add.fetchSemanticsNode().boundsInRoot
+        assertEquals(expectedBottom, bounds.bottom, 1f)
+        assertEquals(page.right - right - 16f, bounds.right, 1f)
+        assertEquals(expectedBottom, button(R.string.action_more).fetchSemanticsNode().boundsInRoot.bottom, 1f)
+        add.performClick()
+        val item = compose.onNodeWithText(compose.activity.getString(R.string.bookshelf_import_files))
+        assertEquals(bounds.right, item.fetchSemanticsNode().boundsInRoot.right, 1f)
+        compose.runOnIdle { state.value = state.value.copy(isSelecting = true) }
+        assertEquals(bounds, button(R.string.bookshelf_finish_selection).fetchSemanticsNode().boundsInRoot)
+    }
 
     private fun checkRoundTrip(width: Int) {
         compose.activityRule.scenario.onActivity { it.enableEdgeToEdge() }

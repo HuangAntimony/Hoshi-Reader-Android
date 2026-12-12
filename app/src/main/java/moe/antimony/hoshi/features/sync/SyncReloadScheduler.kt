@@ -7,7 +7,7 @@ import kotlinx.coroutines.launch
 
 internal class SyncReloadScheduler(
     private val scope: CoroutineScope,
-    private val isReaderOpen: () -> Boolean,
+    private val shouldDefer: () -> Boolean,
     private val reload: () -> Unit,
 ) {
     private var task: Job? = null
@@ -22,7 +22,7 @@ internal class SyncReloadScheduler(
         task = scope.launch {
             delay(2_000)
             task = null
-            if (!isReaderOpen()) reload()
+            if (!shouldDefer()) reload()
         }
     }
 }

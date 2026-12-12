@@ -1,12 +1,19 @@
 package moe.antimony.hoshi.features.update
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -29,7 +36,7 @@ class UpdateCheckServiceTest {
     fun checkRecordsAvailableUpdateWithoutStartingDownload() = runBlocking {
         updateStore().use { store ->
             val downloads = FakeUpdateDownloadController()
-            val promptEvents = UpdatePromptEvents()
+            val promptEvents = UpdatePromptEvents(this, Dispatchers.IO) { null }
             val service = service(
                 downloadController = downloads,
                 updateStore = store.store,
@@ -41,14 +48,14 @@ class UpdateCheckServiceTest {
             assertTrue(outcome is UpdateCheckOutcome.Available)
             assertEquals(0, downloads.startedDownloads)
             assertEquals(UpdateDownloadRecordStatus.Available, store.store.load()?.status)
-            assertNull(promptEvents.availablePromptKey.value)
+            assertNull(promptEvents.currentPrompt(store.store)?.promptKey())
         }
     }
 
     @Test
     fun automaticCheckSignalsPromptForNewAvailableUpdate() = runBlocking {
         updateStore().use { store ->
-            val promptEvents = UpdatePromptEvents()
+            val promptEvents = UpdatePromptEvents(this, Dispatchers.IO) { null }
             val service = service(
                 downloadController = FakeUpdateDownloadController(),
                 updateStore = store.store,
@@ -58,7 +65,7 @@ class UpdateCheckServiceTest {
             val outcome = service.check(notifyAvailable = true)
 
             assertTrue(outcome is UpdateCheckOutcome.Available)
-            assertEquals(update.promptKey(), promptEvents.availablePromptKey.value)
+            assertEquals(update.promptKey(), promptEvents.currentPrompt(store.store)?.promptKey())
         }
     }
 
@@ -66,7 +73,7 @@ class UpdateCheckServiceTest {
     fun skippedUpdateDoesNotSurfaceAutomaticallyButManualChecksCanShowIt() = runBlocking {
         updateStore().use { store ->
             store.store.skip(update)
-            val promptEvents = UpdatePromptEvents()
+            val promptEvents = UpdatePromptEvents(this, Dispatchers.IO) { null }
             val service = service(
                 downloadController = FakeUpdateDownloadController(),
                 updateStore = store.store,
@@ -79,14 +86,102 @@ class UpdateCheckServiceTest {
             assertTrue(automatic is UpdateCheckOutcome.Skipped)
             assertTrue(manual is UpdateCheckOutcome.Available)
             assertEquals(UpdateDownloadRecordStatus.Skipped, store.store.load()?.status)
-            assertNull(promptEvents.availablePromptKey.value)
+            assertNull(promptEvents.currentPrompt(store.store)?.promptKey())
         }
     }
+
+    @Test
+    fun manualCheckAndPromptCollectionWaitForOneBackgroundStartupRead() = runTest {
+        updateStore().use { store ->
+            val started = CompletableDeferred<Unit>()
+            val resume = CompletableDeferred<Unit>()
+            var calls = 0
+            val events = UpdatePromptEvents(this, StandardTestDispatcher(testScheduler)) {
+                calls++
+                started.complete(Unit)
+                resume.await()
+                store.store.load()
+            }
+            val check = async { service(FakeUpdateDownloadController(), store.store, events).check() }
+            val prompt = async { events.currentPrompt(store.store) }
+            started.await()
+            testScheduler.runCurrent()
+            assertFalse(check.isCompleted)
+            assertFalse(prompt.isCompleted)
+            resume.complete(Unit)
+            assertTrue(check.await() is UpdateCheckOutcome.Available)
+            assertNull(prompt.await())
+            assertNull(events.currentPrompt(store.store))
+            assertEquals(1, calls)
+        }
+    }
+
+    @Test
+    fun startupPromptsOnlyForTheSamePendingReleaseAndAnExistingDownload() = runBlocking {
+        updateStore().use { store ->
+            val records = store.store
+            records.saveAvailable(update)
+            val events = UpdatePromptEvents(this, Dispatchers.IO) { records.load() }
+            assertEquals(update.promptKey(), events.currentPrompt(records)?.promptKey())
+            records.skip(update)
+            assertNull(events.currentPrompt(records))
+            val later = update.copy(versionName = "0.3.6")
+            records.saveAvailable(later)
+            assertNull(events.currentPrompt(records))
+            events.notifyAvailable(later)
+            events.consumeAvailablePrompt(update.promptKey())
+            assertEquals(later.promptKey(), events.currentPrompt(records)?.promptKey())
+            events.consumeAvailablePrompt(later.promptKey())
+            assertNull(events.currentPrompt(records))
+            records.saveDownloading(later, "update.apk", 1L, later.downloadUrl)
+            assertNull(events.currentPrompt(records))
+            records.markDownloaded(1L)
+            assertNull(events.currentPrompt(records))
+            val downloaded = events.prompts(records.record, "0.3.4") { it == "update.apk" }.first()
+            assertEquals(UpdateDownloadRecordStatus.Downloaded, downloaded?.status)
+        }
+    }
+
+    @Test
+    fun failedCleanupStillAllowsAutomaticChecksAndLivePrompts() = runBlocking {
+        updateStore().use { store ->
+            val events = UpdatePromptEvents(this, Dispatchers.IO) { throw IOException("APK unavailable") }
+            service(FakeUpdateDownloadController(), store.store, events).check(notifyAvailable = true)
+            assertEquals(update.promptKey(), events.currentPrompt(store.store)?.promptKey())
+        }
+    }
+
+    @Test
+    fun cleanupNeverClearsAReplacementSkipOrAnActiveDownloadWithTheSameFilename() = runBlocking {
+        updateStore().use { store ->
+            val records = store.store
+            val file = tempFolder.newFile(AndroidUpdateDownloadManager.UpdateFileName)
+            records.saveDownloading(update, file.name, 42L, update.downloadUrl)
+            records.removeInstalledApks(listOf(file)) { error("Active download") }
+            assertTrue(file.exists())
+            records.markDownloaded(42L)
+            val old = requireNotNull(records.load())
+            records.skip(update.copy(versionName = "0.4.0"))
+            records.clear(expected = old)
+            records.removeInstalledApks(listOf(file)) { true }
+            assertFalse(file.exists())
+            assertEquals(UpdateDownloadRecordStatus.Skipped, records.load()?.status)
+            file.createNewFile()
+            records.saveDownloading(update, file.name, 43L, update.downloadUrl)
+            records.markDownloaded(43L)
+            records.removeInstalledApks(listOf(file)) { true }
+            assertFalse(file.exists())
+            assertNull(records.load())
+        }
+    }
+
+    private suspend fun UpdatePromptEvents.currentPrompt(store: UpdateDownloadStore): UpdateDownloadRecord? =
+        prompts(store.record, "0.3.4") { false }.first()
 
     private fun service(
         downloadController: UpdateDownloadController,
         updateStore: UpdateDownloadStore,
-        updatePromptEvents: UpdatePromptEvents = UpdatePromptEvents(),
+        updatePromptEvents: UpdatePromptEvents,
     ): UpdateCheckService =
         UpdateCheckService(
             currentVersionName = "0.3.4",

@@ -76,6 +76,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import kotlinx.coroutines.flow.MutableSharedFlow
+import moe.antimony.hoshi.navigation.MainShellLayoutSpec
+import moe.antimony.hoshi.navigation.MainTab
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookReadingState
@@ -1411,6 +1413,30 @@ class BookshelfHomeTest {
             assertEquals("empty at ${width}dp", loading, bounds())
             compose.runOnIdle { state = homeWithShelves("Novels") }
             assertEquals("loaded at ${width}dp", loading, bounds())
+        }
+    }
+
+    @Test
+    fun lastRowLeavesRoomOnlyWhenTheButtonsOverlapTheGrid() {
+        val state = homeWithShelves(*(1..40).map { "Shelf $it" }.toTypedArray())
+        var width by mutableStateOf(360)
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                Box(Modifier.requiredWidth(width.dp).height(600.dp)) {
+                    HoshiReaderTheme { BookshelfFixture(state, layoutSpec = MainShellLayoutSpec.forWidthDp(width)) }
+                }
+            }
+        }
+        val grid = compose.onNodeWithTag(BookshelfHomeGridTag)
+        val last = compose.onNodeWithText("Shelf 40")
+        val add = compose.onNodeWithContentDescription(text(R.string.bookshelf_add_to_library))
+        for (windowWidth in listOf(360, 1200)) {
+            compose.runOnIdle { width = windowWidth }
+            // The search entry and shelves heading precede the 40 shelf cards.
+            grid.performScrollToIndex(41)
+            val edge = if (windowWidth == 360) add.fetchSemanticsNode().boundsInRoot.top
+                else grid.fetchSemanticsNode().boundsInRoot.bottom
+            assertEquals("last row at ${width}dp", edge - 16f, last.fetchSemanticsNode().boundsInRoot.bottom, 1f)
         }
     }
 

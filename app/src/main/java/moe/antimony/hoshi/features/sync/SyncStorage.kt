@@ -18,6 +18,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import moe.antimony.hoshi.di.FilesDir
 import moe.antimony.hoshi.di.IoDispatcher
+import moe.antimony.hoshi.epub.discoverBook
 import moe.antimony.hoshi.epub.preservingLocalSeries
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookEpubFile
@@ -211,7 +212,7 @@ class SyncStorage @Inject constructor(
                 if (record.deleted && root.isDirectory) updateRecord(key) { it.copy(pending = true) }
                 continue
             }
-            val metadata = books.loadMetadata(root) ?: continue
+            val metadata = discoverBook { books.loadMetadata(root) } ?: continue
             prepareBook(root)
             // Live sessions are read/migrated when syncing the book, not during startup.
             if (archived && metadata.completed == null && statistics.loadSessions(root).isEmpty()) empty += root
@@ -663,7 +664,9 @@ class SyncStorage @Inject constructor(
     }
 
     private fun bookDirectoryCandidates(): List<File> =
-        listOf(booksDirectory, booksDirectory.resolve("statistics_archive")).flatMap { it.listFiles().orEmpty().toList() }
+        listOf(booksDirectory, booksDirectory.resolve("statistics_archive")).flatMap { directory ->
+            directory.listFiles().orEmpty().filter { it.isDirectory }
+        }
 
     suspend fun bookDirectories(): List<File> = transaction {
         bookDirectoryCandidates().filter { books.loadMetadata(it) != null }

@@ -33,7 +33,6 @@ internal const val BookshelfSearchListTag = "bookshelf-search-results"
 @Composable
 internal fun BookshelfSearchHeading(
     section: BookshelfSectionModel,
-    layoutSpec: MainShellLayoutSpec,
     enabled: Boolean,
     allowShelfMenu: Boolean,
     onOpen: () -> Unit,
@@ -46,7 +45,6 @@ internal fun BookshelfSearchHeading(
         BookshelfSectionHeader(
             title = section.titleRes?.let { stringResource(it) } ?: section.title,
             count = section.books.size,
-            layoutSpec = layoutSpec,
             showChevron = interactive,
             modifier = if (interactive) {
                 Modifier.combinedClickable(

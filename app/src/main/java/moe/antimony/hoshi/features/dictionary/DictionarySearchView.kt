@@ -1,5 +1,6 @@
 package moe.antimony.hoshi.features.dictionary
 
+import moe.antimony.hoshi.navigation.MainTabScaffold
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
@@ -11,12 +12,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.MaterialTheme
@@ -45,9 +45,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -92,7 +90,6 @@ import moe.antimony.hoshi.ui.rememberSyncedTextFieldState
 import moe.antimony.hoshi.webview.applyHoshiWebViewSecurityDefaults
 import org.json.JSONObject.quote
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 private const val DictionaryPopupTopInset = 118.0
 private const val DictionaryPopupBottomInset = 0.0
@@ -175,7 +172,8 @@ internal fun DictionarySearchView(
     val iframeHostWebView = session.webView
     RefreshAnkiPopupDuplicates(iframeHostWebView, ankiViewModel, ankiUiState.popupSettings.useAnkiConnect && isActive)
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
-    var searchBarBottomDp by remember { mutableStateOf(0.0) }
+    var searchBarHeightPx by remember { mutableIntStateOf(0) }
+    val searchBarBottomDp = with(density) { searchBarHeightPx.toDp().value.toDouble() }
     var pullDistancePx by remember(session, session.rendererVersion) { mutableFloatStateOf(0f) }
     var localFocusRequestKey by remember { mutableIntStateOf(0) }
     val initialFocusRequestKey = remember { focusRequestKey }
@@ -609,12 +607,7 @@ internal fun DictionarySearchView(
     }
     readerPopupBridgeHolder.callbacks = ReaderLookupPopupBridgeCallbacks(::handleReaderPopupBridgeMessage)
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(hoshiSurfaces.page)
-            .onSizeChanged { viewportSize = it },
-    ) {
+    MainTabScaffold(modifier) {
         when {
             uiState.hasLookupContent -> {
                 DictionarySearchIframeHost(
@@ -688,9 +681,9 @@ internal fun DictionarySearchView(
                 modifier = Modifier.align(Alignment.TopCenter),
             )
         }
-        // Measure history below the actual field on the first pass. Only the iframe and
-        // pull indicator need the search bar's window position after layout.
-        Column(Modifier.fillMaxSize()) {
+        // The overlay and WebView share the safe viewport. Keep all iframe coordinates
+        // local to it, even when the system bars move to a different edge.
+        Column(Modifier.fillMaxSize().onSizeChanged { viewportSize = it }) {
             val browsingHistory = suppressAutomaticFocus && uiState.showLookupHistory
             if (!browsingHistory) {
                 DictionarySearchTopBar(
@@ -714,9 +707,7 @@ internal fun DictionarySearchView(
                         focusRequestKey to localFocusRequestKey
                     },
                     contentLanguageProfile = rootContentLanguageProfile,
-                    onBottomChanged = { bottomPx ->
-                        searchBarBottomDp = with(density) { bottomPx.toDp().value.toDouble() }
-                    },
+                    onHeightChanged = { searchBarHeightPx = it },
                     modifier = Modifier.fillMaxWidth().background(hoshiSurfaces.page),
                 )
             }
@@ -735,9 +726,7 @@ internal fun DictionarySearchView(
                 onDelete = searchViewModel::deleteHistory,
                 onClear = searchViewModel::clearHistory,
                 onRetry = searchViewModel::retryHistoryLoad,
-                modifier = Modifier.fillMaxSize().then(
-                    if (browsingHistory) Modifier.statusBarsPadding() else Modifier,
-                ),
+                modifier = Modifier.fillMaxSize().imePadding(),
                 searchEntry = if (browsingHistory) ({
                     HoshiSearchButton(
                         compact = true,
@@ -967,7 +956,7 @@ private fun DictionarySearchTopBar(
     onSubmit: () -> Unit,
     focusRequestKey: Any?,
     contentLanguageProfile: ContentLanguageProfile,
-    onBottomChanged: (Int) -> Unit,
+    onHeightChanged: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val focusRequester = remember { FocusRequester() }
@@ -983,9 +972,8 @@ private fun DictionarySearchTopBar(
         onSubmit = onSubmit,
         onClear = onClear,
         onClose = onClose,
-        modifier = modifier.statusBarsPadding().onGloballyPositioned { coordinates ->
-            onBottomChanged((coordinates.positionInRoot().y + coordinates.size.height).roundToInt())
-        }.padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier = modifier.onSizeChanged { onHeightChanged(it.height) }
+            .padding(horizontal = 16.dp, vertical = 4.dp),
         inputModifier = Modifier.focusRequester(focusRequester)
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyUp && event.key == Key.Enter) {

@@ -226,6 +226,7 @@ class StatisticsReadingTimeSectionTest {
             day("2026-06-21", 100, 600.0), day("2026-06-29", 200, 1200.0), day("2026-06-30", 300, 1800.0),
         )
         val repository = object : StatisticsRepository {
+            override val changes = StatisticsChanges(MutableStateFlow(0), MutableStateFlow(0))
             override suspend fun loadSnapshot() = StatisticsSnapshot(days, if (empty) emptyList() else listOf(2026))
             override suspend fun loadBookStatistics(folder: String): StatisticsBookRecords? = error("Unused")
             override suspend fun editSession(folder: String, id: String, characters: Int?, readingTime: Double?): Unit = error("Unused")

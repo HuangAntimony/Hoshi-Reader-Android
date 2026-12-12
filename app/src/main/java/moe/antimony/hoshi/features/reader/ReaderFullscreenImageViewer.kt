@@ -180,7 +180,7 @@ internal fun ReaderFullscreenImageOverlay(
 ) {
     val context = LocalContext.current
     val metrics = readerBottomChromeMetrics(settings.bottomSafeAreaDp)
-    val bottom = maxOf(bottomSafeAreaPadding, metrics.bottomSafeAreaDp.dp) + metrics.bottomPaddingDp.dp
+    val bottom = metrics.bottomPaddingDp.dp
     val horizontal = metrics.horizontalPaddingDp.dp
     val controls = remember(image.sourceUrl) { ReaderImageControls() }
     var expanded by controls::expanded
@@ -218,12 +218,15 @@ internal fun ReaderFullscreenImageOverlay(
                 motionScheme = if (settings.eInkMode) HoshiInkMotion else MotionScheme.expressive(),
                 typography = MaterialTheme.typography,
             ) {
-                val safeSides = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                val safeArea = readerFabInsets(
+                    top = topSafeAreaPadding,
+                    bottom = maxOf(bottomSafeAreaPadding, metrics.bottomSafeAreaDp.dp),
+                ).union(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 HoshiFabVisibility(
                     visible = controls.visible && !expanded,
                     eInkMode = settings.eInkMode,
                     alignment = Alignment.BottomStart,
-                    modifier = Modifier.align(Alignment.BottomStart).then(safeSides)
+                    modifier = Modifier.align(Alignment.BottomStart).windowInsetsPadding(safeArea)
                         .padding(start = horizontal, bottom = bottom),
                 ) {
                     HoshiFabAction(R.string.action_close, Icons.Rounded.Close) {
@@ -233,8 +236,8 @@ internal fun ReaderFullscreenImageOverlay(
                 FloatingActionButtonMenu(
                     expanded = expanded,
                     // Material supplies the first 16 dp on both edges.
-                    modifier = Modifier.align(Alignment.BottomEnd).then(safeSides)
-                        .padding(end = horizontal - 16.dp, bottom = bottom - 16.dp, top = topSafeAreaPadding),
+                    modifier = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(safeArea)
+                        .padding(end = horizontal - 16.dp, bottom = bottom - 16.dp),
                     button = {
                         HoshiFabVisibility(controls.visible, settings.eInkMode, Alignment.BottomEnd) {
                             HoshiFabMenuToggle(expanded, R.string.action_more, Icons.Rounded.MoreHoriz) {

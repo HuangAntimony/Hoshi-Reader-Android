@@ -17,6 +17,43 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class StatisticsSettingsViewModelTest {
     @Test
+    fun archiveReadsOnceAtEntryAndAfterClearAndCoalescesHiddenChanges() = runTest {
+        val repository = object : StatisticsRepositoryFake() {
+            var reads = 0
+            override suspend fun loadArchiveSummary(): StatisticsArchiveSummary {
+                reads++
+                return super.loadArchiveSummary()
+            }
+            override suspend fun clearArchive() {
+                super.clearArchive()
+                statisticsRevision.value++
+            }
+        }.apply { archiveCount = 2 }
+        val model = StatisticsSettingsViewModel(MutableStateFlow(ReaderSettings()), {}, repository, backgroundScope)
+        val first = model.observeArchive()
+        runCurrent()
+        first.cancel()
+        val second = model.observeArchive()
+        runCurrent()
+        assertEquals(1, repository.reads)
+        assertEquals(2, model.uiState.value.archivedBookCount)
+        second.cancel()
+        repository.archiveCount = 3
+        repository.statisticsRevision.value++
+        repository.booksRevision.value++
+        runCurrent()
+        assertEquals(1, repository.reads)
+        model.observeArchive()
+        runCurrent()
+        assertEquals(2, repository.reads)
+        assertEquals(3, model.uiState.value.archivedBookCount)
+        model.clearArchive()
+        runCurrent()
+        assertEquals(3, repository.reads)
+        assertEquals(0, model.uiState.value.archivedBookCount)
+    }
+
+    @Test
     fun mixedHealthyAndCorruptArchiveKeepsSettingsCountAndClearAction() = verifyCorruptArchiveRecovery(1)
 
     @Test
@@ -35,7 +72,7 @@ class StatisticsSettingsViewModelTest {
             val dispatcher = kotlinx.coroutines.test.StandardTestDispatcher(testScheduler)
             val store = moe.antimony.hoshi.epub.BookStatisticsStore(files, dispatcher)
             val originalError = requireNotNull(runCatching { store.load(archive.resolve("corrupt-book")) }.exceptionOrNull())
-            val repository = AndroidStatisticsRepository(store, dispatcher)
+            val repository = AndroidStatisticsRepository(store, dispatcher, MutableStateFlow(0))
             val model = StatisticsSettingsViewModel(
                 MutableStateFlow(ReaderSettings(statisticsResetMinutes = 315)),
                 {},
@@ -187,11 +224,17 @@ class StatisticsSettingsViewModelTest {
             object : StatisticsRepositoryFake() {
                 override suspend fun loadArchiveSummary(): StatisticsArchiveSummary {
                     reads++
-                    return StatisticsArchiveSummary(if (reads == 1) 3 else refresh.await())
+                    return StatisticsArchiveSummary(when (reads) {
+                        1 -> 3
+                        2 -> refresh.await()
+                        else -> 5
+                    })
                 }
             },
             backgroundScope,
         )
+        runCurrent()
+        val observer = model.observeArchive()
         runCurrent()
         val confirmed = model.uiState.value.loadState
         assertTrue(confirmed is SettingsLoadState.Loaded)
@@ -202,6 +245,12 @@ class StatisticsSettingsViewModelTest {
         runCurrent()
         assertEquals(confirmed, model.uiState.value.loadState)
         assertNotNull(model.uiState.value.error)
+        model.dismissError()
+        observer.cancel()
+        model.observeArchive()
+        runCurrent()
+        assertEquals(3, reads)
+        assertEquals(5, model.uiState.value.archivedBookCount)
     }
 
     @Test

@@ -62,7 +62,6 @@ internal fun ReaderRouteDestination(
     readerSettings: ReaderSettings,
     onReaderSettingsChange: ((ReaderSettings) -> ReaderSettings) -> Unit,
     onReaderKeyEventHandlerChange: (((KeyEvent) -> Boolean)?) -> Unit,
-    onBookmarkSaved: () -> Unit,
     onBookLoaded: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -272,7 +271,6 @@ internal fun ReaderRouteDestination(
                                     chapterIndex = chapterIndex,
                                     progress = progress,
                                     statistics = statistics,
-                                    onBookmarkSaved = onBookmarkSaved,
                                 )
                             } catch (cancelled: CancellationException) {
                                 throw cancelled

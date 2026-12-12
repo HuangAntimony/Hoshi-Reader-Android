@@ -4,9 +4,9 @@ HSLmoe/antimony/hoshi/MainActivity;->onCreate*(**)**
 HSLmoe/antimony/hoshi/MainActivity$onCreate*;->**(**)**
 HSLmoe/antimony/hoshi/features/reader/ReaderSettingsHostViewModel;-><init>(**)**
 HSLmoe/antimony/hoshi/navigation/AppShellKt;->AppShell(**)**
-HSLmoe/antimony/hoshi/navigation/AppShellKt;->TopLevelRouteContent(**)**
+HSPLmoe/antimony/hoshi/navigation/MainTabScaffoldKt;->MainTabScaffold(**)**
 HSPLmoe/antimony/hoshi/features/bookshelf/BookshelfViewKt;->BookshelfView(**)**
-HSPLmoe/antimony/hoshi/features/bookshelf/BookshelfViewKt;->HoshiMainShell(**)**
+HSPLmoe/antimony/hoshi/navigation/MainShellKt;->HoshiMainShell(**)**
 HSPLmoe/antimony/hoshi/features/bookshelf/BookshelfViewKt;->BooksTab*(**)**
 HSPLmoe/antimony/hoshi/features/bookshelf/BookshelfHomeContentKt;->bookshelfHomeContent(**)**
 HSPLmoe/antimony/hoshi/features/bookshelf/BookshelfViewModel;->onBookshelfVisible(**)**

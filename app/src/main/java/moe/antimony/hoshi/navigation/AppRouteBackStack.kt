@@ -1,7 +1,6 @@
 package moe.antimony.hoshi.navigation
 
 import androidx.navigation3.runtime.NavKey
-import moe.antimony.hoshi.features.bookshelf.MainTab
 import moe.antimony.hoshi.features.tts.TtsSettingsTab
 
 internal fun legacyTtsSettingsTab(route: NavKey?): TtsSettingsTab? = when (route) {

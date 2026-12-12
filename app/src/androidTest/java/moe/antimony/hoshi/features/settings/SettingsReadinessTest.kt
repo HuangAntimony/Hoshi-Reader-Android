@@ -30,30 +30,20 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModelStore
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
+import moe.antimony.hoshi.navigation.MainShellLayoutSpec
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.LoadingIndicatorDelayMillis
-import moe.antimony.hoshi.features.bookshelf.MainShellLayoutSpec
-import moe.antimony.hoshi.features.bookshelf.SettingsTab
 import moe.antimony.hoshi.features.dictionary.DictionarySettingsNavigation
-import moe.antimony.hoshi.features.reader.HttpReaderFontRemoteDataSource
 import moe.antimony.hoshi.features.reader.ReaderAppearanceScreen
 import moe.antimony.hoshi.features.reader.ReaderAppearanceSheet
-import moe.antimony.hoshi.features.reader.ReaderAppearanceViewModel
-import moe.antimony.hoshi.features.reader.ReaderFontDownloaderFactory
-import moe.antimony.hoshi.features.reader.ReaderFontManager
 import moe.antimony.hoshi.features.reader.ReaderSettings
 import moe.antimony.hoshi.features.sasayaki.SasayakiSettings
 import moe.antimony.hoshi.navigation.AppRoute
@@ -182,15 +172,11 @@ class SettingsReadinessTest {
     @Test fun appearanceSheetWaitsForPlaybackPreferences() = delayedAppearanceInputs(sheet = true)
 
     private fun delayedAppearanceInputs(sheet: Boolean) {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val fonts = ReaderFontManager(temporary.root, scope, Dispatchers.IO)
-        val model = ReaderAppearanceViewModel(fonts, ReaderFontDownloaderFactory(HttpReaderFontRemoteDataSource(), Dispatchers.IO), Dispatchers.IO)
-        val models = ViewModelStore().apply { put("fixture", model) }
         val reader = mutableStateOf<SettingsLoadState<ReaderSettings>>(SettingsLoadState.Loading)
         val playback = mutableStateOf<SettingsLoadState<SasayakiSettings>>(SettingsLoadState.Loading)
         val savedReader = ReaderSettings(verticalWriting = true)
         val label = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.reader_appearance_vertical)
-        try {
+        compose.withAppearanceFixture(temporary.root) { fonts, model ->
             compose.setContent {
                 MaterialTheme {
                     if (sheet) {
@@ -209,9 +195,6 @@ class SettingsReadinessTest {
             compose.onNodeWithText(label).assertDoesNotExist()
             compose.runOnIdle { playback.value = SettingsLoadState.Loaded(SasayakiSettings(showReaderToggle = false)) }
             compose.onNodeWithText(label).assertExists()
-        } finally {
-            compose.runOnUiThread { models.clear() }
-            scope.cancel()
         }
     }
 

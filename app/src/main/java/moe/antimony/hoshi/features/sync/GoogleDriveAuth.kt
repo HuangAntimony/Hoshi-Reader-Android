@@ -118,7 +118,13 @@ class GoogleDriveAuth @Inject constructor(
         context.hoshiDriveAuthDataStore.setNativeDriveConnected(false)
     }
 
-    suspend fun clearHoshiLogin() {
+    suspend fun acceptTtuLogin() {
+        // Two accounts can both report Connected, even with the same provider.
+        settings.get().clearGoogleDriveCache()
+        clearHoshiLogin()
+    }
+
+    private suspend fun clearHoshiLogin() {
         browser.revokeAccess()
         context.hoshiDriveAuthDataStore.setNativeDriveConnected(false)
     }

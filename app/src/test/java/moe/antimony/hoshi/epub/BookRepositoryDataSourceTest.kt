@@ -4,6 +4,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.io.ByteArrayInputStream
@@ -24,6 +25,83 @@ class BookRepositoryDataSourceTest {
         val expected = directories.indices.sortedByDescending { it % 7 }.map(directories::get)
         assertEquals(expected, sortBookDirectories(directories))
         assertTrue(reads.all { it == 1 })
+    }
+
+    @Test
+    fun knownBookReadsFreshMetadataWithoutDiscoveringUnrelatedFolders() = runBlocking {
+        val filesDir = Files.createTempDirectory("hoshi-book-directory-hints").toFile().canonicalFile
+        try {
+            val repository = BookRepository(filesDir)
+            val root = repository.createBookDirectory("known")
+            val entry = repository.loadBookEntries().single()
+            val id = entry.metadata.id
+            val unrelated = repository.createBookDirectory("unrelated")
+            assertTrue(unrelated.setLastModified(root.lastModified() + 10_000L))
+
+            repository.sidecarDataSource.saveMetadata(root, entry.metadata.copy(title = "New title"))
+            assertEquals("New title", repository.loadBookEntry(id)?.metadata?.title)
+            assertNull(repository.loadMetadata(unrelated))
+
+            unrelated.delete()
+            val freshRepository = BookRepository(filesDir)
+            assertEquals(root, freshRepository.loadBookEntry(id)?.root)
+            unrelated.mkdir()
+            assertTrue(unrelated.setLastModified(root.lastModified() + 10_000L))
+            assertEquals(root, freshRepository.loadBookEntry(id)?.root)
+            assertNull(repository.loadMetadata(unrelated))
+        } finally {
+            filesDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun openingAnIncrementalImportSkipsDiscoveryAndRejectsLaterReplacement() = runBlocking {
+        val filesDir = Files.createTempDirectory("hoshi-import-directory-hint").toFile().canonicalFile
+        try {
+            val repository = BookRepository(filesDir)
+            assertTrue(repository.loadBookEntries().isEmpty())
+            val root = repository.createBookDirectoryForImportedTitle("Imported")
+            val imported = BookMetadata(
+                id = java.util.UUID.randomUUID().toString(), title = "Imported",
+                folder = root.name, epub = "book.epub", lastAccess = 0.0,
+            )
+            assertTrue(repository.saveImportedMetadata(root, imported, targetShelf = null))
+            val unrelated = repository.createBookDirectory("unrelated")
+            assertTrue(unrelated.setLastModified(root.lastModified() + 10_000L))
+            assertEquals(root, repository.loadBookEntry(imported.id)?.root)
+            assertNull(repository.loadMetadata(unrelated))
+
+            val replacement = imported.copy(id = java.util.UUID.randomUUID().toString())
+            repository.sidecarDataSource.saveMetadata(root, replacement)
+            assertNull(repository.loadBookEntry(imported.id))
+            assertEquals(replacement.id, repository.loadMetadata(root)?.id)
+        } finally {
+            filesDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun staleBookDirectoryHintDoesNotOpenAReplacementOrReviveADeletedBook() = runBlocking {
+        val filesDir = Files.createTempDirectory("hoshi-stale-book-hint").toFile().canonicalFile
+        try {
+            val repository = BookRepository(filesDir)
+            val root = repository.createBookDirectory("old")
+            val entry = repository.loadBookEntries().single()
+            val id = entry.metadata.id
+            val moved = root.resolveSibling("new")
+            assertTrue(root.renameTo(moved))
+            assertTrue(root.mkdir())
+            val other = entry.metadata.copy(id = java.util.UUID.randomUUID().toString())
+            repository.sidecarDataSource.saveMetadata(root, other)
+            assertEquals(moved, repository.loadBookEntry(id)?.root)
+            assertEquals(other.id, repository.loadMetadata(root)?.id)
+            assertTrue(moved.deleteRecursively())
+            assertNull(repository.loadBookEntry(id))
+            assertFalse(moved.exists())
+            assertEquals(root, repository.loadBookEntry(other.id)?.root)
+        } finally {
+            filesDir.deleteRecursively()
+        }
     }
 
     @Test
