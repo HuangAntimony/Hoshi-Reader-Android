@@ -164,7 +164,7 @@ internal fun DictionarySearchView(
     val uiState by rememberDictionarySearchState(session, searchViewModel)
     val historyState by searchViewModel.historyState.collectAsStateWithLifecycle()
     if (isActive) DictionaryLookupHistoryError(historyState.operationError, searchViewModel::dismissHistoryError)
-    val ankiUiState by ankiViewModel.uiState.collectAsStateWithLifecycle()
+    val ankiUiState by ankiViewModel.popupUiState.collectAsStateWithLifecycle()
     var ankiOperationError by remember { mutableStateOf<Throwable?>(null) }
     var ankiSynchronizationWarning by remember { mutableStateOf<Throwable?>(null) }
     AnkiOperationErrorDialog(ankiOperationError) { ankiOperationError = null }
@@ -615,37 +615,6 @@ internal fun DictionarySearchView(
             .background(hoshiSurfaces.page)
             .onSizeChanged { viewportSize = it },
     ) {
-        val browsingHistory = suppressAutomaticFocus && uiState.showLookupHistory
-        DictionaryLookupHistoryContent(
-            searchState = uiState,
-            historyState = historyState,
-            onSelect = { text ->
-                childHistories = emptyMap()
-                rootIframeAtTop = true
-                pullDistancePx = 0f
-                suppressAutomaticFocus = true
-                focusManager.clearFocus(force = true)
-                keyboardController?.hide()
-                searchViewModel.applyExternalLookup(text)
-            },
-            onDelete = searchViewModel::deleteHistory,
-            onClear = searchViewModel::clearHistory,
-            onRetry = searchViewModel::retryHistoryLoad,
-            modifier = Modifier.fillMaxSize().then(
-                if (browsingHistory) Modifier.statusBarsPadding() else Modifier.padding(top = searchBarBottomDp.dp),
-            ),
-            searchEntry = if (browsingHistory) ({
-                HoshiSearchButton(
-                    compact = true,
-                    placeholder = stringResource(R.string.dictionary_search_placeholder),
-                    onOpen = {
-                        suppressAutomaticFocus = false
-                        requestSearchFocus()
-                    },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-            }) else null,
-        )
         when {
             uiState.hasLookupContent -> {
                 DictionarySearchIframeHost(
@@ -719,35 +688,67 @@ internal fun DictionarySearchView(
                 modifier = Modifier.align(Alignment.TopCenter),
             )
         }
-        if (!browsingHistory) {
-            DictionarySearchTopBar(
-                query = uiState.query,
-                onQueryChange = searchViewModel::updateQuery,
-                onClear = ::clearQueryAndFocus,
-                onClose = {
+        // Measure history below the actual field on the first pass. Only the iframe and
+        // pull indicator need the search bar's window position after layout.
+        Column(Modifier.fillMaxSize()) {
+            val browsingHistory = suppressAutomaticFocus && uiState.showLookupHistory
+            if (!browsingHistory) {
+                DictionarySearchTopBar(
+                    query = uiState.query,
+                    onQueryChange = searchViewModel::updateQuery,
+                    onClear = ::clearQueryAndFocus,
+                    onClose = {
+                        suppressAutomaticFocus = true
+                        focusManager.clearFocus(force = true)
+                        keyboardController?.hide()
+                        pullDistancePx = 0f
+                        session.clearLookup()
+                    },
+                    onSubmit = {
+                        session.allowRendererRetry()
+                        runLookup()
+                    },
+                    focusRequestKey = if (!isActive || suppressAutomaticFocus) {
+                        null
+                    } else {
+                        focusRequestKey to localFocusRequestKey
+                    },
+                    contentLanguageProfile = rootContentLanguageProfile,
+                    onBottomChanged = { bottomPx ->
+                        searchBarBottomDp = with(density) { bottomPx.toDp().value.toDouble() }
+                    },
+                    modifier = Modifier.fillMaxWidth().background(hoshiSurfaces.page),
+                )
+            }
+            DictionaryLookupHistoryContent(
+                searchState = uiState,
+                historyState = historyState,
+                onSelect = { text ->
+                    childHistories = emptyMap()
+                    rootIframeAtTop = true
+                    pullDistancePx = 0f
                     suppressAutomaticFocus = true
                     focusManager.clearFocus(force = true)
                     keyboardController?.hide()
-                    pullDistancePx = 0f
-                    session.clearLookup()
+                    searchViewModel.applyExternalLookup(text)
                 },
-                onSubmit = {
-                    session.allowRendererRetry()
-                    runLookup()
-                },
-                focusRequestKey = if (!isActive || suppressAutomaticFocus) {
-                    null
-                } else {
-                    focusRequestKey to localFocusRequestKey
-                },
-                contentLanguageProfile = rootContentLanguageProfile,
-                onBottomChanged = { bottomPx ->
-                    searchBarBottomDp = with(density) { bottomPx.toDp().value.toDouble() }
-                },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .background(hoshiSurfaces.page),
+                onDelete = searchViewModel::deleteHistory,
+                onClear = searchViewModel::clearHistory,
+                onRetry = searchViewModel::retryHistoryLoad,
+                modifier = Modifier.fillMaxSize().then(
+                    if (browsingHistory) Modifier.statusBarsPadding() else Modifier,
+                ),
+                searchEntry = if (browsingHistory) ({
+                    HoshiSearchButton(
+                        compact = true,
+                        placeholder = stringResource(R.string.dictionary_search_placeholder),
+                        onOpen = {
+                            suppressAutomaticFocus = false
+                            requestSearchFocus()
+                        },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }) else null,
             )
         }
     }

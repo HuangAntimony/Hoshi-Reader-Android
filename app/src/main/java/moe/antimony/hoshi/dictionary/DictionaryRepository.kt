@@ -50,8 +50,11 @@ internal class DictionaryRepository @Inject constructor(
     fun loadDictionaries(type: DictionaryType): List<DictionaryInfo> =
         storage.loadDictionaries(type)
 
+    fun loadDictionaries(): Map<DictionaryType, List<DictionaryInfo>> =
+        storage.loadDictionaries()
+
     fun updatableDictionaries(): List<DictionaryUpdateCandidate> =
-        storage.updatableDictionaries()
+        DictionaryManager.updatableDictionaries(loadDictionaries())
 
     fun importDictionary(
         contentResolver: ContentResolver,

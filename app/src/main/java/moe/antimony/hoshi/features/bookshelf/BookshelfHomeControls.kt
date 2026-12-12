@@ -32,16 +32,12 @@ import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuScope
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,7 +59,7 @@ import moe.antimony.hoshi.ui.HoshiFabAction
 import moe.antimony.hoshi.ui.HoshiFabMenuItem
 import moe.antimony.hoshi.ui.HoshiFabMenuToggle
 import moe.antimony.hoshi.ui.hoshiFabMenuColors
-import moe.antimony.hoshi.ui.theme.hoshiSurfaces
+import moe.antimony.hoshi.ui.HoshiModalBottomSheet
 
 internal enum class BookshelfFabMenu { Tools, Add }
 
@@ -242,18 +238,13 @@ internal fun BookshelfSelectionControls(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BookshelfViewSheet(
     settings: BookshelfSettings,
     onDismiss: () -> Unit,
     onSettingsChange: ((BookshelfSettings) -> BookshelfSettings) -> Unit,
 ) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
-        containerColor = hoshiSurfaces.overlay,
-    ) {
+    HoshiModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
             Text(stringResource(R.string.bookshelf_view_options), style = MaterialTheme.typography.titleLarge)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {

@@ -25,7 +25,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.reader.ReaderBottomPanel
-import moe.antimony.hoshi.features.reader.readerSheetStyle
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 
@@ -37,7 +36,7 @@ internal data class TtsSourceChoice(val id: String, val title: String, val group
 @Composable
 internal fun TtsSelectionSheet(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        ReaderBottomPanel(readerSheetStyle(), onDismiss) {
+        ReaderBottomPanel(onDismiss) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, null, tint = hoshiSurfaces.muted) }

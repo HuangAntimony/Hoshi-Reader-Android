@@ -15,7 +15,7 @@ Names without an extension are searchable types, not necessarily filenames.
 | Task / search terms | Start here | Responsibility |
 | --- | --- | --- |
 | App startup, dependency injection | `HoshiApplication.kt`, `di/` | Hilt graph, application scope and dispatchers; `HoshiUiDependencies` is a lazy Compose bridge |
-| Tabs, back stacks, opening books | `navigation/AppShell.kt`, `navigation/AppRoute.kt`, `navigation/ReaderRouteStateHolder.kt` | Route lifetime, per-tab state, book loading and profile activation |
+| Tabs, back stacks, opening books | `navigation/AppShell.kt`, `navigation/MainShell.kt`, `navigation/AppRoute.kt`, `navigation/ReaderRouteStateHolder.kt` | Route lifetime, per-tab state, book loading and profile activation |
 | Settings loading, retry | `features/settings/SettingsDetailScaffold.kt`, `SettingsLoadState` | Readiness gate shared by pages and embedded settings |
 | Settings writes, concurrent edits | `features/reader/ReaderSettings.kt`, `features/sasayaki/SasayakiSettings.kt`, `features/tts/TtsRepository.kt` | Field transformations, persistence transactions and profile write targets |
 | Profiles, content language | `profiles/ProfileRepository.kt`, `profiles/ProfileActivationService.kt` | Profile metadata, activation and effective language |
@@ -66,10 +66,18 @@ Names without an extension are searchable types, not necessarily filenames.
   repository. Persistent scheduled/retryable jobs use WorkManager with Hilt worker injection;
   current workers cover app updates, dictionary updates and Drive sync.
 - Books, Dictionary, Statistics and Settings own independent Navigation3 back
-  stacks and per-entry ViewModel/saveable stores. Reader and detail routes sit
-  outside the shared root chrome. Dictionary's retained WebView stays attached
-  but inactive at CREATED lifecycle.
-  Each stack uses `rememberSaveableStateHolderNavEntryDecorator()` and
+  stacks and per-entry ViewModel/saveable stores. `MainShell.kt` hosts one navigation
+  bar or rail around the tab stacks. It stays visible throughout Settings and
+  is absent in Reader and Statistics details. Advanced pages use the Settings
+  stack. Dictionary preferences, collapsed dictionaries and CSS use a nested
+  Navigation3 stack with the parent dictionary ViewModel. Both hierarchies
+  use `SettingsNavDisplay` inside the Settings tab. The main shell hosts blocking
+  progress above the page and its navigation bar or rail.
+  `RetainedTabContent` keeps the Dictionary WebView and Statistics dashboard
+  composed after their first visit.
+  Hidden tabs are unplaced with lifecycle capped at CREATED. Statistics refreshes
+  on resume. Its detail screens and reader are excluded from retention.
+  Each main tab stack uses `rememberSaveableStateHolderNavEntryDecorator()` and
   `rememberViewModelStoreNavEntryDecorator()` with typed route keys.
 - Sync settings and its transfer queue are separate Settings-stack routes.
   The queue observes application-owned transfer state and uses the regular page
@@ -77,8 +85,18 @@ Names without an extension are searchable types, not necessarily filenames.
 - Persisted controls require a confirmed `SettingsLoadState.Loaded`; pages use
   `SettingsDetailScaffold`, embedded controls use `SettingsContent`. Profile
   switches reset readiness and reject late results from the previous profile.
-  All required sources must load; show Loading or a retryable error beforehand.
-  Actual values confirmed by an upstream owner may be wrapped as Loaded directly.
+  All required sources must load. On entry, `SettingsNavDisplay` keeps the
+  previous scene visible while the full page loads (up to 200 ms at normal
+  system animation speed). The scaffold shows confirmed content or errors
+  immediately. Longer waits and restores without a previous scene show an
+  explicit loading message. Embedded sheets keep their own loading feedback.
+  Theme uses the host's confirmed display projection and color scheme. Only
+  the accent editor generates a draft scheme. The standalone Theme sheet
+  collects display preferences on demand. Appearance, playback and sync share
+  the host's reader or Sasayaki state where required. While Settings is visible,
+  `AppShell` observes the
+  update preference and download record for Behavior and About. Profile-bound
+  loads stay scoped to their owners.
   `StaticSettingsDetailScaffold` serves static menus/actions.
 - `ProfileRepository` owns profile identity. A book resolves forced profile,
   then EPUB-language primary profile, then global active profile.
@@ -144,6 +162,15 @@ Names without an extension are searchable types, not necessarily filenames.
   owns primary text tabs for content views and statistics ranges. Reader panels
   attach a pager to their primary tabs. The audiobook Resources page uses fixed
   secondary tabs for its matching methods so horizontal swipes stay with that pager.
+- Use `ui/HoshiModalBottomSheet.kt` for modal bottom sheets. It owns Material
+  sheet state, dismissal, swipe handling, insets, E-ink outlines and the backdrop.
+  Reader panels use it through `ReaderBottomPanel` for reader motion and hardware keys.
+- For blocking operations, compose `HoshiBlockingProgressOverlay` while the operation
+  is active. It registers with the nearest `BlockingProgressHost`. The main shell
+  blocks tab changes. Each sheet hosts progress above its own window, replaces the
+  sheet backdrop and locks dismissal until completion. Standalone content uses a
+  full-window progress dialog. All three paths leave the background undimmed in
+  E-ink mode.
 - `ui/HoshiContainers.kt` owns the expressive outlined button and the labeled
   tonal add button used in list headers, including their E-ink outlines.
 - `ui/HoshiVerticalMenu.kt` owns anchored vertical menus, group and item shapes,
@@ -418,6 +445,14 @@ Validation guidance and failure injection methods are in
   Manual ZIP imports replace the installed directory matching the detected type
   and title in place, retaining its directory name for profile bindings.
 - `DictionaryLookupQueryService` atomically replaces the active native session.
+  Lookup clients call `DictionaryRepository.ensureLookupQueryReady` off Main
+  to reuse the session for the active profile and dictionary language.
+  Changes to dictionary files, enabled dictionaries or their order refresh the
+  session. Opening Books or loading dictionary lists for Settings does not
+  initialize it. Dictionary settings derive update candidates from the same
+  per-profile dictionary lists displayed on the page. `DictionaryStorageDataSource`
+  reuses parsed indexes by exact file contents in a bounded cache. Directory
+  membership and profile configuration are read on every scan.
   Import, term/Kanji query, deinflection, frequency, pitch, styles and media are
   owned by `third_party/hoshidicts-kotlin-bridge`; keep the parent's Kotlin ABI
   copy compatible. UI accesses them through `DictionaryNativeBridge`/repository APIs.
@@ -731,8 +766,10 @@ and copying an asset snapshot creates independent template caches.
   every height and start with their tabs, content, or playback controls.
   Contents, Appearance, Sasayaki and TTS use `ReaderSheetTabPager` for tab taps and
   horizontal swipes. The strip follows the current page, and each page owns its vertical
-  scroll position. Contents and Sasayaki report the settled tab to the reader. The
-  Search page requests input focus when selected.
+  scroll position. Contents and Sasayaki report the settled tab to the reader.
+  `ReaderGoToSheet` keeps book search local to the open sheet. Its bottom
+  `HoshiSearchButton` replaces the header and pager with a shared `HoshiSearchField`
+  pinned below the results. Closing search restores the pager and its saved positions.
   `ReaderGalleryTab` uses one pager position for the preview, count, strip and
   fullscreen selection. `ReaderWebViewStateHolder` owns the open image.
   `ReaderFullscreenImageOverlay` uses a separate window above Contents so Back
@@ -750,7 +787,8 @@ and copying an asset snapshot creates independent template caches.
   navigation bar and forwards page and volume keys to the active reader handler.
   E-ink outlines enclose the handle's top safe-area padding, which still
   shrinks as Material moves the sheet below the status bar.
-  Audiobook imports lock sheet dismissal while their result is pending.
+  Font and audiobook imports use the shared blocking progress overlay without
+  changing panel height.
 - `ReaderPageCounter` reads the layout cache as soon as the viewport and layout
   are known, only in Pages and paginated modes; cache hits publish page progress
   before visible document restore. Only a cache miss waits for reader readiness
@@ -881,6 +919,9 @@ and copying an asset snapshot creates independent template caches.
   scope once Android receives the request. Dismissal drops its reply without
   cancelling the job. Sentence audio is prepared independently for each request.
   Sasayaki clips use request-owned temporary files released after mining.
+- Reader, Dictionary search and Process Text use `AnkiViewModel.popupUiState`
+  to observe excluded dictionary names for the active profile. Anki settings
+  use `uiState` without starting this extra dictionary scan.
 - Anki word audio is loaded before the repository's write lock. HTTP downloads
   have four-second connection and read timeouts, a 15-second total timeout,
   and follow the caller's cancellation. The direct Android client lock covers

@@ -978,12 +978,6 @@ internal class BookshelfViewModel private constructor(
         }
     }
 
-    fun rebuildLookupQuery() {
-        launchBookshelfOperation {
-            repository.rebuildLookupQuery()
-        }
-    }
-
     private fun createShelfAndMoveBooks(
         name: String,
         bookIds: Set<String>,

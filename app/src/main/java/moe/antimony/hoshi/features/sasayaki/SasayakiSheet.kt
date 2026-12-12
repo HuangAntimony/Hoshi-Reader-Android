@@ -82,7 +82,6 @@ import moe.antimony.hoshi.features.reader.ReaderSheetSwitchRow
 import moe.antimony.hoshi.features.reader.ReaderSheetTabPager
 import moe.antimony.hoshi.features.reader.rememberReaderSheetPager
 import moe.antimony.hoshi.features.reader.readerSheetDensityMetrics
-import moe.antimony.hoshi.features.reader.readerSheetStyle
 import moe.antimony.hoshi.importing.ImportFileType
 import moe.antimony.hoshi.importing.OpenDocumentContent
 import moe.antimony.hoshi.importing.localizedImportMessage
@@ -123,7 +122,6 @@ internal fun SasayakiSheet(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val sheetStyle = readerSheetStyle()
     var subtitleMatching by remember { mutableStateOf(false) }
     var isImporting by remember { mutableStateOf(false) }
     var importError by remember { mutableStateOf<String?>(null) }
@@ -174,7 +172,6 @@ internal fun SasayakiSheet(
     }
 
     ReaderBottomPanel(
-        sheetStyle = sheetStyle,
         onDismiss = onDismiss,
         dismissEnabled = !isImporting,
         modifier = modifier,
@@ -254,7 +251,6 @@ internal fun SasayakiSheet(
             if (isImporting) {
                 HoshiBlockingProgressOverlay(
                     message = stringResource(R.string.sasayaki_importing_audio),
-                    modifier = Modifier.fillMaxSize(),
                 )
             }
         }

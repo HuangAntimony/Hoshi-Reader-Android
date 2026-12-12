@@ -20,9 +20,15 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Changed
 
+- Switch tabs from any Settings page and return to the same page when you tap **Settings** again.
+- **Theme** opens with your current choices, and during short waits for other Settings pages the previous page stays visible until the new one is ready.
+- The main tabs use a shorter bottom bar in narrow windows and a wider side rail in wide windows.
 - Settings menus mark the current choice, with an inverted selection in E-ink mode.
 - Theme switches now show their state on neutral rows, and single-choice settings keep the selected button visible when disabled in E-ink mode.
 - Use tabs to switch dictionary types and reading statistics ranges.
+- In **Settings → Dictionaries**, the floating **+** imports dictionaries, hides as you scroll down and returns as you scroll up.
+- Open **Custom CSS** directly above **Settings** on the Dictionaries page.
+- During imports in Books and Settings, the progress overlay blocks tab changes and dims the whole screen except in E-ink mode.
 - Long-press a book for a compact menu grouped by task, with manual sync in its own submenu and **Unread** marked as a reset action.
 - Choose the top or bottom of the reader for progress that stays visible in focus mode.
 - With progress set to the bottom, the reader shows book and chapter progress on separate lines below the bar.
@@ -39,6 +45,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Audiobook and text-to-speech players emphasize play and pause between two smaller skip controls. Long text-to-speech titles wrap across the card. When narration starts, a replay button appears beside the current sentence without shifting the controls. The player card, current chapter and playback errors use distinct theme colors.
 - Tap or drag anywhere on the audiobook timeline to seek. The played portion forms a wave during playback and flattens in place when you pause or drag. In E-ink mode, the wave stays still as the handle advances.
 - See the book title, book and chapter progress, and **Jump** together in a compact Contents header. Contents and Audiobook use shorter chapter rows with room for long titles to wrap. Both highlight the current chapter, and audiobook rows show the start time.
+- Search the book from the bottom of any **Contents** tab, clear the text with the × inside the field, or tap the × beside it to return to where you left off.
 - **Contents → Gallery** shows your position as you swipe or tap thumbnails and returns to the same illustration when you exit full screen.
 - Full-screen illustrations have a **⋯** menu for copying, saving and sharing at the bottom right and a close button at the bottom left.
 - Tap a full-screen illustration to hide or show the buttons, which also hide automatically when you zoom in.
@@ -47,6 +54,8 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Tap an illustration on the reading page to open it full screen and return to the page in focus mode.
 - Scroll through the current session, today’s totals and all-time totals in a single reader Statistics panel.
 - Contents opens full screen with a shorter pause for long chapter lists. Other reader panels open at half height and keep their controls in place as you expand them. Sideways swipes keep the panel at its current height, and a long downward swipe from the top of the content can close it.
+- Font and audiobook import progress stays visible even when the reader panel is only halfway open.
+- In E-ink mode, opening **Library view** or editing a reading session leaves the background undimmed.
 - In E-ink mode, reader panel outlines follow the panel edge as it expands behind the status bar or moves down.
 - Open AnkiConnect connection settings directly from **Settings → Anki**.
 - In continuous mode, you can scroll and select text across chapters, and the page stays still when you swipe past either end of the book. ([#110](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/110), [#185](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/185))
@@ -71,6 +80,8 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Fixed
 
+- Lookup history no longer jumps down when you first open **Dictionary** after starting the app.
+- Switching back to **Books** could briefly freeze scrolling when dictionaries were installed.
 - Open very large illustrations full screen from the page or gallery without crashing.
 - Standalone illustrations use the available width in vertical reading without inserting an extra blank page.
 - After you go back to an earlier reading position and turn a page or scroll, the reader clears the old forward history.

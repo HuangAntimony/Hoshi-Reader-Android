@@ -19,6 +19,38 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class DisplaySettingsViewModelTest {
     @Test
+    fun hostProvidesConfirmedSettingsWithoutAnotherReadAndGuardsEditsDuringReload() = runTest {
+        var reads = 0
+        var writes = 0
+        val model = DisplaySettingsViewModel(
+            settings = flow { reads++; emit(AppDisplaySettings()) },
+            updateSettings = { writes++ },
+            setAutoSwitchValue = { _, _ -> writes++ },
+            selectPresetValue = { _, _ -> writes++ },
+            coroutineScope = backgroundScope,
+            observeRepository = false,
+        )
+        val saved = AppDisplaySettings(autoSwitch = false, eInkMode = true)
+        model.useHostSettings(SettingsLoadState.Loaded(saved))
+        assertEquals(saved, model.uiState.value.settings)
+        model.setEInkMode(false)
+        runCurrent()
+        assertEquals(1, writes)
+        model.useHostSettings(SettingsLoadState.Loading)
+        model.setEInkMode(true)
+        runCurrent()
+        assertNull(model.uiState.value.settings)
+        assertEquals(1, writes)
+        assertEquals(0, reads)
+
+        model.observeIfNeeded()
+        model.observeIfNeeded()
+        runCurrent()
+        assertEquals(1, reads)
+        assertEquals(AppDisplaySettings(), model.uiState.value.settings)
+    }
+
+    @Test
     fun delayedFirstReadKeepsControlsUnavailableAndRejectsEdits() = runTest {
         val firstRead = CompletableDeferred<AppDisplaySettings>()
         var writes = 0

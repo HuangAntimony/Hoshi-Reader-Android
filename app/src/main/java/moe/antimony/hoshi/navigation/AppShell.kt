@@ -5,14 +5,16 @@ import android.net.Uri
 import android.view.KeyEvent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +33,7 @@ import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.scene.Scene
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import moe.antimony.hoshi.LocalHoshiUiDependencies
 import moe.antimony.hoshi.epub.BookSortOption
@@ -56,16 +59,25 @@ import moe.antimony.hoshi.features.reader.ReaderBehaviorScreen
 import moe.antimony.hoshi.features.reader.ReaderFontManager
 import moe.antimony.hoshi.features.reader.ReaderSettings
 import moe.antimony.hoshi.features.profiles.ProfilesView
+import moe.antimony.hoshi.features.settings.LocalSettingsPageTransition
 import moe.antimony.hoshi.features.settings.SettingsLoadState
 import moe.antimony.hoshi.features.settings.rememberSettingsLoader
 import moe.antimony.hoshi.features.sasayaki.SasayakiSettings
 import moe.antimony.hoshi.features.settings.AdvancedSettingsView
+import moe.antimony.hoshi.features.settings.AdvancedDestination
+import moe.antimony.hoshi.features.settings.SettingsLoader
+import moe.antimony.hoshi.features.audio.AudioSettingsView
+import moe.antimony.hoshi.features.backup.BackupSettingsView
+import moe.antimony.hoshi.features.sasayaki.SasayakiSettingsView
+import moe.antimony.hoshi.features.wallpaper.BookCoverWallpaperSettingsView
 import moe.antimony.hoshi.features.statistics.StatisticsView
 import moe.antimony.hoshi.features.statistics.StatisticsSettingsView
 import moe.antimony.hoshi.features.statistics.StatisticsBookView
 import moe.antimony.hoshi.features.update.AboutAcknowledgementsScreen
 import moe.antimony.hoshi.features.update.AboutDependenciesScreen
 import moe.antimony.hoshi.features.update.AboutScreen
+import moe.antimony.hoshi.features.update.UpdateDownloadRecord
+import moe.antimony.hoshi.features.update.UpdateSettings
 import kotlinx.coroutines.launch
 
 private const val ReportIssueUrl = "https://github.com/HuangAntimony/Hoshi-Reader-Android/issues"
@@ -131,7 +143,6 @@ fun AppShell(
     var dictionaryFocusRequestKey by rememberSaveable { mutableIntStateOf(0) }
     val sasayakiSettingsLoader = sasayakiSettingsRepository.settings.rememberSettingsLoader()
     val currentSasayakiSettingsLoader by rememberUpdatedState(sasayakiSettingsLoader)
-    val visibleMainTabs = MainTab.entries
 
     fun updateSasayakiSettings(update: (SasayakiSettings) -> SasayakiSettings) {
         scope.launch {
@@ -269,6 +280,14 @@ fun AppShell(
         }
     }
 
+    // Subscribe only while Settings is visible. These are read-only DataStore projections;
+    // page-specific operations and profile-bound data stay with the destination.
+    val menu by rememberUpdatedState(
+        if (selectedTab == MainTab.Settings) SettingsMenuData(
+            updates = appContainer.updateSettingsRepository.settings.rememberSettingsLoader(),
+            download = appContainer.updateDownloadStore.record.rememberSettingsLoader(),
+        ) else null,
+    )
     val entryProvider: (NavKey) -> NavEntry<NavKey> = { key ->
         val route = key as AppRoute
         NavEntry(route, metadata = appShellNavEntryMetadata(route)) {
@@ -335,6 +354,7 @@ fun AppShell(
                 is AppRoute.StatisticsBookRoute -> StatisticsBookView(folder = route.folder, onClose = ::popRoute)
                 is AppRoute.SettingsDetailRoute -> SettingsDetailDestination(
                     route = route,
+                    menu = menu ?: return@NavEntry,
                     effectiveProfileName = profileState.effectiveProfile.name,
                     readerSettings = currentReaderSettingsLoadState,
                     onRetryReaderSettings = currentOnRetryReaderSettings,
@@ -345,18 +365,18 @@ fun AppShell(
                     readerFontManager = readerFontManager,
                     onClose = ::popRoute,
                     onBooksRestored = { bookshelfRefreshKey += 1 },
-                    onSelectedTabChange = ::selectMainTab,
                     onOpenAnkiFormat = ::openAnkiFormat,
                     onOpenAnkiAdvanced = ::openAnkiAdvanced,
                     onOpenAnkiConnect = { settingsBackStack.add(AppRoute.AnkiConnectRoute) },
                     onOpenAnkiQueue = { settingsBackStack.add(AppRoute.AnkiQueueRoute) },
                     onOpenAcknowledgements = { settingsBackStack.add(AppRoute.SettingsDetailRoute(SettingsDetailSection.Acknowledgements)) },
                     onOpenDependencies = { settingsBackStack.add(AppRoute.SettingsDetailRoute(SettingsDetailSection.Dependencies)) },
-                    onOpenTts = { settingsBackStack.add(AppRoute.TtsSettingsRoute) },
-                    onOpenSync = { settingsBackStack.add(AppRoute.SyncSettingsRoute) },
+                    onOpenAdvanced = { settingsBackStack.add(it.route()) },
                     onOpenDiagnosticsRecords = { kind -> settingsBackStack.add(AppRoute.DiagnosticsRecordsRoute(kind)) },
                 )
                 AppRoute.SyncSettingsRoute -> moe.antimony.hoshi.features.sync.SyncSettingsView(
+                    reader = SettingsLoader(currentReaderSettingsLoadState, currentOnRetryReaderSettings),
+                    playback = currentSasayakiSettingsLoader,
                     onClose = ::popRoute,
                     onOpenQueue = { settingsBackStack.add(AppRoute.SyncQueueRoute) },
                 )
@@ -412,11 +432,6 @@ fun AppShell(
             }
         }
     }
-    val mainShellSceneDecorator = rememberMainShellSceneDecoratorStrategy(
-        selectedTab = selectedTab,
-        visibleTabs = visibleMainTabs,
-        onSelectedTabChange = ::selectMainTab,
-    )
     val booksEntries = rememberDecoratedNavEntries(
         backStack = booksBackStack,
         entryDecorators = rememberAppNavEntryDecorators(),
@@ -444,30 +459,80 @@ fun AppShell(
         MainTab.Settings -> settingsEntries
     }
 
-    Box(modifier) {
-        RetainedTabContent(active = selectedTab == MainTab.Dictionary) {
-            NavDisplay(
-                entries = dictionaryEntries,
-                modifier = Modifier.fillMaxSize(),
-                onBack = ::popRoute,
-                sceneDecoratorStrategies = listOf(mainShellSceneDecorator),
-                transitionSpec = NoNavContentTransition,
-                popTransitionSpec = NoNavContentTransition,
-                predictivePopTransitionSpec = NoPredictiveNavContentTransition,
-            )
-        }
-        if (selectedTab != MainTab.Dictionary) {
-            NavDisplay(
-                entries = currentEntries,
-                modifier = Modifier.fillMaxSize(),
-                onBack = ::popRoute,
-                sceneDecoratorStrategies = listOf(mainShellSceneDecorator),
-                transitionSpec = NoNavContentTransition,
-                popTransitionSpec = NoNavContentTransition,
-                predictivePopTransitionSpec = NoPredictiveNavContentTransition,
-            )
+    HoshiMainShell(
+        selectedTab = selectedTab,
+        onSelectedTabChange = ::selectMainTab,
+        modifier = modifier,
+        showNavigation = appShellMainShellRoute(currentEntries) != null,
+    ) {
+        MainTabContent(selectedTab, currentEntries, dictionaryEntries, statisticsEntries, onBack = ::popRoute)
+    }
+}
+
+@Composable
+internal fun MainTabContent(
+    selectedTab: MainTab,
+    currentEntries: List<NavEntry<NavKey>>,
+    dictionaryEntries: List<NavEntry<NavKey>>,
+    statisticsEntries: List<NavEntry<NavKey>>,
+    onBack: () -> Unit,
+) {
+    RetainedTabContent(active = selectedTab == MainTab.Dictionary) {
+        TabNavDisplay(dictionaryEntries, onBack)
+    }
+    // Retain the visited dashboard, never a reader or detail opened from Statistics.
+    if (selectedTab == MainTab.Statistics || statisticsEntries.size == 1) {
+        RetainedTabContent(active = selectedTab == MainTab.Statistics) {
+            TabNavDisplay(statisticsEntries, onBack)
         }
     }
+    if (selectedTab != MainTab.Dictionary && selectedTab != MainTab.Statistics) {
+        // A different stack should appear immediately, without a scene transition inside NavDisplay.
+        key(selectedTab) {
+            if (selectedTab == MainTab.Settings) SettingsNavDisplay(currentEntries, onBack)
+            else TabNavDisplay(currentEntries, onBack)
+        }
+    }
+}
+
+// Settings hierarchies share one place for forward, pop and predictive back transitions.
+// Main tab changes are outside this NavDisplay.
+@Composable
+internal fun SettingsNavDisplay(entries: List<NavEntry<NavKey>>, onBack: () -> Unit) {
+    val pages = remember(entries) {
+        entries.map { entry ->
+            NavEntry<NavKey>(entry) {
+                // The dictionary's inner display starts already visible; its parent is entering.
+                val parent = LocalSettingsPageTransition.current
+                val transition = if (parent?.currentState == EnterExitState.PreEnter) {
+                    parent
+                } else {
+                    LocalNavAnimatedContentScope.current.transition
+                }
+                CompositionLocalProvider(LocalSettingsPageTransition provides transition) { entry.Content() }
+            }
+        }
+    }
+    NavDisplay(
+        entries = pages,
+        modifier = Modifier.fillMaxSize(),
+        onBack = onBack,
+        transitionSpec = { EnterTransition.None togetherWith ExitTransition.KeepUntilTransitionsFinished },
+        popTransitionSpec = { EnterTransition.None togetherWith ExitTransition.KeepUntilTransitionsFinished },
+        predictivePopTransitionSpec = NoPredictiveNavContentTransition,
+    )
+}
+
+@Composable
+private fun TabNavDisplay(entries: List<NavEntry<NavKey>>, onBack: () -> Unit) {
+    NavDisplay(
+        entries = entries,
+        modifier = Modifier.fillMaxSize(),
+        onBack = onBack,
+        transitionSpec = NoNavContentTransition,
+        popTransitionSpec = NoNavContentTransition,
+        predictivePopTransitionSpec = NoPredictiveNavContentTransition,
+    )
 }
 
 @Composable
@@ -508,7 +573,7 @@ private fun TopLevelRouteContent(
     onOpenStatisticsSettings: () -> Unit = {},
     onOpenBookStatistics: (String) -> Unit = {},
 ) {
-    val layoutSpec = currentMainShellLayoutSpec()
+    val layoutSpec = LocalMainShellLayoutSpec.current
     when (selectedTab) {
         MainTab.Books -> BookshelfView(
             pendingImportUri = pendingImportUri,
@@ -541,8 +606,14 @@ private fun TopLevelRouteContent(
     }
 }
 
+private data class SettingsMenuData(
+    val updates: SettingsLoader<UpdateSettings>,
+    val download: SettingsLoader<UpdateDownloadRecord?>,
+)
+
 @Composable
 private fun SettingsDetailDestination(
+    menu: SettingsMenuData,
     route: AppRoute.SettingsDetailRoute,
     effectiveProfileName: String,
     readerSettings: SettingsLoadState<ReaderSettings>,
@@ -554,13 +625,11 @@ private fun SettingsDetailDestination(
     readerFontManager: ReaderFontManager,
     onClose: () -> Unit,
     onBooksRestored: () -> Unit,
-    onSelectedTabChange: (MainTab) -> Unit,
     onOpenAnkiFormat: (String) -> Unit,
     onOpenAnkiAdvanced: () -> Unit,
     onOpenAnkiConnect: () -> Unit,
     onOpenAnkiQueue: () -> Unit,
-    onOpenTts: () -> Unit,
-    onOpenSync: () -> Unit,
+    onOpenAdvanced: (AdvancedDestination) -> Unit,
     onOpenDependencies: () -> Unit,
     onOpenAcknowledgements: () -> Unit,
     onOpenDiagnosticsRecords: (DiagnosticsRecordKind) -> Unit,
@@ -583,6 +652,13 @@ private fun SettingsDetailDestination(
             modifier = Modifier.fillMaxSize(),
         )
         SettingsDetailSection.Display -> DisplaySettingsScreen(
+            host = when (readerSettings) {
+                is SettingsLoadState.Loaded -> readerSettings.value.displaySettings?.let {
+                    SettingsLoader(SettingsLoadState.Loaded(it), onRetryReaderSettings)
+                }
+                is SettingsLoadState.Failed -> SettingsLoader(readerSettings, onRetryReaderSettings)
+                SettingsLoadState.Loading -> SettingsLoader(SettingsLoadState.Loading, onRetryReaderSettings)
+            },
             onClose = onClose,
             modifier = Modifier.fillMaxSize(),
         )
@@ -599,19 +675,21 @@ private fun SettingsDetailDestination(
             modifier = Modifier.fillMaxSize(),
         )
         SettingsDetailSection.Behavior -> ReaderBehaviorScreen(
+            updateSettingsLoader = menu.updates,
             settings = readerSettings,
             onRetrySettings = onRetryReaderSettings,
             onSettingsChange = onReaderSettingsChange,
             onClose = onClose,
             modifier = Modifier.fillMaxSize(),
         )
-        SettingsDetailSection.Advanced -> AdvancedSettingsView(
-            onOpenTts = onOpenTts,
-            onOpenSync = onOpenSync,
+        SettingsDetailSection.Advanced -> AdvancedSettingsView(onClose = onClose, onOpen = onOpenAdvanced)
+        SettingsDetailSection.Audio -> AudioSettingsView(onClose = onClose)
+        SettingsDetailSection.Sasayaki -> SasayakiSettingsView(
+            settingsLoader = SettingsLoader(sasayakiSettings, onRetrySasayakiSettings),
             onClose = onClose,
-            onBooksRestored = onBooksRestored,
-            modifier = Modifier.fillMaxSize(),
         )
+        SettingsDetailSection.Backup -> BackupSettingsView(onClose = onClose, onBooksRestored = onBooksRestored)
+        SettingsDetailSection.BookCoverWallpaper -> BookCoverWallpaperSettingsView(onClose = onClose)
         SettingsDetailSection.Diagnostics -> DiagnosticsView(
             onClose = onClose,
             onOpenRecords = onOpenDiagnosticsRecords,
@@ -620,19 +698,13 @@ private fun SettingsDetailDestination(
         SettingsDetailSection.Acknowledgements -> AboutAcknowledgementsScreen(onClose = onClose)
         SettingsDetailSection.Dependencies -> AboutDependenciesScreen(onClose = onClose)
         SettingsDetailSection.About -> AboutScreen(
+            recordLoader = menu.download,
             onOpenDependencies = onOpenDependencies,
             onOpenAcknowledgements = onOpenAcknowledgements,
             onClose = onClose,
             modifier = Modifier.fillMaxSize(),
         )
     }
-}
-
-private fun MainTab.toRoute(): AppRoute = when (this) {
-    MainTab.Books -> AppRoute.BooksRoute
-    MainTab.Dictionary -> AppRoute.DictionaryRoute
-    MainTab.Statistics -> AppRoute.StatisticsRoute
-    MainTab.Settings -> AppRoute.SettingsRoute
 }
 
 internal fun nextDictionaryFocusRequestKey(
@@ -656,6 +728,15 @@ private fun AppRoute.toMainTab(): MainTab = when (this) {
     AppRoute.SyncSettingsRoute, AppRoute.SyncQueueRoute -> MainTab.Settings
     AppRoute.AnkiConnectRoute, AppRoute.AnkiQueueRoute -> MainTab.Settings
     is AppRoute.AnkiCardFormatRoute, AppRoute.AnkiAdvancedRoute, AppRoute.TtsSettingsRoute, AppRoute.TtsVoiceSettingsRoute, AppRoute.TtsReplacementsSettingsRoute, AppRoute.TtsReadingSettingsRoute -> MainTab.Settings
+}
+
+internal fun AdvancedDestination.route(): AppRoute = when (this) {
+    AdvancedDestination.Audio -> AppRoute.SettingsDetailRoute(SettingsDetailSection.Audio)
+    AdvancedDestination.Sasayaki -> AppRoute.SettingsDetailRoute(SettingsDetailSection.Sasayaki)
+    AdvancedDestination.Backup -> AppRoute.SettingsDetailRoute(SettingsDetailSection.Backup)
+    AdvancedDestination.BookCoverWallpaper -> AppRoute.SettingsDetailRoute(SettingsDetailSection.BookCoverWallpaper)
+    AdvancedDestination.Tts -> AppRoute.TtsSettingsRoute
+    AdvancedDestination.Syncing -> AppRoute.SyncSettingsRoute
 }
 
 private fun SettingsDestination.toSection(): SettingsDetailSection = when (this) {

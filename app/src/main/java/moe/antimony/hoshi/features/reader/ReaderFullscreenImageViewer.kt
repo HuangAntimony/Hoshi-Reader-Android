@@ -94,6 +94,7 @@ import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.ErrorDetailsText
 import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.HoshiFabAction
+import moe.antimony.hoshi.ui.HoshiFabVisibility
 import moe.antimony.hoshi.ui.HoshiFabMenuItem
 import moe.antimony.hoshi.ui.HoshiFabMenuToggle
 import moe.antimony.hoshi.ui.HoshiInkMotion
@@ -218,7 +219,7 @@ internal fun ReaderFullscreenImageOverlay(
                 typography = MaterialTheme.typography,
             ) {
                 val safeSides = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                ReaderFabVisibility(
+                HoshiFabVisibility(
                     visible = controls.visible && !expanded,
                     eInkMode = settings.eInkMode,
                     alignment = Alignment.BottomStart,
@@ -235,7 +236,7 @@ internal fun ReaderFullscreenImageOverlay(
                     modifier = Modifier.align(Alignment.BottomEnd).then(safeSides)
                         .padding(end = horizontal - 16.dp, bottom = bottom - 16.dp, top = topSafeAreaPadding),
                     button = {
-                        ReaderFabVisibility(controls.visible, settings.eInkMode, Alignment.BottomEnd) {
+                        HoshiFabVisibility(controls.visible, settings.eInkMode, Alignment.BottomEnd) {
                             HoshiFabMenuToggle(expanded, R.string.action_more, Icons.Rounded.MoreHoriz) {
                                 if (controls.visible) expanded = !expanded
                             }

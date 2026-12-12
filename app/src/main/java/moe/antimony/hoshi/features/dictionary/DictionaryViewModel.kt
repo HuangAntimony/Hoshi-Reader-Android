@@ -29,7 +29,7 @@ import moe.antimony.hoshi.dictionary.DictionaryInfo
 import moe.antimony.hoshi.dictionary.DictionaryCategory
 import moe.antimony.hoshi.dictionary.DictionaryRepository
 import moe.antimony.hoshi.dictionary.DictionaryType
-import moe.antimony.hoshi.dictionary.DictionaryUpdateCandidate
+import moe.antimony.hoshi.dictionary.DictionaryManager
 import moe.antimony.hoshi.dictionary.DictionaryUpdateProgress
 import moe.antimony.hoshi.dictionary.DictionaryUpdateStage
 import moe.antimony.hoshi.dictionary.DictionaryUpdateSummary
@@ -45,7 +45,6 @@ import moe.antimony.hoshi.ui.withErrorDetails
 
 internal interface DictionaryViewModelRepository {
     suspend fun loadDictionaries(): Map<DictionaryType, List<DictionaryInfo>>
-    suspend fun updatableDictionaries(): List<DictionaryUpdateCandidate>
     suspend fun importDictionaries(
         items: List<DictionaryImportItem>,
         onProgress: (DictionaryImportItem) -> Unit,
@@ -93,9 +92,7 @@ internal class AndroidDictionaryViewModelRepository @Inject constructor(
     override val profileIds: Flow<String> = profileRepository.state.map { it.effectiveProfile.id }.distinctUntilChanged()
 
     override suspend fun loadDictionaries(): Map<DictionaryType, List<DictionaryInfo>> =
-        DictionaryType.entries.associateWith { type ->
-            dictionaryRepository.loadDictionaries(type)
-        }
+        dictionaryRepository.loadDictionaries()
 
     override suspend fun importDictionaries(
         items: List<DictionaryImportItem>,
@@ -115,9 +112,6 @@ internal class AndroidDictionaryViewModelRepository @Inject constructor(
                 )
             }
         } ?: DictionaryImportBatchResult(imported = emptyList(), failed = emptyList())
-
-    override suspend fun updatableDictionaries(): List<DictionaryUpdateCandidate> =
-        dictionaryRepository.updatableDictionaries()
 
     override suspend fun importRecommendedDictionaries(
         dictionaries: List<RecommendedDictionary>,
@@ -309,7 +303,8 @@ internal class DictionaryViewModel : ViewModel {
                 _uiState.update { it.copy(dictionariesLoadState = SettingsLoadState.Loading) }
             }
             try {
-                reloadDictionaries(clearError = true)
+                // Opening a settings page only needs the lists. Mutation completion refreshes lookup.
+                reloadDictionaryLists(clearError = true)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -598,9 +593,10 @@ internal class DictionaryViewModel : ViewModel {
     private suspend fun reloadDictionaryLists(clearError: Boolean) {
         val generation = profileGeneration
         val (dictionaries, updatableDictionaries, strokeOrderFontInstalled) = withContext(ioDispatcher) {
+            val lists = repository.loadDictionaries()
             Triple(
-                repository.loadDictionaries(),
-                repository.updatableDictionaries(),
+                lists,
+                DictionaryManager.updatableDictionaries(lists),
                 repository.isStrokeOrderFontInstalled(),
             )
         }

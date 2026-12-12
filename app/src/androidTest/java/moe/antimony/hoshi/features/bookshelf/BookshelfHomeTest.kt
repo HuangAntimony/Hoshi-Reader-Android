@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
@@ -66,6 +67,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
@@ -1379,6 +1381,32 @@ class BookshelfHomeTest {
         assertTrue(first.bottom < second.top)
         assertEquals(first.right, second.right, 1f)
         assertEquals(bounds("36%").right, first.right, 1f)
+    }
+
+    @Test
+    fun searchEntryKeepsItsBoundsWhileTheLibraryLoads() {
+        var state by mutableStateOf(BookshelfUiState(isLoading = true))
+        var width by mutableStateOf(360)
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                Box(Modifier.requiredWidth(width.dp)) {
+                    HoshiReaderTheme { BookshelfFixture(state, layoutSpec = MainShellLayoutSpec.forWidthDp(width)) }
+                }
+            }
+        }
+        val search = compose.onNodeWithText(text(R.string.bookshelf_home_search))
+        fun bounds() = search.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        for (windowWidth in listOf(360, 720, 1200)) {
+            compose.runOnIdle {
+                width = windowWidth
+                state = BookshelfUiState(isLoading = true)
+            }
+            val loading = bounds()
+            compose.runOnIdle { state = homeWithShelves() }
+            assertEquals("empty at ${width}dp", loading, bounds())
+            compose.runOnIdle { state = homeWithShelves("Novels") }
+            assertEquals("loaded at ${width}dp", loading, bounds())
+        }
     }
 
     @Test

@@ -189,13 +189,14 @@ internal fun BookshelfFixture(
     onCreateShelf: () -> Unit = {},
     onRenameShelf: (moe.antimony.hoshi.epub.BookShelf) -> Unit = {},
     onDeleteShelf: (moe.antimony.hoshi.epub.BookShelf) -> Unit = {},
+    layoutSpec: MainShellLayoutSpec = MainShellLayoutSpec.forWidthDp(400),
     profileState: ProfileState = ProfileState(
         listOf(HoshiProfile("fixture", "Fixture", "ja")), "fixture", "fixture", null, emptyMap(),
     ),
 ) {
     val contextTarget = remember { mutableStateOf<BookContextMenuTarget?>(null) }
     BooksTab(
-        layoutSpec = MainShellLayoutSpec.forWidthDp(400),
+        layoutSpec = layoutSpec,
         state = state,
         onViewSettingsChange = onViewSettingsChange,
         snackbarHostState = snackbarHostState,

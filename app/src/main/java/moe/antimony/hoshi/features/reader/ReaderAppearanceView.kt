@@ -105,7 +105,10 @@ internal fun ReaderAppearanceScreen(
     ReaderSheetTheme {
         SettingsDetailScaffold(
             state = combineSettingsLoadStates(settings, sasayakiSettings) { reader, sasayaki -> reader to sasayaki },
-            onRetry = { onRetrySettings(); onRetrySasayakiSettings() },
+            onRetry = {
+                if (settings is SettingsLoadState.Failed) onRetrySettings()
+                if (sasayakiSettings is SettingsLoadState.Failed) onRetrySasayakiSettings()
+            },
             title = stringResource(R.string.reader_settings_profile_title, profileName),
             onClose = {
                 viewModel.cancelDownload()
@@ -140,7 +143,6 @@ internal fun ReaderAppearanceSheet(
     viewModel: ReaderAppearanceViewModel = hiltViewModel(),
 ) {
     ReaderBottomPanel(
-        sheetStyle = readerSheetStyle(),
         onDismiss = {
             viewModel.cancelDownload()
             onDismiss()
@@ -156,7 +158,7 @@ internal fun ReaderAppearanceSheet(
                 fontManager = fontManager,
                 viewModel = viewModel,
                 horizontalPadding = 20.dp,
-                background = readerSheetStyle().containerColor,
+                background = hoshiSurfaces.overlay,
                 modifier = Modifier.fillMaxWidth().weight(1f),
             )
         }
@@ -790,7 +792,6 @@ private fun ReaderAppearanceContent(
         if (fontUiState.isImporting) {
             HoshiBlockingProgressOverlay(
                 message = stringResource(R.string.reader_appearance_importing),
-                modifier = Modifier.fillMaxSize(),
             )
         }
     }

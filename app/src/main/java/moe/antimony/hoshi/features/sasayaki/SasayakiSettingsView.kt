@@ -25,18 +25,18 @@ import moe.antimony.hoshi.features.reader.ReaderSheetSwitchRow
 import moe.antimony.hoshi.features.reader.ReaderSheetTheme
 import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
 import moe.antimony.hoshi.features.settings.SettingsLoadState
-import moe.antimony.hoshi.features.settings.rememberSettingsLoader
+import moe.antimony.hoshi.features.settings.SettingsLoader
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
 @Composable
-fun SasayakiSettingsView(
+internal fun SasayakiSettingsView(
+    settingsLoader: SettingsLoader<SasayakiSettings>,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val appContainer = LocalHoshiUiDependencies.current
     val scope = rememberCoroutineScope()
     val repository = appContainer.sasayakiSettingsRepository
-    val settingsLoader = repository.settings.rememberSettingsLoader()
     val settings = (settingsLoader.state as? SettingsLoadState.Loaded)?.value
     var skipActionMenuExpanded by remember { mutableStateOf(false) }
     var colorDialogRow by remember { mutableStateOf<SasayakiColorRow?>(null) }

@@ -3,7 +3,6 @@ package moe.antimony.hoshi.features.sync
 import moe.antimony.hoshi.ui.HoshiMenuChoices
 import moe.antimony.hoshi.ui.HoshiOutlinedButton
 import moe.antimony.hoshi.ui.HoshiVerticalMenu
-import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import android.app.Activity
@@ -43,7 +42,6 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.SwapVert
 import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
 import moe.antimony.hoshi.ui.HoshiButton as Button
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -52,14 +50,12 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -99,14 +95,17 @@ import moe.antimony.hoshi.features.settings.rememberSettingsLoader
 import moe.antimony.hoshi.ui.UiText
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.withErrorDetails
-import kotlinx.coroutines.flow.combine
+import moe.antimony.hoshi.features.settings.SettingsLoader
+import moe.antimony.hoshi.features.settings.combineSettingsLoadStates
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
 import moe.antimony.hoshi.ui.hoshiSingleLineTextFieldLineLimits
 import moe.antimony.hoshi.ui.rememberSyncedTextFieldState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SyncSettingsView(
+internal fun SyncSettingsView(
+    reader: SettingsLoader<ReaderSettings>,
+    playback: SettingsLoader<SasayakiSettings>,
     onClose: () -> Unit,
     onOpenQueue: () -> Unit,
     modifier: Modifier = Modifier,
@@ -122,16 +121,12 @@ fun SyncSettingsView(
     val hoshiSync = appContainer.googleDriveSyncManager
     val hoshiState by hoshiSync.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val settingsFlow = remember(repository, readerSettingsRepository, sasayakiSettingsRepository) {
-        combine(repository.settings, readerSettingsRepository.settings, sasayakiSettingsRepository.settings) { sync, reader, sasayaki ->
-            Triple(sync, reader, sasayaki)
-        }
+    val sync = repository.settings.rememberSettingsLoader()
+    val readerAndPlayback = combineSettingsLoadStates(reader.state, playback.state, ::Pair)
+    val settingsState = combineSettingsLoadStates(sync.state, readerAndPlayback) { settings, (reader, playback) ->
+        Triple(settings, reader, playback)
     }
-    val settingsLoader = settingsFlow.rememberSettingsLoader()
-    val confirmed = (settingsLoader.state as? SettingsLoadState.Loaded)?.value
-    val settings = confirmed?.first
-    val readerSettings = confirmed?.second
-    val sasayakiSettings = confirmed?.third
+    val settings = (settingsState as? SettingsLoadState.Loaded)?.value?.first
     var authLoadError by remember { mutableStateOf<UiText?>(null) }
     var authAttempt by remember { mutableStateOf(0) }
     var authStatus by remember { mutableStateOf<DriveAuthStatus?>(null) }
@@ -152,8 +147,6 @@ fun SyncSettingsView(
     var showDownloadAllConfirmation by remember { mutableStateOf(false) }
     val screenState = SyncSettingsScreenState(settings = settings, authStatus = authStatus)
     val currentSettings = settings
-    val currentReaderSettings = readerSettings
-    val currentSasayakiSettings = sasayakiSettings
     val currentAuthStatus = authStatus
     val connectionActions = currentAuthStatus?.let { syncConnectionActions(it, isAuthorizing) }
 
@@ -464,16 +457,21 @@ fun SyncSettingsView(
     }
     val colorScheme = MaterialTheme.colorScheme
     val screenLoadState: SettingsLoadState<Triple<SyncSettings, ReaderSettings, SasayakiSettings>> = when {
-        settingsLoader.state is SettingsLoadState.Failed -> settingsLoader.state
+        settingsState is SettingsLoadState.Failed -> settingsState
         authLoadError != null -> SettingsLoadState.Failed(requireNotNull(authLoadError))
         authStatus == null -> SettingsLoadState.Loading
-        else -> settingsLoader.state
+        else -> settingsState
     }
     SettingsDetailScaffold(
         state = screenLoadState,
         title = stringResource(R.string.sync_title),
         onClose = onClose,
-        onRetry = { settingsLoader.retry(); authAttempt++ },
+        onRetry = {
+            if (sync.state is SettingsLoadState.Failed) sync.retry()
+            if (reader.state is SettingsLoadState.Failed) reader.retry()
+            if (playback.state is SettingsLoadState.Failed) playback.retry()
+            authAttempt++
+        },
         modifier = modifier,
     ) { innerPadding, (currentSettings, currentReaderSettings, currentSasayakiSettings) ->
         val currentAuthStatus = requireNotNull(authStatus)

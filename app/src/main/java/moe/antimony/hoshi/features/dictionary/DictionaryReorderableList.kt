@@ -63,6 +63,7 @@ internal fun DictionaryReorderableList(
     onMove: (fromIndex: Int, toIndex: Int) -> Unit,
     onEnabledChange: (DictionaryInfo, Boolean) -> Unit,
     onDelete: (DictionaryInfo) -> Unit,
+    onDraggingChange: ((Boolean) -> Unit)? = null,
     emptyContent: @Composable () -> Unit,
     header: @Composable () -> Unit,
 ) {
@@ -118,7 +119,11 @@ internal fun DictionaryReorderableList(
             )
         }
     }
-    ReorderableLazyColumn(groups = listOf(group), listState = listState) { reorder ->
+    ReorderableLazyColumn(
+        groups = listOf(group),
+        listState = listState,
+        onDraggingChange = onDraggingChange,
+    ) { reorder ->
         item { header() }
         if (dictionaries.isEmpty()) item { emptyContent() }
         with(reorder) { reorderableItems(group) }

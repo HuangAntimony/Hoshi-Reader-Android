@@ -41,7 +41,6 @@ import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.animateFloatingActionButton
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Icon
@@ -76,6 +75,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.ceil
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.HoshiFabAction
+import moe.antimony.hoshi.ui.HoshiFabVisibility
 import moe.antimony.hoshi.ui.HoshiFabMenuToggle
 import moe.antimony.hoshi.ui.HoshiInkMotion
 import moe.antimony.hoshi.ui.HoshiFabMenuItem
@@ -526,7 +526,7 @@ internal fun BoxScope.ReaderBottomChrome(
             } else if (visible && bottomInfo != null) {
                 Box(Modifier.align(Alignment.Center)) { bottomInfo() }
             }
-            ReaderFabVisibility(
+            HoshiFabVisibility(
                 visible = showFabs && settings.showReaderBackButton,
                 eInkMode = settings.eInkMode,
                 alignment = Alignment.BottomStart,
@@ -735,33 +735,6 @@ private fun ReaderBottomSafePlaybackButton(
 }
 
 @Composable
-internal fun ReaderFabVisibility(
-    visible: Boolean,
-    eInkMode: Boolean,
-    alignment: Alignment,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    if (eInkMode) {
-        if (visible) Box(modifier) { content() }
-    } else {
-        val motion = MotionScheme.expressive()
-        var hasSize by remember { mutableStateOf(false) }
-        Box(
-            modifier.onSizeChanged { hasSize = it.width > 0 }.animateFloatingActionButton(
-                visible = visible,
-                alignment = alignment,
-                scaleAnimationSpec = motion.fastSpatialSpec(),
-                alphaAnimationSpec = motion.fastEffectsSpec(),
-            ),
-        ) {
-            // Material measures the FAB at zero when its exit finishes.
-            if (visible || hasSize) content()
-        }
-    }
-}
-
-@Composable
 private fun ReaderFabMenu(
     colorScheme: ColorScheme,
     visible: Boolean,
@@ -788,7 +761,7 @@ private fun ReaderFabMenu(
             modifier = modifier,
             button = {
                 // Material leaves 8 dp above the toggle. Reserve more only for tall progress text.
-                ReaderFabVisibility(
+                HoshiFabVisibility(
                     visible, eInkMode, Alignment.BottomEnd,
                     modifier = Modifier.padding(top = (bottomRowClearance - 8.dp).coerceAtLeast(0.dp)),
                 ) {

@@ -43,7 +43,7 @@ internal fun ReaderStatisticsSheet(
     onToggleTracking: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ReaderBottomPanel(readerSheetStyle(), onDismiss) {
+    ReaderBottomPanel(onDismiss) {
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),

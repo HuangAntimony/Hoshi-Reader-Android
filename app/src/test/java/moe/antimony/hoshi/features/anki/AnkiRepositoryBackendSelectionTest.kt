@@ -37,6 +37,7 @@ import moe.antimony.hoshi.ui.UiText
 import moe.antimony.hoshi.ui.resolve
 import moe.antimony.hoshi.ui.ErrorDiagnosticEvents
 import moe.antimony.hoshi.features.audio.LocalAudioRepository
+import moe.antimony.hoshi.features.settings.SettingsLoadState
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.SocketPolicy
@@ -251,17 +252,20 @@ class AnkiRepositoryBackendSelectionTest {
             dictionaryChangeVersions = changes,
         ))
         try {
-            val initial = viewModel.uiState.first { it.excludedDictionaries == listOf("Excluded [2026]") }
+            // Opening Settings alone must not subscribe to the dictionary mutation stream.
+            viewModel.uiState.first { it.settingsLoadState is SettingsLoadState.Loaded }
+            assertEquals(0, changes.subscriptionCount.value)
+            val initial = viewModel.popupUiState.first { it.excludedDictionaries == listOf("Excluded [2026]") }
             assertEquals(listOf("Excluded [2026]"), initial.popupSettings.excludedDictionaries)
 
             dictionaries = listOf(AnkiTermDictionary("Included", DictionaryCategory.Exclude))
             changes.value = 1L
-            val changed = viewModel.uiState.first { it.excludedDictionaries == listOf("Included") }
+            val changed = viewModel.popupUiState.first { it.excludedDictionaries == listOf("Included") }
             assertEquals(listOf("Included"), changed.popupSettings.excludedDictionaries)
 
             dictionaries = emptyList()
             settings.update { it.copy(selectedGlossaryFallback = "{glossary-first}") }
-            val reloaded = viewModel.uiState.first { it.excludedDictionaries.isEmpty() }
+            val reloaded = viewModel.popupUiState.first { it.excludedDictionaries.isEmpty() }
             assertEquals(emptyList<String>(), reloaded.popupSettings.excludedDictionaries)
         } finally {
             viewModel.viewModelScope.coroutineContext[Job]!!.cancelAndJoin()

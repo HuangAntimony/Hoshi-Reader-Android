@@ -69,13 +69,13 @@ import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.dictionary.DictionaryType
 import moe.antimony.hoshi.dictionary.DictionaryCategory
 import moe.antimony.hoshi.features.dictionary.DictionaryViewModel
 import moe.antimony.hoshi.features.dictionary.DictionaryUiState
 import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
+import moe.antimony.hoshi.features.settings.SettingsRow
 import moe.antimony.hoshi.features.settings.combineSettingsLoadStates
 import moe.antimony.hoshi.features.settings.SettingsLoadState
 import moe.antimony.hoshi.features.settings.map
@@ -102,10 +102,6 @@ fun AnkiView(
     var confirmFetch by remember(uiState.profileId, uiState.settings.connectionIdentity) { mutableStateOf(false) }
     var pendingDelete by remember(uiState.profileId) { mutableStateOf<AnkiFormatDeleteRequest?>(null) }
     var pendingPermission by remember { mutableStateOf<AnkiFetchRequest?>(null) }
-    LifecycleResumeEffect(uiState.settings.ankiDroidClient) {
-        viewModel.isAnkiDroidAvailable()
-        onPauseOrDispose { }
-    }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -310,12 +306,12 @@ fun AnkiView(
                         onCheckedChange = viewModel::updateCompactGlossaries,
                     )
                     AnkiDivider()
-                    ListItem(
+                    SettingsRow(
+                        label = stringResource(R.string.settings_advanced),
                         modifier = Modifier.clickable(onClick = onOpenAdvanced),
-                        colors = ListItemDefaults.colors(containerColor = hoshiSurfaces.group),
-                        headlineContent = { Text(stringResource(R.string.settings_advanced)) },
-                        trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
-                    )
+                    ) {
+                        Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     if (uiState.settings.backendKind == AnkiBackendKind.AnkiDroid) {
                         AnkiDivider()
                         AnkiSwitchRow(
@@ -781,12 +777,16 @@ private fun AnkiSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    ListItem(
-        colors = ListItemDefaults.colors(containerColor = hoshiSurfaces.group),
-        headlineContent = { Text(label) },
-        supportingContent = supportingText?.let { text -> { Text(text) } },
-        trailingContent = { Switch(checked = checked, onCheckedChange = onCheckedChange) },
-    )
+    if (supportingText == null) {
+        SettingsRow(label) { Switch(checked = checked, onCheckedChange = onCheckedChange) }
+    } else {
+        ListItem(
+            colors = ListItemDefaults.colors(containerColor = hoshiSurfaces.group),
+            headlineContent = { Text(label) },
+            supportingContent = { Text(supportingText) },
+            trailingContent = { Switch(checked = checked, onCheckedChange = onCheckedChange) },
+        )
+    }
 }
 
 @Composable

@@ -273,7 +273,6 @@ fun BackupSettingsView(
             operation?.let { current ->
                 HoshiBlockingProgressOverlay(
                     stringResource(current.labelRes),
-                    modifier = Modifier.fillMaxSize(),
                 )
             }
             SnackbarHost(

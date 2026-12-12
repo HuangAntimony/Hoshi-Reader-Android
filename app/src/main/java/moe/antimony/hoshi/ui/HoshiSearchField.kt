@@ -59,10 +59,10 @@ internal fun HoshiSearchField(
     inputModifier: Modifier = Modifier,
     enabled: Boolean = true,
     compact: Boolean = false,
+    containerColor: Color = SearchBarDefaults.collapsedContainedSearchBarColor,
     textStyle: TextStyle = MaterialTheme.typography.bodyLarge,
     scrollState: ScrollState = rememberScrollState(),
 ) {
-    val fieldColor = SearchBarDefaults.collapsedContainedSearchBarColor
     Row(
         modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -83,8 +83,8 @@ internal fun HoshiSearchField(
                 TextFieldDefaults.contentPaddingWithoutLabel(start = CompactSearchStartPadding, top = 8.dp, bottom = 8.dp)
             } else TextFieldDefaults.contentPaddingWithoutLabel(),
             colors = SearchBarDefaults.inputFieldColors(
-                focusedContainerColor = fieldColor,
-                unfocusedContainerColor = fieldColor,
+                focusedContainerColor = containerColor,
+                unfocusedContainerColor = containerColor,
             ).copy(
                 focusedIndicatorColor = Color.Transparent,
                 unfocusedIndicatorColor = Color.Transparent,
@@ -105,7 +105,7 @@ internal fun HoshiSearchField(
         FilledTonalIconButton(
             onClick = onClose,
             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = fieldColor,
+                containerColor = containerColor,
                 contentColor = hoshiSurfaces.content,
             ),
         ) { Icon(Icons.Rounded.Close, stringResource(R.string.search_close)) }
@@ -119,6 +119,7 @@ internal fun HoshiSearchButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     compact: Boolean = false,
+    containerColor: Color = SearchBarDefaults.collapsedContainedSearchBarColor,
 ) {
     val shape = SearchBarDefaults.inputFieldShape
     Surface(
@@ -128,7 +129,7 @@ internal fun HoshiSearchButton(
             .hoshiContainerOutline(shape),
         shape = shape,
         enabled = enabled,
-        color = SearchBarDefaults.collapsedContainedSearchBarColor,
+        color = containerColor,
     ) {
         Row(
             Modifier.padding(start = if (compact) CompactSearchStartPadding else 16.dp, end = 16.dp),

@@ -9,11 +9,12 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.Lifecycle
-import androidx.activity.compose.BackHandler
+import moe.antimony.hoshi.features.settings.SettingsContent
+import moe.antimony.hoshi.features.settings.SettingsLoadState
+import moe.antimony.hoshi.features.settings.StaticSettingsDetailScaffold
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
@@ -27,13 +28,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
@@ -41,11 +38,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ProvideTextStyle
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -88,7 +83,6 @@ fun DiagnosticsView(
     DiagnosticsScreen(viewModel, onClose, onOpenRecords, records, modifier, webViewDebugging = { WebViewDebuggingSetting() })
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DiagnosticsScreen(
     viewModel: DiagnosticsViewModel,
@@ -104,7 +98,7 @@ internal fun DiagnosticsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val report = state.report
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.reload() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.reload() }
     var operationError by remember { mutableStateOf<String?>(null) }
     var selectedDetails by remember { mutableStateOf<String?>(null) }
     val pageTitle = stringResource(when (records) {
@@ -165,7 +159,6 @@ internal fun DiagnosticsScreen(
     }
     val buildCommitLabel = stringResource(R.string.build_commit)
     val shareText = remember(report, locale) { report?.toShareText(nonfatalLabels, buildCommitLabel).orEmpty() }
-    BackHandler(onBack = onClose)
     val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri == null || shareText.isBlank()) return@rememberLauncherForActivityResult
         scope.launch {
@@ -180,68 +173,49 @@ internal fun DiagnosticsScreen(
         }
     }
 
-    Scaffold(
+    StaticSettingsDetailScaffold(
+        title = pageTitle,
+        loading = report == null && state.loadError == null,
+        onClose = onClose,
         modifier = modifier,
-        containerColor = hoshiSurfaces.page,
-        contentColor = MaterialTheme.colorScheme.onBackground,
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text(pageTitle) },
-                navigationIcon = {
-                    IconButton(onClick = onClose) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.action_back))
+        actions = {
+            IconButton(
+                enabled = shareText.isNotBlank(),
+                onClick = { saveLauncher.launch(diagnosticsExportFileName()) },
+            ) {
+                Icon(Icons.Rounded.SaveAlt, contentDescription = stringResource(R.string.diagnostics_save))
+            }
+            IconButton(
+                enabled = shareText.isNotBlank(),
+                onClick = {
+                    scope.launch {
+                        try {
+                            val file = viewModel.shareFile(shareText)
+                            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                            val sendIntent = Intent(Intent.ACTION_SEND)
+                                .setType("text/plain")
+                                .putExtra(Intent.EXTRA_SUBJECT, resources.getString(R.string.diagnostics_share_subject))
+                                .putExtra(Intent.EXTRA_STREAM, uri)
+                                .apply { clipData = ClipData.newRawUri("", uri) }
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            context.startActivity(Intent.createChooser(sendIntent, resources.getString(R.string.diagnostics_share)))
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            operationError = resources.getString(R.string.diagnostics_share_failed).withErrorDetails(error)
+                        }
                     }
                 },
-                actions = {
-                    IconButton(
-                        enabled = shareText.isNotBlank(),
-                        onClick = { saveLauncher.launch(diagnosticsExportFileName()) },
-                    ) {
-                        Icon(Icons.Rounded.SaveAlt, contentDescription = stringResource(R.string.diagnostics_save))
-                    }
-                    IconButton(
-                        enabled = shareText.isNotBlank(),
-                        onClick = {
-                            scope.launch {
-                                try {
-                                    val file = viewModel.shareFile(shareText)
-                                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                                    val sendIntent = Intent(Intent.ACTION_SEND)
-                                        .setType("text/plain")
-                                        .putExtra(Intent.EXTRA_SUBJECT, resources.getString(R.string.diagnostics_share_subject))
-                                        .putExtra(Intent.EXTRA_STREAM, uri)
-                                        .apply { clipData = ClipData.newRawUri("", uri) }
-                                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    context.startActivity(Intent.createChooser(sendIntent, resources.getString(R.string.diagnostics_share)))
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (error: Exception) {
-                                    operationError = resources.getString(R.string.diagnostics_share_failed).withErrorDetails(error)
-                                }
-                            }
-                        },
-                    ) {
-                        Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.diagnostics_share))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = hoshiSurfaces.page,
-                    scrolledContainerColor = hoshiSurfaces.page,
-                ),
-            )
+            ) {
+                Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.diagnostics_share))
+            }
         },
     ) { innerPadding ->
-        if (report == null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator()
-            }
-        } else {
+        SettingsContent(
+            state = if (report == null) SettingsLoadState.Loading else SettingsLoadState.Loaded(report),
+            modifier = Modifier.fillMaxSize().padding(innerPadding),
+        ) { report ->
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()

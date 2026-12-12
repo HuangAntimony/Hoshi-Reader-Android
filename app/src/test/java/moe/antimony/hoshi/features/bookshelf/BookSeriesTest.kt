@@ -26,6 +26,41 @@ class BookSeriesTest {
     )
 
     @Test
+    fun catalogUsesSharedTitlesEvenWithoutVolumeNumbers() {
+        val entries = listOf("海辺の観測所 春の潮", "海辺の観測所 夏の波", "海辺の観測所 秋の風").mapIndexed { i, title ->
+            book(title, author = null, id = i.toString())
+        }
+        val catalog = resolveBookSeries(entries)
+        val group = catalog.groups.single()
+        assertEquals("海辺の観測所", group.displayName)
+        assertEquals(entries.toSet(), group.books.toSet())
+        for (book in entries) {
+            assertEquals(BookSeriesInfo(group.displayName, null, group.key), catalog.byBookId[book.metadata.id])
+        }
+    }
+
+    @Test
+    fun membershipAndDisplayedVolumesAreComparedIndependently() {
+        val entries = listOf(
+            book("長いシリーズ名 第1巻", author = null, id = "1", volume = "上"),
+            book("長いシリーズ名 第2巻", author = null, id = "2", volume = ""),
+            book("長いシリーズ名 第3巻", author = null, id = "3"),
+            book("長いシリーズ名 第4巻", author = null, id = "4"),
+        )
+        val catalog = resolveBookSeries(entries)
+        val books = entries.map { DiscoveryBook(it.metadata.id, it.displayTitle, it.metadata.author) }
+        val groups = discoverSeries(books)
+        val volumes = discoverVolumes(books, groups)
+
+        assertEquals(entries.toSet(), catalog.groups.single().books.toSet())
+        assertEquals(1, books.map { groups.getValue(it.id).key }.distinct().size)
+        val automatic = listOf("1", "2", "3", "4")
+        assertEquals(automatic, books.map { volumes[it.id] })
+        assertEquals(automatic, entries.map { automaticSeriesForEditor(it, catalog)?.volumeLabel })
+        assertEquals(listOf("上", null, "3", "4"), books.map { catalog.byBookId.getValue(it.id).volumeLabel })
+    }
+
+    @Test
     fun reloadReusesInferenceAcrossSortAndUpdatesGroupMembers() {
         val first = book("作品 1")
         val second = book("作品 2")

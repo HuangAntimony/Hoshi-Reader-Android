@@ -1,23 +1,19 @@
 package moe.antimony.hoshi.navigation
 
-import androidx.compose.runtime.Composable
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
-import androidx.navigation3.scene.Scene
 import kotlinx.coroutines.runBlocking
-import moe.antimony.hoshi.features.bookshelf.MainTab
 import moe.antimony.hoshi.features.dictionary.DictionarySettings
 import moe.antimony.hoshi.features.reader.ReaderSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppShellCoordinatorTest {
     @Test
-    fun mainShellPolicyAppliesOnlyToTopLevelRootRoutes() {
+    fun mainShellIncludesNestedSettingsButExcludesReaderAndStatisticsDetails() {
         assertTrue(appRouteUsesMainShell(AppRoute.MainRoute))
         assertTrue(appRouteUsesMainShell(AppRoute.BooksRoute))
         assertTrue(appRouteUsesMainShell(AppRoute.DictionaryRoute))
@@ -26,11 +22,16 @@ class AppShellCoordinatorTest {
         assertFalse(appRouteUsesMainShell(AppRoute.StatisticsSettingsRoute))
         assertFalse(appRouteUsesMainShell(AppRoute.StatisticsBookRoute("book-folder")))
         assertFalse(appRouteUsesMainShell(AppRoute.ReaderRoute("book-a")))
-        assertFalse(appRouteUsesMainShell(AppRoute.SettingsDetailRoute(SettingsDetailSection.About)))
+        SettingsDetailSection.entries.forEach { assertTrue(appRouteUsesMainShell(AppRoute.SettingsDetailRoute(it))) }
+        assertTrue(appRouteUsesMainShell(AppRoute.AnkiCardFormatRoute("format")))
+        assertTrue(appRouteUsesMainShell(AppRoute.AnkiAdvancedRoute))
+        assertTrue(appRouteUsesMainShell(AppRoute.AnkiQueueRoute))
+        assertTrue(appRouteUsesMainShell(AppRoute.AnkiConnectRoute))
+        assertTrue(appRouteUsesMainShell(AppRoute.TtsSettingsRoute))
     }
 
     @Test
-    fun mainShellRouteUsesOnlyCurrentSceneTopRoute() {
+    fun mainShellRouteUsesOnlyCurrentStackTopRoute() {
         assertEquals(
             AppRoute.StatisticsRoute,
             appShellMainShellRoute(
@@ -47,7 +48,8 @@ class AppShellCoordinatorTest {
                 ),
             ),
         )
-        assertNull(
+        assertEquals(
+            AppRoute.SettingsDetailRoute(SettingsDetailSection.About),
             appShellMainShellRoute(
                 listOf(
                     testNavEntry(AppRoute.SettingsRoute),
@@ -72,17 +74,6 @@ class AppShellCoordinatorTest {
         assertTrue(entry.contentKey is String)
         assertEquals(AppRoute.StatisticsRoute, entry.metadata[AppShellRouteMetadataKey])
         assertEquals(AppRoute.StatisticsRoute, appShellMainShellRoute(listOf(entry)))
-    }
-
-    @Test
-    fun mainShellSceneKeyIncludesDelegateSceneClass() {
-        val firstScene = FirstTestScene(key = "same")
-        val secondScene = SecondTestScene(key = "same")
-
-        assertNotEquals(
-            appShellMainShellSceneKey(firstScene),
-            appShellMainShellSceneKey(secondScene),
-        )
     }
 
     @Test
@@ -270,19 +261,3 @@ class AppShellCoordinatorTest {
 
 private fun testNavEntry(route: AppRoute): NavEntry<NavKey> =
     NavEntry(route, metadata = appShellNavEntryMetadata(route)) {}
-
-private class FirstTestScene(
-    override val key: Any,
-) : Scene<NavKey> {
-    override val entries: List<NavEntry<NavKey>> = listOf(testNavEntry(AppRoute.BooksRoute))
-    override val previousEntries: List<NavEntry<NavKey>> = emptyList()
-    override val content: @Composable () -> Unit = {}
-}
-
-private class SecondTestScene(
-    override val key: Any,
-) : Scene<NavKey> {
-    override val entries: List<NavEntry<NavKey>> = listOf(testNavEntry(AppRoute.BooksRoute))
-    override val previousEntries: List<NavEntry<NavKey>> = emptyList()
-    override val content: @Composable () -> Unit = {}
-}

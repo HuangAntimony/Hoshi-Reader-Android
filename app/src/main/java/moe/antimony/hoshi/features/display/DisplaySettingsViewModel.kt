@@ -46,6 +46,7 @@ internal class DisplaySettingsViewModel internal constructor(
     private val setAutoSwitchValue: suspend (Boolean, Boolean) -> Unit,
     private val selectPresetValue: suspend (DisplayPaletteSlot, DisplayPalettePreset) -> Unit,
     private val coroutineScope: CoroutineScope?,
+    observeRepository: Boolean = true,
 ) : ViewModel() {
     @Inject constructor(repository: AppDisplaySettingsRepository) : this(
         settings = repository.settings,
@@ -53,6 +54,7 @@ internal class DisplaySettingsViewModel internal constructor(
         setAutoSwitchValue = repository::setAutoSwitch,
         selectPresetValue = repository::selectPreset,
         coroutineScope = null,
+        observeRepository = false,
     )
 
     private val scope: CoroutineScope get() = coroutineScope ?: viewModelScope
@@ -61,7 +63,19 @@ internal class DisplaySettingsViewModel internal constructor(
     private var loadJob: Job? = null
 
     init {
-        retryLoad()
+        if (observeRepository) retryLoad()
+    }
+
+    // The settings route uses the same confirmed values as the app theme. Standalone
+    // surfaces without that host (including the reader sheet) subscribe on demand.
+    fun useHostSettings(state: SettingsLoadState<AppDisplaySettings>) {
+        loadJob?.cancel()
+        loadJob = null
+        _uiState.update { it.copy(loadState = state) }
+    }
+
+    fun observeIfNeeded() {
+        if (loadJob == null) retryLoad()
     }
 
     fun retryLoad() {

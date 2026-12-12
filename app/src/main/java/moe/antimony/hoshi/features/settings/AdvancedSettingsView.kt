@@ -1,7 +1,6 @@
 package moe.antimony.hoshi.features.settings
 
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
-import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -19,7 +17,6 @@ import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,51 +31,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import moe.antimony.hoshi.R
-import moe.antimony.hoshi.features.audio.AudioSettingsView
-import moe.antimony.hoshi.features.backup.BackupSettingsView
-import moe.antimony.hoshi.features.sasayaki.SasayakiSettingsView
-import moe.antimony.hoshi.features.wallpaper.BookCoverWallpaperSettingsView
 
 @Composable
-fun AdvancedSettingsView(
+internal fun AdvancedSettingsView(
     onClose: () -> Unit,
-    onOpenSync: () -> Unit,
-    onBooksRestored: () -> Unit = {},
-    onOpenTts: () -> Unit = {},
+    onOpen: (AdvancedDestination) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var destination by remember { mutableStateOf<AdvancedDestination?>(null) }
-    if (destination == AdvancedDestination.Audio) {
-        AudioSettingsView(
-            onClose = { destination = null },
-            modifier = modifier,
-        )
-        return
-    }
-    if (destination == AdvancedDestination.Sasayaki) {
-        SasayakiSettingsView(
-            onClose = { destination = null },
-            modifier = modifier,
-        )
-        return
-    }
-    if (destination == AdvancedDestination.Backup) {
-        BackupSettingsView(
-            onClose = { destination = null },
-            onBooksRestored = onBooksRestored,
-            modifier = modifier,
-        )
-        return
-    }
-    if (destination == AdvancedDestination.BookCoverWallpaper) {
-        BookCoverWallpaperSettingsView(
-            onClose = { destination = null },
-            modifier = modifier,
-        )
-        return
-    }
-
-    val colorScheme = MaterialTheme.colorScheme
     StaticSettingsDetailScaffold(
         title = stringResource(R.string.settings_advanced),
         onClose = onClose,
@@ -100,13 +59,7 @@ fun AdvancedSettingsView(
                                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                                 leadingContent = { Icon(row.icon.imageVector(), contentDescription = null) },
                                 headlineContent = { Text(stringResource(row.titleRes)) },
-                                modifier = Modifier.clickable {
-                                    when (row.destination) {
-                                        AdvancedDestination.Tts -> onOpenTts()
-                                        AdvancedDestination.Syncing -> onOpenSync()
-                                        else -> destination = row.destination
-                                    }
-                                },
+                                modifier = Modifier.clickable { onOpen(row.destination) },
                             )
                             if (index != section.rows.lastIndex) {
                                 GroupDivider()

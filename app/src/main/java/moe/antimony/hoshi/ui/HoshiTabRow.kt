@@ -14,14 +14,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+
+// Keep label layouts across settings entries, scoped to the shell's density and fonts.
+internal val LocalTabTextMeasurer = staticCompositionLocalOf<TextMeasurer?> { null }
 
 @Composable
 internal fun HoshiTabRow(
@@ -35,7 +40,7 @@ internal fun HoshiTabRow(
     unselectedColor: Color = TabRowDefaults.primaryContentColor,
 ) {
     if (labels.isEmpty()) return
-    val measurer = rememberTextMeasurer()
+    val measurer = LocalTabTextMeasurer.current ?: rememberTextMeasurer()
     val widestLabelPx = remember(labels, labelStyle, selectedWeight, measurer) {
         val widestWeight = maxOf(labelStyle.fontWeight ?: FontWeight.Normal, selectedWeight ?: FontWeight.Normal)
         val style = labelStyle.copy(fontWeight = widestWeight)

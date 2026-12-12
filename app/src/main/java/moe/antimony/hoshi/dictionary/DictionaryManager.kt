@@ -28,6 +28,19 @@ object DictionaryManager {
         return result
     }
 
+    fun updatableDictionaries(
+        dictionaries: Map<DictionaryType, List<DictionaryInfo>>,
+    ): List<DictionaryUpdateCandidate> =
+        DictionaryType.entries.flatMap { type ->
+            dictionaries[type].orEmpty()
+                .filter { dictionary ->
+                    dictionary.index.isUpdatable &&
+                        dictionary.index.indexUrl.isNotBlank() &&
+                        dictionary.index.downloadUrl.isNotBlank()
+                }
+                .map { dictionary -> DictionaryUpdateCandidate(dictionary, type) }
+        }
+
     fun moveDictionaries(
         dictionaries: List<DictionaryInfo>,
         fromIndex: Int,

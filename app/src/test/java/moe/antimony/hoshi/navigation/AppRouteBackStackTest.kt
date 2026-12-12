@@ -4,8 +4,23 @@ import androidx.navigation3.runtime.NavKey
 import moe.antimony.hoshi.features.tts.TtsSettingsTab
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import moe.antimony.hoshi.features.settings.AdvancedDestination
 
 class AppRouteBackStackTest {
+    @Test fun everyAdvancedPageRestoresAndPopsToTheMenu() {
+        val menu = AppRoute.SettingsDetailRoute(SettingsDetailSection.Advanced)
+        val routes = AdvancedDestination.entries.map { it.route() }
+        assertEquals(routes.size, routes.distinct().size)
+        for (route in routes) {
+            val saved = kotlinx.serialization.json.Json.encodeToString(AppRoute.serializer(), route)
+            val restored = kotlinx.serialization.json.Json.decodeFromString(AppRoute.serializer(), saved)
+            assertEquals(route, restored)
+            val stack = mutableListOf<NavKey>(AppRoute.SettingsRoute, menu, restored)
+            stack.popAppRoute()
+            assertEquals(listOf(AppRoute.SettingsRoute, menu), stack)
+        }
+    }
+
     @Test fun queueRestoresAndReturnsThroughSyncSettings() {
         val routes = listOf(
             AppRoute.SettingsRoute,
@@ -18,8 +33,8 @@ class AppRouteBackStackTest {
                 kotlinx.serialization.json.Json.encodeToString(AppRoute.serializer(), it))
         }
         assertEquals(routes, restored)
-        org.junit.Assert.assertFalse(appRouteUsesMainShell(AppRoute.SyncQueueRoute))
-        org.junit.Assert.assertFalse(appRouteUsesMainShell(AppRoute.SyncSettingsRoute))
+        org.junit.Assert.assertTrue(appRouteUsesMainShell(AppRoute.SyncQueueRoute))
+        org.junit.Assert.assertTrue(appRouteUsesMainShell(AppRoute.SyncSettingsRoute))
         restored.popAppRoute()
         assertEquals(AppRoute.SyncSettingsRoute, restored.last())
         restored.popAppRoute()

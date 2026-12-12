@@ -40,7 +40,7 @@ class ReaderSheetHardwareKeyTest {
         compose.setContent {
             CompositionLocalProvider(LocalReaderHardwareKeyHandler provides readerHandler) {
                 HoshiReaderTheme {
-                    ReaderBottomPanel(readerSheetStyle(), onDismiss = {}) {
+                    ReaderBottomPanel(onDismiss = {}) {
                         val window = (LocalView.current.parent as DialogWindowProvider).window
                         SideEffect { sheetWindow = window }
                         Box(

@@ -28,10 +28,12 @@ import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.settings.SettingsLoadState
 import moe.antimony.hoshi.features.settings.combineSettingsLoadStates
 import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
-import moe.antimony.hoshi.features.settings.rememberSettingsLoader
+import moe.antimony.hoshi.features.settings.SettingsLoader
+import moe.antimony.hoshi.features.update.UpdateSettings
 
 @Composable
-fun ReaderBehaviorScreen(
+internal fun ReaderBehaviorScreen(
+    updateSettingsLoader: SettingsLoader<UpdateSettings>,
     settings: SettingsLoadState<ReaderSettings>,
     onRetrySettings: () -> Unit,
     onSettingsChange: ((ReaderSettings) -> ReaderSettings) -> Unit,
@@ -39,11 +41,13 @@ fun ReaderBehaviorScreen(
     modifier: Modifier = Modifier,
 ) {
     val appContainer = LocalHoshiUiDependencies.current
-    val updateSettingsLoader = appContainer.updateSettingsRepository.settings.rememberSettingsLoader()
     val scope = rememberCoroutineScope()
     SettingsDetailScaffold(
         state = combineSettingsLoadStates(settings, updateSettingsLoader.state) { reader, update -> reader to update },
-        onRetry = { onRetrySettings(); updateSettingsLoader.retry() },
+        onRetry = {
+            if (settings is SettingsLoadState.Failed) onRetrySettings()
+            if (updateSettingsLoader.state is SettingsLoadState.Failed) updateSettingsLoader.retry()
+        },
         title = stringResource(R.string.settings_behavior),
         onClose = onClose,
         modifier = modifier,

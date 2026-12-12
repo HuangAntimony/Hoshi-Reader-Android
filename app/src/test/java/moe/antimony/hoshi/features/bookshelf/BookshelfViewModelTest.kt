@@ -2847,8 +2847,6 @@ class BookshelfViewModelTest {
             return updated
         }
 
-        override suspend fun rebuildLookupQuery() = Unit
-
         override suspend fun syncBook(
             entry: BookEntry,
             direction: SyncDirection?,

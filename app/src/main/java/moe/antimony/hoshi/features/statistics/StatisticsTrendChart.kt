@@ -63,12 +63,14 @@ internal fun StatisticsTrendChart(
     })
     val formatter = remember(datePattern, locale) { DateTimeFormatter.ofPattern(datePattern, locale) }
     val density = LocalDensity.current
+    val topText = textMeasurer.measure(topLabel, labelStyle, softWrap = false)
+    val averageText = textMeasurer.measure(averageLabel, averageStyle, softWrap = false)
     val rightMargin = with(density) {
         // Keep the same trailing breathing room as the iOS plot, including its axis labels.
-        maxOf(40.dp.toPx(), textMeasurer.measure(topLabel, labelStyle).size.width + 8.dp.toPx(),
-            textMeasurer.measure(averageLabel, averageStyle).size.width + 8.dp.toPx())
+        maxOf(40.dp.toPx(), topText.size.width + 8.dp.toPx(),
+            averageText.size.width + 8.dp.toPx())
     }
-    val labelHeight = textMeasurer.measure(averageLabel, averageStyle).size.height.toFloat()
+    val labelHeight = averageText.size.height.toFloat()
     val topMargin = with(density) { maxOf(8.dp.toPx(), labelHeight / 2f) }
     val plotHeight = with(density) { maxOf(96.dp.toPx(), labelHeight * 3 + 8.dp.toPx()) }
     val chartHeight = with(density) { (topMargin + plotHeight + maxOf(24.dp.toPx(), labelHeight + 4.dp.toPx())).toDp() }
@@ -87,9 +89,7 @@ internal fun StatisticsTrendChart(
                 val plotBottom = topMargin + plotHeight
                 fun x(date: LocalDate) = trendDateFraction(date, range) * plotWidth
                 fun y(seconds: Double) = plotBottom - (seconds / (maxHours * 3600)).coerceIn(0.0, 1.0).toFloat() * plotHeight
-                val topText = textMeasurer.measure(topLabel, labelStyle, softWrap = false)
                 val zeroText = textMeasurer.measure(zeroLabel, labelStyle, softWrap = false)
-                val averageText = textMeasurer.measure(averageLabel, averageStyle, softWrap = false)
                 val allDates = trendAxisDates(mode, range, locale)
                 val widestLabel = allDates.maxOf { textMeasurer.measure(formatter.format(it), labelStyle, softWrap = false).size.width }
                 val maxLabels = (plotWidth / (widestLabel + 12.dp.toPx())).toInt().coerceAtLeast(1)

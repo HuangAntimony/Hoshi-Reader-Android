@@ -21,8 +21,11 @@ import moe.antimony.hoshi.ui.HoshiAlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,7 +51,12 @@ internal fun StatisticsView(
     modifier: Modifier = Modifier,
     viewModel: StatisticsViewModel = hiltViewModel(),
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // The dashboard keeps its last values during refresh. A loading flag alone must
+    // not recompose the chart, heatmap and book rows twice when resuming the tab.
+    val state = viewModel.uiState.collectAsStateWithLifecycle()
+    val uiState by remember(state) {
+        derivedStateOf(structuralEqualityPolicy()) { state.value.copy(isLoading = false) }
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     val scrollState = rememberScrollState()
     val heatmapScrollState = rememberLazyListState()

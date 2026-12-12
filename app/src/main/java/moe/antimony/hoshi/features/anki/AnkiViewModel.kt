@@ -154,9 +154,7 @@ internal data class AnkiFetchRequest(
 internal class AnkiViewModel @Inject constructor(
     private val repository: AnkiRepository,
 ) : ViewModel() {
-    private val _uiState = MutableStateFlow(
-        AnkiUiState(isAnkiDroidAvailable = repository.isAnkiDroidAvailable()),
-    )
+    private val _uiState = MutableStateFlow(AnkiUiState())
     val uiState: StateFlow<AnkiUiState> = _uiState.asStateFlow()
     private var attemptedAnkiConnectPing = false
     private var ankiConnectIdentity: Pair<String, String>? = null
@@ -165,7 +163,29 @@ internal class AnkiViewModel @Inject constructor(
     private var configurationJob: Job? = null
     private var connectionJob: Job? = null
     private var exclusionsJob: Job? = null
+    private var popupRequested = false
     private var fetchRequestGeneration = 0L
+
+    // Only popup hosts need dictionary exclusions. Settings still observes the same profile
+    // and connection changes without scanning every term dictionary on entry.
+    val popupUiState: StateFlow<AnkiUiState> by lazy {
+        popupRequested = true
+        activeProfileId?.let(::observeExclusions)
+        uiState
+    }
+
+    private fun observeExclusions(profileId: String) {
+        exclusionsJob?.cancel()
+        exclusionsJob = viewModelScope.launch {
+            repository.excludedDictionaries.catch { error ->
+                if (error is CancellationException) throw error
+            }.collect { dictionaries ->
+                if (activeProfileId == profileId) {
+                    _uiState.update { it.copy(excludedDictionaries = dictionaries) }
+                }
+            }
+        }
+    }
 
     internal fun popupDuplicateChanges() = combine(
         repository.queuedNotes.map { notes -> notes.map { it.id } }.distinctUntilChanged(),
@@ -199,23 +219,11 @@ internal class AnkiViewModel @Inject constructor(
                     activeProfileId = profileId
                     attemptedAnkiConnectPing = false
                     ankiConnectIdentity = null
-                    _uiState.value = AnkiUiState(
-                        profileId = profileId,
-                        isAnkiDroidAvailable = repository.isAnkiDroidAvailable(),
-                    )
+                    _uiState.value = AnkiUiState(profileId = profileId)
                 } else {
                     _uiState.update { it.copy(settingsLoadState = SettingsLoadState.Loading) }
                 }
-                exclusionsJob?.cancel()
-                exclusionsJob = viewModelScope.launch {
-                    repository.excludedDictionaries.catch { error ->
-                        if (error is CancellationException) throw error
-                    }.collect { dictionaries ->
-                        if (activeProfileId == profileId) {
-                            _uiState.update { it.copy(excludedDictionaries = dictionaries) }
-                        }
-                    }
-                }
+                if (popupRequested) observeExclusions(profileId)
             }.collectLatest { profileId ->
                 repository.profileSettings.filter { it.profileId == profileId }.map { it.settings }
                     .settingsLoadStates().collectLatest settings@ { loadState ->

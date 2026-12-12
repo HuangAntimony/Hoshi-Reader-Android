@@ -344,7 +344,7 @@
     <string name="dictionary_expanded">Expanded</string>
     <string name="dictionary_custom_css_font" comment="Custom CSS font setting, intentionally matching reader font labels.">Font</string>
     <string name="dictionary_custom_css_selector">Selector</string>
-    <string name="dictionary_search_placeholder" comment="Dictionary search field placeholder, intentionally matching reader search tab label.">Search</string>
+    <string name="dictionary_search_placeholder">Search</string>
     <string name="dictionary_lookup_failed">Lookup failed.</string>
     <string name="dictionary_pull_clear">Pull down to clear</string>
     <string name="dictionary_release_clear">Release to clear</string>
@@ -385,7 +385,6 @@
     <string name="reader_contents_book_progress">Book · %1$s</string>
     <string name="reader_contents_chapter_progress">Chapter · %1$s</string>
     <string name="reader_go_to">Contents</string>
-    <string name="reader_search" comment="Reader Contents panel tab label, distinct from dictionary search placeholder.">Search</string>
     <string name="reader_search_in_book">Search in this book</string>
     <string name="reader_search_empty_prompt">Enter text to search this book</string>
     <string name="reader_searching">Searching...</string>

@@ -1216,11 +1216,11 @@ class ReaderWebViewStateHolderTest {
 
         assertEquals(ReaderGoToTab.Gallery, holder.selectedGoToTab)
 
-        holder.selectGoToTab(ReaderGoToTab.Search)
+        holder.selectGoToTab(ReaderGoToTab.Highlights)
         holder.dismissGoTo()
         holder.openGoToFromMenu()
 
-        assertEquals(ReaderGoToTab.Search, holder.selectedGoToTab)
+        assertEquals(ReaderGoToTab.Highlights, holder.selectedGoToTab)
     }
 
     @Test

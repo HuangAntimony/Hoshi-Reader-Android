@@ -21,6 +21,8 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.navigation.HoshiMainShell
+import moe.antimony.hoshi.navigation.LocalMainShellLayoutSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -63,17 +65,12 @@ class MainShellAdaptiveUiTest {
 
         val rootBounds = composeRule.onNodeWithTag(RootTag).getUnclippedBoundsInRoot()
         val contentBounds = composeRule.onNodeWithTag(ContentTag).getUnclippedBoundsInRoot()
-        val navigationBounds = composeRule.onNodeWithTag(CompactNavigationBarTag).getUnclippedBoundsInRoot()
-
-        assertEquals(navigationBounds.top.value, contentBounds.bottom.value, 0.5f)
-        assertTrue(
-            "navigationBounds=$navigationBounds rootBounds=$rootBounds contentBounds=$contentBounds",
-            navigationBounds.height >= MainShellLayoutSpec.forWidthDp(360).compactNavigationHeightDp,
-        )
-        assertTrue(
-            "navigationBounds=$navigationBounds rootBounds=$rootBounds contentBounds=$contentBounds",
-            navigationBounds.bottom <= rootBounds.bottom,
-        )
+        assertTrue(rootBounds.bottom - contentBounds.bottom >= 64.dp)
+        for (tab in MainTab.entries) {
+            val item = tabBounds(tab)
+            assertTrue(item.top >= contentBounds.bottom)
+            assertTrue(item.bottom <= rootBounds.bottom)
+        }
     }
 
     @Test
@@ -86,6 +83,11 @@ class MainShellAdaptiveUiTest {
 
         val rootBounds = composeRule.onNodeWithTag(RootTag).getUnclippedBoundsInRoot()
         assertTrue(contentBounds.left > rootBounds.left)
+        for (tab in MainTab.entries) {
+            val item = tabBounds(tab)
+            assertTrue(item.left >= rootBounds.left)
+            assertTrue(item.right <= contentBounds.left)
+        }
     }
 
     @Test
@@ -128,10 +130,10 @@ class MainShellAdaptiveUiTest {
                         selectedTab = MainTab.Books,
                         onSelectedTabChange = {},
                         modifier = Modifier.fillMaxSize(),
-                    ) { modifier, layoutSpec ->
-                        Box(modifier = modifier.testTag(ContentTag)) {
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag(ContentTag)) {
                             Text(
-                                text = layoutSpec.navigationLayout.name,
+                                text = LocalMainShellLayoutSpec.current.navigationLayout.name,
                                 modifier = Modifier.testTag(LayoutTag),
                             )
                         }
@@ -144,8 +146,10 @@ class MainShellAdaptiveUiTest {
     private val DpRect.width
         get() = right - left
 
-    private val DpRect.height: Float
-        get() = (bottom - top).value
+    private fun tabBounds(tab: MainTab): DpRect {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        return composeRule.onNodeWithText(context.getString(tab.labelRes)).getUnclippedBoundsInRoot()
+    }
 
     private companion object {
         const val RootTag = "main-shell-root"

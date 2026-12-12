@@ -185,7 +185,7 @@ private fun ProcessTextLookupOverlay(
         WindowInsets.statusBars.getTop(this).toDp().value
     }
     val ankiViewModel: AnkiViewModel = hiltViewModel()
-    val ankiUiState by ankiViewModel.uiState.collectAsStateWithLifecycle()
+    val ankiUiState by ankiViewModel.popupUiState.collectAsStateWithLifecycle()
     RefreshAnkiPopupDuplicates(iframeHostWebView, ankiViewModel, ankiUiState.popupSettings.useAnkiConnect)
     val assets = remember(context) { LookupPopupAssets.load(context) }
     val fontLibraryState by dependencies.readerFontManager.libraryState.collectAsStateWithLifecycle()

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
@@ -33,10 +34,17 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.FloatingToolbarDefaults.floatingToolbarVerticalNestedScroll
+import androidx.compose.material3.MediumFloatingActionButton
+import moe.antimony.hoshi.ui.hoshiFabMenuColors
+import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
+import moe.antimony.hoshi.ui.HoshiFabVisibility
+import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -54,23 +62,33 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.rememberDecoratedNavEntries
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import kotlinx.serialization.Serializable
+import moe.antimony.hoshi.navigation.SettingsNavDisplay
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.text.DateFormat
@@ -82,6 +100,7 @@ import moe.antimony.hoshi.dictionary.DictionaryInfo
 import moe.antimony.hoshi.dictionary.DictionaryType
 import moe.antimony.hoshi.dictionary.recommendedDictionariesForLanguage
 import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
+import moe.antimony.hoshi.features.settings.SettingsRow
 import moe.antimony.hoshi.features.settings.SettingsLoadState
 import moe.antimony.hoshi.features.reader.ReaderFontManager
 import moe.antimony.hoshi.importing.ImportFileType
@@ -108,12 +127,117 @@ fun DictionaryView(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
+    // The nested stack shares the parent entry's dictionary model and mutation lifecycle.
+    val model: DictionaryViewModel = hiltViewModel()
+    LaunchedEffect(model) { model.reload() }
+    DictionarySettingsNavigation(onClose) { destination, open, close ->
+        DictionaryPage(destination, model, open, close, modifier)
+    }
+}
+
+@Composable
+internal fun DictionarySettingsNavigation(
+    onClose: () -> Unit,
+    page: @Composable (DictionaryDestination, (DictionaryDestination) -> Unit, () -> Unit) -> Unit,
+) {
+    val stack = rememberNavBackStack(DictionaryDestination.Library)
+    val currentPage by rememberUpdatedState(page)
+    val currentClose by rememberUpdatedState(onClose)
+    fun pop() {
+        if (stack.size > 1) stack.removeAt(stack.lastIndex) else currentClose()
+    }
+    val entries = rememberDecoratedNavEntries(
+        backStack = stack,
+        entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator<NavKey>()),
+        entryProvider = { key ->
+            NavEntry(key) {
+                currentPage(key as DictionaryDestination, { next ->
+                    if (stack.lastOrNull() == key && next !in stack) stack.add(next)
+                }, ::pop)
+            }
+        },
+    )
+    SettingsNavDisplay(entries, ::pop)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DictionaryPage(
+    destination: DictionaryDestination,
+    dictionaryViewModel: DictionaryViewModel,
+    onOpen: (DictionaryDestination) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier,
+) {
     val appContainer = LocalHoshiUiDependencies.current
-    val dictionaryViewModel: DictionaryViewModel = hiltViewModel()
     val uiState by dictionaryViewModel.uiState.collectAsStateWithLifecycle()
     val profileState by appContainer.profileRepository.state.collectAsStateWithLifecycle()
-    var destination by remember { mutableStateOf<DictionaryDestination?>(null) }
+    val settings = uiState.settings
+    if (uiState.settingsPageState !is SettingsLoadState.Loaded) {
+        SettingsDetailScaffold(
+            state = uiState.settingsPageState,
+            title = stringResource(when (destination) {
+                DictionaryDestination.Settings -> R.string.settings_title
+                DictionaryDestination.CustomCss -> R.string.dictionary_custom_css
+                DictionaryDestination.Collapsed -> R.string.dictionary_collapse_dictionaries
+                DictionaryDestination.Library -> R.string.settings_dictionaries
+            }),
+            onClose = onClose,
+            modifier = modifier,
+            onRetry = dictionaryViewModel::retrySettings,
+        ) { _, _ -> }
+        return
+    }
+
+    when (destination) {
+        DictionaryDestination.Settings -> {
+            DictionarySettingsView(
+                settings = uiState.settings,
+                termDictionaries = uiState.dictionaries[DictionaryType.Term].orEmpty(),
+                frequencyDictionaries = uiState.dictionaries[DictionaryType.Frequency].orEmpty(),
+                onOpenCollapsed = { onOpen(DictionaryDestination.Collapsed) },
+                scanOtherLanguageTextLabelRes = scanOtherLanguageTextLabel(
+                    profileState.effectiveContentLanguageProfile,
+                ),
+                onSettingsChange = dictionaryViewModel::updateSettings,
+                onClose = onClose,
+                modifier = modifier,
+            )
+            return
+        }
+        DictionaryDestination.CustomCss -> {
+            DictionaryCustomCssView(
+                settings = uiState.settings,
+                termDictionaries = uiState.dictionaries[DictionaryType.Term].orEmpty(),
+                fontManager = appContainer.readerFontManager,
+                onSettingsChange = dictionaryViewModel::updateSettings,
+                onClose = onClose,
+                modifier = modifier,
+            )
+            return
+        }
+        DictionaryDestination.Collapsed -> {
+            CollapsedDictionariesView(
+                dictionaries = uiState.dictionaries[DictionaryType.Term].orEmpty(),
+                collapsedDictionaries = settings.collapsedDictionaries,
+                onToggleDictionary = { title ->
+                    dictionaryViewModel.updateSettings { current ->
+                        val collapsed = current.collapsedDictionaries.toMutableSet()
+                        if (!collapsed.add(title)) {
+                            collapsed.remove(title)
+                        }
+                        current.copy(collapsedDictionaries = collapsed)
+                    }
+                },
+                onClose = onClose,
+                modifier = modifier,
+            )
+            return
+        }
+        DictionaryDestination.Library -> Unit
+    }
+
+    val context = LocalContext.current
     var showUpdateConfirmation by remember { mutableStateOf(false) }
     var showDownloadConfirmation by remember { mutableStateOf(false) }
     var showStrokeOrderFontConfirmation by remember { mutableStateOf(false) }
@@ -144,7 +268,6 @@ fun DictionaryView(
 
     val selectedType = uiState.selectedType
     val currentDictionaries = uiState.currentDictionaries
-    val settings = uiState.settings
     val isBusy = uiState.isMutationInProgress ||
         uiState.isImporting ||
         uiState.isUpdating ||
@@ -157,54 +280,7 @@ fun DictionaryView(
         }
         ?: stringResource(R.string.dictionary_last_update_never)
     val listState = rememberLazyListState()
-    LaunchedEffect(dictionaryViewModel) {
-        dictionaryViewModel.reload()
-    }
-
-    if (uiState.settingsPageState !is SettingsLoadState.Loaded) {
-        SettingsDetailScaffold(
-            state = uiState.settingsPageState,
-            title = stringResource(when (destination) {
-                DictionaryDestination.Settings -> R.string.settings_title
-                DictionaryDestination.CustomCss -> R.string.dictionary_custom_css
-                null -> R.string.settings_dictionaries
-            }),
-            onClose = { if (destination == null) onClose() else destination = null },
-            modifier = modifier,
-            onRetry = dictionaryViewModel::retrySettings,
-        ) { _, _ -> }
-        return
-    }
-
-    when (destination) {
-        DictionaryDestination.Settings -> {
-            DictionarySettingsView(
-                settings = uiState.settings,
-                termDictionaries = uiState.dictionaries[DictionaryType.Term].orEmpty(),
-                frequencyDictionaries = uiState.dictionaries[DictionaryType.Frequency].orEmpty(),
-                scanOtherLanguageTextLabelRes = scanOtherLanguageTextLabel(
-                    profileState.effectiveContentLanguageProfile,
-                ),
-                onSettingsChange = dictionaryViewModel::updateSettings,
-                onClose = { destination = null },
-                modifier = modifier,
-            )
-            return
-        }
-        DictionaryDestination.CustomCss -> {
-            DictionaryCustomCssView(
-                settings = uiState.settings,
-                termDictionaries = uiState.dictionaries[DictionaryType.Term].orEmpty(),
-                fontManager = appContainer.readerFontManager,
-                onSettingsChange = dictionaryViewModel::updateSettings,
-                onClose = { destination = null },
-                modifier = modifier,
-            )
-            return
-        }
-        null -> Unit
-    }
-
+    var dragging by remember { mutableStateOf(false) }
     val colorScheme = MaterialTheme.colorScheme
 
     SettingsDetailScaffold(
@@ -219,32 +295,11 @@ fun DictionaryView(
         modifier = modifier.fillMaxSize(),
         containerColor = hoshiSurfaces.page,
         contentColor = colorScheme.onBackground,
-        actions = {
-            IconButton(
-                onClick = { destination = DictionaryDestination.CustomCss },
-                enabled = !isBusy,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.DataObject,
-                    contentDescription = stringResource(R.string.dictionary_custom_css),
-                )
-            }
-            IconButton(
-                onClick = { importer.launch(ImportFileType.DictionaryArchive.mimeTypes) },
-                enabled = !isBusy,
-            ) {
-                if (isBusy) {
-                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = stringResource(R.string.dictionary_import_action),
-                    )
-                }
-            }
-        },
     ) { innerPadding, _ ->
-        Box(
+        DictionaryImportLayout(
+            listState = listState,
+            showImport = !isBusy && !dragging && !uiState.showBlockingProgress,
+            onImport = { importer.launch(ImportFileType.DictionaryArchive.mimeTypes) },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
@@ -254,6 +309,7 @@ fun DictionaryView(
                 profileId = uiState.profileId,
                 type = selectedType,
                 listState = listState,
+                onDraggingChange = { dragging = it },
                 enabled = !isBusy,
                 onMove = dictionaryViewModel::moveDictionary,
                 onEnabledChange = dictionaryViewModel::setDictionaryEnabled,
@@ -282,14 +338,9 @@ fun DictionaryView(
                             tonalElevation = 0.dp,
                         ) {
                             Column {
-                                ListItem(
-                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                    headlineContent = {
-                                        Text(
-                                            text = stringResource(R.string.dictionary_download_recommended),
-                                            color = colorScheme.primary,
-                                        )
-                                    },
+                                SettingsRow(
+                                    label = stringResource(R.string.dictionary_download_recommended),
+                                    color = colorScheme.primary,
                                     modifier = Modifier.clickable(enabled = !isBusy) {
                                         showDownloadConfirmation = true
                                     },
@@ -311,17 +362,12 @@ fun DictionaryView(
                                 border = hoshiContainerBorder(),
                                 tonalElevation = 0.dp,
                             ) {
-                                ListItem(
-                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                    headlineContent = {
-                                        Text(
-                                            text = stringResource(R.string.dictionary_download_stroke_order_font),
-                                            color = if (uiState.canDownloadStrokeOrderFont) {
-                                                colorScheme.primary
-                                            } else {
-                                                colorScheme.onSurface.copy(alpha = 0.38f)
-                                            },
-                                        )
+                                SettingsRow(
+                                    label = stringResource(R.string.dictionary_download_stroke_order_font),
+                                    color = if (uiState.canDownloadStrokeOrderFont) {
+                                        colorScheme.primary
+                                    } else {
+                                        colorScheme.onSurface.copy(alpha = 0.38f)
                                     },
                                     modifier = Modifier.clickable(enabled = uiState.canDownloadStrokeOrderFont) {
                                         showStrokeOrderFontConfirmation = true
@@ -346,9 +392,8 @@ fun DictionaryView(
                                 tonalElevation = 0.dp,
                             ) {
                                 Column {
-                                    ListItem(
-                                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                        headlineContent = { Text(stringResource(R.string.dictionary_update_automatically)) },
+                                    SettingsRow(
+                                        label = stringResource(R.string.dictionary_update_automatically),
                                         trailingContent = {
                                             HoshiSwitch(
                                                 checked = settings.autoUpdateDictionaries,
@@ -366,9 +411,8 @@ fun DictionaryView(
                                             modifier = Modifier.padding(horizontal = 16.dp),
                                             color = colorScheme.outlineVariant,
                                         )
-                                        ListItem(
-                                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                            headlineContent = { Text(stringResource(R.string.dictionary_update_interval)) },
+                                        SettingsRow(
+                                            label = stringResource(R.string.dictionary_update_interval),
                                             trailingContent = {
                                                 Box {
                                                     TextButton(
@@ -398,12 +442,12 @@ fun DictionaryView(
                                         modifier = Modifier.padding(horizontal = 16.dp),
                                         color = colorScheme.outlineVariant,
                                     )
-                                    ListItem(
-                                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                        headlineContent = { Text(stringResource(R.string.dictionary_last_update)) },
+                                    SettingsRow(
+                                        label = stringResource(R.string.dictionary_last_update),
                                         trailingContent = {
                                             Text(
                                                 text = lastDictionaryUpdateText,
+                                                style = MaterialTheme.typography.labelSmall,
                                                 color = colorScheme.onSurfaceVariant,
                                             )
                                         },
@@ -412,14 +456,9 @@ fun DictionaryView(
                                         modifier = Modifier.padding(horizontal = 16.dp),
                                         color = colorScheme.outlineVariant,
                                     )
-                                    ListItem(
-                                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                        headlineContent = {
-                                            Text(
-                                                text = stringResource(R.string.action_update),
-                                                color = colorScheme.primary,
-                                            )
-                                        },
+                                    SettingsRow(
+                                        label = stringResource(R.string.action_update),
+                                        color = colorScheme.primary,
                                         modifier = Modifier.clickable(enabled = !isBusy) {
                                             showUpdateConfirmation = true
                                         },
@@ -436,9 +475,8 @@ fun DictionaryView(
                             tonalElevation = 0.dp,
                         ) {
                             Column {
-                                ListItem(
-                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                    headlineContent = { Text(stringResource(R.string.dictionary_default_tab)) },
+                                SettingsRow(
+                                    label = stringResource(R.string.dictionary_default_tab),
                                     trailingContent = {
                                         Switch(
                                             checked = uiState.settings.dictionaryTabDefault,
@@ -454,20 +492,13 @@ fun DictionaryView(
                                     modifier = Modifier.padding(horizontal = 16.dp),
                                     color = colorScheme.outlineVariant,
                                 )
-                                ListItem(
-                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                    headlineContent = { Text(stringResource(R.string.settings_title)) },
-                                    trailingContent = {
-                                        Icon(
-                                            imageVector = Icons.Rounded.ChevronRight,
-                                            contentDescription = null,
-                                            tint = colorScheme.onSurfaceVariant,
-                                        )
-                                    },
-                                    modifier = Modifier.clickable(enabled = !isBusy) {
-                                        destination = DictionaryDestination.Settings
-                                    },
-                                )
+                                DictionaryNavigationRow(R.string.dictionary_custom_css, Icons.Rounded.DataObject, enabled = !isBusy) {
+                                    onOpen(DictionaryDestination.CustomCss)
+                                }
+                                GroupDivider()
+                                DictionaryNavigationRow(R.string.settings_title, Icons.Rounded.Settings, enabled = !isBusy) {
+                                    onOpen(DictionaryDestination.Settings)
+                                }
                             }
                         }
                         Spacer(modifier = Modifier.height(18.dp))
@@ -487,9 +518,6 @@ fun DictionaryView(
             ) {
                 HoshiBlockingProgressOverlay(
                     message = uiState.currentImportMessage?.asString() ?: stringResource(R.string.loading),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .zIndex(2f),
                 )
             }
         }
@@ -605,7 +633,10 @@ fun DictionaryView(
     }
 }
 
-private enum class DictionaryDestination {
+@Serializable
+internal enum class DictionaryDestination : NavKey {
+    Library,
+    Collapsed,
     Settings,
     CustomCss,
 }
@@ -617,6 +648,75 @@ private val DictionaryType.displayNameRes: Int
         DictionaryType.Pitch -> R.string.dictionary_type_pitch
         DictionaryType.Kanji -> R.string.dictionary_type_kanji
     }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DictionaryImportLayout(
+    listState: LazyListState,
+    showImport: Boolean,
+    onImport: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    var expanded by remember(listState) { mutableStateOf(true) }
+    val visible = !listState.canScrollBackward || (listState.canScrollForward && expanded)
+    // Keep the edge state when leaving it, even after a jump or a very short scroll.
+    if (visible != expanded) SideEffect { expanded = visible }
+    Box(
+        modifier.floatingToolbarVerticalNestedScroll(
+            expanded = visible,
+            onExpand = { expanded = true },
+            onCollapse = { expanded = false },
+        ),
+    ) {
+        content()
+        if (showImport) {
+            DictionaryImportFab(visible, Modifier.align(Alignment.BottomEnd), onImport)
+        }
+    }
+}
+
+@Composable
+private fun DictionaryImportFab(visible: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    HoshiFabVisibility(
+        visible = visible,
+        eInkMode = LocalHoshiEInkMode.current,
+        alignment = Alignment.BottomEnd,
+        modifier = modifier.padding(16.dp),
+    ) {
+        val colors = hoshiFabMenuColors()
+        MediumFloatingActionButton(
+            onClick = { if (visible) onClick() },
+            modifier = Modifier.hoshiContainerOutline(FloatingActionButtonDefaults.mediumShape),
+            containerColor = colors.container,
+            contentColor = colors.content,
+        ) {
+            Icon(
+                Icons.Rounded.Add,
+                contentDescription = stringResource(R.string.dictionary_import_action),
+                modifier = Modifier.size(FloatingActionButtonDefaults.MediumIconSize),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DictionaryNavigationRow(
+    @androidx.annotation.StringRes label: Int,
+    icon: ImageVector,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick)
+            .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
+    }
+}
 
 @Composable
 private fun HoshiSwitch(
@@ -646,6 +746,7 @@ private fun GroupDivider() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DictionarySettingsView(
+    onOpenCollapsed: () -> Unit,
     settings: DictionarySettings,
     termDictionaries: List<DictionaryInfo>,
     frequencyDictionaries: List<DictionaryInfo>,
@@ -654,25 +755,6 @@ private fun DictionarySettingsView(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showCollapsedDictionaries by remember { mutableStateOf(false) }
-    if (showCollapsedDictionaries) {
-        CollapsedDictionariesView(
-            dictionaries = termDictionaries,
-            collapsedDictionaries = settings.collapsedDictionaries,
-            onToggleDictionary = { title ->
-                onSettingsChange { current ->
-                    val collapsed = current.collapsedDictionaries.toMutableSet()
-                    if (!collapsed.add(title)) {
-                        collapsed.remove(title)
-                    }
-                    current.copy(collapsedDictionaries = collapsed)
-                }
-            },
-            onClose = { showCollapsedDictionaries = false },
-            modifier = modifier,
-        )
-        return
-    }
     val colorScheme = MaterialTheme.colorScheme
     SettingsDetailScaffold(
         state = SettingsLoadState.Loaded(settings),
@@ -825,7 +907,7 @@ private fun DictionarySettingsView(
                     if (settings.collapseMode == DictionaryCollapseMode.Custom) {
                         GroupDivider()
                         ListItem(
-                            modifier = Modifier.clickable { showCollapsedDictionaries = true },
+                            modifier = Modifier.clickable(onClick = onOpenCollapsed),
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                             headlineContent = { Text(stringResource(R.string.action_configure)) },
                             trailingContent = {

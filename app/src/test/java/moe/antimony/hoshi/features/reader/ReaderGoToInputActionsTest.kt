@@ -8,9 +8,9 @@ import org.junit.Test
 
 class ReaderGoToInputActionsTest {
     @Test
-    fun goToTabsPutSearchLast() {
+    fun contentsTabsOnlyIncludeChaptersHighlightsAndGallery() {
         assertEquals(
-            listOf(ReaderGoToTab.Chapters, ReaderGoToTab.Highlights, ReaderGoToTab.Gallery, ReaderGoToTab.Search),
+            listOf(ReaderGoToTab.Chapters, ReaderGoToTab.Highlights, ReaderGoToTab.Gallery),
             ReaderGoToTab.entries.toList(),
         )
     }
@@ -45,10 +45,10 @@ class ReaderGoToInputActionsTest {
     }
 
     @Test
-    fun searchTabActivationFocusesInputAndShowsKeyboard() {
+    fun searchActivationFocusesInputAndShowsKeyboard() {
         val events = mutableListOf<String>()
 
-        readerSearchTabActivationAction(
+        readerSearchActivationAction(
             requestFocus = { events += "requestFocus" },
             showKeyboard = { events += "showKeyboard" },
         )

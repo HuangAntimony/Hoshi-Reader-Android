@@ -1,6 +1,7 @@
 package moe.antimony.hoshi.features.reader
 
 import android.graphics.Bitmap
+import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Slider
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -24,13 +26,16 @@ import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import moe.antimony.hoshi.ui.HoshiBlockingProgressOverlay
 import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -44,6 +49,45 @@ import kotlin.math.roundToInt
 class ReaderSheetGestureTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun progressStaysVisibleAboveHalfOpenPanel() = checkProgress(ink = false)
+
+    @Test fun inkProgressStaysVisibleAboveHalfOpenPanel() = checkProgress(ink = true)
+
+    @Test fun progressStaysVisibleAboveExpandedPanel() = checkProgress(ink = false, expanded = true)
+
+    private fun checkProgress(ink: Boolean, expanded: Boolean = false) {
+        val busy = mutableStateOf(false)
+        var dismissals = 0
+        var bodyTop = 0
+        compose.setContent {
+            HoshiReaderTheme(darkTheme = false, eInkMode = ink, dynamicColor = false) {
+                ReaderBottomPanel(onDismiss = { dismissals++ }, allowHalfHeight = !expanded) {
+                    Box(Modifier.fillMaxSize().testTag("panel").onGloballyPositioned {
+                        bodyTop = it.positionOnScreen().y.roundToInt()
+                    }) {
+                        if (busy.value) HoshiBlockingProgressOverlay("Importing")
+                    }
+                }
+            }
+        }
+        val panel = compose.onNodeWithTag("panel")
+        panel.assertIsDisplayed()
+        val initialTop = compose.runOnIdle { bodyTop }
+        compose.runOnIdle { busy.value = true }
+        val message = compose.onNodeWithText("Importing")
+        message.assertIsDisplayed()
+        // Send Back to the focused progress dialog, even with the sheet and activity underneath.
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        message.assertIsDisplayed()
+        compose.runOnIdle { busy.value = false }
+        message.assertDoesNotExist()
+        panel.assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(0, dismissals)
+            assertEquals(initialTop, bodyTop)
+        }
+    }
+
     @Test fun eInkOutlineFollowsTheSheetEdgeAcrossTheTopInset() {
         val backdrop = Color(0xFF336699)
         var sampleX = 0
@@ -52,7 +96,7 @@ class ReaderSheetGestureTest {
         compose.setContent {
             Box(Modifier.fillMaxSize().background(backdrop))
             HoshiReaderTheme(darkTheme = false, eInkMode = true) {
-                ReaderBottomPanel(readerSheetStyle(), onDismiss = {}) {
+                ReaderBottomPanel(onDismiss = {}) {
                     val insets = WindowInsets.safeDrawing
                     val density = LocalDensity.current
                     Box(
@@ -118,7 +162,7 @@ class ReaderSheetGestureTest {
         val value = mutableFloatStateOf(.3f)
         compose.setContent {
             HoshiReaderTheme {
-                ReaderBottomPanel(readerSheetStyle(), onDismiss = {}, allowHalfHeight = false) {
+                ReaderBottomPanel(onDismiss = {}, allowHalfHeight = false) {
                     Slider(value.floatValue, { value.floatValue = it }, Modifier.fillMaxWidth().testTag("seek"))
                     HorizontalPager(rememberPagerState { 2 }, Modifier.fillMaxSize()) { page ->
                         Box(Modifier.fillMaxSize().testTag("page-$page"))
@@ -141,7 +185,7 @@ class ReaderSheetGestureTest {
         var largestTop = 0f
         compose.setContent {
             HoshiReaderTheme {
-                ReaderBottomPanel(readerSheetStyle(), onDismiss = {}) {
+                ReaderBottomPanel(onDismiss = {}) {
                     Box(
                         Modifier.fillMaxSize().testTag("body").onGloballyPositioned {
                             top = it.positionInWindow().y

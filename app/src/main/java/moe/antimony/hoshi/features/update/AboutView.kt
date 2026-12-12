@@ -39,7 +39,7 @@ import moe.antimony.hoshi.LocalHoshiUiDependencies
 import moe.antimony.hoshi.R
 import androidx.compose.foundation.text.selection.SelectionContainer
 import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
-import moe.antimony.hoshi.features.settings.rememberSettingsLoader
+import moe.antimony.hoshi.features.settings.SettingsLoader
 import moe.antimony.hoshi.features.storage.StorageCleanupCategoryId
 import moe.antimony.hoshi.features.storage.StorageCleanupReport
 import java.io.File
@@ -48,7 +48,8 @@ import java.util.Locale
 private const val GitHubRepositoryUrl = "https://github.com/HuangAntimony/Hoshi-Reader-Android"
 
 @Composable
-fun AboutScreen(
+internal fun AboutScreen(
+    recordLoader: SettingsLoader<UpdateDownloadRecord?>,
     onOpenDependencies: () -> Unit,
     onOpenAcknowledgements: () -> Unit,
     onClose: () -> Unit,
@@ -64,7 +65,6 @@ fun AboutScreen(
     val resources = LocalResources.current
     val appContainer = LocalHoshiUiDependencies.current
     val scope = rememberCoroutineScope()
-    val recordLoader = appContainer.updateDownloadStore.record.rememberSettingsLoader()
     var checkState by remember { mutableStateOf<AboutUpdateCheckState>(AboutUpdateCheckState.Idle) }
     var cleanupState by remember { mutableStateOf<StorageCleanupUiState>(StorageCleanupUiState.Idle) }
     var pendingCleanupConfirmation by remember { mutableStateOf<StorageCleanupReport?>(null) }

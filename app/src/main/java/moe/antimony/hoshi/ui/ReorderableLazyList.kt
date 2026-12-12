@@ -165,6 +165,7 @@ internal fun ReorderableLazyColumn(
     listState: LazyListState = rememberLazyListState(),
     contentPadding: PaddingValues = PaddingValues(0.dp),
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    onDraggingChange: ((Boolean) -> Unit)? = null,
     content: LazyListScope.(ReorderableLazyListScope) -> Unit,
 ) {
     val padding by rememberUpdatedState(contentPadding.horizontalPixels())
@@ -189,7 +190,7 @@ internal fun ReorderableLazyColumn(
             keepPosition = { listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) },
         )
     }
-    ReorderableContainer(groups, modifier, layout) { input, rows ->
+    ReorderableContainer(groups, modifier, layout, onDraggingChange) { input, rows ->
         LazyColumn(
             state = listState,
             contentPadding = contentPadding,

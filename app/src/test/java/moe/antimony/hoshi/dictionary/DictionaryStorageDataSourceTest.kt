@@ -9,6 +9,27 @@ import java.nio.file.Files
 
 class DictionaryStorageDataSourceTest {
     @Test
+    fun unchangedIndexesReuseParsingButSameSizeReplacementAndRemovalAreVisible() {
+        withTempDir { root ->
+            val storage = DictionaryStorageDataSource(root)
+            val type = DictionaryType.Term
+            val directory = storage.typeDirectory(type)
+            writeDictionary(directory, "dict", "First")
+            val index = directory.resolve("dict/index.json")
+            val originalTime = index.lastModified()
+            val first = storage.loadDictionaries(type).single().index
+            assertTrue(first === storage.loadDictionaries().getValue(type).single().index)
+            index.writeText(index.readText().replace("First", "Other"))
+            index.setLastModified(originalTime)
+            assertEquals("Other", storage.loadDictionaries(type).single().index.title)
+            index.writeText("invalid")
+            assertTrue(storage.loadDictionaries(type).isEmpty())
+            index.delete()
+            assertTrue(storage.loadDictionaries(type).isEmpty())
+        }
+    }
+
+    @Test
     fun loadDictionariesMergesStoredDirectoriesWithIosConfigOrder() {
         withTempDir { root ->
             val storage = DictionaryStorageDataSource(root)

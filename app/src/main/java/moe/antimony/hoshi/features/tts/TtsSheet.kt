@@ -39,7 +39,6 @@ import moe.antimony.hoshi.features.reader.ReaderSheetErrorMessage
 import moe.antimony.hoshi.features.reader.ReaderSheetCard
 import moe.antimony.hoshi.features.reader.ReaderSheetSwitchRow
 import moe.antimony.hoshi.features.reader.ReaderSheetTabPager
-import moe.antimony.hoshi.features.reader.readerSheetStyle
 import moe.antimony.hoshi.features.sasayaki.SasayakiColorRow
 import moe.antimony.hoshi.features.sasayaki.SharedReaderPlaybackSettings
 import moe.antimony.hoshi.features.settings.SettingsContent
@@ -62,7 +61,7 @@ fun TtsSheet(
     onStart: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ReaderBottomPanel(sheetStyle = readerSheetStyle(), onDismiss = onDismiss) {
+    ReaderBottomPanel(onDismiss = onDismiss) {
         TtsPanel(viewModel, bookId, onStart, Modifier.fillMaxWidth().weight(1f))
     }
 }

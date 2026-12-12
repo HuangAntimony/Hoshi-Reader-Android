@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,7 +26,6 @@ import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
@@ -38,6 +38,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import moe.antimony.hoshi.features.settings.SettingsLoader
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,7 +70,6 @@ import moe.antimony.hoshi.features.reader.readerColorBlue
 import moe.antimony.hoshi.features.reader.readerColorFromHexInput
 import moe.antimony.hoshi.features.reader.readerColorGreen
 import moe.antimony.hoshi.features.reader.readerColorRed
-import moe.antimony.hoshi.features.reader.readerSheetStyle
 import moe.antimony.hoshi.features.reader.toReaderColorHexInput
 import moe.antimony.hoshi.features.reader.withReaderColorBlue
 import moe.antimony.hoshi.features.reader.withReaderColorGreen
@@ -90,15 +92,21 @@ internal fun DisplaySettingsScreen(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: DisplaySettingsViewModel = hiltViewModel(),
+    host: SettingsLoader<AppDisplaySettings>? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    if (host != null) {
+        SideEffect { viewModel.useHostSettings(host.state) }
+    } else {
+        LaunchedEffect(viewModel) { viewModel.observeIfNeeded() }
+    }
     ReaderSheetTheme {
         SettingsDetailScaffold(
-            state = state.loadState,
+            state = host?.state ?: state.loadState,
             title = stringResource(R.string.settings_display),
             onClose = onClose,
             modifier = modifier,
-            onRetry = viewModel::retryLoad,
+            onRetry = host?.retry ?: viewModel::retryLoad,
         ) { padding, settings ->
             DisplaySettingsContent(
                 viewModel = viewModel,
@@ -121,11 +129,9 @@ internal fun DisplaySettingsSheet(
     onDismiss: () -> Unit,
     viewModel: DisplaySettingsViewModel = hiltViewModel(),
 ) {
+    LaunchedEffect(viewModel) { viewModel.observeIfNeeded() }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    ReaderBottomPanel(
-        sheetStyle = readerSheetStyle(),
-        onDismiss = onDismiss,
-    ) {
+    ReaderBottomPanel(onDismiss = onDismiss) {
         SettingsContent(
             state = state.loadState,
             modifier = Modifier.fillMaxWidth().weight(1f),
@@ -210,7 +216,6 @@ private fun DisplaySettingsContent(
                 AccentSection(
                     settings = settings,
                     interactionEnabled = !state.isSaving,
-                    resolvedDark = resolveDisplaySettings(settings, systemDark).isDark,
                     onSystem = viewModel::selectSystemAccent,
                     onPreset = viewModel::selectAccentPreset,
                     onCustom = viewModel::openAccentEditor,
@@ -334,7 +339,6 @@ private fun PaletteSlotSection(
 private fun AccentSection(
     settings: AppDisplaySettings,
     interactionEnabled: Boolean,
-    resolvedDark: Boolean,
     onSystem: () -> Unit,
     onPreset: (Long) -> Unit,
     onCustom: () -> Unit,
@@ -366,7 +370,8 @@ private fun AccentSection(
                 leadingIcon = { Icon(Icons.Rounded.Palette, null, Modifier.size(16.dp)) },
             )
         }
-        AccentControlPreview(seed = settings.accentSeed.takeIf { settings.accentSource == DisplayAccentSource.Custom }, dark = resolvedDark)
+        // The host already applies the confirmed accent. Only the editor previews a draft.
+        AccentControlPreviewContent()
     }
 }
 
@@ -380,37 +385,31 @@ private fun AccentChoice(
 ) {
     val colors = MaterialTheme.colorScheme
     val foreground = if (selected) colors.onSecondaryContainer else colors.onSurface
-    FilterChip(
+    // Fixed icon slots keep the confirmed selection in place during a pending save.
+    Surface(
         selected = selected,
         enabled = enabled,
         onClick = onClick,
-        label = { Text(label) },
-        leadingIcon = leadingIcon,
-        border = null,
-        colors = FilterChipDefaults.filterChipColors(
-            containerColor = hoshiSurfaces.group,
-            selectedContainerColor = colors.secondaryContainer,
-            labelColor = foreground,
-            selectedLabelColor = foreground,
-            iconColor = foreground,
-            selectedLeadingIconColor = foreground,
-            // A pending save locks input while the confirmed choice stays visible.
-            disabledContainerColor = hoshiSurfaces.group,
-            disabledSelectedContainerColor = colors.secondaryContainer,
-            disabledLabelColor = foreground,
-            disabledLeadingIconColor = foreground,
-        ),
-    )
+        shape = FilterChipDefaults.shape,
+        color = if (selected) colors.secondaryContainer else hoshiSurfaces.group,
+        contentColor = foreground,
+    ) {
+        Row(
+            modifier = Modifier.heightIn(min = FilterChipDefaults.Height)
+                .padding(start = if (leadingIcon == null) 16.dp else 8.dp, end = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            leadingIcon?.invoke()
+            Text(label, style = MaterialTheme.typography.labelLarge)
+        }
+    }
 }
 
 @Composable
-private fun AccentControlPreview(seed: Long?, dark: Boolean) {
-    if (seed == null) {
-        AccentControlPreviewContent()
-    } else {
-        val scheme = remember(seed, dark) { hoshiColorScheme(dark, eInkMode = false, accentSeed = seed) }
-        MaterialTheme(colorScheme = scheme) { AccentControlPreviewContent() }
-    }
+private fun AccentControlPreview(seed: Long, dark: Boolean) {
+    val scheme = remember(seed, dark) { hoshiColorScheme(dark, eInkMode = false, accentSeed = seed) }
+    MaterialTheme(colorScheme = scheme) { AccentControlPreviewContent() }
 }
 
 @Composable

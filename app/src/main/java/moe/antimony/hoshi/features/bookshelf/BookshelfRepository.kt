@@ -14,7 +14,6 @@ import kotlinx.coroutines.withContext
 import moe.antimony.hoshi.di.CacheDir
 import moe.antimony.hoshi.di.DefaultDispatcher
 import moe.antimony.hoshi.di.IoDispatcher
-import moe.antimony.hoshi.dictionary.DictionaryRepository
 import moe.antimony.hoshi.epub.SeriesLibrary
 import moe.antimony.hoshi.epub.BookInfoCountCache
 import moe.antimony.hoshi.epub.BookEntry
@@ -103,7 +102,6 @@ internal interface BookshelfRepository {
     suspend fun renameBook(entry: BookEntry, title: String?)
     suspend fun setBookProfile(entry: BookEntry, profileId: String?)
     suspend fun updateViewSettings(transform: (BookshelfSettings) -> BookshelfSettings): BookshelfSettings
-    suspend fun rebuildLookupQuery()
     suspend fun syncBook(
         entry: BookEntry,
         direction: SyncDirection?,
@@ -117,7 +115,6 @@ internal interface BookshelfRepository {
 internal class AndroidBookshelfRepository @Inject constructor(
     private val contentResolver: ContentResolver,
     private val bookRepository: BookRepository,
-    private val dictionaryRepository: DictionaryRepository,
     private val settingsRepository: BookshelfSettingsRepository,
     private val syncSettingsRepository: SyncSettingsRepository,
     private val syncManager: TtuSyncManager,
@@ -368,10 +365,6 @@ internal class AndroidBookshelfRepository @Inject constructor(
 
     override suspend fun updateViewSettings(transform: (BookshelfSettings) -> BookshelfSettings) =
         settingsRepository.update(transform)
-
-    override suspend fun rebuildLookupQuery() {
-        dictionaryRepository.rebuildLookupQuery()
-    }
 
     override suspend fun syncBook(
         entry: BookEntry,

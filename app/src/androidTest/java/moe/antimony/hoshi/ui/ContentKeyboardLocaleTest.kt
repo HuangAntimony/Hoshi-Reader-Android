@@ -7,12 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.PlatformTextInputInterceptor
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -102,9 +97,7 @@ class ContentKeyboardLocaleTest {
                 onDismiss = {},
             )
         }
-        compose.onNode(
-            hasText(text(R.string.reader_search)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab),
-        ).performClick().assertIsSelected()
+        compose.onNodeWithText(text(R.string.reader_search_in_book)).performClick()
         assertEditor("ko-KR", EditorInfo.IME_ACTION_SEARCH)
     }
 

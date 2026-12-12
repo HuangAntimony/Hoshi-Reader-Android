@@ -22,7 +22,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleFloatingActionButton
 import androidx.compose.material3.ToggleFloatingActionButtonDefaults
+import androidx.compose.material3.animateFloatingActionButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -63,6 +69,33 @@ internal object HoshiInkMotion : MotionScheme {
 }
 
 private val closedFabShape = RoundedCornerShape(ToggleFloatingActionButtonDefaults.containerCornerRadius()(0f))
+
+@Composable
+internal fun HoshiFabVisibility(
+    visible: Boolean,
+    eInkMode: Boolean,
+    alignment: Alignment,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    if (eInkMode) {
+        if (visible) Box(modifier) { content() }
+    } else {
+        val motion = MotionScheme.expressive()
+        var hasSize by remember { mutableStateOf(false) }
+        Box(
+            modifier.onSizeChanged { hasSize = it.width > 0 }.animateFloatingActionButton(
+                visible = visible,
+                alignment = alignment,
+                scaleAnimationSpec = motion.fastSpatialSpec(),
+                alphaAnimationSpec = motion.fastEffectsSpec(),
+            ),
+        ) {
+            // Material measures the FAB at zero when its exit finishes.
+            if (visible || hasSize) content()
+        }
+    }
+}
 
 @Composable
 internal fun HoshiFabAction(

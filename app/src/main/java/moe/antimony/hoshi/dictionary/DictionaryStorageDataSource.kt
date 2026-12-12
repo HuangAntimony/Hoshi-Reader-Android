@@ -1,6 +1,7 @@
 package moe.antimony.hoshi.dictionary
 
 import java.io.File
+import java.util.Collections
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import javax.inject.Inject
@@ -20,6 +21,15 @@ internal class DictionaryStorageDataSource(
         profileRepository = profileRepository,
     )
 
+    // Key by the actual index contents, so a restore or replacement with the same path,
+    // length and timestamp is still detected. Never cache profile choices or directory lists.
+    private val parsedIndexes = Collections.synchronizedMap(
+        object : LinkedHashMap<String, DictionaryIndex>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, DictionaryIndex>) =
+                size > 128
+        },
+    )
+
     private val dictionariesDir = File(filesDir, "Dictionaries")
     private val configFile: File
         get() = configFile()
@@ -37,16 +47,12 @@ internal class DictionaryStorageDataSource(
         unconfiguredDictionariesEnabled = true,
     )
 
-    fun updatableDictionaries(): List<DictionaryUpdateCandidate> =
-        DictionaryType.entries.flatMap { type ->
-            loadDictionaries(type)
-                .filter { dictionary ->
-                    dictionary.index.isUpdatable &&
-                        dictionary.index.indexUrl.isNotBlank() &&
-                        dictionary.index.downloadUrl.isNotBlank()
-                }
-                .map { dictionary -> DictionaryUpdateCandidate(dictionary, type) }
+    fun loadDictionaries(): Map<DictionaryType, List<DictionaryInfo>> {
+        val config = loadConfig()
+        return DictionaryType.entries.associateWith { type ->
+            DictionaryManager.collectDictionaries(storedDictionaries(type), config.entriesForType(type))
         }
+    }
 
     fun configWithDictionaryEnabled(
         type: DictionaryType,
@@ -210,7 +216,10 @@ internal class DictionaryStorageDataSource(
             ?.filter { it.isDirectory }
             ?.mapNotNull { dictionaryDir ->
                 val index = runCatching {
-                    json.decodeFromString<DictionaryIndex>(File(dictionaryDir, "index.json").readText())
+                    val source = File(dictionaryDir, "index.json").readText()
+                    parsedIndexes[source] ?: json.decodeFromString<DictionaryIndex>(source).also {
+                        if (source.length <= 16 * 1024) parsedIndexes[source] = it
+                    }
                 }.getOrNull() ?: return@mapNotNull null
                 DictionaryInfo(index = index, path = dictionaryDir)
             }

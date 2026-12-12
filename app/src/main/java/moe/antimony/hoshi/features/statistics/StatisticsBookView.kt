@@ -1,6 +1,5 @@
 package moe.antimony.hoshi.features.statistics
 
-import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 import moe.antimony.hoshi.ui.theme.hoshiGroupOutline
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
@@ -32,14 +31,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -70,6 +67,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.ErrorDetailsText
+import moe.antimony.hoshi.ui.HoshiModalBottomSheet
 import moe.antimony.hoshi.epub.ReadingSession
 import java.time.Instant
 import java.time.ZoneId
@@ -183,12 +181,9 @@ internal fun StatisticsBookView(
         },
     )
     state.draft?.let { draft ->
-        ModalBottomSheet(
-            modifier = Modifier.hoshiContainerOutline(androidx.compose.material3.BottomSheetDefaults.ExpandedShape),
-            containerColor = hoshiSurfaces.overlay,
-            tonalElevation = 0.dp,
+        HoshiModalBottomSheet(
             onDismissRequest = viewModel::cancelEdit,
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { !state.isSaving }),
+            dismissEnabled = !state.isSaving,
         ) {
             Column(Modifier.padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(statisticsEditorDate(draft.startedAt), style = MaterialTheme.typography.titleLarge)

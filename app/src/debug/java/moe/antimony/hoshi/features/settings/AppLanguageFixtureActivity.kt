@@ -11,7 +11,7 @@ class AppLanguageFixtureActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme {
-                AdvancedSettingsView(onClose = ::finish, onOpenSync = {})
+                AdvancedSettingsView(onClose = ::finish, onOpen = {})
             }
         }
     }

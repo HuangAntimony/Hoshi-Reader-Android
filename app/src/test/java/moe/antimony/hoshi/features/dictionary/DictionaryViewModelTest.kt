@@ -16,6 +16,7 @@ import moe.antimony.hoshi.features.settings.SettingsLoadState
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.dictionary.DictionaryIndex
 import moe.antimony.hoshi.dictionary.DictionaryInfo
+import moe.antimony.hoshi.dictionary.DictionaryManager
 import moe.antimony.hoshi.dictionary.DictionaryCategory
 import moe.antimony.hoshi.dictionary.DictionaryRename
 import moe.antimony.hoshi.dictionary.RecommendedDictionary
@@ -213,7 +214,7 @@ class DictionaryViewModelTest {
     }
 
     @Test
-    fun reloadPublishesDictionariesSettingsAndRebuildsLookupQuery() {
+    fun reopeningSettingsReadsDictionariesWithoutRebuildingLookup() {
         val term = dictionary("term", "JMdict")
         val repository = FakeDictionaryRepository(
             dictionaries = mapOf(DictionaryType.Term to listOf(term)),
@@ -232,7 +233,9 @@ class DictionaryViewModelTest {
         assertEquals(7, viewModel.uiState.value.settings.maxResults)
         assertFalse(viewModel.uiState.value.isImporting)
         assertNull(viewModel.uiState.value.errorMessage.testString())
-        assertEquals(1, repository.rebuildCount)
+        viewModel.reload()
+        assertEquals(2, repository.loadDictionariesCount)
+        assertEquals(0, repository.rebuildCount)
     }
 
     @Test
@@ -565,8 +568,10 @@ class DictionaryViewModelTest {
             isUpdatable = true,
         )
         val repository = FakeDictionaryRepository(
-            dictionaries = mapOf(DictionaryType.Term to listOf(updatable)),
-            updatableDictionaries = listOf(DictionaryUpdateCandidate(updatable, DictionaryType.Term)),
+            dictionaries = mapOf(
+                DictionaryType.Term to listOf(updatable, dictionary("local", "Local")),
+                DictionaryType.Kanji to listOf(updatable.copy(index = updatable.index.copy(downloadUrl = ""))),
+            ),
         )
         val viewModel = DictionaryViewModel(
             repository = repository,
@@ -576,6 +581,7 @@ class DictionaryViewModelTest {
 
         viewModel.reload()
 
+        assertEquals(1, repository.loadDictionariesCount)
         assertEquals(listOf(DictionaryUpdateCandidate(updatable, DictionaryType.Term)), viewModel.uiState.value.updatableDictionaries)
     }
 
@@ -608,7 +614,6 @@ class DictionaryViewModelTest {
         val updated = dictionary("new", "New")
         val repository = FakeDictionaryRepository(
             dictionaries = mapOf(DictionaryType.Term to listOf(existing)),
-            updatableDictionaries = listOf(DictionaryUpdateCandidate(existing, DictionaryType.Term)),
         )
         val viewModel = DictionaryViewModel(
             repository = repository,
@@ -621,7 +626,6 @@ class DictionaryViewModelTest {
             importOperation = { error("bad archive") },
         )
         repository.dictionaries = mapOf(DictionaryType.Term to listOf(updated))
-        repository.updatableDictionaries = emptyList()
 
         repository.publishMutationState(DictionaryMutationState(completedChangeVersion = 1L))
 
@@ -659,13 +663,11 @@ class DictionaryViewModelTest {
         val repository = FakeDictionaryRepository(
             dictionaries = mapOf(DictionaryType.Term to listOf(old)),
             settings = DictionarySettings(collapsedDictionaries = setOf(old.index.title, "Other")),
-            updatableDictionaries = listOf(DictionaryUpdateCandidate(old, DictionaryType.Term)),
         )
         repository.onUpdate = { onProgress ->
             onProgress(DictionaryUpdateProgress(DictionaryUpdateStage.Checking, old.index.title))
             onProgress(DictionaryUpdateProgress(DictionaryUpdateStage.Downloading, updated.index.title))
             repository.dictionaries = mapOf(DictionaryType.Term to listOf(updated))
-            repository.updatableDictionaries = emptyList()
             repository.publishCompletedChange()
             DictionaryUpdateSummary(
                 checkedCount = 1,
@@ -708,12 +710,10 @@ class DictionaryViewModelTest {
         val updated = dictionary("new-jmdict", "JMdict [2099-01-01]")
         val repository = FakeDictionaryRepository(
             dictionaries = mapOf(DictionaryType.Term to listOf(old)),
-            updatableDictionaries = listOf(DictionaryUpdateCandidate(old, DictionaryType.Term)),
         )
         repository.onUpdate = { onProgress ->
             onProgress(DictionaryUpdateProgress(DictionaryUpdateStage.Checking, old.index.title))
             repository.dictionaries = mapOf(DictionaryType.Term to listOf(updated))
-            repository.updatableDictionaries = emptyList()
             repository.publishCompletedChange()
             DictionaryUpdateSummary(
                 checkedCount = 2,
@@ -743,11 +743,9 @@ class DictionaryViewModelTest {
         val updated = dictionary("new-jmdict", "JMdict [2099-01-01]")
         val repository = FakeDictionaryRepository(
             dictionaries = mapOf(DictionaryType.Term to listOf(old)),
-            updatableDictionaries = listOf(DictionaryUpdateCandidate(old, DictionaryType.Term)),
         )
         repository.onUpdate = {
             repository.dictionaries = mapOf(DictionaryType.Term to listOf(updated))
-            repository.updatableDictionaries = emptyList()
             repository.publishCompletedChange()
             DictionaryUpdateSummary(
                 checkedCount = 1,
@@ -767,7 +765,7 @@ class DictionaryViewModelTest {
 
         assertEquals(listOf(updated), viewModel.uiState.value.currentDictionaries)
         assertEquals(loadCountAfterInitialReload + 1, repository.loadDictionariesCount)
-        assertEquals(loadCountAfterInitialReload + 1, repository.rebuildCount)
+        assertEquals(1, repository.rebuildCount)
     }
 
     @Test
@@ -952,7 +950,6 @@ private fun UiText?.testString(): String? =
 private class FakeDictionaryRepository(
     var dictionaries: Map<DictionaryType, List<DictionaryInfo>> = emptyMap(),
     settings: DictionarySettings = DictionarySettings(),
-    var updatableDictionaries: List<DictionaryUpdateCandidate> = emptyList(),
     private val failedImportItems: Set<DictionaryImportItem> = emptySet(),
     var strokeOrderFontInstalled: Boolean = false,
     settingsSource: Flow<DictionarySettings>? = null,
@@ -1023,8 +1020,8 @@ private class FakeDictionaryRepository(
         publishCompletedChange()
     }
 
-    override suspend fun updatableDictionaries(): List<DictionaryUpdateCandidate> =
-        updatableDictionaries
+    private val updatableDictionaries
+        get() = DictionaryManager.updatableDictionaries(dictionaries)
 
     override fun isStrokeOrderFontInstalled(): Boolean = strokeOrderFontInstalled
 

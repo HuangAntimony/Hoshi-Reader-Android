@@ -2,6 +2,8 @@ package moe.antimony.hoshi.features.dictionary
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyListState
@@ -12,7 +14,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -45,6 +53,53 @@ class DictionaryReorderableListTest {
     private lateinit var listState: LazyListState
     private val moves = mutableListOf<Pair<Int, Int>>()
     private val reorderLabel by lazy { compose.activity.getString(R.string.dictionary_reorder_action) }
+
+    @Test fun importButtonYieldsToTheLastRowAndReturnsOnReverseScroll() = checkImportButton(false)
+
+    @Test fun inkImportButtonYieldsToTheLastRowAndReturnsOnReverseScroll() = checkImportButton(true)
+
+    private fun checkImportButton(ink: Boolean) {
+        listState = LazyListState()
+        var imports = 0
+        compose.setContent {
+            HoshiReaderTheme(darkTheme = false, eInkMode = ink, dynamicColor = false) {
+                DictionaryImportLayout(listState, showImport = true, onImport = { imports++ }, modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                        items(30) { Text("Row $it", Modifier.height(84.dp)) }
+                    }
+                }
+            }
+        }
+        val button = compose.onNodeWithContentDescription(compose.activity.getString(R.string.dictionary_import_action))
+        button.assertIsDisplayed().assertWidthIsEqualTo(80.dp).performClick()
+        compose.runOnIdle { listState.requestScrollToItem(12) }
+        compose.waitForIdle()
+        // Stay away from both edges so they cannot mask a reversal at finger lift.
+        for (direction in listOf(-1, 1)) {
+            compose.onRoot().performTouchInput {
+                down(center)
+                repeat(6) { moveBy(Offset(0f, direction * 16.dp.toPx()), 32L) }
+            }
+            if (direction < 0) button.assertDoesNotExist() else button.assertIsDisplayed()
+            compose.onRoot().performTouchInput {
+                moveBy(Offset(0f, -direction * 2.dp.toPx()), 150L)
+                advanceEventTime(100L)
+                up()
+            }
+            compose.waitForIdle()
+            compose.runOnIdle { assertTrue(listState.canScrollBackward && listState.canScrollForward) }
+            if (direction < 0) button.assertDoesNotExist() else button.assertIsDisplayed()
+        }
+        compose.onRoot().performTouchInput { swipeUp(durationMillis = 700) }
+        compose.waitForIdle()
+        button.assertDoesNotExist()
+        compose.runOnIdle { listState.requestScrollToItem(29) }
+        compose.onNodeWithText("Row 29").assertIsDisplayed()
+        button.assertDoesNotExist()
+        compose.onRoot().performTouchInput { swipeDown(durationMillis = 700) }
+        button.assertIsDisplayed()
+        compose.runOnIdle { assertEquals(1, imports) }
+    }
 
     @Test
     fun draggingAcrossAnotherGroupStopsAtTheLastRowOfTheOriginalGroup() {

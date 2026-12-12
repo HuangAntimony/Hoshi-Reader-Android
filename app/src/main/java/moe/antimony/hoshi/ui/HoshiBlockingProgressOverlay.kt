@@ -1,7 +1,7 @@
 package moe.antimony.hoshi.ui
 
-import moe.antimony.hoshi.ui.theme.hoshiSurfaces
-import androidx.compose.foundation.BorderStroke
+import android.os.Build
+import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,27 +17,90 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
+import moe.antimony.hoshi.ui.theme.hoshiScrimColor
+import moe.antimony.hoshi.ui.theme.hoshiSurfaces
+
+// Operations own their lifetimes. The nearest window host draws one scrim for the active operation.
+internal data class BlockingProgress(val message: String, val progress: Float?, val supportingText: String?)
+internal val LocalBlockingProgressHost = compositionLocalOf<BlockingProgressHost?> { null }
+
+internal class BlockingProgressHost {
+    private val operations = mutableStateListOf<State<BlockingProgress>>()
+    val current get() = operations.lastOrNull()
+
+    @Composable
+    fun Register(progress: BlockingProgress) {
+        val state = rememberUpdatedState(progress)
+        DisposableEffect(this) {
+            operations.add(state)
+            onDispose { operations.remove(state) }
+        }
+    }
+}
 
 @Composable
 fun HoshiBlockingProgressOverlay(
     message: String,
-    modifier: Modifier = Modifier,
     progress: Float? = null,
     supportingText: String? = null,
 ) {
-    val eInkMode = LocalHoshiEInkMode.current
-    val scrimColor = if (eInkMode) Color.Transparent else MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f)
+    val host = LocalBlockingProgressHost.current
+    val state = BlockingProgress(message, progress, supportingText)
+    if (host != null) host.Register(state) else BlockingProgressDialog(state)
+}
+
+@Composable
+internal fun BlockingProgressDialog(state: BlockingProgress, configureWindow: @Composable () -> Unit = {}) {
+    Dialog(
+        onDismissRequest = {},
+        properties = DialogProperties(
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        ConfigureOverlayWindow()
+        configureWindow()
+        BlockingProgressScrim(state)
+    }
+}
+
+@Composable
+internal fun ConfigureOverlayWindow() {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
+    // Compose draws the only scrim, including behind the navigation bar.
+    SideEffect {
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
+    }
+}
+
+@Composable
+internal fun BlockingProgressScrim(state: BlockingProgress) {
+    val (message, progress, supportingText) = state
     Box(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
-            .background(scrimColor)
+            .background(hoshiScrimColor())
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
@@ -54,11 +117,7 @@ fun HoshiBlockingProgressOverlay(
                 .widthIn(max = 320.dp),
             shape = RoundedCornerShape(16.dp),
             color = hoshiSurfaces.overlay,
-            border = if (eInkMode) {
-                BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-            } else {
-                null
-            },
+            border = hoshiContainerBorder(),
             tonalElevation = 0.dp,
         ) {
             Column(

@@ -2,7 +2,9 @@ package moe.antimony.hoshi.ui.theme
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -51,6 +53,11 @@ internal fun hoshiSurfaceRoles(colors: ColorScheme, dark: Boolean, eInk: Boolean
 
 val hoshiSurfaces: HoshiSurfaceRoles
     @Composable get() = hoshiSurfaceRoles(MaterialTheme.colorScheme, LocalHoshiDarkTheme.current, LocalHoshiEInkMode.current)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun hoshiScrimColor(): Color =
+    if (LocalHoshiEInkMode.current) Color.Transparent else BottomSheetDefaults.ScrimColor
 
 @Composable
 fun hoshiContainerBorder(): BorderStroke? =

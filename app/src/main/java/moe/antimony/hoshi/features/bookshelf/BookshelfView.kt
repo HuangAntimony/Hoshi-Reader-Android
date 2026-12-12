@@ -43,8 +43,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -72,7 +70,6 @@ import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -90,7 +87,6 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.ReportProblem
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Translate
 import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
 import moe.antimony.hoshi.ui.HoshiButton as Button
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -101,14 +97,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.SnackbarHost
@@ -118,8 +111,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -310,10 +301,6 @@ fun BookshelfView(
         } else {
             null
         }
-    }
-
-    LaunchedEffect(Unit) {
-        booksViewModel.rebuildLookupQuery()
     }
 
     LaunchedEffect(pendingImportUri) {
@@ -702,129 +689,6 @@ internal suspend fun presentShelfCreationMoveSuccess(
 }
 
 @Composable
-internal fun HoshiMainShell(
-    selectedTab: MainTab,
-    onSelectedTabChange: (MainTab) -> Unit,
-    visibleTabs: List<MainTab> = MainTab.entries,
-    modifier: Modifier = Modifier,
-    content: @Composable (Modifier, MainShellLayoutSpec) -> Unit,
-) {
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val layoutSpec = MainShellLayoutSpec.forWidthDp(maxWidth.value.toInt())
-        if (layoutSpec.navigationLayout == MainShellNavigationLayout.BottomBar) {
-            Scaffold(
-                modifier = Modifier.fillMaxSize(),
-                containerColor = hoshiSurfaces.page,
-                contentColor = MaterialTheme.colorScheme.onBackground,
-                contentWindowInsets = WindowInsets(0.dp, 0.dp, 0.dp, 0.dp),
-                bottomBar = {
-                    HoshiCompactBottomNavigation(
-                        selectedTab = selectedTab,
-                        onSelectedTabChange = onSelectedTabChange,
-                        visibleTabs = visibleTabs,
-                        layoutSpec = layoutSpec,
-                    )
-                },
-            ) { innerPadding ->
-                Box(Modifier.fillMaxSize()) {
-                    content(
-                        Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding)
-                            .consumeWindowInsets(innerPadding),
-                        layoutSpec,
-                    )
-                }
-            }
-        } else {
-            NavigationSuiteScaffold(
-                modifier = Modifier.fillMaxSize(),
-                layoutType = layoutSpec.toNavigationSuiteType(),
-                navigationSuiteColors = androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults.colors(
-                    navigationBarContainerColor = hoshiSurfaces.navigation,
-                    navigationRailContainerColor = hoshiSurfaces.navigation,
-                    navigationDrawerContainerColor = hoshiSurfaces.navigation,
-                ),
-                navigationSuiteItems = {
-                    visibleTabs.forEach { tab ->
-                        item(
-                            selected = tab == selectedTab,
-                            onClick = { onSelectedTabChange(tab) },
-                            icon = { BottomTabGlyph(tab, Modifier.size(24.dp)) },
-                            label = { Text(stringResource(tab.labelRes)) },
-                        )
-                    }
-                },
-                containerColor = hoshiSurfaces.page,
-                contentColor = MaterialTheme.colorScheme.onBackground,
-            ) {
-                content(
-                    Modifier.fillMaxSize(),
-                    layoutSpec,
-                )
-            }
-        }
-    }
-}
-
-internal const val CompactNavigationBarTag = "compact-navigation-bar"
-
-@Composable
-private fun HoshiCompactBottomNavigation(
-    selectedTab: MainTab,
-    onSelectedTabChange: (MainTab) -> Unit,
-    visibleTabs: List<MainTab>,
-    layoutSpec: MainShellLayoutSpec,
-) {
-    val containerColor = hoshiSurfaces.navigation
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag(CompactNavigationBarTag),
-        color = containerColor,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-    ) {
-        Column {
-            Spacer(Modifier.height(4.dp))
-            NavigationBar(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(layoutSpec.compactNavigationHeightDp.dp),
-                containerColor = containerColor,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                tonalElevation = 0.dp,
-                windowInsets = WindowInsets(0.dp, 0.dp, 0.dp, 0.dp),
-            ) {
-                visibleTabs.forEach { tab ->
-                    NavigationBarItem(
-                        selected = tab == selectedTab,
-                        onClick = { onSelectedTabChange(tab) },
-                        icon = { BottomTabGlyph(tab, Modifier.size(24.dp)) },
-                        label = {
-                            Text(
-                                text = stringResource(tab.labelRes),
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        },
-                    )
-                }
-            }
-            Spacer(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding(),
-            )
-        }
-    }
-}
-
-private fun MainShellLayoutSpec.toNavigationSuiteType(): NavigationSuiteType =
-    when (navigationLayout) {
-        MainShellNavigationLayout.BottomBar -> NavigationSuiteType.NavigationBar
-        MainShellNavigationLayout.NavigationRail -> NavigationSuiteType.NavigationRail
-    }
-
-@Composable
 private fun MainShellTextStyle.toTextStyle(): TextStyle =
     when (this) {
         MainShellTextStyle.BodyLarge -> MaterialTheme.typography.bodyLarge
@@ -1158,6 +1022,14 @@ internal fun BooksTab(
         }
     }
 
+    // Keep the search entry aligned with the first grid item before the library is ready.
+    val libraryWidth = Modifier.widthIn(max = layoutSpec.contentMaxWidthDp.dp).fillMaxWidth()
+    val libraryAlignment = if (layoutSpec.navigationLayout == MainShellNavigationLayout.NavigationRail) {
+        Alignment.TopStart
+    } else {
+        Alignment.TopCenter
+    }
+
     val listLayout = state.homeLayout == BookshelfHomeLayout.List
     val shelfNamesByBook = remember(state.shelves) {
         buildMap {
@@ -1188,15 +1060,6 @@ internal fun BooksTab(
                 val searchImePadding = if (searchVisible) Modifier.imePadding() else Modifier
                 val searchKeyboardVisible = searchVisible && WindowInsets.isImeVisible
                 val contentWidthDp = layoutSpec.constrainedContentWidthDp(maxWidth.value.toInt())
-                val bookContentAlignment = if (layoutSpec.navigationLayout == MainShellNavigationLayout.NavigationRail) {
-                    Alignment.TopStart
-                } else {
-                    Alignment.TopCenter
-                }
-                val contentModifier = Modifier
-                    .align(bookContentAlignment)
-                    .widthIn(max = layoutSpec.contentMaxWidthDp.dp)
-                    .fillMaxWidth()
                 when {
                     state.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
@@ -1205,8 +1068,7 @@ internal fun BooksTab(
                     emptyLibrary && !searching -> EmptyBooksView(
                         enabled = !fileTaskBlocked,
                         onImport = { onImportFiles(null) },
-                        modifier = contentModifier
-                            .align(Alignment.Center)
+                        modifier = libraryWidth.align(Alignment.Center)
                             .padding(horizontal = layoutSpec.pageHorizontalPaddingDp.dp),
                     )
                     else -> {
@@ -1470,7 +1332,7 @@ internal fun BooksTab(
                             }
                         }
 
-                        Box(contentModifier.fillMaxHeight().then(searchImePadding)) {
+                        Box(libraryWidth.align(libraryAlignment).fillMaxHeight().then(searchImePadding)) {
                             ReorderableLazyGrid(
                                 groups = listOfNotNull(shelfGroup, bookGroup),
                                 onDraggingChange = { dragging = it },
@@ -1491,7 +1353,9 @@ internal fun BooksTab(
                                     start = layoutSpec.pageHorizontalPaddingDp.dp,
                                     end = layoutSpec.pageHorizontalPaddingDp.dp,
                                     // The first spine row needs room for a pulled cover above its slot.
-                                    top = if (spineGrid != null) 16.dp + spineGrid.bookHeight * 0.08f else 8.dp,
+                                    top = if (spineGrid != null) {
+                                        16.dp + spineGrid.bookHeight * 0.08f
+                                    } else layoutSpec.bookGridTopPaddingDp.dp,
                                     bottom = if (searchKeyboardVisible) 20.dp else 104.dp,
                                 ),
                                 horizontalArrangement = if (spineGrid != null) Arrangement.Start else Arrangement.spacedBy(layoutSpec.bookGridSpacingDp.dp),
@@ -1662,7 +1526,7 @@ internal fun BooksTab(
                 val progressMessage = state.blockingProgressMessage?.asString()
                     ?: if (state.isMarkingBooks) stringResource(R.string.bookshelf_marking_books) else null
                 progressMessage?.let { message ->
-                    HoshiBlockingProgressOverlay(message = message, modifier = Modifier.fillMaxSize())
+                    HoshiBlockingProgressOverlay(message = message)
                 }
             }
         }
@@ -1699,12 +1563,17 @@ internal fun BooksTab(
                             keyboard?.show()
                         }
                     } else if (showSearchEntry && (state.isLoading || !state.hasLoadedBooks || emptyLibrary)) {
-                        HoshiSearchButton(
-                            placeholder = stringResource(R.string.bookshelf_home_search),
-                            enabled = !fileTaskBlocked,
-                            onOpen = ::openSearch,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                        )
+                        Box(Modifier.fillMaxWidth()) {
+                            HoshiSearchButton(
+                                placeholder = stringResource(R.string.bookshelf_home_search),
+                                enabled = !fileTaskBlocked,
+                                onOpen = ::openSearch,
+                                modifier = libraryWidth.align(libraryAlignment).padding(
+                                    horizontal = layoutSpec.pageHorizontalPaddingDp.dp,
+                                    vertical = layoutSpec.bookGridTopPaddingDp.dp,
+                                ),
+                            )
+                        }
                     }
                 }
             },
@@ -2494,22 +2363,6 @@ private fun EmptyBooksView(
             }
         }
     }
-}
-
-@Composable
-private fun BottomTabGlyph(tab: MainTab, modifier: Modifier = Modifier) {
-    val icon = when (tab) {
-        MainTab.Books -> Icons.AutoMirrored.Rounded.MenuBook
-        MainTab.Dictionary -> Icons.Rounded.Translate
-        MainTab.Statistics -> Icons.AutoMirrored.Rounded.ShowChart
-        MainTab.Settings -> Icons.Rounded.Settings
-    }
-    Icon(
-        imageVector = icon,
-        contentDescription = null,
-        tint = LocalContentColor.current,
-        modifier = modifier,
-    )
 }
 
 @Composable

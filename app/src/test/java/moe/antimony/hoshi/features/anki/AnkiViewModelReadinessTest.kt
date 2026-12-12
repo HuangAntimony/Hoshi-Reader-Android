@@ -236,7 +236,7 @@ class AnkiViewModelReadinessTest {
             // The repository uses Dispatchers.IO; use a real-clock wait for its delivered value.
             withContext(Dispatchers.Default) {
                 withTimeout(5_000) {
-                    viewModel.uiState.first { it.excludedDictionaries == listOf("Excluded dictionary") }
+                    viewModel.popupUiState.first { it.excludedDictionaries == listOf("Excluded dictionary") }
                 }
             }
             viewModel.viewModelScope.coroutineContext[Job]!!.children.forEach { job ->
