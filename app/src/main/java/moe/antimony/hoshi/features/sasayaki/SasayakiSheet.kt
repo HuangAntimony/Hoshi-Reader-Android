@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -26,7 +25,6 @@ import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SliderState
@@ -89,7 +87,9 @@ import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import moe.antimony.hoshi.features.settings.SettingsMenuRow
+import moe.antimony.hoshi.features.settings.SettingsPageMargin
 import moe.antimony.hoshi.features.settings.SettingsSwitchRow
+import moe.antimony.hoshi.features.settings.settingsItems
 
 internal val SasayakiSpeedSliderRange = 0.5f..3.0f
 internal const val SasayakiSpeedSliderSteps = 49
@@ -192,7 +192,7 @@ internal fun SasayakiSheet(
                 }
             } else null) {
                 ReaderSheetTabPager(
-                    tabs, pager, { it.labelRes }, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp),
+                    tabs, pager, { it.labelRes }, Modifier.padding(start = SettingsPageMargin, end = SettingsPageMargin, bottom = 10.dp),
                 ) { tab ->
                     when (tab) {
                         SasayakiSheetTab.Resources -> SasayakiResourcesTab(
@@ -509,7 +509,7 @@ private fun SasayakiResourcesTab(
             selected = transcriptionState.mode,
             enabled = !isImporting && !subtitleMatching && !transcriptionState.controlsLocked,
             onSelected = onMatchModeChange,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = SettingsPageMargin, vertical = 8.dp),
         )
         when (transcriptionState.mode) {
             SasayakiMatchMode.Subtitles -> SasayakiSubtitleMatchSection(
@@ -565,7 +565,7 @@ private fun SasayakiAudiobookResourceCard(
                 style = MaterialTheme.typography.titleMedium,
             )
             val actionLabel = when {
-                player.hasAudio -> R.string.sasayaki_remove_audio
+                player.hasAudio -> R.string.action_remove
                 isImporting -> R.string.reader_appearance_importing
                 else -> R.string.action_open
             }
@@ -583,7 +583,7 @@ private fun SasayakiAudiobookResourceCard(
             text = player.playback.audioStorageSummaryText(),
             style = MaterialTheme.typography.bodyMedium,
             color = hoshiSurfaces.muted,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = SettingsPageMargin, vertical = 6.dp),
         )
     }
     ReaderAudioSettingsGroup {
@@ -618,7 +618,7 @@ private fun SasayakiChaptersTab(
             modifier = modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 18.dp),
+                .padding(horizontal = SettingsPageMargin, vertical = 18.dp),
         ) {
             Text(
                 text = stringResource(R.string.sasayaki_no_chapters),
@@ -640,15 +640,15 @@ private fun SasayakiChaptersTab(
             .fillMaxWidth()
             .alpha(if (centeredListState.contentVisible) 1f else 0f),
         contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
-        itemsIndexed(chapters, key = { _, chapter -> chapter.index }) { index, chapter ->
+        settingsItems(chapters.size, key = { chapters[it].index }) { index, shapes ->
+            val chapter = chapters[index]
             val info = remember(chapter) { sasayakiChapterRowInfo(chapter) }
             ReaderChapterListRow(
                 title = info.title ?: stringResource(R.string.sasayaki_unknown_chapter),
                 positionText = remember(info.startSeconds) { formatSasayakiChapterRowTime(info.startSeconds) },
                 isCurrent = index == currentIndex,
-                shapes = ListItemDefaults.segmentedShapes(index, chapters.size),
+                shapes = shapes,
                 onClick = { onChapterJump(chapter) },
             )
         }
@@ -861,7 +861,7 @@ internal fun SasayakiInlineActionRow(
 
 @Composable
 private fun SasayakiErrorMessage(message: String) {
-    ReaderSheetErrorMessage(message, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+    ReaderSheetErrorMessage(message, Modifier.padding(horizontal = SettingsPageMargin, vertical = 8.dp))
 }
 
 private fun formatDuration(seconds: Double): String {

@@ -37,7 +37,6 @@ import androidx.compose.material3.FloatingActionButtonMenuScope
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,7 +52,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.BookSortOption
-import moe.antimony.hoshi.ui.HoshiAlertDialog
+import moe.antimony.hoshi.ui.HoshiRemovalDialog
 import moe.antimony.hoshi.ui.HoshiChoiceButtonGroup
 import moe.antimony.hoshi.ui.HoshiFabAction
 import moe.antimony.hoshi.ui.HoshiFabMenuItem
@@ -221,19 +220,13 @@ internal fun BookshelfSelectionControls(
     )
     if (confirmUnread) {
         val count = selected.count { BookshelfMarkAction.Unread.appliesTo(state.bookReadingStateById[it]) }
-        HoshiAlertDialog(
-            onDismissRequest = { confirmUnread = false },
-            title = { Text(pluralStringResource(R.plurals.bookshelf_bulk_mark_unread_title, count, count)) },
-            text = { Text(stringResource(R.string.bookshelf_bulk_unread_confirmation)) },
-            confirmButton = {
-                TextButton(enabled = count > 0, onClick = {
-                    confirmUnread = false
-                    onMark(BookshelfMarkAction.Unread)
-                }) { Text(stringResource(R.string.bookshelf_mark_unread)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmUnread = false }) { Text(stringResource(R.string.action_cancel)) }
-            },
+        HoshiRemovalDialog(
+            title = pluralStringResource(R.plurals.bookshelf_bulk_mark_unread_title, count, count),
+            message = stringResource(R.string.bookshelf_bulk_unread_confirmation),
+            label = stringResource(R.string.bookshelf_mark_unread),
+            enabled = count > 0,
+            onDismiss = { confirmUnread = false },
+            onConfirm = { onMark(BookshelfMarkAction.Unread) },
         )
     }
 }

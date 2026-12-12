@@ -119,18 +119,23 @@ Names without an extension are searchable types, not necessarily filenames.
   update preference and download record for Behavior and About. Profile-bound
   loads stay scoped to their owners.
   `StaticSettingsDetailScaffold` serves static menus/actions.
-- Settings pages share the home list width and margins through the detail
-  scaffold. Use `SettingsSection` for a titled group or footer and
+- Settings pages share the home list width through the detail scaffold. Use
+  `SettingsPagePadding` for standard lists, `SettingsPageMargin` for embedded
+  controls and `SettingsGroupSpacing` between groups.
+  Use `SettingsSection` for a titled group or footer and
   `SettingsGroup` for rows alone. `SettingsNavigationRow` distinguishes
   subpages from external links. Use `SettingsActionRow` for local actions,
   `SettingsEditRow` for values edited in a dialog or file picker,
   `SettingsMenuRow` for choices and `SettingsSwitchRow` for toggles.
   `SettingsRemoveButton` pairs a trailing warning icon with a confirmation
   dialog. Key it to the target so a replacement cannot inherit confirmation.
+  Use `iconLabel` for the full action and `confirmLabel` for the verb (default
+  **Delete**). Keep scope in the button when it distinguishes deletion choices.
   Compound controls use `SettingsItem` slots or `Modifier.settingsSegment()`.
   Keep Material's icon slots and vertical alignment. Groups handle conditional
-  corners, gaps and E-ink motion. Lazy rows use `SettingsListTheme`,
-  `ListItemDefaults.SegmentedGap` and `segmentedShapes(index, count)`.
+  corners, gaps and E-ink motion. For lazy groups, call `LazyListScope.settingsItems`
+  once per section, passing stable keys for mutable lists and the supplied
+  shapes to each row. Keep headers outside the group.
 - `ProfileRepository` owns profile identity. A book resolves forced profile,
   then EPUB-language primary profile, then global active profile.
   `ContentLanguageProfile` supports `ja`, `en`, `zh` and `ko`; Chinese region/script
@@ -216,8 +221,13 @@ Names without an extension are searchable types, not necessarily filenames.
   replaces the sheet backdrop and locks dismissal until completion. Standalone content uses a
   full-window progress dialog. All three paths leave the background undimmed in
   E-ink mode.
-- `ui/HoshiContainers.kt` owns the expressive outlined button and the labeled
-  tonal add button used in list headers, including their E-ink outlines.
+- `ui/HoshiContainers.kt` owns shared dialog actions and the labeled tonal
+  add button. Use `HoshiEditDialog` for draft edits. The caller owns validation,
+  save completion and any secondary action. Sheet forms reuse `HoshiSaveButton`.
+  For a single destructive action, `HoshiRemovalDialog` clears local confirmation
+  state before invoking the operation. Use `HoshiDestructiveDialog` when the
+  operation must handle its own pending state. Bookshelf distinguishes
+  local-copy removal from deletion everywhere when both actions are available.
 - `ui/HoshiVerticalMenu.kt` owns anchored vertical menus, group and item shapes,
   cascading submenus, and the E-ink palette and motion. Feature owners supply
   the selected value, enabled actions, grouping and callbacks. Use standard
@@ -815,6 +825,10 @@ and copying an asset snapshot creates independent template caches.
   apply changes. Book-specific media, matching and transport actions belong to the reader.
   The Advanced TTS route hosts the same `TtsTabbedPanel` as the reader, with the
   global enable switch above it. The Settings host shows the tabs once TTS is enabled.
+  `TtsProviderPicker` owns one expanded sheet for source selection and configuration.
+  Keep its list state while `TtsSourceForm` edits a cloud provider or custom service.
+  Back and successful saves return to the caller, including direct entry from a
+  voice error. Keep credential drafts local to the editor and out of saved state.
   Sheet height controls how much content is visible. Forms use the same layout at
   every height and start with their tabs, content, or playback controls.
   Contents, Appearance, Sasayaki and TTS use `ReaderSheetTabPager` for tab taps and
@@ -832,7 +846,11 @@ and copying an asset snapshot creates independent template caches.
   `ReaderSheetTabPager` confines swipe navigation to its page content.
   `rememberReaderPagerSelection` uses the native Pager animation for adjacent
   panel tabs and any Gallery thumbnail. E-ink and nonadjacent panel tabs jump
-  directly to the requested page. Inside a page,
+  directly to the requested page.
+  `ReaderSheetControls.kt` provides `ReaderSheetSliderRow` for Appearance,
+  TTS and audiobook settings. Tick visibility is independent of step size.
+  `ReaderSheetIntegerSliderRow` previews drags locally, commits on release and
+  applies each button step to the latest value. Inside a page,
   `ReaderSheetSlider` gives track drags to the pager or list, handles track taps on
   release and gives thumb drags to Material. Outside the pager it uses the standard
   Material slider. The fixed audiobook timeline accepts drags across the whole track.

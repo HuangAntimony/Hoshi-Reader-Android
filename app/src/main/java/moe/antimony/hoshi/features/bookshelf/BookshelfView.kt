@@ -1,8 +1,10 @@
 package moe.antimony.hoshi.features.bookshelf
 
+import moe.antimony.hoshi.ui.HoshiEditDialog
 import moe.antimony.hoshi.ui.HoshiMenuChoice
 import moe.antimony.hoshi.ui.HoshiMenuGroup
 import moe.antimony.hoshi.ui.HoshiMenuPopup
+import moe.antimony.hoshi.ui.HoshiRemovalDialog
 import moe.antimony.hoshi.ui.HoshiSubmenu
 import moe.antimony.hoshi.features.sync.syncKey
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
@@ -189,6 +191,7 @@ import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.features.settings.SettingsGroup
 import moe.antimony.hoshi.ui.HoshiPageLoading
 import moe.antimony.hoshi.ui.HoshiLinearProgressIndicator
+import moe.antimony.hoshi.features.settings.SettingsGroupSpacing
 import moe.antimony.hoshi.features.settings.SettingsNavigationRow
 
 @Composable
@@ -449,61 +452,25 @@ fun BookshelfView(
         )
     }
 
+    val driveSync = syncSettings.enabled && syncSettings.provider == SyncProvider.Gdrive
     deleteCandidate?.let { candidate ->
-        AlertDialog(
-            onDismissRequest = { deleteCandidate = null },
-            title = { Text(stringResource(R.string.bookshelf_delete_book_title_format, candidate.displayTitle)) },
-            confirmButton = {
-                Column(Modifier.fillMaxWidth()) {
-                    if (syncSettings.enabled && syncSettings.provider == SyncProvider.Gdrive && candidate.metadata.id in uiState.canDeleteLocalBookIds) {
-                        TextButton(
-                            onClick = {
-                                booksViewModel.deleteLocalBook(candidate)
-                                deleteCandidate = null
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(stringResource(R.string.sync_delete_local))
-                        }
-                    }
-                    TextButton(
-                        onClick = {
-                            booksViewModel.deleteBook(candidate)
-                            deleteCandidate = null
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) {
-                        Text(stringResource(if (syncSettings.enabled && syncSettings.provider == SyncProvider.Gdrive) R.string.sync_delete_everywhere else R.string.action_delete))
-                    }
-                    TextButton(onClick = { deleteCandidate = null }, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.action_cancel))
-                    }
-                }
-            },
+        BookDeletionDialog(
+            title = stringResource(R.string.bookshelf_delete_book_title_format, candidate.displayTitle),
+            driveSync = driveSync,
+            localCount = if (candidate.metadata.id in uiState.canDeleteLocalBookIds) 1 else 0,
+            totalCount = 1,
+            onDeleteLocal = { booksViewModel.deleteLocalBook(candidate) },
+            onDelete = { booksViewModel.deleteBook(candidate) },
+            onDismiss = { deleteCandidate = null },
         )
     }
 
     remoteDeleteCandidate?.let { candidate ->
-        AlertDialog(
-            onDismissRequest = { remoteDeleteCandidate = null },
-            title = { Text(stringResource(R.string.bookshelf_delete_remote_book_title_format, candidate.title)) },
-            text = { Text(stringResource(R.string.bookshelf_delete_remote_book_confirmation)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        booksViewModel.deleteRemoteBook(candidate)
-                        remoteDeleteCandidate = null
-                    },
-                ) {
-                    Text(stringResource(R.string.action_delete))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { remoteDeleteCandidate = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+        HoshiRemovalDialog(
+            title = stringResource(R.string.bookshelf_delete_remote_book_title_format, candidate.title),
+            message = stringResource(R.string.bookshelf_delete_remote_book_confirmation),
+            onDismiss = { remoteDeleteCandidate = null },
+            onConfirm = { booksViewModel.deleteRemoteBook(candidate) },
         )
     }
 
@@ -559,8 +526,12 @@ fun BookshelfView(
             renameScrollState.scrollTo(0)
         }
 
-        AlertDialog(
-            onDismissRequest = { renameCandidate = null },
+        HoshiEditDialog(
+            onDismiss = { renameCandidate = null },
+            onSave = {
+                booksViewModel.renameBook(candidate, renameTextState.text.toString())
+                renameCandidate = null
+            },
             title = { Text(stringResource(R.string.action_rename)) },
             text = {
                 OutlinedTextField(
@@ -572,71 +543,24 @@ fun BookshelfView(
                     keyboardOptions = hoshiContentKeyboardOptions(contentLanguageProfile, imeAction = ImeAction.Done),
                 )
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        booksViewModel.renameBook(candidate, renameTextState.text.toString())
-                        renameCandidate = null
-                    },
-                ) {
-                    Text(stringResource(R.string.action_ok))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { renameCandidate = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
         )
     }
 
     bulkDeleteIds?.let { ids ->
         val confirmedIds = uiState.selectedBookIds.intersect(ids.toSet())
-        val driveSync = syncSettings.enabled && syncSettings.provider == SyncProvider.Gdrive
         val localIds = confirmedIds.intersect(uiState.canDeleteLocalBookIds)
         if (confirmedIds.isEmpty()) {
             if (uiState.hasLoadedBooks) LaunchedEffect(ids) { bulkDeleteIds = null }
             return@let
         }
-        AlertDialog(
-            onDismissRequest = { bulkDeleteIds = null },
-            title = {
-                Text(
-                    pluralStringResource(
-                        R.plurals.bookshelf_bulk_delete_title,
-                        confirmedIds.size,
-                        confirmedIds.size,
-                    ),
-                )
-            },
-            confirmButton = {
-                Column(Modifier.fillMaxWidth()) {
-                    if (driveSync && localIds.isNotEmpty()) {
-                        TextButton(onClick = {
-                            booksViewModel.deleteSelectedLocalBooks(localIds)
-                            bulkDeleteIds = null
-                        }, modifier = Modifier.fillMaxWidth()) {
-                            Text(if (localIds.size == confirmedIds.size) stringResource(R.string.sync_delete_local)
-                                else pluralStringResource(R.plurals.bookshelf_bulk_delete_local, localIds.size, localIds.size))
-                        }
-                    }
-                    TextButton(
-                        onClick = {
-                            booksViewModel.deleteSelectedBooks(confirmedIds)
-                            bulkDeleteIds = null
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) {
-                        Text(stringResource(if (driveSync) R.string.sync_delete_everywhere else R.string.action_delete))
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { bulkDeleteIds = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+        BookDeletionDialog(
+            title = pluralStringResource(R.plurals.bookshelf_bulk_delete_title, confirmedIds.size, confirmedIds.size),
+            driveSync = driveSync,
+            localCount = localIds.size,
+            totalCount = confirmedIds.size,
+            onDeleteLocal = { booksViewModel.deleteSelectedLocalBooks(localIds) },
+            onDelete = { booksViewModel.deleteSelectedBooks(confirmedIds) },
+            onDismiss = { bulkDeleteIds = null },
         )
     }
 
@@ -688,6 +612,50 @@ fun BookshelfView(
             onDismiss = booksViewModel::dismissShelfCreationMoveDialog,
         )
     }
+}
+
+@Composable
+internal fun BookDeletionDialog(
+    title: String,
+    driveSync: Boolean,
+    localCount: Int,
+    totalCount: Int,
+    onDeleteLocal: () -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val deleteLabel = stringResource(if (driveSync) R.string.sync_delete_everywhere else R.string.action_delete)
+    if (!driveSync || localCount == 0) {
+        HoshiRemovalDialog(title = title, label = deleteLabel, onDismiss = onDismiss, onConfirm = onDelete)
+        return
+    }
+
+    // Keep the two deletion scopes distinct when the longer labels need multiple lines.
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.End) {
+                TextButton(onClick = {
+                    onDismiss()
+                    onDeleteLocal()
+                }) {
+                    Text(
+                        if (localCount == totalCount) stringResource(R.string.sync_delete_local)
+                        else pluralStringResource(R.plurals.bookshelf_bulk_delete_local, localCount, localCount),
+                    )
+                }
+                TextButton(
+                    onClick = {
+                        onDismiss()
+                        onDelete()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text(deleteLabel) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+            }
+        },
+    )
 }
 
 internal suspend fun presentShelfCreationMoveSuccess(
@@ -1632,7 +1600,7 @@ internal fun BooksTab(
             if (group != null) BookshelfGroupRemovalDialog(
                 title = stringResource(R.string.bookshelf_remove_series_title, group.displayName),
                 message = stringResource(R.string.bookshelf_remove_series_message),
-                confirmLabel = R.string.bookshelf_remove_series,
+                confirmLabel = R.string.action_remove,
                 onConfirm = {
                     removeSeriesKey = null
                     onRemoveSeries(key)
@@ -1657,15 +1625,12 @@ internal fun BooksTab(
             )
         }
         resetOrderShelf?.let { shelf ->
-            AlertDialog(
-                onDismissRequest = { resetOrderShelf = null },
-                title = { Text(stringResource(R.string.bookshelf_order_reset)) },
-                text = { Text(stringResource(R.string.bookshelf_order_reset_message)) },
-                confirmButton = { TextButton(onClick = {
-                    resetOrderShelf = null
-                    onSetShelfBookOrder(shelf, null)
-                }) { Text(stringResource(R.string.action_confirm)) } },
-                dismissButton = { TextButton(onClick = { resetOrderShelf = null }) { Text(stringResource(R.string.action_cancel)) } },
+            HoshiRemovalDialog(
+                title = stringResource(R.string.bookshelf_order_reset),
+                message = stringResource(R.string.bookshelf_order_reset_message),
+                label = stringResource(R.string.action_confirm),
+                onDismiss = { resetOrderShelf = null },
+                onConfirm = { onSetShelfBookOrder(shelf, null) },
             )
         }
         if (showViewSettings && state.hasLoadedBooks) {
@@ -2291,7 +2256,7 @@ internal fun SettingsTab(
                     top = 16.dp,
                     bottom = 24.dp,
                 ),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(SettingsGroupSpacing),
             ) {
                 settingsGroups().forEach { group ->
                     item {

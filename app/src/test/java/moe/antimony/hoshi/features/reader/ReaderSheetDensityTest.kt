@@ -9,6 +9,6 @@ class ReaderSheetDensityTest {
         val metrics = readerSheetDensityMetrics()
 
         assertEquals(6, metrics.chapterRowVerticalPaddingDp)
-        assertEquals(6, metrics.sasayakiSliderVerticalPaddingDp)
+        assertEquals(6, metrics.sliderVerticalPaddingDp)
     }
 }

@@ -5,16 +5,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -26,31 +30,32 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
-import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.HoshiInkMotion
 import moe.antimony.hoshi.ui.HoshiMenuChoices
+import moe.antimony.hoshi.ui.HoshiRemovalDialog
 import moe.antimony.hoshi.ui.HoshiVerticalMenu
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
 internal val SettingsPageMargin = 16.dp
-internal val LocalSettingsMargin = staticCompositionLocalOf { SettingsPageMargin }
+internal val SettingsGroupSpacing = 16.dp
+internal val SettingsPagePadding = PaddingValues(
+    start = SettingsPageMargin, end = SettingsPageMargin, top = 16.dp, bottom = 24.dp,
+)
 
 @Composable
 internal fun SectionTitle(text: String, modifier: Modifier = Modifier) {
@@ -82,7 +87,7 @@ internal fun SettingsSection(
 }
 
 @Composable
-internal fun SettingsListTheme(content: @Composable () -> Unit) {
+private fun SettingsListTheme(content: @Composable () -> Unit) {
     val ink = LocalHoshiEInkMode.current
     MaterialTheme(motionScheme = if (ink) HoshiInkMotion else MotionScheme.expressive(), content = content)
 }
@@ -90,7 +95,7 @@ internal fun SettingsListTheme(content: @Composable () -> Unit) {
 /**
  * The group clips the two outside ends. Each child uses Material's inner corners,
  * so optional rows can appear or disappear without tracking their indices.
- * Lazy lists instead pass segmentedShapes(index, count) directly to SettingsItem.
+ * Lazy lists use settingsItems to keep the same spacing and corners.
  */
 @Composable
 internal fun SettingsGroup(
@@ -104,6 +109,30 @@ internal fun SettingsGroup(
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
             content = content,
         )
+    }
+}
+
+/** Keep each row lazy and keyed, including when it moves between sections. */
+internal fun <T> LazyListScope.settingsItems(
+    rows: List<T>,
+    key: ((T) -> Any)? = null,
+    content: @Composable (T, ListItemShapes) -> Unit,
+) {
+    settingsItems(rows.size, key?.let { rowKey -> { index -> rowKey(rows[index]) } }) { index, shapes ->
+        content(rows[index], shapes)
+    }
+}
+
+internal fun LazyListScope.settingsItems(
+    count: Int,
+    key: ((Int) -> Any)? = null,
+    content: @Composable (Int, ListItemShapes) -> Unit,
+) {
+    items(count = count, key = key) { index ->
+        if (index > 0) Spacer(Modifier.height(ListItemDefaults.SegmentedGap))
+        SettingsListTheme {
+            content(index, ListItemDefaults.segmentedShapes(index, count))
+        }
     }
 }
 
@@ -181,11 +210,22 @@ internal fun SettingsActionRow(
 }
 
 @Composable
+internal fun SettingsCopyRow(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    SettingsActionRow(
+        label = label,
+        enabled = enabled,
+        leadingContent = { Icon(Icons.Rounded.ContentCopy, null) },
+        onClick = onClick,
+    )
+}
+
+@Composable
 internal fun SettingsRemoveButton(
     targetKey: Any?,
-    label: String,
     confirmationTitle: String,
     enabled: Boolean,
+    confirmLabel: String = stringResource(R.string.action_delete),
+    iconLabel: String = confirmLabel,
     icon: ImageVector = Icons.Rounded.Delete,
     message: String? = null,
     onConfirm: () -> Unit,
@@ -198,26 +238,16 @@ internal fun SettingsRemoveButton(
         colors = IconButtonDefaults.iconButtonColors(contentColor = warning),
         onClick = { confirming = true },
     ) {
-        Icon(icon, contentDescription = label)
+        Icon(icon, contentDescription = iconLabel)
     }
     if (confirming) {
-        HoshiAlertDialog(
-            onDismissRequest = { confirming = false },
-            title = { Text(confirmationTitle) },
-            text = message?.let { { Text(it) } },
-            confirmButton = {
-                TextButton(
-                    enabled = enabled,
-                    colors = ButtonDefaults.textButtonColors(contentColor = warning),
-                    onClick = {
-                        confirming = false
-                        onConfirm()
-                    },
-                ) { Text(label) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirming = false }) { Text(stringResource(R.string.action_cancel)) }
-            },
+        HoshiRemovalDialog(
+            title = confirmationTitle,
+            message = message,
+            label = confirmLabel,
+            enabled = enabled,
+            onDismiss = { confirming = false },
+            onConfirm = onConfirm,
         )
     }
 }
@@ -227,6 +257,7 @@ internal fun SettingsEditRow(
     label: String,
     value: String,
     isError: Boolean = false,
+    enabled: Boolean = true,
     onEdit: () -> Unit,
 ) {
     SettingsItem(
@@ -234,7 +265,10 @@ internal fun SettingsEditRow(
         supportingContent = {
             Text(value, color = if (isError) MaterialTheme.colorScheme.error else Color.Unspecified)
         },
-        trailingContent = { Icon(Icons.Rounded.Edit, null, tint = MaterialTheme.colorScheme.primary) },
+        trailingContent = {
+            Icon(Icons.Rounded.Edit, null, tint = if (enabled) MaterialTheme.colorScheme.primary else LocalContentColor.current)
+        },
+        enabled = enabled,
         onClick = onEdit,
     )
 }

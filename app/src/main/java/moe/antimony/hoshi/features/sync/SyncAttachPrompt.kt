@@ -17,6 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import moe.antimony.hoshi.LocalHoshiUiDependencies
+import moe.antimony.hoshi.ui.HoshiDestructiveDialog
 import moe.antimony.hoshi.ui.UiText
 import moe.antimony.hoshi.ui.ErrorDetailsText
 import moe.antimony.hoshi.ui.asString
@@ -91,23 +92,12 @@ internal fun SyncAttachPrompt() {
         )
     } else {
         val device = choice == AttachChoice.Device
-        AlertDialog(
-            onDismissRequest = { confirmation = null },
-            title = { Text(stringResource(if (device) R.string.sync_attach_upload_title else R.string.sync_attach_download_title)) },
-            text = { Text(stringResource(if (device) R.string.sync_attach_upload_confirmation else R.string.sync_attach_download_confirmation)) },
-            confirmButton = {
-                TextButton(
-                    onClick = { attach(choice) },
-                    colors = ButtonDefaults.textButtonColors(contentColor = colorScheme.error),
-                ) {
-                    Text(stringResource(R.string.reader_statistics_sync_mode_replace))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmation = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+        HoshiDestructiveDialog(
+            title = stringResource(if (device) R.string.sync_attach_upload_title else R.string.sync_attach_download_title),
+            message = stringResource(if (device) R.string.sync_attach_upload_confirmation else R.string.sync_attach_download_confirmation),
+            label = stringResource(R.string.reader_statistics_sync_mode_replace),
+            onDismiss = { confirmation = null },
+            onConfirm = { attach(choice) },
         )
     }
 }

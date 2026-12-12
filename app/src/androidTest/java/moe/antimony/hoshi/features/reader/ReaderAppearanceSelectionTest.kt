@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
@@ -165,8 +166,16 @@ class ReaderAppearanceSelectionTest {
             node(R.string.reader_appearance_vertical).performScrollTo().assertIsOn()
             node(R.string.reader_appearance_horizontal).performClick().assertIsOn()
             node(R.string.reader_appearance_vertical).assertIsOff()
-            node(FuriganaMode.Toggle.labelResId).performScrollTo().assertIsOn()
-            composeRule.runOnIdle { assertFalse(settings.value.verticalWriting) }
+            node(FuriganaMode.Toggle.labelResId).performScrollTo().assertIsDisplayed()
+            node(FuriganaMode.Dimmed.labelResId).assertDoesNotExist()
+            node(R.string.reader_appearance_hide_furigana).performClick()
+            node(FuriganaMode.Dimmed.labelResId).performClick()
+            node(FuriganaMode.Toggle.labelResId).assertDoesNotExist()
+            node(FuriganaMode.Dimmed.labelResId).assertIsDisplayed()
+            composeRule.runOnIdle {
+                assertFalse(settings.value.verticalWriting)
+                assertEquals(FuriganaMode.Dimmed, settings.value.furiganaMode)
+            }
 
             val font = node(R.string.reader_appearance_font).performScrollTo().getUnclippedBoundsInRoot()
             val variant = node(R.string.reader_appearance_font_variant).performScrollTo().getUnclippedBoundsInRoot()

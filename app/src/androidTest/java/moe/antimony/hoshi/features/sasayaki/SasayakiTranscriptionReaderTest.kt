@@ -173,6 +173,24 @@ class SasayakiTranscriptionReaderTest {
         assertFalse(reader.model.uiState.value.controlsLocked)
     }
 
+    @Test fun clearRequiresConfirmationAndKeepsTheTranscriptOnCancel() = withReader { reader ->
+        compose.runOnIdle { reader.playback.value = SasayakiPlaybackData(0.0, audioUri = "content://test/audiobook") }
+        compose.waitUntil { reader.model.uiState.value.canStart }
+        compose.onNodeWithText(reader.text(R.string.sasayaki_transcription_start)).performClick()
+        compose.waitUntil { reader.backend.runs == 1 }
+        reader.batch(100.0)
+        reader.backend.batches.close()
+        compose.waitUntil { reader.model.uiState.value.run { hasTranscript && !controlsLocked } }
+        val request = compose.onNodeWithText(reader.text(R.string.sasayaki_transcription_clear))
+        request.performClick()
+        compose.onNodeWithText(reader.text(R.string.action_cancel)).performClick()
+        compose.runOnIdle { assertTrue(reader.repository.saved != null) }
+        request.performClick()
+        compose.onNodeWithText(reader.text(R.string.action_clear)).performClick()
+        compose.waitUntil { !reader.model.uiState.value.hasTranscript }
+        compose.runOnIdle { assertTrue(reader.repository.saved == null) }
+    }
+
     @Test fun backgroundingDoesNotPauseAndReturningShowsCurrentProgress() = withReader { reader ->
         compose.runOnIdle { reader.playback.value = SasayakiPlaybackData(0.0, audioUri = "content://test/audiobook") }
         compose.waitUntil { reader.model.uiState.value.canStart }

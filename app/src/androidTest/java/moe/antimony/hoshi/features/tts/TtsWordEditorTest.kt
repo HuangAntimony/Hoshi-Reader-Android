@@ -184,6 +184,26 @@ class TtsWordEditorTest {
         compose.onNodeWithText(text(R.string.tts_preview)).performScrollTo().assertIsNotEnabled()
         compose.onNodeWithText("時時とうきょう").assertDoesNotExist()
     }
+    @Test fun deletingAnExistingRuleRequiresConfirmationAndCancelKeepsTheDraft() {
+        val rule = TtsWord("existing", "東京", "とうきょう")
+        val removed = mutableListOf<String>()
+        compose.setContent {
+            HoshiReaderTheme {
+                TtsWordEditorDialog(rule, null, null, TtsPreferences(words = listOf(rule)), false, null,
+                    {}, { null }, { removed += it; null }, {})
+            }
+        }
+        compose.onNode(hasText(rule.replacement) and hasSetTextAction()).performTextReplacement("test")
+        val delete = compose.onNodeWithText(text(R.string.action_delete))
+        delete.performClick()
+        compose.onNodeWithText(text(R.string.action_cancel)).performClick()
+        compose.onNode(hasText("test") and hasSetTextAction()).assertExists()
+        compose.runOnIdle { assertTrue(removed.isEmpty()) }
+        delete.performClick()
+        delete.performClick()
+        compose.waitUntil(5000) { removed == listOf(rule.id) }
+    }
+
     @Test fun ordinaryAndRegexPreviewShowActualTextAndSaveTheMode() = verify(false)
     @Test fun regexEditorSupportsEinkWithoutChangingScopeLabels() = verify(true)
     @Test fun editingRegexWithoutBookContextUsesEditableSampleAndCanReturnToLiteral() {

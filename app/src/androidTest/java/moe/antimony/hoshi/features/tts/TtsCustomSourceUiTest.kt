@@ -98,7 +98,7 @@ class TtsCustomSourceUiTest {
         }
         loadModels()
         compose.onNodeWithText("Save").assertIsNotEnabled()
-        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
         compose.runOnIdle { assertTrue(cancelled) }
     }
     @Test fun savedCredentialsStayBlankAndTestingDraftDoesNotSave() {
@@ -152,7 +152,7 @@ class TtsCustomSourceUiTest {
         }
         compose.onNodeWithText("Test connection").performClick()
         compose.onNodeWithText("Save").assertIsNotEnabled()
-        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
         compose.runOnIdle { assertTrue(cancelled); assertFalse(saved) }
     }
 

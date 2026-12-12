@@ -121,5 +121,5 @@ private fun TtsParameterSlider(label: Int, value: Float, range: ClosedFloatingPo
 ) {
     var draft by remember(value) { mutableFloatStateOf(value) }
     ReaderSheetSliderRow(label = stringResource(label), valueText = display(draft), value = draft,
-        range = range, steps = steps, onValueChange = { draft = it }, onValueChangeFinished = { onChange(draft) }, showTicks = false)
+        range = range, steps = steps, onValueChange = { draft = it }, onValueChangeFinished = { onChange(draft) })
 }

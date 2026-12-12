@@ -1,6 +1,5 @@
 package moe.antimony.hoshi.features.sync
 
-import moe.antimony.hoshi.ui.HoshiOutlinedButton
 import android.app.Activity
 import android.content.ClipData
 import android.content.Context
@@ -20,20 +19,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ContentCopy
+import moe.antimony.hoshi.ui.HoshiRemovalDialog
 import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
-import moe.antimony.hoshi.ui.HoshiButton as Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
@@ -72,7 +66,9 @@ import moe.antimony.hoshi.ui.ErrorDetailsText
 import moe.antimony.hoshi.features.reader.ReaderSettings
 import moe.antimony.hoshi.features.sasayaki.SasayakiSettings
 import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
+import moe.antimony.hoshi.features.settings.SettingsGroupSpacing
 import moe.antimony.hoshi.features.settings.SettingsLoadState
+import moe.antimony.hoshi.features.settings.SettingsPagePadding
 import moe.antimony.hoshi.features.settings.rememberSettingsLoader
 import moe.antimony.hoshi.ui.UiText
 import moe.antimony.hoshi.ui.asString
@@ -89,6 +85,7 @@ import moe.antimony.hoshi.features.settings.settingsSegment
 import moe.antimony.hoshi.features.settings.SettingsSection
 import moe.antimony.hoshi.features.settings.SettingsMenuRow
 import moe.antimony.hoshi.features.settings.SettingsActionRow
+import moe.antimony.hoshi.features.settings.SettingsCopyRow
 import moe.antimony.hoshi.features.settings.SettingsNavigationIcon
 import moe.antimony.hoshi.ui.HoshiLinearProgressIndicator
 import moe.antimony.hoshi.features.settings.SettingsNavigationRow
@@ -377,47 +374,21 @@ internal fun SyncSettingsView(
     }
 
     if (showSignOutConfirmation) {
-        AlertDialog(
-            onDismissRequest = { showSignOutConfirmation = false },
-            title = { Text(stringResource(R.string.sync_sign_out_title)) },
-            text = { Text(stringResource(R.string.sync_sign_out_confirmation)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showSignOutConfirmation = false
-                        signOut()
-                    },
-                ) {
-                    Text(stringResource(R.string.action_sign_out))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSignOutConfirmation = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+        HoshiRemovalDialog(
+            title = stringResource(R.string.sync_sign_out_title),
+            message = stringResource(R.string.sync_sign_out_confirmation),
+            label = stringResource(R.string.action_sign_out),
+            onDismiss = { showSignOutConfirmation = false },
+            onConfirm = { signOut() },
         )
     }
     if (showClearCacheConfirmation) {
-        AlertDialog(
-            onDismissRequest = { showClearCacheConfirmation = false },
-            title = { Text(stringResource(R.string.sync_clear_cache_title)) },
-            text = { Text(stringResource(R.string.sync_clear_cache_confirmation)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showClearCacheConfirmation = false
-                        clearCache()
-                    },
-                ) {
-                    Text(stringResource(R.string.sync_clear_cache))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearCacheConfirmation = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+        HoshiRemovalDialog(
+            title = stringResource(R.string.sync_clear_cache_title),
+            message = stringResource(R.string.sync_clear_cache_confirmation),
+            label = stringResource(R.string.action_clear),
+            onDismiss = { showClearCacheConfirmation = false },
+            onConfirm = { clearCache() },
         )
     }
     if (showDownloadAllConfirmation) {
@@ -465,10 +436,9 @@ internal fun SyncSettingsView(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-            contentPadding = PaddingValues(bottom = 24.dp),
+                .padding(innerPadding),
+            verticalArrangement = Arrangement.spacedBy(SettingsGroupSpacing),
+            contentPadding = SettingsPagePadding,
         ) {
             item {
                 SettingsSection(footer = stringResource(R.string.sync_hoshi_description)) {
@@ -542,7 +512,7 @@ internal fun SyncSettingsView(
                     onSignOut = { showSignOutConfirmation = true },
                 )
                 devicePrompt?.let { prompt ->
-                    SettingsGroup(Modifier.padding(top = 18.dp)) {
+                    SettingsGroup(Modifier.padding(top = SettingsGroupSpacing)) {
                         Column(
                             modifier = Modifier.settingsSegment().padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -566,19 +536,10 @@ internal fun SyncSettingsView(
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.SemiBold,
                             )
-                            HoshiOutlinedButton(
-                                onClick = {
-                                    context.copyTextToClipboard("Google device code", prompt.userCode)
-                                    copyMessage = resources.getString(R.string.sync_device_code_copied)
-                                },
-                            ) {
-                                Icon(
-                                    Icons.Rounded.ContentCopy,
-                                    contentDescription = null,
-                                    modifier = Modifier.padding(end = 8.dp),
-                                )
-                                Text(stringResource(R.string.action_copy_code))
-                            }
+                        }
+                        SettingsCopyRow(stringResource(R.string.action_copy_code)) {
+                            context.copyTextToClipboard("Google device code", prompt.userCode)
+                            copyMessage = resources.getString(R.string.sync_device_code_copied)
                         }
                     }
                 }
@@ -602,7 +563,7 @@ internal fun SyncSettingsView(
             if (currentSettings.provider == SyncProvider.Ttu) {
                 if (currentAuthStatus == DriveAuthStatus.Connected) {
                     item {
-                        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(SettingsGroupSpacing)) {
                             SettingsSection(title = stringResource(R.string.sync_section_behaviour)) {
                                 SettingsMenuRow(
                                     label = stringResource(R.string.sync_direction),
@@ -962,19 +923,6 @@ private fun AnnotatedString.Builder.appendLink(text: String, url: String, color:
         ),
     ) {
         append(text)
-    }
-}
-
-@Composable
-private fun CopyValueButton(label: String, value: String, onCopied: () -> Unit) {
-    val context = LocalContext.current
-    IconButton(
-        onClick = {
-            context.copyTextToClipboard(label, value)
-            onCopied()
-        },
-    ) {
-        Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.action_copy_code))
     }
 }
 

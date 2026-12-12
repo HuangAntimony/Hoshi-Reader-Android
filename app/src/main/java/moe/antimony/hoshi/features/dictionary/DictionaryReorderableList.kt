@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.dictionary.DictionaryInfo
 import moe.antimony.hoshi.dictionary.DictionaryType
+import moe.antimony.hoshi.ui.HoshiRemovalDialog
 import moe.antimony.hoshi.ui.ReorderDragHandle
 import moe.antimony.hoshi.ui.ReorderableGroup
 import moe.antimony.hoshi.ui.ReorderableLazyColumn
@@ -68,6 +69,14 @@ internal fun DictionaryReorderableList(
     header: @Composable () -> Unit,
 ) {
     var revealedFileName by remember(profileId, type) { mutableStateOf<String?>(null) }
+    var pendingDelete by remember(profileId, type, dictionaries, enabled) { mutableStateOf<DictionaryInfo?>(null) }
+    pendingDelete?.let { dictionary ->
+        HoshiRemovalDialog(
+            title = stringResource(R.string.dictionary_delete_title, dictionary.index.title),
+            onDismiss = { pendingDelete = null },
+            onConfirm = { onDelete(dictionary) },
+        )
+    }
     LaunchedEffect(dictionaries) {
         if (dictionaries.none { it.path.name == revealedFileName }) revealedFileName = null
     }
@@ -101,7 +110,7 @@ internal fun DictionaryReorderableList(
                 onDelete = {
                     if (!reordering) {
                         revealedFileName = null
-                        onDelete(dictionary)
+                        pendingDelete = dictionary
                     }
                 },
                 isRevealed = revealedFileName == key,

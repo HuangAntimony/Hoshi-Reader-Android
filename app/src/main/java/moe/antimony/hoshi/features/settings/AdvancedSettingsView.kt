@@ -22,7 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import moe.antimony.hoshi.R
@@ -42,9 +41,9 @@ internal fun AdvancedSettingsView(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+                .padding(innerPadding),
+            contentPadding = SettingsPagePadding,
+            verticalArrangement = Arrangement.spacedBy(SettingsGroupSpacing),
         ) {
             advancedSettingsSections().forEach { section ->
                 item {

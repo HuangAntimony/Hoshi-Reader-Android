@@ -5,6 +5,7 @@
     <string name="action_cancel">Cancel</string>
     <string name="action_confirm">Confirm</string>
     <string name="action_delete">Delete</string>
+    <string name="action_remove">Remove</string>
     <string name="action_rename">Rename</string>
     <string name="action_done">Done</string>
     <string name="action_back">Back</string>
@@ -159,7 +160,9 @@
     <string name="bookshelf_epub_changed_format">The EPUB for “%1$s” changed before removal. Check the book and try again.</string>
     <string name="bookshelf_epub_archived">The EPUB was removed. Reimport it to read this book.</string>
     <string name="bookshelf_archive_icon">Archived EPUB</string>
-    <string name="bookshelf_mark_read_title_format">Mark \"%1$s\" as read?</string>
+    <string name="bookshelf_mark_read">Mark as read</string>
+    <string name="bookshelf_edit_completion_date">Edit completion date</string>
+    <string name="bookshelf_no_completion_date">—</string>
     <string name="bookshelf_title_label" comment="Text-field label for renaming a book, distinct from the sort option.">Title</string>
     <string name="bookshelf_section_reading">Reading</string>
     <string name="bookshelf_section_completed">Completed</string>
@@ -192,10 +195,6 @@
     <string name="bookshelf_finish_selection">Finish selection</string>
     <string name="bookshelf_marking_books">Updating books…</string>
     <string name="bookshelf_bulk_unread_confirmation">This resets the reading position and clears reading statistics for each affected book.</string>
-    <plurals name="bookshelf_bulk_mark_read_title">
-        <item quantity="one">Mark %1$d book as read?</item>
-        <item quantity="other">Mark %1$d books as read?</item>
-    </plurals>
     <plurals name="bookshelf_bulk_mark_unread_title">
         <item quantity="one">Mark %1$d book as unread?</item>
         <item quantity="other">Mark %1$d books as unread?</item>
@@ -315,6 +314,7 @@
     <string name="dictionary_custom_css_reset_title">Reset Custom CSS?</string>
     <string name="dictionary_custom_css_reset_message">This will clear your custom CSS.</string>
     <string name="dictionary_import_action">Import Dictionary</string>
+    <string name="dictionary_delete_title">Delete dictionary “%1$s”?</string>
     <string name="dictionary_delete_action">Delete Dictionary</string>
     <string name="dictionary_reorder_action">Reorder Dictionary</string>
     <string name="dictionary_settings_lookup">Lookup</string>
@@ -367,6 +367,9 @@
     <string name="bookshelf_profile">Profile</string>
     <string name="bookshelf_profile_automatic" comment="Automatically choose the content language profile for a book.">Automatic</string>
     <string name="bookshelf_profile_automatic_uses_format">Uses %1$s</string>
+    <string name="reader_behavior_volume_keys">Volume Keys</string>
+    <string name="reader_behavior_reading">Reading Behavior</string>
+    <string name="reader_behavior_app">App Behavior</string>
     <string name="reader_behavior_volume_keys_turn_pages">Volume Keys Turn Pages</string>
     <string name="reader_behavior_volume_keys_navigate_popup_terms">Volume Keys Navigate Popup Terms</string>
     <string name="reader_behavior_volume_keys_seek_sasayaki">Volume Keys Control Audiobook / TTS</string>
@@ -412,6 +415,7 @@
     <string name="reader_jump">Jump</string>
     <string name="reader_no_highlights">No Highlights</string>
     <string name="reader_delete_highlight">Delete highlight</string>
+    <string name="reader_delete_highlight_title">Delete this highlight?</string>
     <string name="reader_highlight_action">Highlight</string>
     <string name="reader_statistics_session">Session</string>
     <string name="reader_statistics_today" comment="Reader statistics section title, intentionally matching dashboard today label.">Today</string>
@@ -805,7 +809,6 @@
     <string name="sasayaki_tab_settings" comment="Sasayaki sheet tab label, intentionally matching settings page titles.">Settings</string>
     <string name="sasayaki_audiobook_resource">Audiobook</string>
     <string name="sasayaki_audiobook_cover">Audiobook cover</string>
-    <string name="sasayaki_remove_audio">Remove</string>
     <string name="sasayaki_storage_copied">Copied to app storage. The original audiobook file can be deleted.</string>
     <string name="sasayaki_storage_linked">Linked to the external audiobook file. Keep the original file available.</string>
     <string name="sasayaki_storage_select_audio">Select a .mp3, .m4b, .m4a, or .opus audiobook</string>
@@ -862,6 +865,7 @@
     <string name="statistics_operation_failed">Could not update or load statistics. Please try again.</string>
     <string name="statistics_book_unavailable">Statistics for this book are no longer available.</string>
     <string name="statistics_delete_all">Delete All Statistics</string>
+    <string name="statistics_delete_session_title">Delete the reading session from %1$s?</string>
     <string name="statistics_delete_all_confirmation">Delete all local statistics for this book? Merging with synced statistics may restore deleted records.</string>
     <string name="statistics_edit_hours">Hours</string>
     <string name="statistics_edit_minutes">Minutes</string>
@@ -1069,6 +1073,7 @@
     <string name="tts_replacement_rule">Replacement rule</string>
     <string name="tts_replacement_scope">Applies to</string>
     <string name="tts_replacement_preview">Sentence preview</string>
+    <string name="tts_delete_replacement_title">Delete the pronunciation rule for “%1$s”?</string>
     <string name="tts_replacement_delete_hint">Leave empty to delete matching text</string>
     <string name="tts_replacement_empty_preview">No text to read after replacement</string>
     <string name="tts_replacement_pending_preview">Complete the rule to see the result</string>
@@ -1201,6 +1206,7 @@
     <string name="tts_service_key_hint">Optional. Leave blank to keep the saved key.</string>
     <string name="tts_service_clear_key">Remove saved key</string>
     <string name="tts_service_no_models">No model list available. Enter the model ID manually.</string>
+    <string name="tts_delete_service">Delete service</string>
     <string name="tts_service_delete_title">Delete service?</string>
     <string name="tts_service_delete_message">Delete %1$s? Playback using this service will stop.</string>
     <string name="profiles_update_failed">Could not update the profile.</string>

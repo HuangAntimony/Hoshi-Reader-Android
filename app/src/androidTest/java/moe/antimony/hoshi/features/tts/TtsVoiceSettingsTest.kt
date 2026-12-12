@@ -29,7 +29,7 @@ class TtsVoiceSettingsTest {
         compose.setContent {
             HoshiReaderTheme(darkTheme = false, dynamicColor = false) {
                 TtsVoiceSettings(TtsSettings(engine = TtsOnlineSource.Azure.id), null, emptyList(), false,
-                    TtsPreviewState.Idle, null, {}, { starts++ }, {}, {}, {}, {}, {}, Modifier.height(360.dp))
+                    TtsPreviewState.Idle, null, {}, { starts++ }, {}, {}, {}, { _, _ -> }, {}, Modifier.height(360.dp))
             }
         }
         val preview = compose.onNodeWithText(text(R.string.tts_preview_voice)).assertIsDisplayed()
@@ -49,7 +49,7 @@ class TtsVoiceSettingsTest {
         compose.setContent {
             HoshiReaderTheme(darkTheme = false, dynamicColor = false) {
                 TtsVoiceSettings(settings.value, null, emptyList(), false, TtsPreviewState.Idle, null,
-                    { update -> settings.value = update(settings.value) }, {}, {}, {}, {}, {}, {})
+                    { update -> settings.value = update(settings.value) }, {}, {}, {}, {}, { _, _ -> }, {})
             }
         }
         compose.onNodeWithText(text(R.string.tts_output_format)).performScrollTo().performClick()
@@ -67,7 +67,7 @@ class TtsVoiceSettingsTest {
             HoshiReaderTheme(darkTheme = false, eInkMode = true, dynamicColor = false) {
                 if (picker.value) TtsVoicePicker("Fixture", emptyList(), "", true, null, {}, {}, {}, {})
                 else TtsVoiceSettings(TtsSettings(engine = TtsOnlineSource.Edge.id), null, emptyList(), true,
-                    TtsPreviewState.Idle, null, {}, {}, {}, {}, {}, {}, {})
+                    TtsPreviewState.Idle, null, {}, {}, {}, {}, {}, { _, _ -> }, {})
             }
         }
         compose.onNodeWithText(text(R.string.tts_loading_voices)).assertIsDisplayed()
@@ -82,7 +82,7 @@ class TtsVoiceSettingsTest {
         compose.setContent {
             HoshiReaderTheme(darkTheme = false, dynamicColor = false) {
                 TtsVoiceSettings(settings.value, null, emptyList(), false, TtsPreviewState.Idle, null,
-                    { update -> settings.value = update(settings.value) }, {}, {}, {}, {}, {}, {})
+                    { update -> settings.value = update(settings.value) }, {}, {}, {}, {}, { _, _ -> }, {})
             }
         }
         compose.onNodeWithText(text(R.string.tts_rate_label)).assertExists()
@@ -102,7 +102,7 @@ class TtsVoiceSettingsTest {
             HoshiReaderTheme(darkTheme = false, dynamicColor = false) {
                 TtsVoiceSettings(settings.value, TtsCatalog(settings.value.engine, listOf(TtsVoiceInfo("ja-JP-NanamiNeural", true))),
                     listOf(TtsEngineInfo("third.party", "Third party engine")), false, TtsPreviewState.Idle, null,
-                    { update -> settings.value = update(settings.value) }, {}, {}, {}, {}, {}, {})
+                    { update -> settings.value = update(settings.value) }, {}, {}, {}, {}, { _, _ -> }, {})
             }
         }
         compose.onNodeWithText(text(R.string.tts_source)).assertExists()
@@ -142,7 +142,7 @@ class TtsVoiceSettingsTest {
             HoshiReaderTheme(darkTheme = false, dynamicColor = false) {
                 TtsVoiceSettings(settings.value, TtsCatalog("fixture.engine", voices),
                     listOf(TtsEngineInfo("fixture.engine", "Fixture engine")), false, TtsPreviewState.Idle, null,
-                    { update -> settings.value = update(settings.value) }, {}, {}, {}, {}, {}, {})
+                    { update -> settings.value = update(settings.value) }, {}, {}, {}, {}, { _, _ -> }, {})
             }
         }
         compose.onNodeWithText(text(R.string.tts_source)).assertExists()
@@ -166,7 +166,7 @@ class TtsVoiceSettingsTest {
         compose.setContent {
             HoshiReaderTheme(darkTheme = false, eInkMode = true, dynamicColor = false) {
                 TtsVoiceSettings(TtsSettings(), null, emptyList(), preview.value == TtsPreviewState.Preparing, preview.value, null,
-                    {}, { starts++ }, {}, { stops++ }, {}, {}, {})
+                    {}, { starts++ }, {}, { stops++ }, {}, { _, _ -> }, {})
             }
         }
         compose.onNodeWithText(text(R.string.tts_stop_preview)).assertIsEnabled().performClick()

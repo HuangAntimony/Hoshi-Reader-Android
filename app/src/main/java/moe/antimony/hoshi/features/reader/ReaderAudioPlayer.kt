@@ -33,8 +33,9 @@ import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
+import moe.antimony.hoshi.features.settings.SettingsGroupSpacing
+import moe.antimony.hoshi.features.settings.SettingsPageMargin
 import moe.antimony.hoshi.features.settings.SettingsSection
-import moe.antimony.hoshi.features.settings.LocalSettingsMargin
 
 internal val ReaderAudioPlayButtonSize = 63.dp
 
@@ -136,7 +137,7 @@ internal fun ReaderAudioTransport(
 internal fun ReaderAudioSettingsGroup(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
     SettingsSection(
         title = title,
-        modifier = Modifier.padding(horizontal = LocalSettingsMargin.current, vertical = 6.dp),
+        modifier = Modifier.padding(horizontal = SettingsPageMargin, vertical = SettingsGroupSpacing / 2),
         content = content,
     )
 }

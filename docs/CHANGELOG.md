@@ -8,12 +8,12 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 ### Added
 
 - Hold and drag the reader’s progress bar to preview destinations and chapter titles, including illustrated chapter openers, or hide it under **Appearance → Progress**.
-- Create AnkiConnect cards while the server is offline, then send them or tap the trash icon to remove a card in **Settings → Anki → Waiting to Send**.
+- Create AnkiConnect cards while the server is offline, then tap the **Send Now** row or remove individual cards in **Settings → Anki → Waiting to Send**.
 - Choose **Grid**, **List**, or **Spines** in **Library view**, and swipe across spines to preview covers.
 - Browse automatically grouped **Series** that follow your library sort, with recognized volume numbers shown on book spines.
 - Find and name series with keyboard language hints from your profile, edit volume labels, assign several books to a series at once, and remove series while keeping their books.
 - Long-press and drag books to reorder them within a custom shelf, with Hoshi Drive sync and a **Reset order** action.
-- Set or edit completion dates for local books and cloud books with a known length, with a **Date unknown** option.
+- Tap the **Completion date** row to set or edit the date for local books and cloud books with a known length, or turn on **Date unknown**.
 - Remove EPUBs from your device and Hoshi Drive when marking books as read or editing a completion date, while keeping covers and reading history.
 - Delete local copies of several books at once when their EPUBs are available on Hoshi Drive.
 - Boost or reduce playback volume for individual audiobooks. ([#181](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/181))
@@ -23,15 +23,20 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Switch tabs from any Settings page and return to the same page when you switch back.
 - Tap the active **Books**, **Statistics** or **Settings** tab to return to where you left off on its main page.
 - Related settings appear in groups, with arrows for subpages and external link icons for browser links.
+- **Settings → Behavior** groups volume key shortcuts, reading options and app preferences separately.
+- Edit dialogs use a filled **Save** button and a text **Cancel** button, with destructive actions in the theme’s warning color.
+- In **TTS**, choose sources and voices from grouped lists, preview voices without selecting them, and tap a pronunciation rule to edit it.
+- In **TTS → Source**, edit cloud providers and self-hosted services in the same panel and return to your place in the list after saving or going back.
+- Choose **Cancel** or **Delete** before removing a dictionary, a custom pronunciation rule, a reading session or a saved highlight from **Contents → Highlights**.
 - In **Syncing**, account actions appear with the connection status and **Queue** appears only when there are transfers to view, including failed ones.
 - **Theme** opens with your current choices, and during short waits for other Settings pages the previous page stays visible until the new one is ready.
 - The main tabs use a shorter bottom bar in narrow windows and a wider side rail in wide windows.
 - Outside E-ink mode, the main navigation highlights your selection with an animated pill while the page switches immediately.
 - In E-ink mode, tapping controls no longer produces a ripple.
-- Settings menus mark the current choice, with an inverted selection in E-ink mode.
+- Drop-down menus keep the highlight and right-hand check on the previous choice as they close and show the new choice when you reopen them. In E-ink mode, text and background colors switch together.
 - In custom themes and highlight settings for audiobooks and TTS, each color shows its hex code below its name and a preview on the right.
 - The color editor shows a live preview inside the hex field and fits each slider beside its label and value when space allows.
-- TTS dropdowns show the current choice below the setting name, and you can tap anywhere on the row to change it.
+- TTS options, **Background Audio**, **Collapse Dictionaries → Mode** and **Hide Furigana** show the current choice below the setting name and open a menu when you tap anywhere on the row.
 - Tap the **Skip Action** row in Audiobook or the **Icon** row in an Anki card format to open a menu with the current choice marked.
 - In **Book Cover Lock Screen**, a pencil marks the **Export file** row where you can change the destination.
 - Theme switches now show their state on neutral rows, and single-choice settings keep the selected button visible when disabled in E-ink mode.
@@ -52,7 +57,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - In E-ink mode, the floating menus in Books and the reader use outlined buttons and a solid close button, with heavier outlines on the two main Books buttons.
 - With E-ink mode off, text behind the reader’s top and bottom controls gradually softens and fades into the paper color.
 - The title at the top of the reader uses larger, bolder type and stronger contrast in the built-in palettes.
-- On phones, **Appearance** uses the same side margins in the reader and Settings, and each tab ends with its last setting.
+- On phones, **Appearance**, **Theme** and playback settings use the same side margins in the reader and Settings, and each **Appearance** tab ends with its last setting.
 - In **Appearance → Text**, **Font**, **Variant** and **Import Font** appear together, and tapping anywhere on **Import Font** opens the file picker.
 - Tap or swipe between tabs in Contents, Appearance, Audiobook and Text-to-Speech. Outside E-ink mode, tapping a neighboring tab slides to it, while farther tabs open directly.
 - The reader and Settings share the same preference controls, including paper previews and full-width choices for text direction and reading mode in Appearance.
@@ -79,7 +84,9 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Open **AnkiConnect** to edit the address and API key, or use **Connect** on the Anki page to retry a failed connection.
 - In continuous mode, you can scroll and select text across chapters, and the page stays still when you swipe past either end of the book. ([#110](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/110), [#185](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/185))
 - Books with lots of furigana can open faster in vertical continuous reading on Android WebView 158 and later.
-- Swipe across a settings slider inside a tab to switch tabs, drag its handle to adjust the value, or tap its track to set it directly. In Appearance, + and − adjust font size and margins one step at a time.
+- In **Appearance**, **TTS** and **Audiobook**, each settings slider shows its value above the track on the right.
+- Swipe across a settings slider inside a tab to switch tabs, drag its handle to adjust the value, or tap its track to set it directly.
+- In **Appearance**, + and − adjust font size and margins one step at a time.
 - When you tap a word in the reader, the first dictionary definition appears while the rest of the entry loads, and tapping another word while the popup is open switches to it sooner.
 - Search the whole library from the Books home using your profile’s suggested keyboard language and see matches grouped by shelf in your chosen layout.
 - Get a keyboard language suggestion from your profile when searching inside a book, naming books or shelves, or editing custom pronunciations.
@@ -97,10 +104,12 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Word audio asks for confirmation before deleting a custom source or database copy, or unlinking the original file.
 - Open **Add Source** at the top of Word audio to enter a name and URL, with a message if the URL is already in use.
 - The custom pronunciation list keeps a labeled **Add replacement** button after you add your first entry.
-- Outlined buttons in Settings and the book completion date dialog change shape when pressed.
+- Tap anywhere on **Duplicate This Format** in Anki or **Copy code** during Google Drive authorization.
+- **Create Profile** appears as a text button in the profile list.
 
 ### Fixed
 
+- When deleting books, **Cancel** and **Delete** appear together at the bottom of the dialog when both fit on one line.
 - Tap anywhere on the **Sync Now** and **Download All Books** rows in **Syncing** when the actions are available.
 - Lookup history no longer jumps down when you first open **Dictionary** after starting the app.
 - Switching back to **Books** could briefly freeze scrolling when dictionaries were installed.

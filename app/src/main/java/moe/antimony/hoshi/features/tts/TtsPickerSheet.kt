@@ -2,16 +2,14 @@ package moe.antimony.hoshi.features.tts
 
 import moe.antimony.hoshi.ui.asString
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Refresh
@@ -23,6 +21,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.reader.ReaderBottomPanel
+import moe.antimony.hoshi.features.settings.SectionTitle
+import moe.antimony.hoshi.features.settings.SettingsActionRow
+import moe.antimony.hoshi.features.settings.SettingsGroup
+import moe.antimony.hoshi.features.settings.SettingsGroupSpacing
+import moe.antimony.hoshi.features.settings.SettingsItem
+import moe.antimony.hoshi.features.settings.SettingsPageMargin
+import moe.antimony.hoshi.features.settings.settingsItems
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import moe.antimony.hoshi.ui.HoshiLinearProgressIndicator
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
@@ -32,19 +37,16 @@ internal enum class TtsSourceGroup(val labelRes: Int) {
 }
 internal data class TtsSourceChoice(val id: String, val title: String, val group: TtsSourceGroup, val protocol: TtsCustomProtocol? = null)
 
+internal sealed interface TtsSourceEditor {
+    data class Cloud(val provider: TtsOnlineSource) : TtsSourceEditor
+    data class Custom(val source: TtsCustomSource) : TtsSourceEditor
+}
+
 @Composable
-internal fun TtsSelectionSheet(
-    title: String,
-    onDismiss: () -> Unit,
-    allowHalfHeight: Boolean = true,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    ReaderBottomPanel(onDismiss, allowHalfHeight = allowHalfHeight) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, null, tint = hoshiSurfaces.muted) }
-        }
-        content()
+private fun TtsPickerHeader(title: String, onDismiss: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = SettingsPageMargin, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+        IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, null, tint = hoshiSurfaces.muted) }
     }
 }
 
@@ -53,25 +55,36 @@ internal fun TtsProviderPicker(
     choices: List<TtsSourceChoice>, selected: String, onSelected: (String) -> Unit,
     onConfigure: (TtsOnlineSource) -> Unit, onSystemSettings: () -> Unit, onDismiss: () -> Unit,
     onCustom: (String?) -> Unit = {},
+    editor: (@Composable () -> Unit)? = null,
 ) {
-    TtsSelectionSheet(stringResource(R.string.tts_choose_source), onDismiss) {
-        LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 20.dp)) {
+    ReaderBottomPanel(onDismiss, allowHalfHeight = false) {
+        val listState = rememberLazyListState()
+        if (editor != null) {
+            editor()
+            return@ReaderBottomPanel
+        }
+        TtsPickerHeader(stringResource(R.string.tts_choose_source), onDismiss)
+        LazyColumn(
+            Modifier.fillMaxWidth().weight(1f).padding(horizontal = SettingsPageMargin),
+            state = listState,
+            contentPadding = PaddingValues(bottom = 24.dp),
+        ) {
             item(key = "system-settings") {
-                TextButton(onClick = onSystemSettings, modifier = Modifier.padding(horizontal = 12.dp).heightIn(min = 48.dp)) {
-                    Icon(Icons.Rounded.Settings, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.tts_system_settings))
+                SettingsGroup {
+                    SettingsActionRow(
+                        label = stringResource(R.string.tts_system_settings),
+                        leadingContent = { Icon(Icons.Rounded.Settings, null) },
+                        onClick = onSystemSettings,
+                    )
                 }
-                HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = hoshiSurfaces.divider)
             }
             for (group in TtsSourceGroup.entries) {
                 val entries = choices.filter { it.group == group }
                 if (entries.isEmpty() && group != TtsSourceGroup.Custom) continue
                 item(key = "group:$group") {
-                    Text(stringResource(group.labelRes), style = MaterialTheme.typography.labelLarge,
-                        color = hoshiSurfaces.muted, modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 8.dp))
+                    SectionTitle(stringResource(group.labelRes), Modifier.padding(top = SettingsGroupSpacing))
                 }
-                items(entries, key = { it.id }) { choice ->
+                settingsItems(entries, key = { "provider:${it.id}" }) { choice, shapes ->
                     val source = TtsOnlineSource.from(choice.id)
                     val supporting = when {
                         choice.id.isBlank() -> R.string.tts_system_preferred
@@ -80,21 +93,31 @@ internal fun TtsProviderPicker(
                         choice.group == TtsSourceGroup.Other -> R.string.tts_saved_source
                         else -> R.string.tts_installed_engine
                     }
-                    Row(Modifier.fillMaxWidth().clickable { onSelected(choice.id) }.padding(horizontal = 20.dp, vertical = 8.dp)
-                        .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.size(24.dp)) { if (choice.id == selected) Icon(Icons.Rounded.Check, null) }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(choice.title, style = MaterialTheme.typography.bodyLarge)
-                            Text(stringResource(choice.protocol?.labelRes ?: supporting), style = MaterialTheme.typography.bodySmall, color = hoshiSurfaces.muted)
-                        }
-                        if (choice.protocol != null) IconButton(onClick = { onCustom(choice.id) }) { Icon(Icons.Rounded.Edit, null, tint = hoshiSurfaces.muted) }
-                        if (source?.needsKey == true) IconButton(onClick = { onConfigure(source) }) { Icon(Icons.Rounded.Settings, null, tint = hoshiSurfaces.muted) }
-                    }
+                    TtsSelectionRow(
+                        title = choice.title,
+                        subtitle = stringResource(choice.protocol?.labelRes ?: supporting),
+                        selected = choice.id == selected,
+                        shapes = shapes,
+                        onClick = { onSelected(choice.id) },
+                        action = when {
+                            choice.protocol != null -> ({
+                                IconButton(onClick = { onCustom(choice.id) }) { Icon(Icons.Rounded.Edit, null) }
+                            })
+                            source?.needsKey == true -> ({
+                                IconButton(onClick = { onConfigure(source) }) { Icon(Icons.Rounded.Settings, null) }
+                            })
+                            else -> null
+                        },
+                    )
                 }
-            }
-            item(key = "add-service") {
-                TextButton(onClick = { onCustom(null) }, modifier = Modifier.padding(horizontal = 12.dp).heightIn(min = 48.dp)) {
-                    Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.tts_add_service))
+                if (group == TtsSourceGroup.Custom) item(key = "add-service") {
+                    SettingsGroup(Modifier.padding(top = if (entries.isEmpty()) 0.dp else SettingsGroupSpacing)) {
+                        SettingsActionRow(
+                            label = stringResource(R.string.tts_add_service),
+                            leadingContent = { Icon(Icons.Rounded.Add, null) },
+                            onClick = { onCustom(null) },
+                        )
+                    }
                 }
             }
         }
@@ -108,31 +131,46 @@ internal fun TtsVoicePicker(
     onRefresh: () -> Unit, onDismiss: () -> Unit,
 ) {
     val choices = voices.withSelectedVoice(selected)
-    TtsSelectionSheet(title, onDismiss) {
-        TextButton(onClick = onRefresh, enabled = !busy, modifier = Modifier.padding(horizontal = 12.dp).heightIn(min = 48.dp)) {
-            Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.tts_refresh_voices))
+    val missingSelection = choices.size > voices.size
+    ReaderBottomPanel(onDismiss) {
+        TtsPickerHeader(title, onDismiss)
+        SettingsGroup(Modifier.padding(horizontal = SettingsPageMargin)) {
+            SettingsActionRow(
+                label = stringResource(R.string.tts_refresh_voices),
+                enabled = !busy,
+                leadingContent = { Icon(Icons.Rounded.Refresh, null) },
+                onClick = onRefresh,
+            )
         }
-        HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = hoshiSurfaces.divider)
-        if (busy) TtsCatalogLoading(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp))
-        LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 20.dp)) {
+        if (busy) TtsCatalogLoading(Modifier.fillMaxWidth().padding(horizontal = SettingsPageMargin, vertical = 8.dp))
+        LazyColumn(
+            Modifier.fillMaxWidth().weight(1f).padding(horizontal = SettingsPageMargin),
+            contentPadding = PaddingValues(top = SettingsGroupSpacing, bottom = 24.dp),
+        ) {
             failure?.let { error ->
                 item(key = "error") {
                     SelectionContainer {
-                        Text(error.message.asString(), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(20.dp))
+                        Text(error.message.asString(), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(SettingsPageMargin))
                     }
                 }
             }
-            item(key = "automatic") {
-                TtsVoiceRow(stringResource(R.string.tts_system_default), null, selected.isBlank(),
-                    onClick = { onSelected("") }, onPreview = { onPreviewVoice("") })
-            }
-            items(choices, key = { it.id }) { voice ->
-                val connection = if (voices.any { it.id == voice.id })
-                    stringResource(if (voice.network) R.string.tts_online else R.string.tts_offline) else null
-                TtsVoiceRow(voice.label, if (voice.label != voice.id) voice.id else connection, voice.id == selected,
-                    onClick = { onSelected(voice.id) }, onPreview = { onPreviewVoice(voice.id) })
+            settingsItems(
+                count = choices.size + 1,
+                key = { index -> if (index == 0) "automatic" else "voice:${choices[index - 1].id}" },
+            ) { index, shapes ->
+                val voice = choices.getOrNull(index - 1)
+                val id = voice?.id.orEmpty()
+                val label = voice?.label ?: stringResource(R.string.tts_system_default)
+                val subtitle = when {
+                    voice == null || (missingSelection && id == selected) -> null
+                    label != id -> id
+                    else -> stringResource(if (voice.network) R.string.tts_online else R.string.tts_offline)
+                }
+                TtsSelectionRow(label, subtitle, id == selected, shapes, onClick = { onSelected(id) }) {
+                    IconButton(onClick = { onPreviewVoice(id) }) {
+                        Icon(Icons.AutoMirrored.Rounded.VolumeUp, stringResource(R.string.tts_preview_named_voice, label))
+                    }
+                }
             }
         }
     }
@@ -142,21 +180,22 @@ internal fun List<TtsVoiceInfo>.withSelectedVoice(selected: String): List<TtsVoi
     if (selected.isBlank() || any { it.id == selected }) this else listOf(TtsVoiceInfo(selected, false)) + this
 
 @Composable
-private fun TtsVoiceRow(title: String, subtitle: String?, selected: Boolean, onClick: () -> Unit, onPreview: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).clickable(onClick = onClick)
-            .padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 10.dp).heightIn(min = 48.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(24.dp)) { if (selected) Icon(Icons.Rounded.Check, null) }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge)
-                subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = hoshiSurfaces.muted) }
-            }
-        }
-        IconButton(onClick = onPreview) {
-            Icon(Icons.AutoMirrored.Rounded.VolumeUp, stringResource(R.string.tts_preview_named_voice, title), tint = hoshiSurfaces.muted)
-        }
-    }
+private fun TtsSelectionRow(
+    title: String,
+    subtitle: String?,
+    selected: Boolean,
+    shapes: ListItemShapes,
+    onClick: () -> Unit,
+    action: (@Composable () -> Unit)? = null,
+) {
+    SettingsItem(
+        shapes = shapes,
+        onClick = onClick,
+        leadingContent = { RadioButton(selected = selected, onClick = null) },
+        headlineContent = { Text(title) },
+        supportingContent = subtitle?.let { { Text(it) } },
+        trailingContent = action,
+    )
 }
 
 @Composable

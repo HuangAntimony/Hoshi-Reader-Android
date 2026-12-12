@@ -1,6 +1,9 @@
 package moe.antimony.hoshi.features.tts
 
+import moe.antimony.hoshi.ui.HoshiEditDialog
+import moe.antimony.hoshi.ui.HoshiDestructiveButton
 import moe.antimony.hoshi.ui.HoshiChoiceButtonGroup
+import moe.antimony.hoshi.ui.HoshiRemovalDialog
 import moe.antimony.hoshi.ui.asString
 
 import androidx.compose.foundation.layout.*
@@ -101,94 +104,121 @@ internal fun TtsWordEditorDialog(
     // Open with a complete initial layout. Later computations retain the last
     // result for display; playback still waits for the current snapshot.
     val displayedPreview = prepared ?: return
-    val validation = error ?: displayedPreview.error?.takeUnless { it == TtsWordError.Surface && !surfaceEdited }
-    HoshiAlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.tts_replacement_title)) }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.tts_replacement_rule), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                Text(stringResource(R.string.tts_regex_enabled), style = MaterialTheme.typography.bodySmall)
-                Switch(checked = regex, onCheckedChange = { regex = it })
-            }
-            OutlinedTextField(surface, { surface = it; surfaceEdited = true }, modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(if (regex) R.string.tts_regex_pattern else R.string.tts_surface)) }, singleLine = true,
-                isError = validation == TtsWordError.Surface || validation == TtsWordError.RegexPattern,
-                keyboardOptions = hoshiContentKeyboardOptions(contentLanguageProfile), colors = hoshiOutlinedTextFieldColors())
-            OutlinedTextField(state = replacementState, modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.tts_replacement)) },
-                labelPosition = TextFieldLabelPosition.Attached(alwaysMinimize = true),
-                lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 4),
-                placeholder = { Text(stringResource(R.string.tts_replacement_delete_hint)) },
-                isError = validation == TtsWordError.RegexReplacement,
-                keyboardOptions = hoshiContentKeyboardOptions(contentLanguageProfile, imeAction = ImeAction.Done),
-                colors = hoshiOutlinedTextFieldColors())
-            if (regex) Text(stringResource(R.string.tts_regex_help), style = MaterialTheme.typography.bodySmall, color = hoshiSurfaces.muted)
-            validation?.let { category ->
-                val message = displayedPreview.errorMessage?.takeIf { displayedPreview.error == category }
-                SelectionContainer {
-                    Text(message?.asString() ?: stringResource(category.messageRes()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                }
-            }
-            Text(stringResource(R.string.tts_replacement_scope), style = MaterialTheme.typography.bodyMedium)
-            HoshiChoiceButtonGroup(
-                labels = listOf(stringResource(R.string.tts_global), stringResource(R.string.tts_book)),
-                selectedIndex = if (global) 0 else 1,
-                onSelected = { global = it == 0 },
-                optionEnabled = { it == 0 || bookId != null },
-            )
-            HorizontalDivider(color = hoshiSurfaces.outline)
-            Text(stringResource(R.string.tts_replacement_preview), style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold, color = hoshiSurfaces.content)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.tts_replacement_before), style = MaterialTheme.typography.labelMedium, color = hoshiSurfaces.muted)
-                if (sentence != null) SelectionContainer {
-                    Text(sentence.text, style = MaterialTheme.typography.bodyMedium, color = hoshiSurfaces.muted)
-                }
-                else OutlinedTextField(original.text, { sample = it }, modifier = Modifier.fillMaxWidth(),
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                    label = { Text(stringResource(R.string.tts_replacement_sample)) },
-                    placeholder = { Text(if (regex) stringResource(R.string.tts_replacement_sample_hint) else surface) },
-                    keyboardOptions = hoshiContentKeyboardOptions(contentLanguageProfile), colors = hoshiOutlinedTextFieldColors())
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.tts_replacement_after), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                SelectionContainer {
-                    Text(displayedPreview.text?.takeIf { it.isNotBlank() }
-                        ?: stringResource(if (displayedPreview.error == null) R.string.tts_replacement_empty_preview else R.string.tts_replacement_pending_preview),
-                        style = MaterialTheme.typography.bodyMedium, color = if (displayedPreview.text.isNullOrBlank()) hoshiSurfaces.muted else hoshiSurfaces.content)
-                }
-            }
-            HoshiButton(onClick = { if (preview != null) onPreview(preview) else previewRequested = true },
-                enabled = !busy && !saving && !displayedPreview.text.isNullOrBlank(),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                colors = ButtonDefaults.filledTonalButtonColors()) {
-                if (busy) HoshiLoadingIndicator(Modifier.size(18.dp))
-                else Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.tts_preview))
-            }
-            (operationError ?: previewError)?.let { failure ->
-                SelectionContainer {
-                    Text(failure.message.asString(), color = MaterialTheme.colorScheme.error)
-                }
-            }
-        }
-    }, confirmButton = {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (preferences.words.any { it.id == initial.id }) TextButton(enabled = !saving,
-                onClick = { scope.launch {
-                    saving = true; operationError = null
-                    try { operationError = onDelete(initial.id); if (operationError == null) onDismiss() } finally { saving = false }
-                } }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            ) { Text(stringResource(R.string.action_delete)) }
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
-            HoshiButton(enabled = !saving && displayedPreview.error == null, onClick = { scope.launch {
+    var confirmingDelete by remember(initial.id) { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    val canDelete = preferences.words.any { it.id == initial.id }
+    if (confirmingDelete && canDelete) {
+        HoshiRemovalDialog(
+            title = stringResource(R.string.tts_delete_replacement_title, initial.surface),
+            onDismiss = { confirmingDelete = false },
+            enabled = !saving,
+        ) {
+            scope.launch {
                 saving = true
-                try { error = onSave(draft); if (error == null) onDismiss() } finally { saving = false }
-            } }) { Text(stringResource(R.string.action_save)) }
+                operationError = null
+                try {
+                    operationError = onDelete(initial.id)
+                    if (operationError == null) onDismiss()
+                } finally {
+                    saving = false
+                }
+            }
         }
-    })
+        return
+    }
+    val validation = error ?: displayedPreview.error?.takeUnless { it == TtsWordError.Surface && !surfaceEdited }
+    HoshiEditDialog(
+        onDismiss = onDismiss,
+        saving = saving,
+        canSave = displayedPreview.error == null,
+        onSave = {
+            scope.launch {
+                saving = true
+                try {
+                    error = onSave(draft)
+                    if (error == null) onDismiss()
+                } finally {
+                    saving = false
+                }
+            }
+        },
+        secondaryAction = if (canDelete) {
+            { HoshiDestructiveButton(enabled = !saving, onClick = { confirmingDelete = true }) }
+        } else null,
+        title = { Text(stringResource(R.string.tts_replacement_title)) },
+        text = {
+            Column(Modifier.verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.tts_replacement_rule), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.tts_regex_enabled), style = MaterialTheme.typography.bodySmall)
+                    Switch(checked = regex, onCheckedChange = { regex = it })
+                }
+                OutlinedTextField(surface, { surface = it; surfaceEdited = true }, modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(if (regex) R.string.tts_regex_pattern else R.string.tts_surface)) }, singleLine = true,
+                    isError = validation == TtsWordError.Surface || validation == TtsWordError.RegexPattern,
+                    keyboardOptions = hoshiContentKeyboardOptions(contentLanguageProfile), colors = hoshiOutlinedTextFieldColors())
+                OutlinedTextField(state = replacementState, modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.tts_replacement)) },
+                    labelPosition = TextFieldLabelPosition.Attached(alwaysMinimize = true),
+                    lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 4),
+                    placeholder = { Text(stringResource(R.string.tts_replacement_delete_hint)) },
+                    isError = validation == TtsWordError.RegexReplacement,
+                    keyboardOptions = hoshiContentKeyboardOptions(contentLanguageProfile, imeAction = ImeAction.Done),
+                    colors = hoshiOutlinedTextFieldColors())
+                if (regex) Text(stringResource(R.string.tts_regex_help), style = MaterialTheme.typography.bodySmall, color = hoshiSurfaces.muted)
+                validation?.let { category ->
+                    val message = displayedPreview.errorMessage?.takeIf { displayedPreview.error == category }
+                    SelectionContainer {
+                        Text(message?.asString() ?: stringResource(category.messageRes()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                Text(stringResource(R.string.tts_replacement_scope), style = MaterialTheme.typography.bodyMedium)
+                HoshiChoiceButtonGroup(
+                    labels = listOf(stringResource(R.string.tts_global), stringResource(R.string.tts_book)),
+                    selectedIndex = if (global) 0 else 1,
+                    onSelected = { global = it == 0 },
+                    optionEnabled = { it == 0 || bookId != null },
+                )
+                HorizontalDivider(color = hoshiSurfaces.outline)
+                Text(stringResource(R.string.tts_replacement_preview), style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold, color = hoshiSurfaces.content)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(R.string.tts_replacement_before), style = MaterialTheme.typography.labelMedium, color = hoshiSurfaces.muted)
+                    if (sentence != null) SelectionContainer {
+                        Text(sentence.text, style = MaterialTheme.typography.bodyMedium, color = hoshiSurfaces.muted)
+                    }
+                    else OutlinedTextField(original.text, { sample = it }, modifier = Modifier.fillMaxWidth(),
+                        textStyle = MaterialTheme.typography.bodyMedium,
+                        label = { Text(stringResource(R.string.tts_replacement_sample)) },
+                        placeholder = { Text(if (regex) stringResource(R.string.tts_replacement_sample_hint) else surface) },
+                        keyboardOptions = hoshiContentKeyboardOptions(contentLanguageProfile), colors = hoshiOutlinedTextFieldColors())
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(R.string.tts_replacement_after), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    SelectionContainer {
+                        Text(displayedPreview.text?.takeIf { it.isNotBlank() }
+                            ?: stringResource(if (displayedPreview.error == null) R.string.tts_replacement_empty_preview else R.string.tts_replacement_pending_preview),
+                            style = MaterialTheme.typography.bodyMedium, color = if (displayedPreview.text.isNullOrBlank()) hoshiSurfaces.muted else hoshiSurfaces.content)
+                    }
+                }
+                HoshiButton(onClick = { if (preview != null) onPreview(preview) else previewRequested = true },
+                    enabled = !busy && !saving && !displayedPreview.text.isNullOrBlank(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors()) {
+                    if (busy) HoshiLoadingIndicator(Modifier.size(18.dp))
+                    else Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.tts_preview))
+                }
+                (operationError ?: previewError)?.let { failure ->
+                    SelectionContainer {
+                        Text(failure.message.asString(), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        },
+    )
 }
 
 internal fun TtsWordError.messageRes(): Int = when (this) {

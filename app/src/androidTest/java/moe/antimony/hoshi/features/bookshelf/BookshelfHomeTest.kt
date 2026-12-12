@@ -1727,7 +1727,7 @@ class BookshelfHomeTest {
         compose.onNodeWithText(text(R.string.action_cancel)).performClick()
         card.performTouchInput { longClick() }
         compose.onNodeWithText(remove).performClick()
-        compose.onNode(hasText(remove) and hasAnyAncestor(isDialog())).performClick()
+        compose.onNode(hasText(text(R.string.action_remove)) and hasAnyAncestor(isDialog())).performClick()
         card.assertDoesNotExist()
         chooseHomeAction(R.string.bookshelf_tool_select)
         compose.onNodeWithText(book.displayTitle).performClick()

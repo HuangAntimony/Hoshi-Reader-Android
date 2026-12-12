@@ -1,6 +1,6 @@
 package moe.antimony.hoshi.features.reader
 
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -8,16 +8,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import moe.antimony.hoshi.LocalHoshiUiDependencies
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.settings.SettingsLoadState
+import moe.antimony.hoshi.features.settings.SettingsPagePadding
 import moe.antimony.hoshi.features.settings.combineSettingsLoadStates
 import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
 import moe.antimony.hoshi.features.settings.SettingsLoader
 import moe.antimony.hoshi.features.update.UpdateSettings
-import moe.antimony.hoshi.features.settings.SettingsGroup
+import moe.antimony.hoshi.features.settings.SettingsGroupSpacing
+import moe.antimony.hoshi.features.settings.SettingsSection
 import moe.antimony.hoshi.features.settings.SettingsSwitchRow
 
 @Composable
@@ -45,10 +46,11 @@ internal fun ReaderBehaviorScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+            contentPadding = SettingsPagePadding,
+            verticalArrangement = Arrangement.spacedBy(SettingsGroupSpacing),
         ) {
             item {
-                SettingsGroup {
+                SettingsSection(title = stringResource(R.string.reader_behavior_volume_keys)) {
                     SettingsSwitchRow(
                         label = stringResource(ReaderBehaviorRow.VolumeKeysTurnPages.labelRes),
                         checked = settings.volumeKeysTurnPages,
@@ -79,6 +81,10 @@ internal fun ReaderBehaviorScreen(
                             onSettingsChange { current -> current.copy(reverseVolumeKeyDirection = it) }
                         },
                     )
+                }
+            }
+            item {
+                SettingsSection(title = stringResource(R.string.reader_behavior_reading)) {
                     SettingsSwitchRow(
                         label = stringResource(ReaderBehaviorRow.ExitReaderOnFirstBack.labelRes),
                         checked = settings.exitReaderOnFirstBack,
@@ -100,6 +106,10 @@ internal fun ReaderBehaviorScreen(
                             onSettingsChange { current -> current.copy(lockCurrentOrientation = it) }
                         },
                     )
+                }
+            }
+            item {
+                SettingsSection(title = stringResource(R.string.reader_behavior_app)) {
                     SettingsSwitchRow(
                         label = stringResource(ReaderBehaviorRow.OpenLastReadBookOnLaunch.labelRes),
                         checked = settings.openLastReadBookOnLaunch,

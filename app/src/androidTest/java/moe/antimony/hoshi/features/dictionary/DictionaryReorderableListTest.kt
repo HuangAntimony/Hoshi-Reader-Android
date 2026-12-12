@@ -174,6 +174,9 @@ class DictionaryReorderableListTest {
         }
         compose.runOnIdle { assertTrue(deleted.isEmpty()) }
         root.performTouchInput { click(Offset(width - 42.dp.toPx(), rowY)) }
+        compose.onNodeWithText(compose.activity.getString(R.string.dictionary_delete_title, "Dictionary 0")).assertIsDisplayed()
+        compose.runOnIdle { assertTrue(deleted.isEmpty()) }
+        compose.onNodeWithText(compose.activity.getString(R.string.action_delete)).performClick()
         compose.runOnIdle {
             assertEquals(listOf("dictionary-0"), deleted)
             assertTrue(moves.isEmpty())

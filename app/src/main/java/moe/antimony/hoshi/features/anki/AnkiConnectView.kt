@@ -3,7 +3,6 @@ package moe.antimony.hoshi.features.anki
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,13 +12,12 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ReportProblem
-import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
+import moe.antimony.hoshi.ui.HoshiEditDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,7 +36,9 @@ import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
 import moe.antimony.hoshi.ui.hoshiSingleLineTextFieldLineLimits
 import moe.antimony.hoshi.features.settings.SettingsGroup
 import moe.antimony.hoshi.features.settings.SettingsEditRow
+import moe.antimony.hoshi.features.settings.SettingsGroupSpacing
 import moe.antimony.hoshi.features.settings.SettingsItem
+import moe.antimony.hoshi.features.settings.SettingsPagePadding
 import moe.antimony.hoshi.features.settings.SettingsSwitchRow
 import moe.antimony.hoshi.features.settings.settingsSegment
 
@@ -97,8 +97,8 @@ internal fun AnkiConnectSettings(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = SettingsPagePadding,
+        verticalArrangement = Arrangement.spacedBy(SettingsGroupSpacing),
     ) {
         item {
             SettingsGroup {
@@ -193,8 +193,9 @@ private fun AnkiConnectEditor(
 ) {
     val input = remember(field) { TextFieldState(initialValue) }
     val isAddress = field == AnkiConnectField.Address
-    AlertDialog(
-        onDismissRequest = onDismiss,
+    HoshiEditDialog(
+        onDismiss = onDismiss,
+        onSave = { onSave(input.text.toString()) },
         title = { Text(stringResource(if (isAddress) R.string.anki_connect_address else R.string.anki_connect_api_key)) },
         text = {
             if (isAddress) {
@@ -216,12 +217,6 @@ private fun AnkiConnectEditor(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(input.text.toString()) }) { Text(stringResource(R.string.action_save)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
         },
     )
 }

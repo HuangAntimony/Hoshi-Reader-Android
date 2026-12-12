@@ -3,24 +3,21 @@ package moe.antimony.hoshi.features.profiles
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import moe.antimony.hoshi.ui.HoshiEditDialog
 import moe.antimony.hoshi.ui.HoshiMenuChoices
-import moe.antimony.hoshi.ui.HoshiOutlinedButton
+import moe.antimony.hoshi.ui.HoshiRemovalDialog
 import moe.antimony.hoshi.ui.HoshiVerticalMenu
 import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
-import moe.antimony.hoshi.ui.HoshiButton as Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -28,6 +25,7 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -49,11 +47,13 @@ import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.content.ContentLanguageProfile
 import moe.antimony.hoshi.features.settings.SectionTitle
 import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
+import moe.antimony.hoshi.features.settings.SettingsGroupSpacing
 import moe.antimony.hoshi.features.settings.SettingsLoadState
 import moe.antimony.hoshi.profiles.HoshiProfile
 import moe.antimony.hoshi.profiles.ProfileState
 import moe.antimony.hoshi.features.settings.SettingsGroup
 import moe.antimony.hoshi.features.settings.SettingsItem
+import moe.antimony.hoshi.features.settings.SettingsPagePadding
 import androidx.compose.ui.draw.clip
 
 @Composable
@@ -112,9 +112,9 @@ private fun ProfilesContent(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(contentPadding)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+                .padding(contentPadding),
+            contentPadding = SettingsPagePadding,
+            verticalArrangement = Arrangement.spacedBy(SettingsGroupSpacing),
         ) {
             item {
                 ActiveProfileSection(
@@ -133,12 +133,10 @@ private fun ProfilesContent(
                 )
             }
             item {
-                HoshiOutlinedButton(
+                TextButton(
                     onClick = { creatingProfile = true },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.profiles_create))
                 }
             }
@@ -175,34 +173,12 @@ private fun ProfilesContent(
     }
 
     deletingProfile?.let { profile ->
-        AlertDialog(
-            onDismissRequest = { deletingProfile = null },
-            title = { Text(stringResource(R.string.profiles_delete_title_format, profile.name)) },
-            text = {
-                Text(
-                    if (profile.isDefault) {
-                        stringResource(R.string.profiles_default_cannot_delete)
-                    } else {
-                        profile.name
-                    },
-                )
-            },
-            confirmButton = {
-                Button(
-                    enabled = !profile.isDefault,
-                    onClick = {
-                        onDeleteProfile(profile.id)
-                        deletingProfile = null
-                    },
-                ) {
-                    Text(stringResource(R.string.action_delete))
-                }
-            },
-            dismissButton = {
-                HoshiOutlinedButton(onClick = { deletingProfile = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+        HoshiRemovalDialog(
+            title = stringResource(R.string.profiles_delete_title_format, profile.name),
+            message = if (profile.isDefault) stringResource(R.string.profiles_default_cannot_delete) else null,
+            enabled = !profile.isDefault,
+            onDismiss = { deletingProfile = null },
+            onConfirm = { onDeleteProfile(profile.id) },
         )
     }
 }
@@ -336,7 +312,7 @@ private fun profileActions(
                 }
                 if (onDelete != null) {
                     IconButton(onClick = onDelete) {
-                        Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.action_delete))
+                        Icon(Icons.Rounded.Delete, stringResource(R.string.action_delete), tint = MaterialTheme.colorScheme.error)
                     }
                 }
             }
@@ -366,8 +342,10 @@ private fun ProfileEditDialog(
     var languageExpanded by remember { mutableStateOf(false) }
     val selectedLanguage = ContentLanguageProfile.fromDictionaryLanguageId(languageId) ?: ContentLanguageProfile.Default
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
+    HoshiEditDialog(
+        onDismiss = onDismiss,
+        onSave = { onConfirm(name, languageId) },
+        canSave = name.isNotBlank(),
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -409,19 +387,6 @@ private fun ProfileEditDialog(
                         }
                     }
                 }
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = name.isNotBlank(),
-                onClick = { onConfirm(name, languageId) },
-            ) {
-                Text(stringResource(R.string.action_save))
-            }
-        },
-        dismissButton = {
-            HoshiOutlinedButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
             }
         },
     )

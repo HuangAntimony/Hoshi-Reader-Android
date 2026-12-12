@@ -1,6 +1,7 @@
 package moe.antimony.hoshi.features.reader
 
 import android.view.KeyEvent
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -22,6 +23,8 @@ import moe.antimony.hoshi.content.ContentLanguageProfile
 import moe.antimony.hoshi.epub.EpubBook
 import moe.antimony.hoshi.epub.EpubChapter
 import moe.antimony.hoshi.epub.EpubTocItem
+import moe.antimony.hoshi.epub.HighlightColor
+import moe.antimony.hoshi.epub.ReaderHighlight
 import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -37,7 +40,12 @@ class ReaderContentsSearchTest {
     private val snippet = "The moon rose."
     private var jump: ReaderSearchResult? = null
 
-    private fun showContents() {
+    private fun showContents(
+        highlights: List<ReaderHighlight> = emptyList(),
+        onHighlightJump: (ReaderHighlight) -> Unit = {},
+        onHighlightDelete: (ReaderHighlight) -> Unit = {},
+        eInkMode: Boolean = false,
+    ) {
         val chapters = List(40) { index ->
             val text = if (index == 2) snippet else "A quiet night."
             EpubChapter("c$index", "$index.xhtml", "application/xhtml+xml", "<p>$text</p>")
@@ -48,19 +56,61 @@ class ReaderContentsSearchTest {
         )
         state.openGoToFromMenu()
         compose.setContent {
-            HoshiReaderTheme {
+            HoshiReaderTheme(eInkMode = eInkMode) {
                 if (state.showGoTo) {
                     ReaderGoToSheet(
                         book = book, contentLanguageProfile = ContentLanguageProfile.English,
                         currentPosition = position, progressDisplay = readerProgressDisplay(ContentLanguageProfile.English),
-                        highlights = emptyList(), selectedTab = state.selectedGoToTab,
+                        highlights = highlights.toList(), selectedTab = state.selectedGoToTab,
                         onSelectedTabChange = state::selectGoToTab, onChapterJump = { _, _ -> },
                         onCharacterJump = {}, onSearchResultJump = { jump = it },
-                        onHighlightJump = {}, onHighlightDelete = {}, onGalleryImageSelected = {},
+                        onHighlightJump = onHighlightJump, onHighlightDelete = onHighlightDelete, onGalleryImageSelected = {},
                         onDismiss = state::dismissGoTo,
                     )
                 }
             }
+        }
+    }
+
+    @Test fun highlightDeletionRequiresConfirmation() = checkHighlightDeletion(eInkMode = false)
+
+    @Test fun inkHighlightDeletionRequiresConfirmation() = checkHighlightDeletion(eInkMode = true)
+
+    private fun checkHighlightDeletion(eInkMode: Boolean) {
+        val first = ReaderHighlight("first", 0, 0, "A quiet night", HighlightColor.Yellow, 0.0)
+        val second = first.copy(id = "second", text = "Another night")
+        val highlights = mutableStateListOf(first)
+        val jumps = mutableListOf<String>()
+        val deleted = mutableListOf<String>()
+        showContents(
+            highlights = highlights,
+            onHighlightJump = { jumps += it.id },
+            onHighlightDelete = { deleted += it.id; highlights.remove(it) },
+            eInkMode = eInkMode,
+        )
+        compose.onNodeWithText(context.getString(R.string.reader_highlights)).performClick()
+        val label = context.getString(R.string.reader_delete_highlight)
+        val trash = compose.onNodeWithContentDescription(label)
+        val title = compose.onNodeWithText(context.getString(R.string.reader_delete_highlight_title))
+        trash.performClick()
+        title.assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.action_cancel)).performClick()
+        compose.onNodeWithText(first.text).performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(first.id), jumps)
+            assertTrue(deleted.isEmpty())
+        }
+
+        trash.performClick()
+        compose.runOnIdle { highlights[0] = second }
+        title.assertDoesNotExist()
+        trash.performClick()
+        compose.onNodeWithText(label).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.action_delete)).performClick()
+        compose.onNodeWithText(context.getString(R.string.reader_no_highlights)).assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(listOf(second.id), deleted)
+            assertEquals(listOf(first.id), jumps)
         }
     }
 

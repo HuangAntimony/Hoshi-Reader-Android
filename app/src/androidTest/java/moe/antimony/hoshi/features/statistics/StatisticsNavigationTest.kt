@@ -283,6 +283,12 @@ class StatisticsNavigationTest {
         }
 
         compose.onNodeWithText("123").performClick()
+        fields[0].performTextReplacement("789")
+        row(R.string.action_delete).performClick()
+        compose.runOnIdle { assertTrue(deletions.isEmpty()) }
+        row(R.string.action_cancel).performClick()
+        compose.onNodeWithText("789").assertIsDisplayed()
+        row(R.string.action_delete).performClick()
         row(R.string.action_delete).performClick()
         compose.onNode(isDialog()).assertDoesNotExist()
         compose.runOnIdle {

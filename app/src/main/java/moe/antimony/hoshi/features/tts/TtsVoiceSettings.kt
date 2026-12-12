@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import java.util.UUID
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.reader.ReaderSheetErrorMessage
 import moe.antimony.hoshi.features.reader.ReaderSheetSliderRow
@@ -21,6 +22,7 @@ import moe.antimony.hoshi.features.reader.ReaderAudioSettingsGroup
 import moe.antimony.hoshi.ui.HoshiButton
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
+import moe.antimony.hoshi.features.settings.SettingsPageMargin
 import moe.antimony.hoshi.features.settings.SettingsSwitchRow
 import moe.antimony.hoshi.ui.HoshiLoadingIndicator
 import moe.antimony.hoshi.features.settings.SettingsItem
@@ -30,10 +32,12 @@ internal fun TtsVoiceSettings(
     settings: TtsSettings, catalog: TtsCatalog?, engines: List<TtsEngineInfo>, busy: Boolean,
     preview: TtsPreviewState, failure: TtsError?, onSettings: (TtsSettingsUpdate) -> Unit,
     onPreview: () -> Unit, onPreviewVoice: (String) -> Unit, onStopPreview: () -> Unit, onRetry: () -> Unit,
-    onConfigure: (TtsOnlineSource) -> Unit, onSystemSettings: () -> Unit, modifier: Modifier = Modifier, onCustom: (String?) -> Unit = {},
+    editorContent: @Composable (TtsSourceEditor, onBack: () -> Unit) -> Unit,
+    onSystemSettings: () -> Unit, modifier: Modifier = Modifier,
     catalogLoading: Boolean = busy && preview == TtsPreviewState.Idle,
 ) {
     var sourcePicker by remember { mutableStateOf(false) }
+    var editor by remember { mutableStateOf<TtsSourceEditor?>(null) }
     var voicePicker by remember(settings.languageId, settings.engine) { mutableStateOf<TtsTextRole?>(null) }
     val routing = settings.routing()
     val source = TtsOnlineSource.from(settings.engine)
@@ -75,13 +79,13 @@ internal fun TtsVoiceSettings(
                         dialogueConnection) { voicePicker = TtsTextRole.Dialogue }
                 }
             }
-            if (busy && preview == TtsPreviewState.Idle) TtsCatalogLoading(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp))
+            if (busy && preview == TtsPreviewState.Idle) TtsCatalogLoading(Modifier.fillMaxWidth().padding(horizontal = SettingsPageMargin, vertical = 4.dp))
             failure?.let {
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                Column(Modifier.padding(horizontal = SettingsPageMargin, vertical = 8.dp)) {
                     ReaderSheetErrorMessage(it.message.asString())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (custom != null) TextButton(onClick = { onCustom(custom.id) }) { Text(stringResource(R.string.tts_configure_source)) }
-                        if (source?.needsKey == true) TextButton(onClick = { onConfigure(source) }) { Text(stringResource(R.string.tts_configure_source)) }
+                        if (custom != null) TextButton(onClick = { editor = TtsSourceEditor.Custom(custom) }) { Text(stringResource(R.string.tts_configure_source)) }
+                        if (source?.needsKey == true) TextButton(onClick = { editor = TtsSourceEditor.Cloud(source) }) { Text(stringResource(R.string.tts_configure_source)) }
                         TextButton(onClick = onRetry, enabled = !busy) { Text(stringResource(R.string.tts_retry)) }
                     }
                 }
@@ -97,27 +101,27 @@ internal fun TtsVoiceSettings(
                     val range = custom?.rateRange ?: (if (source == TtsOnlineSource.GoogleCloud) .25f else .5f)..(if (source == TtsOnlineSource.GoogleCloud || source?.usesAzureRest == true) 2f else 3f)
                     ReaderSheetSliderRow(stringResource(R.string.tts_rate_label), stringResource(R.string.tts_rate_value, rate), rate, range,
                         steps = if (custom != null) ((range.endInclusive - range.start) * 20).toInt() - 1 else when (source) { TtsOnlineSource.GoogleCloud -> 34; TtsOnlineSource.Azure, TtsOnlineSource.MicrosoftTranslator -> 29; else -> 49 },
-                        onValueChange = { rate = it }, onValueChangeFinished = { val value = rate; onSettings { it.withRate(value) } }, showTicks = false)
+                        onValueChange = { rate = it }, onValueChangeFinished = { val value = rate; onSettings { it.withRate(value) } })
                 }
                 var playbackRate by remember(settings.playbackRate) { mutableFloatStateOf(settings.playbackRate) }
                 ReaderSheetSliderRow(stringResource(R.string.tts_playback_rate), stringResource(R.string.tts_rate_value, playbackRate),
                     playbackRate, ttsPlaybackRateRange, steps = 49, onValueChange = { playbackRate = it },
-                    onValueChangeFinished = { val value = playbackRate; onSettings { it.copy(playbackRate = value) } }, showTicks = false)
+                    onValueChangeFinished = { val value = playbackRate; onSettings { it.copy(playbackRate = value) } })
                 settings.sharedPitchRange(voices)?.let { range ->
                     var pitch by remember(settings.engine, settings.pitch) { mutableFloatStateOf(settings.pitch) }
                     ReaderSheetSliderRow(stringResource(R.string.tts_pitch), pitchLabel(source, pitch.toInt()), pitch, range,
                         steps = (range.endInclusive - range.start).toInt() - 1, onValueChange = { pitch = it },
-                        onValueChangeFinished = { val value = pitch; onSettings { it.copy(pitch = value) } }, showTicks = false)
+                        onValueChangeFinished = { val value = pitch; onSettings { it.copy(pitch = value) } })
                 }
             }
             ReaderAudioSettingsGroup { TtsSynthesisControls(settings, settings.sharedVoice(voices), onSettings) }
             source?.let {
                 Text(stringResource(if (it.needsKey) R.string.tts_cloud_source_hint else R.string.tts_unofficial_hint),
-                    style = MaterialTheme.typography.bodySmall, color = hoshiSurfaces.muted, modifier = Modifier.padding(horizontal = 20.dp))
+                    style = MaterialTheme.typography.bodySmall, color = hoshiSurfaces.muted, modifier = Modifier.padding(horizontal = SettingsPageMargin))
             }
         }
         HorizontalDivider(color = hoshiSurfaces.divider)
-        Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
+        Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = SettingsPageMargin, vertical = 12.dp)) {
             HoshiButton(onClick = if (preview == TtsPreviewState.Idle) onPreview else onStopPreview,
                 enabled = preview != TtsPreviewState.Idle || !busy,
                 modifier = Modifier.fillMaxWidth().height(48.dp)) {
@@ -128,12 +132,25 @@ internal fun TtsVoiceSettings(
             }
         }
     }
-    if (sourcePicker) TtsProviderPicker(choices, settings.engine, onSelected = { id ->
-        sourcePicker = false
-        onSettings { current ->
-            current.selectSource(id)
-        }
-    }, onConfigure = { sourcePicker = false; onConfigure(it) }, onSystemSettings = { sourcePicker = false; onSystemSettings() }, onDismiss = { sourcePicker = false }, onCustom = { sourcePicker = false; onCustom(it) })
+    // A configuration opened from an error has no picker to return to.
+    if (sourcePicker || editor != null) {
+        TtsProviderPicker(
+            choices = choices,
+            selected = settings.engine,
+            onSelected = { id ->
+                sourcePicker = false
+                onSettings { it.selectSource(id) }
+            },
+            onConfigure = { editor = TtsSourceEditor.Cloud(it) },
+            onCustom = { id ->
+                val draft = settings.customSources.firstOrNull { it.id == id } ?: TtsCustomSource("custom:${UUID.randomUUID()}")
+                editor = TtsSourceEditor.Custom(draft)
+            },
+            onSystemSettings = { sourcePicker = false; onSystemSettings() },
+            onDismiss = { editor = null; sourcePicker = false },
+            editor = editor?.let { current -> { editorContent(current) { editor = null } } },
+        )
+    }
     voicePicker?.let { role -> TtsVoicePicker(sourceTitle, voices, if (role == TtsTextRole.Narration) settings.voice else routing.dialogue, catalogLoading, failure,
         onSelected = { id ->
             voicePicker = null

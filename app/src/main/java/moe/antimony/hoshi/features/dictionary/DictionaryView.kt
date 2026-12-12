@@ -1,6 +1,6 @@
 package moe.antimony.hoshi.features.dictionary
 
-import moe.antimony.hoshi.ui.HoshiChoiceButtonGroup
+import moe.antimony.hoshi.ui.HoshiDestructiveDialog
 import moe.antimony.hoshi.ui.HoshiMenuAction
 import moe.antimony.hoshi.ui.HoshiTabRow
 import moe.antimony.hoshi.ui.HoshiVerticalMenu
@@ -45,7 +45,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -91,6 +90,7 @@ import moe.antimony.hoshi.dictionary.DictionaryInfo
 import moe.antimony.hoshi.dictionary.DictionaryType
 import moe.antimony.hoshi.dictionary.recommendedDictionariesForLanguage
 import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
+import moe.antimony.hoshi.features.settings.SettingsGroupSpacing
 import moe.antimony.hoshi.features.settings.SettingsLoadState
 import moe.antimony.hoshi.features.reader.ReaderFontManager
 import moe.antimony.hoshi.importing.ImportFileType
@@ -103,13 +103,13 @@ import moe.antimony.hoshi.ui.rememberSyncedTextFieldState
 import moe.antimony.hoshi.features.settings.SettingsGroup
 import moe.antimony.hoshi.features.settings.SettingsItem
 import moe.antimony.hoshi.features.settings.SettingsNavigationRow
+import moe.antimony.hoshi.features.settings.SettingsPageMargin
 import moe.antimony.hoshi.features.settings.SettingsSwitchRow
 import moe.antimony.hoshi.features.settings.SectionTitle
-import androidx.compose.foundation.lazy.itemsIndexed
-import moe.antimony.hoshi.features.settings.SettingsListTheme
 import moe.antimony.hoshi.features.settings.SettingsMenuRow
 import moe.antimony.hoshi.features.settings.SettingsSection
 import moe.antimony.hoshi.features.settings.SettingsActionRow
+import moe.antimony.hoshi.features.settings.settingsItems
 
 
 @androidx.annotation.StringRes
@@ -327,8 +327,8 @@ private fun DictionaryPage(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                            .padding(horizontal = SettingsPageMargin, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(SettingsGroupSpacing),
                     ) {
                         SettingsSection(footer = stringResource(R.string.dictionary_supported_archive_types)) {
                             SettingsActionRow(
@@ -612,7 +612,7 @@ private fun DictionaryNavigationRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DictionarySettingsView(
+internal fun DictionarySettingsView(
     onOpenCollapsed: () -> Unit,
     settings: DictionarySettings,
     termDictionaries: List<DictionaryInfo>,
@@ -636,7 +636,7 @@ private fun DictionarySettingsView(
                 .fillMaxSize()
                 .background(hoshiSurfaces.page)
                 .padding(innerPadding)
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = SettingsPageMargin),
         ) {
             item {
                 SectionLabel(stringResource(R.string.dictionary_settings_lookup))
@@ -722,18 +722,13 @@ private fun DictionarySettingsView(
                 }
                 SectionLabel(stringResource(R.string.dictionary_collapse_dictionaries))
                 SettingsGroup {
-                    SettingsItem(
-                        headlineContent = { Text(stringResource(R.string.dictionary_mode)) },
-                        supportingContent = {
-                            HoshiChoiceButtonGroup(
-                                labels = DictionaryCollapseMode.entries.map { stringResource(it.labelRes) },
-                                selectedIndex = settings.collapseMode.ordinal,
-                                onSelected = { index ->
-                                    onSettingsChange { it.copy(collapseMode = DictionaryCollapseMode.entries[index]) }
-                                },
-                            )
-                        },
-                    )
+                    SettingsMenuRow(
+                        label = stringResource(R.string.dictionary_mode),
+                        value = stringResource(settings.collapseMode.labelRes),
+                        options = DictionaryCollapseMode.entries,
+                        isSelected = { it == settings.collapseMode },
+                        itemLabel = { stringResource(it.labelRes) },
+                    ) { mode -> onSettingsChange { it.copy(collapseMode = mode) } }
                     if (settings.collapseMode != DictionaryCollapseMode.ExpandAll) {
                         SettingsSwitchRow(stringResource(R.string.dictionary_expand_first), settings.expandFirstDictionary) {
                             onSettingsChange { current -> current.copy(expandFirstDictionary = it) }
@@ -784,49 +779,46 @@ private fun CollapsedDictionariesView(
         containerColor = hoshiSurfaces.page,
         contentColor = colorScheme.onBackground,
     ) { innerPadding, (dictionaries, collapsedDictionaries) ->
-        SettingsListTheme {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-            ) {
-                if (dictionaries.isEmpty()) {
-                    item {
-                        Text(
-                            text = stringResource(R.string.dictionary_no_term_dictionaries),
-                            color = colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.padding(16.dp),
-                        )
-                    }
-                } else {
-                    itemsIndexed(dictionaries, key = { _, dictionary -> dictionary.path.name }) { index, dictionary ->
-                        val title = dictionary.index.title
-                        SettingsItem(
-                            shapes = ListItemDefaults.segmentedShapes(index, dictionaries.size),
-                            onClick = { onToggleDictionary(title) },
-                            headlineContent = {
-                                Text(
-                                    text = title,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            trailingContent = {
-                                Text(
-                                    text = if (collapsedDictionaries.contains(title)) {
-                                        stringResource(R.string.dictionary_collapsed)
-                                    } else {
-                                        stringResource(R.string.dictionary_expanded)
-                                    },
-                                    color = colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            },
-                        )
-                    }
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(horizontal = SettingsPageMargin),
+        ) {
+            if (dictionaries.isEmpty()) {
+                item {
+                    Text(
+                        text = stringResource(R.string.dictionary_no_term_dictionaries),
+                        color = colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+            } else {
+                settingsItems(dictionaries, key = { it.path.name }) { dictionary, shapes ->
+                    val title = dictionary.index.title
+                    SettingsItem(
+                        shapes = shapes,
+                        onClick = { onToggleDictionary(title) },
+                        headlineContent = {
+                            Text(
+                                text = title,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        trailingContent = {
+                            Text(
+                                text = if (collapsedDictionaries.contains(title)) {
+                                    stringResource(R.string.dictionary_collapsed)
+                                } else {
+                                    stringResource(R.string.dictionary_expanded)
+                                },
+                                color = colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        },
+                    )
                 }
             }
         }
@@ -866,30 +858,12 @@ internal fun DictionaryCustomCssView(
     }
 
     if (customCssResetState.isConfirmationVisible) {
-        AlertDialog(
-            onDismissRequest = {
-                dispatchCustomCssReset(DictionaryCustomCssResetAction.Dismiss)
-            },
-            title = { Text(stringResource(R.string.dictionary_custom_css_reset_title)) },
-            text = { Text(stringResource(R.string.dictionary_custom_css_reset_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        dispatchCustomCssReset(DictionaryCustomCssResetAction.Confirm)
-                    },
-                ) {
-                    Text(stringResource(R.string.action_reset))
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        dispatchCustomCssReset(DictionaryCustomCssResetAction.Dismiss)
-                    },
-                ) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+        HoshiDestructiveDialog(
+            title = stringResource(R.string.dictionary_custom_css_reset_title),
+            message = stringResource(R.string.dictionary_custom_css_reset_message),
+            label = stringResource(R.string.action_reset),
+            onDismiss = { dispatchCustomCssReset(DictionaryCustomCssResetAction.Dismiss) },
+            onConfirm = { dispatchCustomCssReset(DictionaryCustomCssResetAction.Confirm) },
         )
     }
 
@@ -1022,7 +996,7 @@ private fun String.cssDoubleQuotedContent(): String =
 
 @Composable
 private fun SectionLabel(text: String) {
-    SectionTitle(text, Modifier.padding(top = 24.dp))
+    SectionTitle(text, Modifier.padding(top = SettingsGroupSpacing))
 }
 
 @Composable

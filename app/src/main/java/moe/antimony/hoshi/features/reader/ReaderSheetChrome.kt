@@ -7,8 +7,6 @@ import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -18,18 +16,17 @@ import androidx.compose.ui.window.DialogWindowProvider
 import moe.antimony.hoshi.ui.HoshiInkMotion
 import moe.antimony.hoshi.ui.HoshiModalBottomSheet
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
-import moe.antimony.hoshi.features.settings.LocalSettingsMargin
 
 @Immutable
 internal data class ReaderSheetDensityMetrics(
     val chapterRowVerticalPaddingDp: Int,
-    val sasayakiSliderVerticalPaddingDp: Int,
+    val sliderVerticalPaddingDp: Int,
 )
 
 internal fun readerSheetDensityMetrics(): ReaderSheetDensityMetrics =
     ReaderSheetDensityMetrics(
         chapterRowVerticalPaddingDp = 6,
-        sasayakiSliderVerticalPaddingDp = 6,
+        sliderVerticalPaddingDp = 6,
     )
 
 @Composable
@@ -49,7 +46,7 @@ internal fun ReaderBottomPanel(
             fillHeight = true,
             configureWindow = { ReaderSheetHardwareKeys() },
         ) {
-            CompositionLocalProvider(LocalSettingsMargin provides 20.dp) { content() }
+            content()
         }
     }
 }

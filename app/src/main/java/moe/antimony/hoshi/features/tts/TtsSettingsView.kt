@@ -10,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.antimony.hoshi.R
@@ -19,6 +18,7 @@ import moe.antimony.hoshi.features.reader.ReaderAudioSettingsGroup
 import moe.antimony.hoshi.features.reader.ReaderSheetTheme
 import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
 import moe.antimony.hoshi.ui.asString
+import moe.antimony.hoshi.features.settings.SettingsPageMargin
 import moe.antimony.hoshi.features.settings.SettingsSwitchRow
 
 @Composable
@@ -42,7 +42,7 @@ internal fun TtsSettingsView(
                         onCheckedChange = viewModel::enabled,
                     )
                 }
-                error?.let { ReaderSheetErrorMessage(it.message.asString(), Modifier.padding(horizontal = 20.dp)) }
+                error?.let { ReaderSheetErrorMessage(it.message.asString(), Modifier.padding(horizontal = SettingsPageMargin)) }
                 if (preferences.settings.enabled) {
                     TtsTabbedPanel(
                         viewModel = viewModel,

@@ -4,18 +4,16 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import android.content.res.Resources
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
+import moe.antimony.hoshi.ui.HoshiRemovalDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,11 +36,13 @@ import moe.antimony.hoshi.LocalHoshiUiDependencies
 import moe.antimony.hoshi.R
 import androidx.compose.foundation.text.selection.SelectionContainer
 import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
+import moe.antimony.hoshi.features.settings.SettingsGroupSpacing
 import moe.antimony.hoshi.features.settings.SettingsLoader
 import moe.antimony.hoshi.features.storage.StorageCleanupCategoryId
 import moe.antimony.hoshi.features.storage.StorageCleanupReport
 import java.io.File
 import java.util.Locale
+import moe.antimony.hoshi.features.settings.SettingsPagePadding
 import moe.antimony.hoshi.features.settings.settingsSegment
 import moe.antimony.hoshi.features.settings.SettingsSection
 import moe.antimony.hoshi.features.settings.SettingsNavigationRow
@@ -74,45 +74,26 @@ internal fun AboutScreen(
     var updatePromptMessage by remember { mutableStateOf<String?>(null) }
 
     pendingCleanupConfirmation?.let { report ->
-        AlertDialog(
-            onDismissRequest = { pendingCleanupConfirmation = null },
-            title = { Text(stringResource(R.string.about_storage_cleanup_confirm_title)) },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.about_storage_cleanup_confirm_message_format,
-                        formatStorageSize(report.totalSizeBytes),
-                    ),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pendingCleanupConfirmation = null
-                        scope.launch {
-                            cleanupState = StorageCleanupUiState.Cleaning(report)
-                            cleanupState = runCatching {
-                                withContext(Dispatchers.IO) {
-                                    appContainer.storageCleanupRepository.clean(report)
-                                }
-                            }.fold(
-                                onSuccess = { StorageCleanupUiState.Ready(it) },
-                                onFailure = { error ->
-                                    if (error is CancellationException) throw error
-                                    StorageCleanupUiState.Error(
-                                        resources.getString(R.string.about_storage_cleanup_failed).withErrorDetails(error),
-                                    )
-                                },
-                            )
+        HoshiRemovalDialog(
+            title = stringResource(R.string.about_storage_cleanup_confirm_title),
+            message = stringResource(R.string.about_storage_cleanup_confirm_message_format, formatStorageSize(report.totalSizeBytes)),
+            onDismiss = { pendingCleanupConfirmation = null },
+            onConfirm = {
+                scope.launch {
+                    cleanupState = StorageCleanupUiState.Cleaning(report)
+                    cleanupState = runCatching {
+                        withContext(Dispatchers.IO) {
+                            appContainer.storageCleanupRepository.clean(report)
                         }
-                    },
-                ) {
-                    Text(stringResource(R.string.action_delete))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingCleanupConfirmation = null }) {
-                    Text(stringResource(R.string.action_cancel))
+                    }.fold(
+                        onSuccess = { StorageCleanupUiState.Ready(it) },
+                        onFailure = { error ->
+                            if (error is CancellationException) throw error
+                            StorageCleanupUiState.Error(
+                                resources.getString(R.string.about_storage_cleanup_failed).withErrorDetails(error),
+                            )
+                        },
+                    )
                 }
             },
         )
@@ -173,8 +154,8 @@ internal fun AboutScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = SettingsPagePadding,
+            verticalArrangement = Arrangement.spacedBy(SettingsGroupSpacing),
         ) {
             item {
                 SettingsSection {

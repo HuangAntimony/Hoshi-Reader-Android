@@ -61,11 +61,12 @@ import androidx.compose.ui.unit.sp
 import coil3.size.Size
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.content.ContentLanguageProfile
+import moe.antimony.hoshi.ui.HoshiEditDialog
+import moe.antimony.hoshi.ui.HoshiDestructiveDialog
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.features.sync.syncKey
-import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.ReorderHoldMenuPhase
 import moe.antimony.hoshi.ui.hoshiContentKeyboardOptions
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
@@ -383,8 +384,10 @@ internal fun BookshelfNameDialog(
         val save = { if (canSave) onSave(name) }
         val focusRequester = remember { FocusRequester() }
 
-        HoshiAlertDialog(
-            onDismissRequest = onDismiss,
+        HoshiEditDialog(
+            onDismiss = onDismiss,
+            onSave = save,
+            canSave = canSave,
             title = {
                 Text(stringResource(titleRes))
             },
@@ -408,12 +411,6 @@ internal fun BookshelfNameDialog(
                 )
                 LaunchedEffect(focusRequester) { focusRequester.requestFocus() }
             },
-            confirmButton = {
-                TextButton(onClick = save, enabled = canSave) { Text(stringResource(R.string.action_save)) }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
-            },
         )
     }
 }
@@ -426,17 +423,11 @@ internal fun BookshelfGroupRemovalDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    HoshiAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(message) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(stringResource(confirmLabel), color = MaterialTheme.colorScheme.error)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
-        },
+    HoshiDestructiveDialog(
+        title = title,
+        message = message,
+        label = stringResource(confirmLabel),
+        onDismiss = onDismiss,
+        onConfirm = onConfirm,
     )
 }

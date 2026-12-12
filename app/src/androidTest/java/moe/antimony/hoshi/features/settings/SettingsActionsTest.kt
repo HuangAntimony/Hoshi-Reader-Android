@@ -147,24 +147,30 @@ class SettingsActionsTest {
             fields = mapOf("front" to "fixture"), tags = emptySet(), media = emptyList(),
         )
         var queue by mutableStateOf(AnkiQueueUiState("profile", listOf(note), destination, isSending = true))
+        var sends = 0
         val removed = mutableListOf<Pair<String, String>>()
         compose.setContent {
             HoshiReaderTheme {
                 AnkiQueueScreen(
                     state = SettingsLoadState.Loaded(queue), removalError = null, onClose = {}, onRetry = {},
-                    onSend = { error("Unexpected send") }, onRemove = { profile, id -> removed += profile to id },
+                    onSend = { sends++ }, onRemove = { profile, id -> removed += profile to id },
                 )
             }
         }
         val remove = compose.onNodeWithContentDescription(context.getString(R.string.anki_queue_remove))
+        val send = text(R.string.anki_queue_send_now)
+        send.assertIsNotEnabled()
         remove.assertIsNotEnabled()
         text(R.string.anki_queue_remove).assertDoesNotExist()
         compose.runOnIdle { queue = queue.copy(isSending = false) }
+        send.performTouchInput { click(percentOffset(.95f, .5f)) }
+        compose.runOnIdle { assertEquals(1, sends) }
         remove.performClick()
         text(R.string.action_cancel).performClick()
         compose.runOnIdle { assertTrue(removed.isEmpty()) }
         remove.performClick()
-        text(R.string.anki_queue_remove).performClick()
+        text(R.string.anki_queue_remove).assertDoesNotExist()
+        text(R.string.action_remove).performClick()
         compose.runOnIdle { assertEquals(listOf("profile" to "note"), removed) }
     }
 }

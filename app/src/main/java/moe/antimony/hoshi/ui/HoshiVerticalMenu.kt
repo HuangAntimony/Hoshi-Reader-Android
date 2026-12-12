@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -27,7 +28,11 @@ import androidx.compose.material3.SelectableMenuItemColors
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -38,6 +43,7 @@ import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
 private val LocalVibrantMenu = compositionLocalOf { false }
+private val LocalMenuExpanded = compositionLocalOf { true }
 
 @Composable
 private fun HoshiMenuTheme(content: @Composable () -> Unit) {
@@ -54,6 +60,8 @@ internal fun HoshiMenuPopup(
     properties: PopupProperties = MenuDefaults.DefaultMenuProperties,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // Ink menus must leave composition before a changed selection can redraw the closing popup.
+    if (!expanded && LocalHoshiEInkMode.current) return
     HoshiMenuTheme {
         DropdownMenuPopup(
             expanded = expanded,
@@ -61,8 +69,9 @@ internal fun HoshiMenuPopup(
             modifier = modifier,
             popupPositionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(anchor),
             properties = properties,
-            content = content,
-        )
+        ) {
+            CompositionLocalProvider(LocalMenuExpanded provides expanded) { content() }
+        }
     }
 }
 
@@ -167,20 +176,35 @@ internal fun HoshiMenuChoice(
     count: Int,
     leadingIcon: (@Composable () -> Unit)? = null,
     supportingText: (@Composable () -> Unit)? = null,
-    trailingContent: (@Composable () -> Unit)? = null,
+    unselectedTrailingIcon: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
-    SelectableDropdownMenuItem(
-        text = { Text(label) },
-        selected = selected,
-        onClick = onClick,
-        shapes = MenuDefaults.itemShape(index, count),
-        colors = menuChoiceColors(),
-        leadingIcon = leadingIcon,
-        selectedLeadingIcon = { Icon(Icons.Rounded.Check, null) },
-        supportingText = supportingText,
-        trailingContent = trailingContent,
-    )
+    // The callback can change the setting in the same frame that starts Material's exit.
+    // Keep the last open frame's highlight and check together until the popup disappears.
+    val expanded = LocalMenuExpanded.current
+    val lastOpenSelection = remember { mutableStateOf(selected) }
+    if (expanded) SideEffect { lastOpenSelection.value = selected }
+    val displayedSelected = if (expanded) selected else lastOpenSelection.value
+
+    // Material animates the container separately from the ink. Start both in their final state.
+    key(LocalHoshiEInkMode.current && displayedSelected) {
+        SelectableDropdownMenuItem(
+            text = { Text(label) },
+            selected = displayedSelected,
+            onClick = onClick,
+            shapes = MenuDefaults.itemShape(index, count),
+            colors = menuChoiceColors(),
+            leadingIcon = leadingIcon,
+            supportingText = supportingText,
+            trailingContent = {
+                // Reserve the same space while the selection changes and the popup exits.
+                Box(Modifier.size(MenuDefaults.TrailingIconSize)) {
+                    if (displayedSelected) Icon(Icons.Rounded.Check, null)
+                    else unselectedTrailingIcon?.invoke()
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -211,16 +235,18 @@ internal fun HoshiSubmenu(
 ) {
     Box {
         val leading: @Composable () -> Unit = { Icon(icon, null) }
-        CheckableDropdownMenuItem(
-            checked = expanded,
-            onCheckedChange = onExpandedChange,
-            text = { Text(label) },
-            leadingIcon = leading,
-            checkedLeadingIcon = leading,
-            trailingContent = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
-            shapes = MenuDefaults.itemShape(index, count),
-            colors = menuChoiceColors(),
-        )
+        key(LocalHoshiEInkMode.current && expanded) {
+            CheckableDropdownMenuItem(
+                checked = expanded,
+                onCheckedChange = onExpandedChange,
+                text = { Text(label) },
+                leadingIcon = leading,
+                checkedLeadingIcon = leading,
+                trailingContent = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
+                shapes = MenuDefaults.itemShape(index, count),
+                colors = menuChoiceColors(),
+            )
+        }
         HoshiMenuPopup(
             expanded = expanded,
             onDismissRequest = { onExpandedChange(false) },

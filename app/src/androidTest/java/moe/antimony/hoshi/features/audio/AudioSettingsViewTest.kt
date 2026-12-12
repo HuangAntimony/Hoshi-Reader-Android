@@ -2,23 +2,26 @@ package moe.antimony.hoshi.features.audio
 
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.antimony.hoshi.LocalHoshiUiDependencies
 import moe.antimony.hoshi.MainActivity
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
-import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,18 +32,19 @@ class AudioSettingsViewTest {
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun backgroundAudioSegmentsUseEqualSize() {
+    fun backgroundAudioRowShowsCurrentModeAndOpensAllChoices() {
         showAudioSettings()
-        val interrupt = composeRule.activity.getString(R.string.audio_playback_interrupt)
-        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithText(interrupt).fetchSemanticsNodes().isNotEmpty() }
-        val interruptBounds = composeRule.onNodeWithText(interrupt).getUnclippedBoundsInRoot()
-        val lowerVolumeBounds = composeRule.onNodeWithText(composeRule.activity.getString(R.string.audio_playback_duck)).getUnclippedBoundsInRoot()
-        val keepVolumeBounds = composeRule.onNodeWithText(composeRule.activity.getString(R.string.audio_playback_mix)).getUnclippedBoundsInRoot()
-
-        assertEquals(lowerVolumeBounds.width, interruptBounds.width, 0.5f)
-        assertEquals(lowerVolumeBounds.width, keepVolumeBounds.width, 0.5f)
-        assertEquals(lowerVolumeBounds.height, interruptBounds.height, 0.5f)
-        assertEquals(lowerVolumeBounds.height, keepVolumeBounds.height, 0.5f)
+        val label = composeRule.activity.getString(R.string.audio_background_audio)
+        val modes = listOf(R.string.audio_playback_interrupt, R.string.audio_playback_duck, R.string.audio_playback_mix)
+            .map { composeRule.activity.getString(it) }
+        composeRule.waitUntil(5_000) { composeRule.onAllNodes(hasText(label)).fetchSemanticsNodes().isNotEmpty() }
+        val row = composeRule.onNodeWithText(label)
+        val current = modes.single { hasText(it).matches(row.fetchSemanticsNode()) }
+        row.performTouchInput { click(percentOffset(.94f, .5f)) }
+        modes.forEach { mode ->
+            composeRule.onNode(hasText(mode) and hasAnyAncestor(isPopup())).assertIsDisplayed()
+        }
+        composeRule.onNode(hasText(current) and hasAnyAncestor(isPopup())).assertIsSelected()
     }
 
     @Test
@@ -75,10 +79,4 @@ class AudioSettingsViewTest {
             }
         }
     }
-
-    private val androidx.compose.ui.unit.DpRect.width: Float
-        get() = (right - left).value
-
-    private val androidx.compose.ui.unit.DpRect.height: Float
-        get() = (bottom - top).value
 }

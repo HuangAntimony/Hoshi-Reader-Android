@@ -3,8 +3,10 @@ package moe.antimony.hoshi.features.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -60,19 +62,44 @@ class SettingsGroupTest {
         compose.runOnIdle { assertEquals(listOf(AppLanguageMode.SimplifiedChinese), selected) }
     }
 
+    @Test fun copyActionsRespondAcrossTheRowAndRespectTheFormatLimit() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val duplicate = context.getString(R.string.anki_duplicate_format)
+        val copyCode = context.getString(R.string.action_copy_code)
+        var canDuplicate by mutableStateOf(true)
+        val actions = mutableListOf<String>()
+        compose.setContent {
+            HoshiReaderTheme(eInkMode = true) {
+                SettingsGroup {
+                    SettingsCopyRow(duplicate, enabled = canDuplicate) { actions += duplicate }
+                    SettingsCopyRow(copyCode) { actions += copyCode }
+                }
+            }
+        }
+        val row = compose.onNodeWithText(duplicate)
+        row.performTouchInput { click(percentOffset(.95f, .5f)) }
+        compose.runOnIdle { canDuplicate = false }
+        row.assertIsNotEnabled().performTouchInput { click(percentOffset(.95f, .5f)) }
+        compose.onNodeWithText(copyCode).performTouchInput { click(percentOffset(.95f, .5f)) }
+        compose.runOnIdle { assertEquals(listOf(duplicate, copyCode), actions) }
+    }
+
     @Test fun removalUsesWarningColorAndCannotConfirmAnotherTarget() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val delete = context.getString(R.string.action_delete)
+        val iconLabel = context.getString(R.string.audio_delete_source)
         var target by mutableStateOf("first")
         var warning = 0
         val removals = mutableListOf<String>()
         compose.setContent {
             HoshiReaderTheme(darkTheme = false, dynamicColor = false) {
                 warning = MaterialTheme.colorScheme.error.toArgb()
-                SettingsRemoveButton(target, "Delete", "Delete $target?", enabled = true) {
+                SettingsRemoveButton(target, "Delete $target?", enabled = true, iconLabel = iconLabel) {
                     removals += target
                 }
             }
         }
-        val icon = compose.onNodeWithContentDescription("Delete")
+        val icon = compose.onNodeWithContentDescription(iconLabel)
         val pixels = icon.captureToImage().toPixelMap()
         assertTrue((0 until pixels.width).any { x ->
             (0 until pixels.height).any { y -> pixels[x, y].toArgb() == warning }
@@ -80,11 +107,12 @@ class SettingsGroupTest {
         icon.performClick()
         compose.onNodeWithText("Delete first?").assertExists()
         compose.runOnIdle { target = "second" }
-        compose.onNodeWithText("Delete").assertDoesNotExist()
+        compose.onNodeWithText(delete).assertDoesNotExist()
         compose.runOnIdle { assertTrue(removals.isEmpty()) }
         icon.performClick()
         compose.onNodeWithText("Delete second?").assertExists()
-        compose.onNodeWithText("Delete").performClick()
+        compose.onNodeWithText(iconLabel).assertDoesNotExist()
+        compose.onNodeWithText(delete).performClick()
         compose.runOnIdle { assertEquals(listOf("second"), removals) }
     }
 
@@ -108,6 +136,31 @@ class SettingsGroupTest {
         compose.runOnIdle { enabled = false }
         row.assertIsNotEnabled().performTouchInput { click() }
         compose.runOnIdle { assertEquals(listOf(true, false), changes) }
+    }
+
+    @Test fun lazyGroupsKeepGapsWithinEachSectionAndRecomputeAfterRemoval() {
+        var rows by mutableStateOf(listOf("First", "Second"))
+        var gap = 0
+        compose.setContent {
+            HoshiReaderTheme {
+                gap = with(LocalDensity.current) { ListItemDefaults.SegmentedGap.roundToPx() }
+                LazyColumn {
+                    settingsItems(rows, key = { it }) { label, shapes ->
+                        SettingsItem(shapes = shapes, headlineContent = { Text(label) }, onClick = {})
+                    }
+                    settingsItems(listOf("Next"), key = { it }) { label, shapes ->
+                        SettingsItem(shapes = shapes, headlineContent = { Text(label) }, onClick = {})
+                    }
+                }
+            }
+        }
+        fun bounds(label: String) = compose.onNodeWithText(label).fetchSemanticsNode().boundsInRoot
+        val top = bounds("First").top
+        assertEquals(gap.toFloat(), bounds("Second").top - bounds("First").bottom, 1f)
+        assertEquals(bounds("Second").bottom, bounds("Next").top, 1f)
+        compose.runOnIdle { rows = listOf("Second") }
+        assertEquals(top, bounds("Second").top, 1f)
+        assertEquals(bounds("Second").bottom, bounds("Next").top, 1f)
     }
 
     @Test fun conditionalRowsKeepOuterCornersAndOnlyLeaveGapsBetweenVisibleItems() {

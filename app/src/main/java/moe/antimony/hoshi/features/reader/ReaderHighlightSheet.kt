@@ -5,10 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +21,7 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.roundToLong
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.ReaderHighlight
+import moe.antimony.hoshi.features.settings.SettingsRemoveButton
 import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
@@ -57,9 +54,13 @@ internal fun ReaderHighlightRow(
             )
         },
         trailingContent = {
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.reader_delete_highlight))
-            }
+            SettingsRemoveButton(
+                targetKey = highlight.id,
+                iconLabel = stringResource(R.string.reader_delete_highlight),
+                confirmationTitle = stringResource(R.string.reader_delete_highlight_title),
+                enabled = true,
+                onConfirm = onDelete,
+            )
         },
     ) {
         Text(

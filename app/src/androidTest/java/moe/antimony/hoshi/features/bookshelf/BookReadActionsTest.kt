@@ -5,10 +5,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
@@ -63,6 +67,52 @@ class BookReadActionsTest {
     private val moved = mutableListOf<String?>()
     private val assigned = mutableListOf<String?>()
     private var exported = 0
+
+    @Test fun singleAndBulkDeletionKeepCancelAndDeleteOnTheSameLine() {
+        var count by mutableStateOf(1)
+        var dismissed = 0
+        compose.setContent {
+            HoshiReaderTheme {
+                BookDeletionDialog(
+                    title = if (count == 1) context.getString(R.string.bookshelf_delete_book_title_format, "Fixture")
+                        else context.resources.getQuantityString(R.plurals.bookshelf_bulk_delete_title, count, count),
+                    driveSync = false, localCount = count, totalCount = count,
+                    onDeleteLocal = { error("Unexpected local deletion") },
+                    onDelete = { error("Unexpected deletion") },
+                    onDismiss = { dismissed++ },
+                )
+            }
+        }
+        for (size in 1..2) {
+            compose.runOnIdle { count = size }
+            val cancel = compose.onNodeWithText(context.getString(R.string.action_cancel))
+            val delete = compose.onNodeWithText(context.getString(R.string.action_delete))
+            assertEquals(cancel.fetchSemanticsNode().boundsInRoot.center.y, delete.fetchSemanticsNode().boundsInRoot.center.y, 1f)
+            cancel.performClick()
+        }
+        compose.runOnIdle { assertEquals(2, dismissed) }
+    }
+
+    @Test fun synchronizedDeletionKeepsLocalAndEverywhereActionsSeparate() {
+        var localCount by mutableStateOf(1)
+        val actions = mutableListOf<String>()
+        compose.setContent {
+            HoshiReaderTheme(eInkMode = true) {
+                BookDeletionDialog(
+                    title = "Fixture", driveSync = true, localCount = localCount, totalCount = 2,
+                    onDeleteLocal = { actions += "local" }, onDelete = { actions += "all" }, onDismiss = {},
+                )
+            }
+        }
+        compose.onNodeWithText(context.resources.getQuantityString(R.plurals.bookshelf_bulk_delete_local, 1, 1)).performClick()
+        compose.runOnIdle { localCount = 2 }
+        val local = compose.onNodeWithText(context.getString(R.string.sync_delete_local))
+        local.performClick()
+        compose.runOnIdle { localCount = 0 }
+        local.assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.sync_delete_everywhere)).performClick()
+        compose.runOnIdle { assertEquals(listOf("local", "local", "all"), actions) }
+    }
 
     @Test fun menuUsesStoredCapabilitiesForLocalAndCloudBooks() {
         setContent()
@@ -199,12 +249,42 @@ class BookReadActionsTest {
                 CompletionDateDialog(listOf(entry), 12_000, onDismiss = {}) { date, remove -> result = date to remove }
             }
         }
-        compose.onNodeWithText(context.getString(R.string.bookshelf_completion_unknown)).performClick()
+        compose.onNodeWithText(context.getString(R.string.bookshelf_mark_read)).assertIsDisplayed()
+        compose.onNodeWithText(entry.displayTitle).assertIsDisplayed()
+        val edit = compose.onNodeWithText(context.getString(R.string.bookshelf_completion_date))
+        edit.assertIsEnabled()
+        val unknown = compose.onNodeWithText(context.getString(R.string.bookshelf_completion_unknown))
+        unknown.assertIsOff().performTouchInput { click(percentOffset(.08f, .5f)) }
+        unknown.assertIsOn()
+        edit.assertIsNotEnabled()
+        compose.onNodeWithText(context.getString(R.string.bookshelf_no_completion_date)).assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.action_confirm)).performClick()
         compose.runOnIdle { assertEquals(0L to false, result) }
         compose.onNodeWithText(context.getString(R.string.bookshelf_remove_epub)).performClick()
         compose.onNodeWithText(context.getString(R.string.action_confirm)).performClick()
         compose.runOnIdle { assertEquals(0L to true, result) }
+    }
+
+    @Test fun editingInInkModeRestoresThePreviousDateAndKeepsTheOriginalTimestamp() {
+        val day = LocalDate.of(2025, 2, 7)
+        val stored = day.atTime(13, 45).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        entry = entry.copy(metadata = entry.metadata.copy(completed = Timestamped(10, stored)))
+        var result: Pair<Long, Boolean>? = null
+        compose.setContent {
+            HoshiReaderTheme(eInkMode = true) {
+                CompletionDateDialog(listOf(entry), null, onDismiss = {}) { date, remove -> result = date to remove }
+            }
+        }
+        compose.onNodeWithText(context.getString(R.string.bookshelf_edit_completion_date)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.bookshelf_remove_epub)).assertDoesNotExist()
+        val unknown = compose.onNodeWithText(context.getString(R.string.bookshelf_completion_unknown))
+        val before = unknown.fetchSemanticsNode().boundsInRoot
+        unknown.performClick()
+        assertEquals(before, unknown.fetchSemanticsNode().boundsInRoot)
+        unknown.performClick()
+        compose.onNodeWithText(day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG))).assertIsEnabled()
+        compose.onNodeWithText(context.getString(R.string.action_confirm)).performClick()
+        compose.runOnIdle { assertEquals(stored to false, result) }
     }
 
     @Test fun calendarEditSavesTheChosenLocalDay() {
@@ -240,6 +320,7 @@ class BookReadActionsTest {
                 }
             }
         }
+        compose.onNodeWithText(context.getString(R.string.bookshelf_selected_count_format, 2)).assertIsDisplayed()
         val confirm = compose.onNodeWithText(context.getString(R.string.action_confirm))
         confirm.performClick()
         compose.runOnIdle { assertEquals(false, removesEpubs) }

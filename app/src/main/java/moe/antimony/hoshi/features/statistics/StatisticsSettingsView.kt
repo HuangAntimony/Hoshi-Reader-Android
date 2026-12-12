@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ExperimentalMaterial3Api
+import moe.antimony.hoshi.ui.HoshiRemovalDialog
 import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,7 +24,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.StatisticsArchiveSummary
 import moe.antimony.hoshi.ui.ErrorDetailsText
@@ -36,6 +36,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.antimony.hoshi.ui.asString
+import moe.antimony.hoshi.features.settings.SettingsGroupSpacing
+import moe.antimony.hoshi.features.settings.SettingsPagePadding
 import moe.antimony.hoshi.features.settings.SettingsSwitchRow
 import moe.antimony.hoshi.features.settings.SettingsSection
 import moe.antimony.hoshi.features.settings.SettingsActionRow
@@ -112,8 +114,8 @@ private fun StatisticsSettingsContent(
         modifier = Modifier
             .fillMaxSize()
             .padding(contentPadding),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+        contentPadding = SettingsPagePadding,
+        verticalArrangement = Arrangement.spacedBy(SettingsGroupSpacing),
     ) {
         item(key = "autostart") {
             SettingsSection(footer = stringResource(R.string.reader_statistics_settings_hint)) {
@@ -162,21 +164,12 @@ private fun StatisticsSettingsContent(
         }
     }
     if (showClearArchiveConfirmation) {
-        AlertDialog(
-            onDismissRequest = { showClearArchiveConfirmation = false },
-            title = { Text(stringResource(R.string.statistics_clear_archive)) },
-            text = { Text(stringResource(R.string.statistics_clear_archive_confirmation, archiveSummary.totalBookCount)) },
-            confirmButton = {
-                TextButton(enabled = !isWorking, onClick = {
-                    showClearArchiveConfirmation = false
-                    onClearArchive()
-                }) { Text(stringResource(R.string.action_delete)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearArchiveConfirmation = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+        HoshiRemovalDialog(
+            title = stringResource(R.string.statistics_clear_archive),
+            message = stringResource(R.string.statistics_clear_archive_confirmation, archiveSummary.totalBookCount),
+            enabled = !isWorking,
+            onDismiss = { showClearArchiveConfirmation = false },
+            onConfirm = onClearArchive,
         )
     }
     if (showResetTimePicker) {

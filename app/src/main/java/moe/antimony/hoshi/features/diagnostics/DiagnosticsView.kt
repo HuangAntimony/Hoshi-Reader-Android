@@ -10,27 +10,25 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.Lifecycle
 import moe.antimony.hoshi.features.settings.SettingsContent
+import moe.antimony.hoshi.features.settings.SettingsGroupSpacing
 import moe.antimony.hoshi.features.settings.SettingsLoadState
+import moe.antimony.hoshi.features.settings.SettingsPagePadding
 import moe.antimony.hoshi.features.settings.StaticSettingsDetailScaffold
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.SnackbarHost
@@ -65,6 +63,7 @@ import moe.antimony.hoshi.features.settings.SectionTitle
 import moe.antimony.hoshi.features.settings.SettingsGroup
 import moe.antimony.hoshi.features.settings.SettingsNavigationRow
 import moe.antimony.hoshi.features.settings.SettingsItem
+import moe.antimony.hoshi.features.settings.settingsItems
 
 @Composable
 fun DiagnosticsView(
@@ -215,7 +214,7 @@ internal fun DiagnosticsScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = SettingsPagePadding,
             ) {
                 when (records) {
                     null -> {
@@ -237,7 +236,7 @@ internal fun DiagnosticsScreen(
                                 }
                                 DiagnosticsInfoRow(stringResource(R.string.diagnostics_android_sdk), report.sdkInt.toString())
                             }
-                            Spacer(Modifier.height(24.dp))
+                            Spacer(Modifier.height(SettingsGroupSpacing))
                             SectionTitle(stringResource(R.string.diagnostics_webview))
                             SettingsGroup {
                                 DiagnosticsInfoRow(stringResource(R.string.diagnostics_package_name),
@@ -246,7 +245,7 @@ internal fun DiagnosticsScreen(
                                     report.webViewVersionName ?: stringResource(R.string.diagnostics_unavailable))
                                 webViewDebugging()
                             }
-                            Spacer(Modifier.height(24.dp))
+                            Spacer(Modifier.height(SettingsGroupSpacing))
                             SettingsGroup {
                                 SettingsNavigationRow(stringResource(R.string.diagnostics_crash_records)) {
                                     onOpenRecords(DiagnosticsRecordKind.Crashes)
@@ -264,8 +263,8 @@ internal fun DiagnosticsScreen(
                         if (report.nonfatalErrors.isEmpty()) {
                             item { DiagnosticsEmptyText(stringResource(R.string.diagnostics_no_handled_errors)) }
                         }
-                        items(report.nonfatalErrors) { error ->
-                            DiagnosticsRecordRow(error.operation, error.timestampMillis, error.message) {
+                        settingsItems(report.nonfatalErrors) { error, shapes ->
+                            DiagnosticsRecordRow(shapes, error.operation, error.timestampMillis, error.message) {
                                 selectedDetails = error.toReportText(nonfatalLabels)
                             }
                         }
@@ -275,13 +274,13 @@ internal fun DiagnosticsScreen(
                         if (crashes.isEmpty()) {
                             item { DiagnosticsEmptyText(stringResource(R.string.diagnostics_no_crashes)) }
                         } else {
-                            items(crashes) { crash ->
+                            settingsItems(crashes) { crash, shapes ->
                                 val title = if (crash is CrashDiagnosticRecord.Captured) {
                                     R.string.diagnostics_captured_crash
                                 } else {
                                     crash.reason.messageRes()
                                 }
-                                DiagnosticsRecordRow(stringResource(title), crash.timestampMillis,
+                                DiagnosticsRecordRow(shapes, stringResource(title), crash.timestampMillis,
                                     crash.summary) {
                                     selectedDetails = when (crash) {
                                         is CrashDiagnosticRecord.Captured -> crash.record.text
@@ -298,8 +297,8 @@ internal fun DiagnosticsScreen(
                         if (exits.isEmpty()) {
                             item { DiagnosticsEmptyText(stringResource(R.string.diagnostics_no_process_exits)) }
                         }
-                        items(exits) { exit ->
-                            DiagnosticsRecordRow(stringResource(exit.reason.messageRes()), exit.timestampMillis,
+                        settingsItems(exits) { exit, shapes ->
+                            DiagnosticsRecordRow(shapes, stringResource(exit.reason.messageRes()), exit.timestampMillis,
                                 exit.description.orEmpty()) {
                                 selectedDetails = report.copy(capturedCrashes = emptyList(), nonfatalErrors = emptyList(),
                                     records = listOf(exit)).toShareText()
@@ -321,20 +320,22 @@ private fun DiagnosticsInfoRow(label: String, value: String) {
 }
 
 @Composable
-private fun DiagnosticsRecordRow(title: String, timestampMillis: Long, summary: String, onClick: () -> Unit) {
+private fun DiagnosticsRecordRow(shapes: ListItemShapes, title: String, timestampMillis: Long, summary: String, onClick: () -> Unit) {
     val locale = LocalResources.current.configuration.locales.toLanguageTags()
     val time = remember(timestampMillis, locale) {
         DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM).format(Date(timestampMillis))
     }
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp)) {
-        Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(time, style = MaterialTheme.typography.bodySmall, color = hoshiSurfaces.muted)
-        if (summary.isNotBlank()) {
-            Text(summary, style = MaterialTheme.typography.bodySmall, maxLines = 2,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-        }
-    }
-    HorizontalDivider(color = hoshiSurfaces.outline)
+    SettingsItem(
+        shapes = shapes,
+        onClick = onClick,
+        headlineContent = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        supportingContent = {
+            Column {
+                Text(time)
+                if (summary.isNotBlank()) Text(summary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        },
+    )
 }
 
 @Composable

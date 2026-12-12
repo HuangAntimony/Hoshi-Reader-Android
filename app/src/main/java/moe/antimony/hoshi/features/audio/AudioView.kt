@@ -53,6 +53,8 @@ import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.settings.SectionTitle
 import moe.antimony.hoshi.features.settings.SettingsContent
 import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
+import moe.antimony.hoshi.features.settings.SettingsGroupSpacing
+import moe.antimony.hoshi.features.settings.SettingsPageMargin
 import moe.antimony.hoshi.features.settings.rememberSettingsLoader
 import moe.antimony.hoshi.importing.FileImportContent
 import moe.antimony.hoshi.importing.ImportFileType
@@ -61,7 +63,6 @@ import moe.antimony.hoshi.ui.ErrorDetailsText
 import moe.antimony.hoshi.ui.HoshiAddButton
 import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.HoshiBlockingProgressOverlay
-import moe.antimony.hoshi.ui.HoshiChoiceButtonGroup
 import moe.antimony.hoshi.ui.ReorderDragHandle
 import moe.antimony.hoshi.ui.ReorderableGroup
 import moe.antimony.hoshi.ui.ReorderableLazyColumn
@@ -76,6 +77,7 @@ import moe.antimony.hoshi.ui.HoshiButton as Button
 import moe.antimony.hoshi.features.settings.SettingsGroup
 import moe.antimony.hoshi.features.settings.SettingsActionRow
 import moe.antimony.hoshi.features.settings.SettingsItem
+import moe.antimony.hoshi.features.settings.SettingsMenuRow
 import moe.antimony.hoshi.features.settings.SettingsRemoveButton
 import moe.antimony.hoshi.features.settings.SettingsSwitchRow
 import moe.antimony.hoshi.features.settings.settingsSegment
@@ -190,7 +192,7 @@ fun AudioSettingsView(
                 groups = listOfNotNull(onlineGroup, localGroup),
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = SettingsPageMargin),
                 contentPadding = PaddingValues(bottom = 24.dp),
             ) { reorder ->
                 item {
@@ -222,29 +224,25 @@ fun AudioSettingsView(
                 }
                 with(reorder) { reorderableItems(onlineGroup) }
                 item {
-                    Box(Modifier.padding(top = 18.dp)) {
+                    Box(Modifier.padding(top = SettingsGroupSpacing)) {
                         SettingsGroup {
                             SettingsSwitchRow(
                                 label = stringResource(R.string.audio_auto_play_on_lookup),
                                 checked = loadedSettings.enableAutoplay,
                                 onCheckedChange = { enabled -> save { it.copy(enableAutoplay = enabled) } },
                             )
-                            SettingsItem(
-                                headlineContent = { Text(stringResource(R.string.audio_background_audio)) },
-                                supportingContent = {
-                                    HoshiChoiceButtonGroup(
-                                        labels = AudioPlaybackMode.entries.map { stringResource(it.labelRes) },
-                                        selectedIndex = loadedSettings.playbackMode.ordinal,
-                                        onSelected = { index -> save { it.copy(playbackMode = AudioPlaybackMode.entries[index]) } },
-                                        modifier = Modifier.padding(top = 8.dp),
-                                    )
-                                },
-                            )
+                            SettingsMenuRow(
+                                label = stringResource(R.string.audio_background_audio),
+                                value = stringResource(loadedSettings.playbackMode.labelRes),
+                                options = AudioPlaybackMode.entries,
+                                isSelected = { it == loadedSettings.playbackMode },
+                                itemLabel = { stringResource(it.labelRes) },
+                            ) { mode -> save { it.copy(playbackMode = mode) } }
                         }
                     }
                 }
                 item {
-                    Column(Modifier.padding(top = 18.dp)) {
+                    Column(Modifier.padding(top = SettingsGroupSpacing)) {
                         SectionTitle(stringResource(R.string.audio_local_audio))
                         SettingsGroup {
                             SettingsSwitchRow(
@@ -376,7 +374,7 @@ internal fun LocalAudioDatabaseSettings(
             trailingContent = {
                 SettingsRemoveButton(
                     targetKey = availableDatabase.generation,
-                    label = stringResource(if (availableDatabase.isExternal) R.string.audio_unlink_database else R.string.action_delete),
+                    confirmLabel = stringResource(if (availableDatabase.isExternal) R.string.audio_unlink_database else R.string.action_delete),
                     confirmationTitle = stringResource(
                         if (availableDatabase.isExternal) R.string.audio_unlink_title else R.string.audio_delete_copy_title,
                         availableDatabase.displayName,
@@ -405,7 +403,6 @@ internal fun LocalAudioDatabaseSettings(
             trailingContent = {
                 SettingsRemoveButton(
                     targetKey = database?.generation,
-                    label = stringResource(R.string.action_delete),
                     confirmationTitle = stringResource(R.string.audio_delete_previous_copy_title),
                     enabled = !state.isBusy,
                     onConfirm = onDeleteRetainedCopy,
@@ -496,7 +493,7 @@ private fun AudioSourceRow(
             if (onDelete != null) {
                 SettingsRemoveButton(
                     targetKey = supportingText ?: title,
-                    label = stringResource(R.string.audio_delete_source),
+                    iconLabel = stringResource(R.string.audio_delete_source),
                     confirmationTitle = stringResource(R.string.audio_delete_source_title, title),
                     enabled = controlsEnabled,
                     onConfirm = onDelete,

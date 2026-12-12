@@ -335,7 +335,9 @@ class TtsPanelStateTest {
     @Test fun savingNewSourceSelectsItAndLoadsItsVoicesWithoutStartingPlayback() {
         panel(online = true)
         compose.onNodeWithText(context.getString(R.string.tts_source_edge)).performClick()
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(context.getString(R.string.tts_add_service)))
+        // The underlying settings pager also supports scrolling to an index.
+        compose.onNode(hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+            .performScrollToNode(hasText(context.getString(R.string.tts_add_service)))
         compose.onNodeWithText(context.getString(R.string.tts_add_service)).performClick()
         compose.onNodeWithText(context.getString(R.string.tts_service_name)).performTextReplacement("New local server")
         compose.onNodeWithText(context.getString(R.string.tts_service_url)).performTextReplacement("http://127.0.0.1:8088/v1")

@@ -35,6 +35,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import moe.antimony.hoshi.features.settings.SettingsGroupSpacing
 import moe.antimony.hoshi.features.settings.SettingsLoader
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,6 +69,7 @@ import moe.antimony.hoshi.features.reader.withReaderColorGreen
 import moe.antimony.hoshi.features.reader.withReaderColorRed
 import moe.antimony.hoshi.features.settings.SettingsContent
 import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
+import moe.antimony.hoshi.ui.HoshiEditDialog
 import moe.antimony.hoshi.ui.ErrorDetailsText
 import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.HoshiButton
@@ -110,7 +112,7 @@ internal fun DisplaySettingsScreen(
                     start = SettingsPageMargin,
                     top = padding.calculateTopPadding() + 12.dp,
                     end = SettingsPageMargin,
-                    bottom = 96.dp,
+                    bottom = padding.calculateBottomPadding() + 24.dp,
                 ),
                 modifier = Modifier.fillMaxSize(),
             )
@@ -135,7 +137,7 @@ internal fun DisplaySettingsSheet(
                 viewModel = viewModel,
                 state = state,
                 settings = settings,
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = SettingsPageMargin, end = SettingsPageMargin, bottom = 24.dp),
                 modifier = Modifier.fillMaxWidth().weight(1f),
             )
         }
@@ -158,7 +160,7 @@ private fun DisplaySettingsContent(
             .verticalScroll(scrollState)
             .padding(contentPadding),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(SettingsGroupSpacing)) {
             SettingsGroup {
                 SettingsSwitchRow(
                     label = stringResource(R.string.display_settings_auto_switch),
@@ -436,8 +438,10 @@ private fun PaletteEditorDialog(
     onDismiss: () -> Unit,
 ) {
     var editing by remember { mutableStateOf<PaletteColorField?>(null) }
-    HoshiAlertDialog(
-        onDismissRequest = { if (!isSaving) onDismiss() },
+    HoshiEditDialog(
+        onDismiss = onDismiss,
+        onSave = onSave,
+        saving = isSaving,
         title = { Text(stringResource(draft.slot.customLabelRes)) },
         text = {
             Column(
@@ -469,16 +473,6 @@ private fun PaletteEditorDialog(
                         onClick = { editing = PaletteColorField.Info },
                     )
                 }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onSave, enabled = !isSaving) {
-                Text(stringResource(R.string.action_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !isSaving) {
-                Text(stringResource(R.string.action_cancel))
             }
         },
     )
@@ -539,8 +533,11 @@ private fun AccentEditorDialog(
     var input by remember(draft.color) { mutableStateOf(draft.color.toReaderColorHexInput(includeAlpha = false)) }
     val parsed = input.takeIf { it.trim().removePrefix("#").length == 6 }?.let(::readerColorFromHexInput)
     val invalid = input.isNotBlank() && parsed == null
-    HoshiAlertDialog(
-        onDismissRequest = { if (!isSaving) onDismiss() },
+    HoshiEditDialog(
+        onDismiss = onDismiss,
+        onSave = onSave,
+        saving = isSaving,
+        canSave = parsed != null,
         title = { Text(stringResource(R.string.display_settings_custom_accent)) },
         text = {
             Column(
@@ -596,16 +593,6 @@ private fun AccentEditorDialog(
                         },
                     )
                 }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onSave, enabled = !isSaving && parsed != null) {
-                Text(stringResource(R.string.action_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !isSaving) {
-                Text(stringResource(R.string.action_cancel))
             }
         },
     )

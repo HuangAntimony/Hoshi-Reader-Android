@@ -9,7 +9,6 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,9 +24,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.ui.HoshiEditDialog
 import moe.antimony.hoshi.ui.ErrorDetailsText
-import moe.antimony.hoshi.ui.HoshiAlertDialog
-import moe.antimony.hoshi.ui.HoshiButton
 import moe.antimony.hoshi.ui.UiText
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
@@ -47,8 +45,26 @@ internal fun AudioSourceEditor(
     var saveError by remember { mutableStateOf<UiText?>(null) }
     val duplicate = rejectedUrl == url.text.toString().trim()
 
-    HoshiAlertDialog(
-        onDismissRequest = { if (!saving) onDismiss() },
+    HoshiEditDialog(
+        onDismiss = onDismiss,
+        saving = saving,
+        canSave = name.text.isNotBlank() && url.text.isNotBlank(),
+        onSave = {
+            val source = AudioSource(name = name.text.toString().trim(), url = url.text.toString().trim())
+            saving = true
+            saveError = null
+            scope.launch {
+                try {
+                    if (onSave(source)) onDismiss() else rejectedUrl = source.url
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    saveError = UiText.Resource(R.string.audio_source_add_failed).withErrorDetails(error)
+                } finally {
+                    saving = false
+                }
+            }
+        },
         title = { Text(stringResource(R.string.audio_add_source)) },
         text = {
             Column(
@@ -82,32 +98,6 @@ internal fun AudioSourceEditor(
                     ),
                 )
                 saveError?.let { ErrorDetailsText(it.asString()) }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !saving) { Text(stringResource(R.string.action_cancel)) }
-        },
-        confirmButton = {
-            HoshiButton(
-                enabled = !saving && name.text.isNotBlank() && url.text.isNotBlank(),
-                onClick = {
-                    val source = AudioSource(name = name.text.toString().trim(), url = url.text.toString().trim())
-                    saving = true
-                    saveError = null
-                    scope.launch {
-                        try {
-                            if (onSave(source)) onDismiss() else rejectedUrl = source.url
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (error: Exception) {
-                            saveError = UiText.Resource(R.string.audio_source_add_failed).withErrorDetails(error)
-                        } finally {
-                            saving = false
-                        }
-                    }
-                },
-            ) {
-                Text(stringResource(R.string.action_save))
             }
         },
     )

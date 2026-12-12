@@ -11,21 +11,28 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -37,6 +44,32 @@ class ReaderSheetSliderTest {
 
     @Test fun trackSwipeDoesNotChangeValue() = checkGestures(LayoutDirection.Ltr)
     @Test fun mirroredTrackSwipeDoesNotChangeValue() = checkGestures(LayoutDirection.Rtl)
+
+    @Test fun integerRowCommitsOnceOnReleaseAndStepsWithinBounds() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val value = mutableIntStateOf(5)
+        val commits = mutableListOf<Int>()
+        compose.setContent {
+            HoshiReaderTheme(darkTheme = false, dynamicColor = false) {
+                ReaderSheetIntegerSliderRow("Margin", value.intValue, 0..10, suffix = " dp") { change ->
+                    value.intValue = change(value.intValue)
+                    commits += value.intValue
+                }
+            }
+        }
+        val slider = compose.onNodeWithContentDescription("Margin")
+        slider.performTouchInput {
+            down(center)
+            moveTo(Offset(width * .7f, centerY))
+            moveTo(Offset(width.toFloat() - 1f, centerY))
+        }
+        compose.onNodeWithText("10 dp").assertExists()
+        compose.runOnIdle { assertEquals(emptyList<Int>(), commits) }
+        slider.performTouchInput { up() }
+        compose.onNodeWithContentDescription(context.getString(R.string.action_increase)).assertIsNotEnabled()
+        compose.onNodeWithContentDescription(context.getString(R.string.action_decrease)).performClick()
+        compose.runOnIdle { assertEquals(listOf(10, 9), commits) }
+    }
 
     @Test fun fixedPlayerDragsStayOutsideThePager() {
         val position = mutableFloatStateOf(5f)

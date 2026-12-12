@@ -1,10 +1,9 @@
 package moe.antimony.hoshi.features.bookshelf
 
 import androidx.compose.foundation.rememberScrollState
-import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
+import moe.antimony.hoshi.ui.HoshiEditDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -69,8 +68,12 @@ internal fun NewShelfMoveDialog(
         focusRequester.requestFocus()
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
+    HoshiEditDialog(
+        onDismiss = onDismiss,
+        onSave = onConfirm,
+        saveLabel = stringResource(R.string.bookshelf_create_and_move),
+        canSave = validation == NewShelfNameValidation.Valid,
+        saving = isSubmitting,
         title = { Text(stringResource(R.string.bookshelf_create_shelf)) },
         text = {
             OutlinedTextField(
@@ -87,19 +90,6 @@ internal fun NewShelfMoveDialog(
                 enabled = !isSubmitting,
                 modifier = Modifier.focusRequester(focusRequester),
             )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                enabled = validation == NewShelfNameValidation.Valid && !isSubmitting,
-            ) {
-                Text(stringResource(R.string.bookshelf_create_and_move))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !isSubmitting) {
-                Text(stringResource(R.string.action_cancel))
-            }
         },
     )
 }

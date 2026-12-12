@@ -37,8 +37,8 @@ import moe.antimony.hoshi.R
 import moe.antimony.hoshi.content.ContentLanguageProfile
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.SeriesLibrary
+import moe.antimony.hoshi.ui.HoshiEditDialog
 import moe.antimony.hoshi.ui.HoshiAlertDialog
-import moe.antimony.hoshi.ui.hoshiContentKeyboardOptions
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
@@ -123,8 +123,10 @@ private fun SeriesEditorRow(@StringRes label: Int, value: String, onClick: () ->
 private fun VolumeDialog(override: String?, inferred: String?, saving: Boolean, onSave: (String?) -> Unit, onDismiss: () -> Unit) {
     var volume by rememberSaveable { mutableStateOf(override) }
     val automatic = volume == null
-    HoshiAlertDialog(
-        onDismissRequest = { if (!saving) onDismiss() },
+    HoshiEditDialog(
+        onDismiss = onDismiss,
+        onSave = { onSave(volume) },
+        saving = saving,
         title = { Text(stringResource(R.string.bookshelf_series_edit_volume)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -152,7 +154,5 @@ private fun VolumeDialog(override: String?, inferred: String?, saving: Boolean, 
                 }
             }
         },
-        confirmButton = { TextButton(enabled = !saving, onClick = { onSave(volume) }) { Text(stringResource(R.string.action_save)) } },
-        dismissButton = { TextButton(enabled = !saving, onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }

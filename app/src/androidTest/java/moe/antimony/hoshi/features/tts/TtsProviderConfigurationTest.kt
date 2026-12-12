@@ -120,7 +120,7 @@ class TtsProviderConfigurationTest {
         compose.onNodeWithText(text(R.string.tts_delete_key)).performScrollTo().performClick()
         compose.onNodeWithText(text(R.string.action_delete)).performClick()
         compose.onNodeWithText(text(R.string.tts_delete_key)).assertDoesNotExist()
-        compose.onNodeWithText(text(R.string.tts_key_device_hint)).assertExists()
+        compose.onNodeWithText(text(R.string.tts_key_device_hint), substring = true).assertExists()
         compose.onNodeWithText(text(R.string.tts_connection_success)).assertDoesNotExist()
         compose.onNode(hasSetTextAction() and hasText(text(R.string.tts_api_key))).assertTextEquals(text(R.string.tts_api_key), "")
         compose.runOnIdle { assertEquals(1, deletions); assertEquals(0, saves); assertEquals("eastasia", config.value.region) }
@@ -205,7 +205,7 @@ class TtsProviderConfigurationTest {
         }
         compose.onNodeWithText(text(R.string.tts_test_connection)).performClick()
         compose.onNodeWithText(text(R.string.action_save)).assertIsNotEnabled()
-        compose.onNodeWithText(text(R.string.action_cancel)).performClick()
+        compose.onNodeWithContentDescription(text(R.string.action_back)).performClick()
         compose.runOnIdle { assertTrue(cancelled); assertFalse(saved) }
     }
 }

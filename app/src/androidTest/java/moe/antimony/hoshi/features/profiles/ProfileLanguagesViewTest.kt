@@ -33,6 +33,13 @@ class ProfileLanguagesViewTest {
                 }
             }
             compose.waitForIdle()
+            val create = context.getString(R.string.profiles_create)
+            val before = repository.state.value.profiles
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(create))
+            compose.onNodeWithText(create).performTouchInput { click(percentOffset(.9f, .5f)) }
+            compose.onNodeWithText(context.getString(R.string.action_cancel)).performClick()
+            compose.onNodeWithText(context.getString(R.string.profiles_new_profile_name)).assertDoesNotExist()
+            compose.runOnIdle { assertEquals(before, repository.state.value.profiles) }
             listOf("zh" to R.string.profile_language_chinese, "ko" to R.string.profile_language_korean).forEach { (id, label) ->
                 compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(context.getString(R.string.profiles_create)))
                 compose.onNodeWithText(context.getString(R.string.profiles_create)).performClick()

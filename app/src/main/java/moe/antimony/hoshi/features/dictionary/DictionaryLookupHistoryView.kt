@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.ui.HoshiRemovalDialog
 import moe.antimony.hoshi.ui.ErrorDetailsText
 import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.UiText
@@ -99,15 +100,11 @@ internal fun DictionaryLookupHistoryContent(
         }
     }
     if (confirmClear) {
-        HoshiAlertDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { Text(stringResource(R.string.dictionary_history_clear_confirm)) },
-            confirmButton = {
-                TextButton(onClick = { confirmClear = false; onClear() }) { Text(stringResource(R.string.action_clear)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.action_cancel)) }
-            },
+        HoshiRemovalDialog(
+            title = stringResource(R.string.dictionary_history_clear_confirm),
+            label = stringResource(R.string.action_clear),
+            onDismiss = { confirmClear = false },
+            onConfirm = onClear,
         )
     }
 }

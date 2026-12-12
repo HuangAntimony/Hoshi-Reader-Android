@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.round
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.settings.SettingsItem
-import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
+import moe.antimony.hoshi.ui.HoshiEditDialog
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 
@@ -100,8 +100,16 @@ internal fun ReaderColorPickerDialog(
     val inputError = hexInput.isNotBlank() && parsedColor == null
     val colorScheme = MaterialTheme.colorScheme
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
+    HoshiEditDialog(
+        onDismiss = onDismiss,
+        onSave = { onColorChange(parsedColor ?: draftColor) },
+        canSave = !inputError,
+        secondaryAction = {
+            TextButton(onClick = {
+                draftColor = defaultColor
+                hexInput = defaultColor.toReaderColorHexInput(includeAlpha = defaultColor.readerColorAlpha() != 0xFF)
+            }) { Text(stringResource(R.string.action_reset)) }
+        },
         title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -163,29 +171,6 @@ internal fun ReaderColorPickerDialog(
                         hexInput = draftColor.toReaderColorHexInput(includeAlpha = draftColor.readerColorAlpha() != 0xFF)
                     },
                 )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = !inputError,
-                onClick = { onColorChange(parsedColor ?: draftColor) },
-            ) {
-                Text(stringResource(R.string.action_save))
-            }
-        },
-        dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(
-                    onClick = {
-                        draftColor = defaultColor
-                        hexInput = defaultColor.toReaderColorHexInput(includeAlpha = defaultColor.readerColorAlpha() != 0xFF)
-                    },
-                ) {
-                    Text(stringResource(R.string.action_reset))
-                }
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.action_cancel))
-                }
             }
         },
     )
