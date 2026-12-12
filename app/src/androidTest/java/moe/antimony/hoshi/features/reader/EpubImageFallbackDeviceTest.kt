@@ -13,15 +13,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyChild
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -280,7 +282,7 @@ class EpubImageFallbackDeviceTest {
         composeRule.setContent {
             MaterialTheme {
                 currentBook.value?.let { book ->
-                    ReaderGalleryTab(book, onImageSelected = { selected = it }, modifier = Modifier.fillMaxSize().testTag("gallery"))
+                    ReaderGalleryTab(book, onImageSelected = { selected = it }, modifier = Modifier.fillMaxSize())
                 }
             }
         }
@@ -292,7 +294,10 @@ class EpubImageFallbackDeviceTest {
                 composeRule.runOnIdle { currentBook.value = book }
                 val images = book.bookInfo.images!!
                 for (index in listOf(0, images.lastIndex)) {
-                    composeRule.onNodeWithTag("gallery").performScrollToIndex(index)
+                    val strip = composeRule.onNode(hasScrollToIndexAction() and hasAnyChild(isSelectable()))
+                    strip.performScrollToIndex(index)
+                    val thumbnails = strip.onChildren()
+                    (if (index == 0) thumbnails.onFirst() else thumbnails.onLast()).performClick()
                     composeRule.waitUntil(10_000) {
                         val nodes = composeRule.onAllNodesWithContentDescription(description)
                         if (nodes.fetchSemanticsNodes().isEmpty()) false else {

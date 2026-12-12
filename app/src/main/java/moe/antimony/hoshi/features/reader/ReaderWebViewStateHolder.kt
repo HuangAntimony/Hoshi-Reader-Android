@@ -31,6 +31,9 @@ internal class ReaderWebViewStateHolder(
     var showGoTo by mutableStateOf(false)
         private set
 
+    var fullscreenImage by mutableStateOf<ReaderFullscreenImage?>(null)
+        private set
+
     var selectedGoToTab by mutableStateOf(readerGoToDefaultTab())
         private set
 
@@ -141,6 +144,15 @@ internal class ReaderWebViewStateHolder(
     fun openGoToFromMenu() {
         showReaderMenu = false
         showGoTo = true
+    }
+
+    fun showFullscreenImage(image: ReaderFullscreenImage) {
+        if (!showGoTo) enterFocusModeForReaderInteraction()
+        fullscreenImage = image
+    }
+
+    fun dismissFullscreenImage() {
+        fullscreenImage = null
     }
 
     fun dismissGoTo() {

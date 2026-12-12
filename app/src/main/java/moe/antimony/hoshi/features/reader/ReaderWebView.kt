@@ -350,7 +350,6 @@ fun ReaderWebView(
     val lookupPopups = stateHolder.lookupPopups
     var readerPopupHistories by remember { mutableStateOf<Map<String, ReaderPopupHistoryCounts>>(emptyMap()) }
     var rootSelectionHighlight by remember { mutableStateOf<ReaderRootSelectionHighlight?>(null) }
-    var fullscreenImage by remember { mutableStateOf<ReaderFullscreenImage?>(null) }
     val ankiViewModel: AnkiViewModel = hiltViewModel()
     val ankiUiState by ankiViewModel.uiState.collectAsStateWithLifecycle()
     val popupAssets = remember(context) { LookupPopupAssets.load(context) }
@@ -634,7 +633,7 @@ fun ReaderWebView(
         statisticsTracker?.start(currentDisplayedCharacter())
         syncStatisticsState()
     }
-    val hasStatisticsBlockingModal = stateHolder.hasStatisticsBlockingSheet || fullscreenImage != null
+    val hasStatisticsBlockingModal = stateHolder.hasStatisticsBlockingSheet || stateHolder.fullscreenImage != null
     LaunchedEffect(statisticsTracker, hasStatisticsBlockingModal) {
         statisticsTracker?.setModalPaused(
             paused = hasStatisticsBlockingModal,
@@ -812,7 +811,7 @@ fun ReaderWebView(
             sourceUrl = sourceUrl,
             imageResourceForUrl = readerImageResourceBridge::imageResourceForUrl,
             closeLookupPopupsAndSelection = ::closeLookupPopupsAndSelection,
-            showFullscreenImage = { fullscreenImage = it },
+            showFullscreenImage = stateHolder::showFullscreenImage,
         )
     }
     fun updateSasayakiSettings(update: SasayakiSettingsUpdate) {
@@ -1595,7 +1594,7 @@ fun ReaderWebView(
             }
         }
         suspend fun awaitImageHold() {
-            awaitReaderSasayakiImageHold(imageHoldMillis, isFullscreenImageVisible = { fullscreenImage != null })
+            awaitReaderSasayakiImageHold(imageHoldMillis, isFullscreenImageVisible = { stateHolder.fullscreenImage != null })
         }
         val actions = object : ReaderPlaybackPresentationActions {
             override suspend fun stopsBeforeCue() = decodeSasayakiMediaStops(evaluateReaderJavascript(
@@ -1693,15 +1692,15 @@ fun ReaderWebView(
         webView,
         sasayakiAutoPageJob,
         lookupPopups.isNotEmpty(),
-        fullscreenImage,
+        stateHolder.fullscreenImage,
         stateHolder.isWebViewRestoring,
     ) {
         val update = pendingSasayakiMatchUpdate ?: return@LaunchedEffect
-        if (lookupPopups.isNotEmpty() || fullscreenImage != null || stateHolder.isWebViewRestoring) return@LaunchedEffect
+        if (lookupPopups.isNotEmpty() || stateHolder.fullscreenImage != null || stateHolder.isWebViewRestoring) return@LaunchedEffect
         // Updating cue targets can replace DOM text nodes; wait for lookup and media holds to finish.
         awaitReaderSasayakiPresentationIdle(webView?.readerNativeSelectionState()) { sasayakiAutoPageJob }
         if (pendingSasayakiMatchUpdate !== update) return@LaunchedEffect
-        if (stateHolder.lookupPopups.isNotEmpty() || fullscreenImage != null || stateHolder.isWebViewRestoring) return@LaunchedEffect
+        if (stateHolder.lookupPopups.isNotEmpty() || stateHolder.fullscreenImage != null || stateHolder.isWebViewRestoring) return@LaunchedEffect
         sasayakiMatchData = update.data
         pendingSasayakiMatchUpdate = null
         sasayakiPlayer?.updateMatchData(update.data)
@@ -2033,7 +2032,7 @@ fun ReaderWebView(
             controller?.show(WindowInsetsCompat.Type.systemBars())
         }
     }
-    val isFullscreenImageVisible = fullscreenImage != null
+    val isFullscreenImageVisible = stateHolder.fullscreenImage != null
 
     val topChromeMetrics = readerTopChromeMetrics(effectiveSettings.topSafeAreaDp)
     val bottomChromeMetrics = readerBottomChromeMetrics(effectiveSettings.bottomSafeAreaDp)
@@ -2348,7 +2347,7 @@ fun ReaderWebView(
                             documentCache = if (effectiveSettings.viewMode == ReaderViewMode.Continuous) appContainer.readerBookDocumentCache else null,
                             chromeBackdrop = {
                                 readerBackdrop.copy(
-                                    visible = !effectiveSettings.eInkMode && fullscreenImage == null && !stateHolder.focusMode,
+                                    visible = !effectiveSettings.eInkMode && stateHolder.fullscreenImage == null && !stateHolder.focusMode,
                                 )
                             },
                             systemDark = systemDarkTheme,
@@ -2558,7 +2557,6 @@ fun ReaderWebView(
                 },
                 onHighlightDelete = ::removeHighlight,
                 onGalleryImageSelected = { path ->
-                    stateHolder.dismissGoTo()
                     book.galleryResourceUrl(path)?.let(::openFullscreenImage)
                 },
                 onDismiss = stateHolder::dismissGoTo,
@@ -2650,14 +2648,15 @@ fun ReaderWebView(
                 onDismiss = stateHolder::dismissStatistics,
             )
         }
-        fullscreenImage?.let { image ->
+        stateHolder.fullscreenImage?.let { image ->
             ReaderFullscreenImageOverlay(
                 image = image,
                 resourceBridge = readerImageResourceBridge,
-                backgroundColor = Color(effectiveSettings.backgroundColor(systemDarkTheme)),
+                settings = effectiveSettings,
                 topSafeAreaPadding = stableStatusBarPadding,
                 bottomSafeAreaPadding = stableNavigationBarPadding,
-                onDismiss = { fullscreenImage = null },
+                overSheet = showGoTo,
+                onDismiss = stateHolder::dismissFullscreenImage,
                 modifier = Modifier.fillMaxSize(),
             )
         }

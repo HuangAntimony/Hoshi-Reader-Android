@@ -735,7 +735,7 @@ private fun ReaderBottomSafePlaybackButton(
 }
 
 @Composable
-private fun ReaderFabVisibility(
+internal fun ReaderFabVisibility(
     visible: Boolean,
     eInkMode: Boolean,
     alignment: Alignment,

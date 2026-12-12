@@ -56,7 +56,7 @@ class ReaderFullscreenImageTransformTest {
     }
 
     @Test
-    fun panIsLimitedToTheScaledImageEdges() {
+    fun panWithoutMarginIsLimitedToTheScaledImageEdges() {
         val fittedImage = Size(width = 1000f, height = 800f)
         val zoomed = ReaderFullscreenImageTransform(scale = 3f)
 
@@ -101,42 +101,51 @@ class ReaderFullscreenImageTransformTest {
     }
 
     @Test
-    fun zoomedImageCanMovePastNormalVerticalBoundsToRevealEdgesAroundControls() {
-        val panAllowance = ReaderFullscreenImagePanAllowance(
-            topPx = 100f,
-            bottomPx = 34f,
-        )
-        val zoomed = ReaderFullscreenImageTransform(scale = 3f)
-        val topEdge = zoomed.transformBy(
+    fun slightZoomAllowsEqualRoomOnOppositeEdgesAndCountsExistingSpace() {
+        val zoomed = ReaderFullscreenImageTransform(scale = 1.1f)
+        fun drag(direction: Float, fittedImage: Size) = zoomed.transformBy(
             centroid = Offset.Zero,
-            pan = Offset(x = 0f, y = 4000f),
+            pan = Offset(4000f, 4000f) * direction,
             zoomChange = 1f,
             viewport = viewport,
-            fittedImage = viewport,
-            panAllowance = panAllowance,
-        )
-        val bottomEdge = zoomed.transformBy(
-            centroid = Offset.Zero,
-            pan = Offset(x = 0f, y = -4000f),
-            zoomChange = 1f,
-            viewport = viewport,
-            fittedImage = viewport,
-            panAllowance = panAllowance,
-        )
+            fittedImage = fittedImage,
+            panMargin = Size(24f, 36f),
+        ).offset
 
-        assertEquals(900f, topEdge.offset.y, 0.001f)
-        assertEquals(-834f, bottomEdge.offset.y, 0.001f)
+        for (direction in listOf(-1f, 1f)) {
+            assertEquals(Offset(74f, 76f) * direction, drag(direction, viewport))
+            assertEquals(Offset(74f, 21f) * direction, drag(direction, Size(1000f, 700f)))
+            assertEquals(0f, drag(direction, Size(1000f, 600f)).y, 0.001f)
+        }
     }
 
     @Test
-    fun unzoomedImageRemainsCenteredRegardlessOfZoomedEdgeAllowance() {
-        val centered = ReaderFullscreenImageTransform().constrainedTo(
+    fun draggingDuringCornerZoomTakesOverWithoutSnappingToTheLetterbox() {
+        val frame = ReaderFullscreenImageTransform(scale = 1.5f, offset = Offset(250f, 80f))
+        fun drag(pan: Offset, zoom: Float = 1f) = frame.transformBy(
+            centroid = Offset(500f, 400f),
+            pan = pan,
+            zoomChange = zoom,
+            viewport = viewport,
+            fittedImage = Size(1000f, 500f),
+            panMargin = Size(24f, 24f),
+        ).offset
+
+        assertEquals(Offset(240f, 80f), drag(Offset(-10f, 0f)))
+        assertEquals(80f, drag(Offset(0f, 100f)).y, 0.001f)
+        assertEquals(60f, drag(Offset(0f, -20f)).y, 0.001f)
+        assertEquals(0f, drag(Offset(0f, -400f)).y, 0.001f)
+        assertEquals(40f, drag(Offset.Zero, zoom = 1.25f / 1.5f).y, 0.001f)
+    }
+
+    @Test
+    fun unzoomedImageResetsBothOffsets() {
+        val centered = ReaderFullscreenImageTransform(offset = Offset(100f, -200f)).constrainedTo(
             viewport = viewport,
             fittedImage = viewport,
-            panAllowance = ReaderFullscreenImagePanAllowance(topPx = 100f, bottomPx = 34f),
+            panMargin = Size(24f, 36f),
         )
 
-        assertEquals(1f, centered.scale, 0.001f)
-        assertEquals(Offset.Zero, centered.offset)
+        assertEquals(ReaderFullscreenImageTransform(), centered)
     }
 }

@@ -401,6 +401,7 @@
     <string name="reader_image_save_failed">Could not save image.</string>
     <string name="reader_chapters" comment="Reader chapter-list label; Sasayaki intentionally reuses the same visible label for audiobook chapters.">Chapters</string>
     <string name="reader_gallery">Gallery</string>
+    <string name="reader_gallery_position" translatable="false">%1$d / %2$d</string>
     <string name="reader_gallery_image">Gallery image</string>
     <string name="reader_no_images">No Images</string>
     <string name="reader_highlights">Highlights</string>

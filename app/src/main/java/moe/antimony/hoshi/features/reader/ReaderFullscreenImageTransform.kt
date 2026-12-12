@@ -2,6 +2,7 @@ package moe.antimony.hoshi.features.reader
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -14,7 +15,6 @@ internal data class ReaderFullscreenImageTransform(
         centroid: Offset,
         viewport: Size,
         fittedImage: Size,
-        panAllowance: ReaderFullscreenImagePanAllowance = ReaderFullscreenImagePanAllowance.None,
     ): ReaderFullscreenImageTransform {
         val nextScale = targetScale.coerceIn(MIN_SCALE, MAX_SCALE)
         if (nextScale <= MIN_SCALE) return ReaderFullscreenImageTransform()
@@ -22,7 +22,7 @@ internal data class ReaderFullscreenImageTransform(
         val center = Offset(viewport.width / 2f, viewport.height / 2f)
         val tappedImagePoint = (centroid - center - offset) / scale
         val nextOffset = tappedImagePoint * -nextScale
-        return ReaderFullscreenImageTransform(nextScale, nextOffset).constrainedTo(viewport, fittedImage, panAllowance)
+        return ReaderFullscreenImageTransform(nextScale, nextOffset).constrainedTo(viewport, fittedImage)
     }
 
     fun transformBy(
@@ -31,7 +31,7 @@ internal data class ReaderFullscreenImageTransform(
         zoomChange: Float,
         viewport: Size,
         fittedImage: Size,
-        panAllowance: ReaderFullscreenImagePanAllowance = ReaderFullscreenImagePanAllowance.None,
+        panMargin: Size = Size.Zero,
     ): ReaderFullscreenImageTransform {
         val nextScale = (scale * zoomChange).coerceIn(MIN_SCALE, MAX_SCALE)
         if (nextScale <= MIN_SCALE) return ReaderFullscreenImageTransform()
@@ -40,24 +40,37 @@ internal data class ReaderFullscreenImageTransform(
         val center = Offset(viewport.width / 2f, viewport.height / 2f)
         val anchor = centroid - center
         val nextOffset = (offset - anchor) * ratio + anchor + pan * ratio
-        return ReaderFullscreenImageTransform(nextScale, nextOffset).constrainedTo(viewport, fittedImage, panAllowance)
+        return ReaderFullscreenImageTransform(nextScale, nextOffset).constrainedTo(
+            viewport, fittedImage, panMargin, previous = this,
+        )
     }
 
     fun constrainedTo(
         viewport: Size,
         fittedImage: Size,
-        panAllowance: ReaderFullscreenImagePanAllowance = ReaderFullscreenImagePanAllowance.None,
+        panMargin: Size = Size.Zero,
+        previous: ReaderFullscreenImageTransform? = null,
     ): ReaderFullscreenImageTransform {
         if (scale <= MIN_SCALE) return ReaderFullscreenImageTransform()
-        val maxOffsetX = max(0f, (fittedImage.width * scale - viewport.width) / 2f)
-        val maxOffsetY = max(0f, (fittedImage.height * scale - viewport.height) / 2f)
+
+        fun clamp(value: Float, before: Float, image: Float, space: Float): Float {
+            // Space already visible around a fitted image counts towards the margin.
+            fun limit(atScale: Float) = max(0f, (image * atScale - space) / 2f)
+            val bound = limit(scale)
+            if (previous == null || previous.scale <= MIN_SCALE || abs(before) <= limit(previous.scale)) {
+                return value.coerceIn(-bound, bound)
+            }
+            // A corner zoom can be interrupted outside the normal bounds. Let the gesture
+            // move back from that frame without a jump or dragging the image farther out.
+            val held = before * min(1f, (scale - MIN_SCALE) / (previous.scale - MIN_SCALE))
+            return value.coerceIn(min(-bound, held), max(bound, held))
+        }
+
+        val before = previous?.offset ?: Offset.Zero
         return copy(
             offset = Offset(
-                x = offset.x.coerceIn(-maxOffsetX, maxOffsetX),
-                y = offset.y.coerceIn(
-                    minimumValue = -maxOffsetY - panAllowance.bottomPx,
-                    maximumValue = maxOffsetY + panAllowance.topPx,
-                ),
+                x = clamp(offset.x, before.x, fittedImage.width, viewport.width - 2f * panMargin.width),
+                y = clamp(offset.y, before.y, fittedImage.height, viewport.height - 2f * panMargin.height),
             ),
         )
     }
@@ -74,13 +87,4 @@ internal fun readerFullscreenFittedImageSize(image: Size, viewport: Size): Size 
     }
     val fittedScale = min(viewport.width / image.width, viewport.height / image.height)
     return Size(width = image.width * fittedScale, height = image.height * fittedScale)
-}
-
-internal data class ReaderFullscreenImagePanAllowance(
-    val topPx: Float,
-    val bottomPx: Float,
-) {
-    companion object {
-        val None = ReaderFullscreenImagePanAllowance(topPx = 0f, bottomPx = 0f)
-    }
 }

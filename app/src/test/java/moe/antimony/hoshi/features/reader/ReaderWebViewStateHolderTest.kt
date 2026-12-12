@@ -29,6 +29,30 @@ import org.junit.Test
 
 class ReaderWebViewStateHolderTest {
     @Test
+    fun fullscreenImagesReturnToContentsOrLeaveTheReadingPageInFocus() {
+        val holder = stateHolder()
+        val image = ReaderFullscreenImage("cover", ReaderWebResource("image/png", null, byteArrayOf(1)))
+        holder.openGoToFromMenu()
+        holder.selectGoToTab(ReaderGoToTab.Gallery)
+        holder.showFullscreenImage(image)
+        assertEquals(image, holder.fullscreenImage)
+        holder.dismissFullscreenImage()
+        assertNull(holder.fullscreenImage)
+        assertTrue(holder.showGoTo)
+        assertEquals(ReaderGoToTab.Gallery, holder.selectedGoToTab)
+        assertFalse(holder.focusMode)
+
+        holder.dismissGoTo()
+        holder.showReaderMenu()
+        holder.showFullscreenImage(image)
+        assertTrue(holder.focusMode)
+        assertFalse(holder.showReaderMenu)
+        holder.dismissFullscreenImage()
+        assertTrue(holder.focusMode)
+        assertFalse(holder.showGoTo)
+    }
+
+    @Test
     fun syncedBookmarkRestoresSamePositionWithoutAddingJumpHistory() {
         val holder = stateHolder(initialIndex = 2)
         holder.jumpToWithHistory(ReaderChapterPosition(3, 0.1))

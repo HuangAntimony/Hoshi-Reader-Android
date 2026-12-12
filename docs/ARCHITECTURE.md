@@ -733,6 +733,12 @@ and copying an asset snapshot creates independent template caches.
   horizontal swipes. The strip follows the current page, and each page owns its vertical
   scroll position. Contents and Sasayaki report the settled tab to the reader. The
   Search page requests input focus when selected.
+  `ReaderGalleryTab` uses one pager position for the preview, count, strip and
+  fullscreen selection. `ReaderWebViewStateHolder` owns the open image.
+  `ReaderFullscreenImageOverlay` uses a separate window above Contents so Back
+  returns to the mounted gallery. Opening from the page enters focus mode.
+  Raster gestures and the SVG WebView share `ReaderImageControls`. Only an
+  expanded action menu consumes Back before the viewer closes.
   `ReaderSheetTabPager` confines swipe navigation to its page content. Inside a page,
   `ReaderSheetSlider` gives track drags to the pager or list, handles track taps on
   release and gives thumb drags to Material. Outside the pager it uses the standard

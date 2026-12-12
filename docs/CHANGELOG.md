@@ -39,6 +39,12 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Audiobook and text-to-speech players emphasize play and pause between two smaller skip controls. Long text-to-speech titles wrap across the card. When narration starts, a replay button appears beside the current sentence without shifting the controls. The player card, current chapter and playback errors use distinct theme colors.
 - Tap or drag anywhere on the audiobook timeline to seek. The played portion forms a wave during playback and flattens in place when you pause or drag. In E-ink mode, the wave stays still as the handle advances.
 - See the book title, book and chapter progress, and **Jump** together in a compact Contents header. Contents and Audiobook use shorter chapter rows with room for long titles to wrap. Both highlight the current chapter, and audiobook rows show the start time.
+- **Contents → Gallery** shows your position as you swipe or tap thumbnails and returns to the same illustration when you exit full screen.
+- Full-screen illustrations have a **⋯** menu for copying, saving and sharing at the bottom right and a close button at the bottom left.
+- Tap a full-screen illustration to hide or show the buttons, which also hide automatically when you zoom in.
+- Double-tapping a full-screen image now animates the zoom unless E-ink mode is on.
+- Drag any edge of a zoomed image toward the center to read text near a camera cutout or curved screen edge.
+- Tap an illustration on the reading page to open it full screen and return to the page in focus mode.
 - Scroll through the current session, today’s totals and all-time totals in a single reader Statistics panel.
 - Contents opens full screen with a shorter pause for long chapter lists. Other reader panels open at half height and keep their controls in place as you expand them. Sideways swipes keep the panel at its current height, and a long downward swipe from the top of the content can close it.
 - In E-ink mode, reader panel outlines follow the panel edge as it expands behind the status bar or moves down.
