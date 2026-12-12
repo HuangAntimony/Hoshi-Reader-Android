@@ -384,7 +384,7 @@ class SyncStorageTest {
         val root = local()
         val epub = root.resolve("book-a.epub")
         writeMinimalEpubArchive(epub)
-        val parsed = parser.parse(epub)
+        val parsed = parser.parsePacked(epub)
         val extracted = parsed.rootDirectory!!
         repository.saveBookInfo(root, parsed.bookInfo)
         val metadata = repository.loadMetadata(root)!!.copy(completed = Timestamped(321, 0L))
@@ -418,7 +418,7 @@ class SyncStorageTest {
         // A leftover conventional filename from a restore cannot make this entry readable.
         writeMinimalEpubArchive(epub)
         assertNull(repository.epubFile(root))
-        assertTrue(runCatching { parser.parse(root) }.isFailure)
+        assertTrue(runCatching { parser.parse(BookEntry(root, archived)) }.isFailure)
     }
 
     @Test fun remoteRemovalKeepsBookInfoAndNewerImportBeatsOldTombstone() = runBlocking {

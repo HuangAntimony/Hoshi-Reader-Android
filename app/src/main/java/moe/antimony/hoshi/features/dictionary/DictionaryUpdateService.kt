@@ -105,9 +105,6 @@ internal class DictionaryUpdateService(
         if (summary.renamedDictionaries.isNotEmpty()) {
             ankiSettingsRepository.updateAllProfiles { current ->
                 current.copy(
-                    fieldMappings = current.fieldMappings.mapValues { (_, template) ->
-                        template.renamedSingleGlossaryHandlebars(summary.renamedDictionaries)
-                    },
                     cardFormats = current.cardFormats.map { format ->
                         format.copy(fieldMappings = format.fieldMappings.mapValues { (_, template) ->
                             template.renamedSingleGlossaryHandlebars(summary.renamedDictionaries)

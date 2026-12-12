@@ -63,13 +63,6 @@ class AudioDefaultMigrationTest {
         }
     }
 
-    @Test fun migratesSharedPreferencesBeforePublishingSettings() = runBlocking {
-        checkMigration(null, legacy = AudioSettings(listOf(old.copy(isEnabled = false), custom))) {
-            assertEquals(urls + custom.url, it.audioSources.map { source -> source.url })
-            assertTrue(it.audioSources.none { source -> source.isEnabled })
-        }
-    }
-
     @Test fun corruptPersistedSourcesRecoverToNewDefaults() = runBlocking {
         checkMigration(null, corrupt = true) { assertEquals(urls, it.enabledAudioSourceUrls) }
     }
@@ -83,7 +76,6 @@ class AudioDefaultMigrationTest {
         val firstJob = Job()
         val firstStore = PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + firstJob)) { file }
         firstStore.edit {
-            it[booleanPreferencesKey("audioSettingsMigratedFromSharedPreferences")] = true
             it[stringPreferencesKey("audioSources")] = Json.encodeToString(listOf(old, custom))
         }
         val firstRepository = AudioSettingsRepository(firstStore)
@@ -102,24 +94,19 @@ class AudioDefaultMigrationTest {
     private suspend fun checkMigration(
         sources: List<AudioSource>?,
         local: Boolean = false,
-        legacy: AudioSettings? = null,
         corrupt: Boolean = false,
         verify: (AudioSettings) -> Unit,
     ) {
         val scope = CoroutineScope(Dispatchers.IO + Job())
         try {
             val store = PreferenceDataStoreFactory.create(scope = scope) { folder.newFile("audio.preferences_pb") }
-            if (legacy == null) store.edit {
-                it[booleanPreferencesKey("audioSettingsMigratedFromSharedPreferences")] = true
+            store.edit {
                 if (sources != null || corrupt) it[stringPreferencesKey("audioSources")] = if (corrupt) "{" else Json.encodeToString(sources!!)
                 it[booleanPreferencesKey("enableLocalAudio")] = local
                 it[booleanPreferencesKey("audioEnableAutoplay")] = true
                 it[stringPreferencesKey("audioPlaybackMode")] = "duck"
             }
-            val legacySource = legacy?.let { value -> object : AudioSettingsLegacySource {
-                override fun load() = value
-            } }
-            val repository = AudioSettingsRepository(store, legacySource)
+            val repository = AudioSettingsRepository(store)
             val migrated = repository.settings.first()
             verify(migrated)
             assertEquals(migrated, repository.settings.first())

@@ -32,12 +32,12 @@ class DictionarySearchSessionReuseTest {
                 return listOf(DictionaryStyle("Fixture", "session-$session"))
             }
         }
-        val repository = DictionaryRepository(root, DictionaryStorageDataSource(root, profiles),
-            DictionaryImportDataSource(bridge), DictionaryLookupQueryService(bridge), profileRepository = profiles)
+        val repository = DictionaryRepository(DictionaryStorageDataSource(root, profiles),
+            DictionaryImportDataSource(bridge), DictionaryLookupQueryService(bridge))
         val scope = CoroutineScope(Dispatchers.Unconfined)
         try {
             val model = DictionarySearchViewModel(
-                AndroidDictionarySearchRepository(repository, DictionarySettingsRepository(HistoryMemoryStore()),
+                AndroidDictionarySearchRepository(repository, DictionarySettingsRepository(HistoryMemoryStore(), profiles, Dispatchers.Unconfined),
                     AudioSettingsRepository(HistoryMemoryStore())),
                 DictionaryLookupHistoryRepository(HistoryMemoryStore(), scope, Dispatchers.Unconfined),
                 scope, Dispatchers.Unconfined,

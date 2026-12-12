@@ -4,26 +4,31 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.channels.Channel
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.coroutines.CoroutineContext
+import kotlinx.serialization.json.Json
+import moe.antimony.hoshi.features.display.AppDisplaySettings
+import moe.antimony.hoshi.features.display.DisplayPalettePreset
+import moe.antimony.hoshi.features.display.DisplayPaletteSelection
+import moe.antimony.hoshi.features.display.DisplayPaletteSlot
+import moe.antimony.hoshi.profiles.ProfileRepository
+import moe.antimony.hoshi.testing.CountingCoroutineDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -31,12 +36,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import moe.antimony.hoshi.profiles.ProfileRepository
-import moe.antimony.hoshi.testing.CountingCoroutineDispatcher
-import moe.antimony.hoshi.features.display.AppDisplaySettings
-import moe.antimony.hoshi.features.display.DisplayPalettePreset
-import moe.antimony.hoshi.features.display.DisplayPaletteSlot
-import moe.antimony.hoshi.features.display.DisplayPaletteSelection
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.CoroutineContext
 
 class ReaderSettingsRepositoryTest {
     @get:Rule
@@ -69,33 +70,31 @@ class ReaderSettingsRepositoryTest {
     }
 
     @Test fun countPreferenceMigratesOnceAndProfilePagesWinOverLegacyVisibility() = runBlocking {
-        repository().use { handle ->
-            handle.editPreferences {
-                this[booleanPreferencesKey("readerSettingsMigratedFromSharedPreferences")] = true
-                this[booleanPreferencesKey("readerShowCharacters")] = false
-            }
-            assertEquals(ReaderProgressCount.Off, handle.settings.first().progressCount)
-            assertEquals("Off", handle.preferences()[stringPreferencesKey("readerProgressCount")])
-            assertNull(handle.preferences()[booleanPreferencesKey("readerShowCharacters")])
-            handle.repository.update { it.copy(progressCount = ReaderProgressCount.Pages) }
-            assertEquals(ReaderProgressCount.Pages, handle.settings.first().progressCount)
-        }
         val profiles = ProfileRepository(tempFolder.newFolder("count-profile"))
         val file = profiles.readerSettingsFile().apply { parentFile!!.mkdirs() }
+        file.writeText("""{"showCharacters":false}""")
+        repository(profileRepository = profiles).use { handle ->
+            assertEquals(ReaderProgressCount.Off, handle.settings.first().progressCount)
+            assertEquals(ReaderProgressCount.Off, Json.decodeFromString<ReaderSettings>(file.readText()).progressCount)
+            assertFalse(file.readText().contains("showCharacters"))
+            handle.update { it.copy(progressCount = ReaderProgressCount.Pages) }
+            assertEquals(ReaderProgressCount.Pages, handle.settings.first().progressCount)
+        }
         file.writeText("""{"progressCount":"Pages","showCharacters":false}""")
         repository(profileRepository = profiles, fileName = "count-profile.preferences_pb").use { handle ->
             assertEquals(ReaderProgressCount.Pages, handle.settings.first().progressCount)
-            val saved = kotlinx.serialization.json.Json.parseToJsonElement(file.readText()).toString()
-            assertFalse(saved.contains("showCharacters"))
+            assertFalse(file.readText().contains("showCharacters"))
         }
     }
 
     @Test fun statisticsReadsGlobalResetTimeWithoutLoadingDisplayOrProfile() = runBlocking {
         val root = tempFolder.newFolder("statistics-global")
         val profiles = ProfileRepository(root)
-        val legacy = FakeLegacyReaderSettingsSource(ReaderSettings(statisticsResetMinutes = 105))
-        repository(legacySource = legacy, profileRepository = profiles,
-            displaySettings = flow { error("statistics must not load display settings") }).use { handle ->
+        repository(
+            profileRepository = profiles,
+            displaySettings = flow { error("statistics must not load display settings") },
+        ).use { handle ->
+            handle.editPreferences { this[intPreferencesKey("statisticsResetMinutes")] = 105 }
             val statistics = moe.antimony.hoshi.epub.BookStatisticsStore(
                 root, Dispatchers.IO, handle.repository, moe.antimony.hoshi.epub.BookStorageLock(),
             )
@@ -108,8 +107,13 @@ class ReaderSettingsRepositoryTest {
     }
 
     @Test
-    fun displayMigrationFinishesBeforeCreatingProfileAppearanceFile() = runBlocking {
+    fun displayMigrationSeesTheOriginalProfileBeforeAppearanceIsRewritten() = runBlocking {
         val profiles = ProfileRepository(tempFolder.newFolder("migration-order"))
+        val original = """{"showCharacters":false,"theme":"Dark"}"""
+        val file = profiles.readerSettingsFile().apply {
+            parentFile?.mkdirs()
+            writeText(original)
+        }
         val displayReady = CompletableDeferred<Unit>()
         val displayStarted = CompletableDeferred<Unit>()
         val display = flow {
@@ -120,12 +124,34 @@ class ReaderSettingsRepositoryTest {
         repository(profileRepository = profiles, displaySettings = display).use { repository ->
             val first = async { repository.settings.first() }
             displayStarted.await()
-            delay(150)
-            val prematurelyCreated = profiles.readerSettingsFile().exists()
+            assertEquals(original, file.readText())
             displayReady.complete(Unit)
-            first.await()
-            assertFalse(prematurelyCreated)
-            assertTrue(profiles.readerSettingsFile().exists())
+            assertEquals(ReaderProgressCount.Off, first.await().progressCount)
+            assertFalse(file.readText().contains("showCharacters"))
+        }
+    }
+
+    @Test
+    fun onlyAppearanceEditsCreateProfileJsonAndNeverStoreGlobalPreferences() = runBlocking {
+        val profiles = ProfileRepository(tempFolder.newFolder("global-settings"))
+        val file = profiles.readerSettingsFile()
+        repository(profileRepository = profiles).use { handle ->
+            handle.settings.first()
+            handle.update { it.copy(statisticsResetMinutes = 105, volumeKeysTurnPages = true) }
+            assertFalse(file.exists())
+            handle.update { it.copy(fontSize = 29, viewMode = ReaderViewMode.Continuous) }
+            val text = file.readText()
+            val saved = Json.decodeFromString<ReaderSettings>(text)
+            assertEquals(29, saved.fontSize)
+            assertTrue(saved.continuousMode)
+            assertFalse(text.contains("continuousMode"))
+            assertFalse(text.contains("displaySettings"))
+            assertFalse(text.contains("volumeKeysTurnPages"))
+            assertFalse(text.contains("statisticsResetMinutes"))
+            assertTrue(handle.settings.first().volumeKeysTurnPages)
+            assertEquals(105, handle.settings.first().statisticsResetMinutes)
+            handle.update { it.copy(volumeKeysTurnPages = false) }
+            assertEquals(text, file.readText())
         }
     }
 
@@ -179,16 +205,11 @@ class ReaderSettingsRepositoryTest {
             repository.update { it.copy(fontSize = 27) }
         }
 
-        repository(
-            profileRepository = profileRepository,
-            fileName = "projection-reopen.preferences_pb",
-        ).use { repository ->
-            val storedProfile = repository.settings.first()
-            assertEquals(27, storedProfile.fontSize)
-            assertEquals(0xFF112233L, storedProfile.customBackgroundColor)
-            assertEquals(0xFF445566L, storedProfile.customTextColor)
-            assertEquals(0xFF778899L, storedProfile.customInfoColor)
-        }
+        val storedProfile = Json.decodeFromString<ReaderSettings>(profileFile.readText())
+        assertEquals(27, storedProfile.fontSize)
+        assertEquals(0xFF112233L, storedProfile.customBackgroundColor)
+        assertEquals(0xFF445566L, storedProfile.customTextColor)
+        assertEquals(0xFF778899L, storedProfile.customInfoColor)
     }
 
     @Test
@@ -208,12 +229,11 @@ class ReaderSettingsRepositoryTest {
     fun obsoleteDisabledStatisticsPreferencesDoNotChangeOtherPreferences() = runBlocking {
         repository().use { repository ->
             repository.editPreferences {
-                this[booleanPreferencesKey("readerSettingsMigratedFromSharedPreferences")] = true
                 this[booleanPreferencesKey("enableStatistics")] = false
                 this[booleanPreferencesKey("showStatisticsTab")] = false
                 this[booleanPreferencesKey("statisticsEnableSync")] = false
-                this[booleanPreferencesKey("readerShowReadingSpeed")] = true
             }
+            repository.update { it.copy(showReadingSpeed = true) }
             val before = repository.settings.first()
             assertFalse(before.statisticsSyncEnabled)
             assertTrue(before.showReadingSpeed)
@@ -323,7 +343,7 @@ class ReaderSettingsRepositoryTest {
     }
 
     @Test
-    fun missingProfileAppearanceMigrationKeepsTheProfileCapturedBeforeReadIo() = runBlocking {
+    fun missingAppearanceUsesDefaultsForTheCapturedProfileWithoutCreatingAFile() = runBlocking {
         val profiles = ProfileRepository(tempFolder.newFolder("profile-migration-boundary"))
         val firstId = profiles.currentEffectiveProfileId
         val second = profiles.createProfile("English", "en")
@@ -340,13 +360,13 @@ class ReaderSettingsRepositoryTest {
             }
 
             assertEquals(22, reading.await().fontSize)
-            assertTrue(profiles.readerSettingsFile(firstId).isFile)
+            assertFalse(profiles.readerSettingsFile(firstId).exists())
             assertEquals(18, repository.settings.first().fontSize)
         }
     }
 
     @Test
-    fun emitsDefaultSettingsWhenThereIsNoLegacyStore() = runBlocking {
+    fun emitsDefaultSettingsForANewProfile() = runBlocking {
         repository().use { repository ->
             val settings = repository.settings.first()
 
@@ -429,7 +449,6 @@ class ReaderSettingsRepositoryTest {
         cases.forEachIndexed { index, (rawValue, expected) ->
             repository(fileName = "reader-settings-$index.preferences_pb").use { repository ->
                 repository.editPreferences {
-                    this[booleanPreferencesKey("readerSettingsMigratedFromSharedPreferences")] = true
                     rawValue?.let { this[stringPreferencesKey("statisticsAutostartMode")] = it }
                 }
 
@@ -438,8 +457,12 @@ class ReaderSettingsRepositoryTest {
 
                 assertEquals(expected.first, migrated.statisticsAutostartOnBookOpen)
                 assertEquals(expected.second, migrated.statisticsAutostartOnPageTurn)
-                assertEquals(expected.first, stored[booleanPreferencesKey("statisticsAutostartOnBookOpen")])
-                assertEquals(expected.second, stored[booleanPreferencesKey("statisticsAutostartOnPageTurn")])
+                if (rawValue != null) {
+                    assertEquals(expected.first, stored[booleanPreferencesKey("statisticsAutostartOnBookOpen")])
+                    assertEquals(expected.second, stored[booleanPreferencesKey("statisticsAutostartOnPageTurn")])
+                } else {
+                    assertTrue(stored.asMap().isEmpty())
+                }
                 assertNull(stored[stringPreferencesKey("statisticsAutostartMode")])
             }
         }
@@ -449,7 +472,6 @@ class ReaderSettingsRepositoryTest {
     fun existingAutostartTriggerWinsWhileMissingTriggerMigratesFromLegacyMode() = runBlocking {
         repository().use { repository ->
             repository.editPreferences {
-                this[booleanPreferencesKey("readerSettingsMigratedFromSharedPreferences")] = true
                 this[stringPreferencesKey("statisticsAutostartMode")] = "Page Turn"
                 this[booleanPreferencesKey("statisticsAutostartOnBookOpen")] = true
             }
@@ -491,64 +513,30 @@ class ReaderSettingsRepositoryTest {
     }
 
     @Test
-    fun migratesLegacySharedPreferencesSettingsOnceAndKeepsLoadNormalization() = runBlocking {
-        val legacy = FakeLegacyReaderSettingsSource(
-            ReaderSettings(
-                theme = ReaderTheme.Dark,
-                eInkMode = true,
-                uiTheme = ReaderInterfaceTheme.Dark,
-                customBackgroundColor = 0xFF112233,
-                customTextColor = 0xFF445566,
-                customInfoColor = 0xFF778899,
-                selectedFont = ReaderFontManager.defaultMinchoFont,
-                fontSize = 29,
-                viewMode = ReaderViewMode.Continuous,
-                pageSwipeThresholdPx = 500,
-                topSafeAreaDp = 100,
-                bottomSafeAreaDp = 100,
-                lineHeight = 1.9,
-                paragraphSpacing = 2.2,
-                popupSwipeThreshold = 120,
-                volumeKeysTurnPages = true,
-                volumeKeysNavigatePopupTerms = true,
-                volumeKeysSeekSasayaki = true,
-                keepScreenOnWhileReading = true,
-                lockCurrentOrientation = true,
-                openLastReadBookOnLaunch = true,
-                exitReaderOnFirstBack = true,
-            ),
+    fun profileClampsAppearanceAndIgnoresEmbeddedGlobalValues() = runBlocking {
+        val profiles = ProfileRepository(tempFolder.newFolder("appearance-ranges"))
+        val file = profiles.readerSettingsFile().apply { parentFile?.mkdirs() }
+        file.writeText(
+            """{"viewMode":"Continuous","pageSwipeThresholdPx":500,"topSafeAreaDp":100,"bottomSafeAreaDp":0,
+                "maxSentencesPerPage":12,"textSpeed":37,"popupScale":4,"popupSwipeThreshold":120,
+                "popupReducedMotionScrollPercent":1,"popupReducedMotionSwipeThreshold":200,
+                "volumeKeysTurnPages":true,"statisticsResetMinutes":105}""",
         )
-
-        repository(legacy).use { repository ->
-            val migrated = repository.settings.first()
-
-            assertEquals(ReaderTheme.Dark, migrated.theme)
-            assertTrue(migrated.eInkMode)
-            assertEquals(ReaderInterfaceTheme.Dark, migrated.uiTheme)
-            assertEquals(0xFF112233, migrated.customBackgroundColor)
-            assertEquals(0xFF445566, migrated.customTextColor)
-            assertEquals(0xFF778899, migrated.customInfoColor)
-            assertEquals(ReaderFontManager.defaultMinchoFont, migrated.selectedFont)
-            assertEquals(29, migrated.fontSize)
-            assertEquals(ReaderViewMode.Continuous, migrated.viewMode)
-            assertTrue(migrated.continuousMode)
-            assertEquals(360, migrated.pageSwipeThresholdPx)
-            assertEquals(72, migrated.topSafeAreaDp)
-            assertEquals(72, migrated.bottomSafeAreaDp)
-            assertEquals(1.9, migrated.lineHeight, 0.000001)
-            assertEquals(2.2, migrated.paragraphSpacing, 0.000001)
-            assertEquals(60, migrated.popupSwipeThreshold)
-            assertTrue(migrated.volumeKeysTurnPages)
-            assertTrue(migrated.volumeKeysNavigatePopupTerms)
-            assertTrue(migrated.volumeKeysSeekSasayaki)
-            assertTrue(migrated.keepScreenOnWhileReading)
-            assertTrue(migrated.lockCurrentOrientation)
-            assertTrue(migrated.openLastReadBookOnLaunch)
-            assertTrue(migrated.exitReaderOnFirstBack)
-
-            repository.update { it.copy(fontSize = 31) }
-            assertEquals(31, repository.settings.first().fontSize)
-            assertEquals(1, legacy.loadCount)
+        repository(profileRepository = profiles).use { handle ->
+            val settings = handle.settings.first()
+            assertTrue(settings.continuousMode)
+            assertEquals(360, settings.pageSwipeThresholdPx)
+            assertEquals(72, settings.topSafeAreaDp)
+            assertEquals(18, settings.bottomSafeAreaDp)
+            assertEquals(10, settings.maxSentencesPerPage)
+            assertEquals(35, settings.textSpeed)
+            assertEquals(2.0, settings.popupScale, 0.0)
+            assertEquals(60, settings.popupSwipeThreshold)
+            assertEquals(40, settings.popupReducedMotionScrollPercent)
+            assertEquals(100, settings.popupReducedMotionSwipeThreshold)
+            assertFalse(settings.volumeKeysTurnPages)
+            assertEquals(0, settings.statisticsResetMinutes)
+            assertTrue(handle.preferences().asMap().isEmpty())
         }
     }
 
@@ -557,13 +545,6 @@ class ReaderSettingsRepositoryTest {
         repository().use { repository ->
             repository.update { current ->
                 current.copy(
-                    theme = ReaderTheme.Sepia,
-                    uiTheme = ReaderInterfaceTheme.Dark,
-                    systemLightSepia = true,
-                    sepiaInvertInDark = true,
-                    customBackgroundColor = 0xFF102030,
-                    customTextColor = 0xFF405060,
-                    customInfoColor = 0xFF708090,
                     verticalWriting = false,
                     selectedFont = ReaderFontManager.defaultGothicFont,
                     selectedFontFamilyId = ReaderFontManager.systemGothicFamilyId,
@@ -624,13 +605,6 @@ class ReaderSettingsRepositoryTest {
 
             val saved = repository.settings.first()
 
-            assertEquals(ReaderTheme.Sepia, saved.theme)
-            assertEquals(ReaderInterfaceTheme.Dark, saved.uiTheme)
-            assertTrue(saved.systemLightSepia)
-            assertTrue(saved.sepiaInvertInDark)
-            assertEquals(0xFF102030, saved.customBackgroundColor)
-            assertEquals(0xFF405060, saved.customTextColor)
-            assertEquals(0xFF708090, saved.customInfoColor)
             assertFalse(saved.verticalWriting)
             assertEquals(ReaderFontManager.defaultGothicFont, saved.selectedFont)
             assertEquals(ReaderFontManager.systemGothicFamilyId, saved.selectedFontFamilyId)
@@ -710,9 +684,6 @@ class ReaderSettingsRepositoryTest {
     @Test
     fun firstBackPreferenceDefaultsOffForExistingSettingsAndPersistsBothValues() = runBlocking {
         repository().use { repository ->
-            repository.editPreferences {
-                this[booleanPreferencesKey("readerSettingsMigratedFromSharedPreferences")] = true
-            }
             assertFalse(repository.settings.first().exitReaderOnFirstBack)
 
             for (enabled in listOf(true, false)) {
@@ -730,7 +701,6 @@ class ReaderSettingsRepositoryTest {
         repository(profileRepository = profileRepository).use { repository ->
             repository.update {
                 it.copy(
-                    theme = ReaderTheme.Dark,
                     fontSize = 30,
                     furiganaMode = FuriganaMode.Toggle,
                     popupWidth = 440,
@@ -755,7 +725,6 @@ class ReaderSettingsRepositoryTest {
             val english = profileRepository.createProfile("English", "en")
             profileRepository.activateGlobal(english.id)
             val inherited = repository.settings.first()
-            assertEquals(ReaderTheme.Dark, inherited.theme)
             assertEquals(30, inherited.fontSize)
             assertEquals(FuriganaMode.Toggle, inherited.furiganaMode)
             assertEquals(440, inherited.popupWidth)
@@ -777,7 +746,6 @@ class ReaderSettingsRepositoryTest {
 
             repository.update {
                 it.copy(
-                    theme = ReaderTheme.Light,
                     fontSize = 18,
                     furiganaMode = FuriganaMode.Dimmed,
                     popupWidth = 280,
@@ -801,7 +769,6 @@ class ReaderSettingsRepositoryTest {
 
             profileRepository.activateGlobal(profileRepository.state.value.defaultProfileId)
             val japanese = repository.settings.first()
-            assertEquals(ReaderTheme.Dark, japanese.theme)
             assertEquals(30, japanese.fontSize)
             assertEquals(FuriganaMode.Toggle, japanese.furiganaMode)
             assertEquals(440, japanese.popupWidth)
@@ -824,19 +791,13 @@ class ReaderSettingsRepositoryTest {
     }
 
     @Test
-    fun legacyFuriganaMigratesAndExplicitModeWins() = runBlocking {
-        repository().use { repository ->
-            repository.editPreferences {
-                this[booleanPreferencesKey("readerSettingsMigratedFromSharedPreferences")] = true
-                this[booleanPreferencesKey("readerHideFurigana")] = true
-            }
-            assertEquals(FuriganaMode.Hidden, repository.settings.first().furiganaMode)
-            repository.update { it.copy(furiganaMode = FuriganaMode.Toggle) }
+    fun explicitFuriganaModeWinsAndAllModesRoundTrip() = runBlocking {
+        val profiles = ProfileRepository(tempFolder.newFolder("explicit-furigana"))
+        val file = profiles.readerSettingsFile().apply { parentFile?.mkdirs() }
+        file.writeText("""{"furiganaMode":"Toggle","hideFurigana":true}""")
+        repository(profileRepository = profiles).use { repository ->
             assertEquals(FuriganaMode.Toggle, repository.settings.first().furiganaMode)
-            repository.editPreferences {
-                this[booleanPreferencesKey("readerHideFurigana")] = true
-            }
-            assertEquals(FuriganaMode.Toggle, repository.settings.first().furiganaMode)
+            assertFalse(file.readText().contains("hideFurigana"))
             for (mode in FuriganaMode.entries) {
                 repository.update { it.copy(furiganaMode = mode) }
                 assertEquals(mode, repository.settings.first().furiganaMode)
@@ -860,18 +821,14 @@ class ReaderSettingsRepositoryTest {
     }
 
     @Test
-    fun oldDataStoreValuesMigrateOnceAndNewValuesWin() = runBlocking {
-        repository().use { repository ->
-            repository.editPreferences {
-                this[booleanPreferencesKey("readerSettingsMigratedFromSharedPreferences")] = true
-                this[stringPreferencesKey("readerViewMode")] = "visualNovel"
-                this[stringPreferencesKey("visualNovelScreenMode")] = "sentences"
-                this[intPreferencesKey("visualNovelSentencesPerScreen")] = 12
-                this[intPreferencesKey("visualNovelRevealSpeed")] = 0
-                this[booleanPreferencesKey("visualNovelClickAdvance")] = true
-                this[booleanPreferencesKey("paragraphClickAdvance")] = false
-                this[intPreferencesKey("chapterSwipeDistance")] = 20
-            }
+    fun paragraphModeMigratesOnceAndNewProfileValuesWin() = runBlocking {
+        val profiles = ProfileRepository(tempFolder.newFolder("paragraph-values"))
+        val file = profiles.readerSettingsFile().apply { parentFile?.mkdirs() }
+        file.writeText(
+            """{"viewMode":"visualNovel","visualNovelScreenMode":"sentences","visualNovelSentencesPerScreen":12,
+                "visualNovelRevealSpeed":0,"visualNovelClickAdvance":true,"paragraphClickAdvance":false}""",
+        )
+        repository(profileRepository = profiles).use { repository ->
             val settings = repository.settings.first()
             assertEquals(ReaderViewMode.Paginated, settings.viewMode)
             assertTrue(settings.paragraphMode)
@@ -880,7 +837,7 @@ class ReaderSettingsRepositoryTest {
             assertFalse(settings.textAnimation)
             assertEquals(35, settings.textSpeed)
             assertFalse(settings.paragraphClickAdvance)
-            assertFalse(repository.preferences().asMap().keys.any { it.name.startsWith("visualNovel") })
+            assertFalse(file.readText().contains("visualNovel"))
             assertEquals(settings, repository.settings.first())
         }
     }
@@ -903,9 +860,8 @@ class ReaderSettingsRepositoryTest {
     }
 
     private fun repository(
-        legacySource: ReaderSettingsLegacySource? = null,
-        profileRepository: ProfileRepository? = null,
-        displaySettings: Flow<AppDisplaySettings>? = null,
+        profileRepository: ProfileRepository = ProfileRepository(tempFolder.newFolder()),
+        displaySettings: Flow<AppDisplaySettings> = flowOf(AppDisplaySettings()),
         ioDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
         fileName: String = "reader-settings.preferences_pb",
     ): RepositoryHandle {
@@ -917,7 +873,6 @@ class ReaderSettingsRepositoryTest {
         return RepositoryHandle(
             repository = ReaderSettingsRepository(
                 dataStore = dataStore,
-                legacySource = legacySource,
                 profileRepository = profileRepository,
                 displaySettings = displaySettings,
                 ioDispatcher = ioDispatcher,
@@ -947,18 +902,6 @@ class ReaderSettingsRepositoryTest {
 
         override fun close() {
             scope.cancel()
-        }
-    }
-
-    private class FakeLegacyReaderSettingsSource(
-        private val settings: ReaderSettings,
-    ) : ReaderSettingsLegacySource {
-        var loadCount = 0
-            private set
-
-        override fun load(): ReaderSettings {
-            loadCount += 1
-            return settings
         }
     }
 

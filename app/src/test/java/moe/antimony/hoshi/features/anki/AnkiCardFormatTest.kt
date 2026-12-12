@@ -7,22 +7,26 @@ import org.junit.Test
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-class AnkiSettingsMigrationTest {
+class AnkiCardFormatTest {
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    private fun decodeAnkiSettings(raw: String, newFormatId: () -> String): AnkiSettings =
+        json.decodeFromString<AnkiSettings>(raw).normalizedFormats(newFormatId)
+
     @Test
-    fun missingAccidentalDuplicateSettingDefaultsOffWithoutMigration() {
+    fun missingAccidentalDuplicateSettingDefaultsOffWithoutRewriting() {
         val decoded = decodeAnkiSettings(
             """{"schemaVersion":2,"allowDupes":true,"cardFormats":[{"id":"saved","name":"Mining"}]}""",
-        ) { error("Unexpected migration") }
+        ) { error("Unexpected replacement ID") }
 
-        assertFalse(decoded.settings.preventAccidentalDuplicates)
-        assertFalse(decoded.didMigrate)
+        assertFalse(decoded.preventAccidentalDuplicates)
     }
 
     @Test
     fun obsoleteEmbedMediaSettingDoesNotResetSavedConfiguration() {
         val settings = decodeAnkiSettings(
             """{"schemaVersion":2,"embedMedia":false,"cardFormats":[{"id":"saved","name":"Mining","selectedDeckId":3,"fieldMappings":{"Front":"{glossary}"}}]}""",
-        ) { error("Unexpected migration") }.settings
+        ) { error("Unexpected replacement ID") }
 
         val format = settings.cardFormats.single()
         assertEquals("saved", format.id)
@@ -34,9 +38,8 @@ class AnkiSettingsMigrationTest {
     @Test
     fun newAndRebuiltFormatsStartWithHoshiTags() {
         assertEquals("hoshi", defaultAnkiCardFormat("new").tags)
-        for (raw in listOf("not-json", """{"schemaVersion":2,"cardFormats":[]}""")) {
-            assertEquals("hoshi", decodeAnkiSettings(raw) { "rebuilt" }.settings.cardFormats.single().tags)
-        }
+        val repaired = decodeAnkiSettings("""{"schemaVersion":2,"cardFormats":[]}""") { "rebuilt" }
+        assertEquals("hoshi", repaired.cardFormats.single().tags)
     }
 
     @Test
@@ -46,16 +49,12 @@ class AnkiSettingsMigrationTest {
             """, "tags":""""" to "",
             """, "tags":"custom {document-title}"""" to "custom {document-title}",
         )) {
-            for (raw in listOf(
-                """{"schemaVersion":2,"cardFormats":[{"id":"saved","name":"Saved"$tagProperty}]}""",
-                """{"selectedDeckId":3$tagProperty}""",
-            )) {
-                val decoded = decodeAnkiSettings(raw) { "migrated" }.settings
-                assertEquals(expected, decoded.cardFormats.single().tags)
-                val duplicated = decoded.duplicateCardFormat(decoded.cardFormats.single().id, "copy", "Copy")
-                val restored = decodeAnkiSettings(Json { encodeDefaults = true }.encodeToString(duplicated)) { error("Unexpected migration") }.settings
-                assertEquals(listOf(expected, expected), restored.cardFormats.map { it.tags })
-            }
+            val raw = """{"schemaVersion":2,"cardFormats":[{"id":"saved","name":"Saved"$tagProperty}]}"""
+            val decoded = decodeAnkiSettings(raw) { error("Unexpected replacement ID") }
+            assertEquals(expected, decoded.cardFormats.single().tags)
+            val duplicated = decoded.duplicateCardFormat(decoded.cardFormats.single().id, "copy", "Copy")
+            val restored = decodeAnkiSettings(json.encodeToString(duplicated)) { error("Unexpected replacement ID") }
+            assertEquals(listOf(expected, expected), restored.cardFormats.map { it.tags })
         }
     }
 
@@ -125,44 +124,7 @@ class AnkiSettingsMigrationTest {
     }
 
     @Test
-    fun legacySingleFormatSettingsMigrateIntoOneStableDefaultFormat() {
-        val migrated = decodeAnkiSettings(
-            raw = """
-                {
-                  "selectedDeckId": 3,
-                  "selectedDeckName": "Mining",
-                  "selectedNoteTypeId": 7,
-                  "selectedNoteTypeName": "Lapis",
-                  "fieldMappings": {"Expression":"{expression}"},
-                  "tags": "hoshi reader",
-                  "allowDupes": true
-                }
-            """.trimIndent(),
-            newFormatId = { "legacy-format-id" },
-        )
-
-        assertTrue(migrated.didMigrate)
-        assertEquals(AnkiSettingsSchemaVersion, migrated.settings.schemaVersion)
-        assertEquals(1, migrated.settings.cardFormats.size)
-        assertEquals(
-            AnkiCardFormat(
-                id = "legacy-format-id",
-                name = "Default",
-                icon = AnkiFormatIcon.Square,
-                selectedDeckId = 3L,
-                selectedDeckName = "Mining",
-                selectedNoteTypeId = 7L,
-                selectedNoteTypeName = "Lapis",
-                fieldMappings = mapOf("Expression" to "{expression}"),
-                tags = "hoshi reader",
-            ),
-            migrated.settings.cardFormats.single(),
-        )
-        assertTrue(migrated.settings.allowDupes)
-    }
-
-    @Test
-    fun versionTwoSettingsKeepFormatIdsWithoutMigration() {
+    fun versionTwoSettingsKeepFormatIdsWithoutRewriting() {
         val decoded = decodeAnkiSettings(
             raw = """
                 {
@@ -183,10 +145,9 @@ class AnkiSettingsMigrationTest {
             newFormatId = { error("v2 settings must not allocate a new id") },
         )
 
-        assertFalse(decoded.didMigrate)
-        assertEquals("saved-format-id", decoded.settings.cardFormats.single().id)
-        assertEquals(AnkiFormatIcon.CircleSmall, decoded.settings.cardFormats.single().icon)
-        assertTrue(Json.encodeToString(decoded.settings).contains("plus.circle.small"))
+        assertEquals("saved-format-id", decoded.cardFormats.single().id)
+        assertEquals(AnkiFormatIcon.CircleSmall, decoded.cardFormats.single().icon)
+        assertTrue(Json.encodeToString(decoded).contains("plus.circle.small"))
     }
 
     @Test
@@ -196,9 +157,8 @@ class AnkiSettingsMigrationTest {
             newFormatId = { "replacement-format-id" },
         )
 
-        assertTrue(decoded.didMigrate)
-        assertEquals("replacement-format-id", decoded.settings.cardFormats.single().id)
-        assertEquals("Default", decoded.settings.cardFormats.single().name)
+        assertEquals("replacement-format-id", decoded.cardFormats.single().id)
+        assertEquals("Default", decoded.cardFormats.single().name)
     }
 
     @Test
@@ -208,17 +168,8 @@ class AnkiSettingsMigrationTest {
             newFormatId = { error("valid v2 format must be kept") },
         )
 
-        assertFalse(decoded.didMigrate)
-        assertEquals("kept", decoded.settings.cardFormats.single().id)
-        assertEquals(AnkiFormatIcon.Square, decoded.settings.cardFormats.single().icon)
-    }
-
-    @Test
-    fun damagedSettingsFallBackToOneUsableFormat() {
-        val decoded = decodeAnkiSettings("not-json", newFormatId = { "recovered" })
-
-        assertTrue(decoded.didMigrate)
-        assertEquals(listOf("recovered"), decoded.settings.cardFormats.map(AnkiCardFormat::id))
+        assertEquals("kept", decoded.cardFormats.single().id)
+        assertEquals(AnkiFormatIcon.Square, decoded.cardFormats.single().icon)
     }
 
     @Test
@@ -229,7 +180,6 @@ class AnkiSettingsMigrationTest {
             newFormatId = { "replacement-${++next}" },
         )
 
-        assertTrue(decoded.didMigrate)
-        assertEquals(listOf("same", "replacement-1", "replacement-2"), decoded.settings.cardFormats.map(AnkiCardFormat::id))
+        assertEquals(listOf("same", "replacement-1", "replacement-2"), decoded.cardFormats.map(AnkiCardFormat::id))
     }
 }

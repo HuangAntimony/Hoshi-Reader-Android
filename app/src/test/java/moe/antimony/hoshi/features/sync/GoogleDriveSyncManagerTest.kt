@@ -59,7 +59,6 @@ import moe.antimony.hoshi.epub.ReadingSessions
 import moe.antimony.hoshi.epub.ReadingStatistics
 import moe.antimony.hoshi.epub.SasayakiPlaybackData
 import moe.antimony.hoshi.epub.EpubBookParser
-import moe.antimony.hoshi.epub.writeMinimalExtractedEpub
 import moe.antimony.hoshi.features.sasayaki.AndroidSasayakiTranscriptionRepository
 import moe.antimony.hoshi.features.sasayaki.SasayakiToken
 import moe.antimony.hoshi.features.sasayaki.SasayakiTranscriptStore
@@ -977,7 +976,7 @@ class GoogleDriveSyncManagerTest {
             }
         } })
         val root = f.books.createBookDirectory("book-a")
-        val book = BookMetadata("a", "A", folder = "book-a", epub = "a.epub", cover = "cover.jpg", lastAccess = 0.0)
+        val book = BookMetadata("a", "A", folder = "book-a", epub = "a.epub", cover = "Books/book-a/cover.jpg", lastAccess = 0.0)
         f.books.saveMetadata(root, book)
         root.resolve("a.epub").writeText("epub")
         root.resolve("cover.jpg").writeText("cover")
@@ -1958,8 +1957,9 @@ class GoogleDriveSyncManagerTest {
             }
         } })
         val root = f.books.createBookDirectory("book-a")
-        writeMinimalExtractedEpub(root, firstChapterHtml = "<body><p>今日は、いい天気です。明日も晴れるでしょう。</p></body>")
-        val metadata = BookMetadata("ID", "Local", folder = "book-a", lastAccess = 0.0)
+        val epub = root.resolve("narration.epub")
+        writeMinimalEpubArchive(epub, firstChapterHtml = "<body><p>今日は、いい天気です。明日も晴れるでしょう。</p></body>")
+        val metadata = BookMetadata("ID", "Local", folder = "book-a", epub = epub.name, lastAccess = 0.0)
         f.books.saveMetadata(root, metadata)
         f.store.handleBookImport(metadata, root)
         f.manager.sync(); runCurrent()
@@ -2307,20 +2307,20 @@ class GoogleDriveSyncManagerTest {
     }
 
     @Test fun shelfReloadDoesNotRecreateBookDeletedAfterDirectoryEnumeration() = runTest {
-        assertDeletionDuringBookLoad(bookCount = 1, pauseAt = 3)
+        assertDeletionDuringBookLoad(bookCount = 1)
     }
 
-    @Test fun batchDeletionDoesNotRecreateBooksFromPartiallyReadShelfSnapshot() = runTest {
-        assertDeletionDuringBookLoad(bookCount = 3, pauseAt = 4)
+    @Test fun batchDeletionDoesNotRecreateBooksFromDirectorySnapshot() = runTest {
+        assertDeletionDuringBookLoad(bookCount = 3)
     }
 
     @Test fun bookLookupDoesNotRecreateBookDeletedAfterDirectoryEnumeration() = runTest {
-        assertDeletionDuringBookLoad(bookCount = 1, pauseAt = 3, lookup = true)
+        assertDeletionDuringBookLoad(bookCount = 1, lookup = true)
     }
 
-    @Test fun migrationWaitingForDeletionLockRechecksDirectoryBeforeWriting() = runTest {
+    @Test fun discoveryWaitingForDeletionLockRechecksDirectoryBeforeReading() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val gate = BookLoadGate(dispatcher, pauseAt = 4)
+        val gate = BookLoadGate(dispatcher)
         val f = fixture(dispatcher = dispatcher, booksDispatcher = gate)
         f.remote.addState("a", "book-a.json", SyncFormat.encode(remoteBook))
         f.manager.sync()
@@ -2331,7 +2331,7 @@ class GoogleDriveSyncManagerTest {
         assertTrue(gate.isPaused)
         try {
             f.store.transaction {
-                // Resume migration while deletion owns the lock. An unlocked existence
+                // Resume discovery while deletion owns the lock. An unlocked existence
                 // check would see this directory, then block only on its metadata read.
                 gate.release()
                 runCurrent()
@@ -2342,20 +2342,20 @@ class GoogleDriveSyncManagerTest {
             if (gate.isPaused) gate.release()
         }
 
-        assertTrue("Migration must discard the snapshot after waiting for deletion", loading.await().isEmpty())
-        assertFalse("Migration must not write a replacement metadata file", root.exists())
+        assertTrue("Discovery must discard the snapshot after waiting for deletion", loading.await().isEmpty())
+        assertFalse("Discovery must not write a replacement metadata file", root.exists())
     }
 
-    private suspend fun TestScope.assertDeletionDuringBookLoad(bookCount: Int, pauseAt: Int, lookup: Boolean = false) {
+    private suspend fun TestScope.assertDeletionDuringBookLoad(bookCount: Int, lookup: Boolean = false) {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val gate = BookLoadGate(dispatcher, pauseAt)
+        val gate = BookLoadGate(dispatcher)
         val f = fixture(dispatcher = dispatcher, booksDispatcher = gate)
         val roots = (0 until bookCount).map { index ->
             val key = "book-$index"
             val root = f.books.createBookDirectory(key)
             f.books.saveMetadata(root, BookMetadata(
                 java.util.UUID.randomUUID().toString(), "Book $index", folder = key,
-                epub = "$key.epub", cover = "cover.jpg", lastAccess = 0.0,
+                epub = "$key.epub", cover = "Books/$key/cover.jpg", lastAccess = 0.0,
                 shelves = mapOf("Shelf" to Timestamped(100, true)),
             ))
             root.resolve("$key.epub").writeText("epub-content")
@@ -2371,8 +2371,6 @@ class GoogleDriveSyncManagerTest {
         val bookId = f.books.loadMetadata(roots.first())!!.id
         roots.forEachIndexed { index, root -> assertTrue(root.setLastModified(1_000_000L - index * 1000)) }
 
-        // The first two dispatches read shelves and enumerate directories. Pause
-        // after enumeration or after the batch checked for legacy payloads.
         val loading = async(CoroutineName("paused-book-load")) {
             if (lookup) listOfNotNull(f.books.loadBookEntry(bookId)) else f.books.loadBookEntries()
         }
@@ -2420,13 +2418,14 @@ class GoogleDriveSyncManagerTest {
         assertTrue(f.books.loadBookEntries().isEmpty())
     }
 
-    private class BookLoadGate(private val delegate: CoroutineDispatcher, private val pauseAt: Int) : CoroutineDispatcher() {
+    private class BookLoadGate(private val delegate: CoroutineDispatcher) : CoroutineDispatcher() {
         private var held: Pair<CoroutineContext, Runnable>? = null
         private var bookLoadDispatches = 0
         val isPaused get() = held != null
 
         override fun dispatch(context: CoroutineContext, block: Runnable) {
-            if (context[CoroutineName]?.name == "paused-book-load" && ++bookLoadDispatches == pauseAt) {
+            // Read the shelf index, enumerate directories, then pause before reading their metadata.
+            if (context[CoroutineName]?.name == "paused-book-load" && ++bookLoadDispatches == 3) {
                 held = context to block
             } else delegate.dispatch(context, block)
         }

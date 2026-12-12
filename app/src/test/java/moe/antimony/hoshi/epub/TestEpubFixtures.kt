@@ -68,10 +68,15 @@ internal fun writeMinimalEpubArchive(
     title: String = "Sample Book",
     author: String? = null,
     additionalMetadata: String = "",
+    firstChapterHtml: String = "<html><body><p>First</p></body></html>",
+    secondChapterHtml: String = "<html><body><p>Second</p></body></html>",
 ) {
     val tempRoot = requireNotNull(archive.parentFile).resolve("${archive.nameWithoutExtension}-extracted")
     tempRoot.deleteRecursively()
-    writeMinimalExtractedEpub(tempRoot, title = title, author = author, additionalMetadata = additionalMetadata)
+    writeMinimalExtractedEpub(
+        tempRoot, title = title, author = author, additionalMetadata = additionalMetadata,
+        firstChapterHtml = firstChapterHtml, secondChapterHtml = secondChapterHtml,
+    )
     ZipOutputStream(archive.outputStream()).use { zip ->
         zip.putNextEntry(ZipEntry("mimetype"))
         zip.write("application/epub+zip".toByteArray())

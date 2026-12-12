@@ -1,15 +1,15 @@
 package moe.antimony.hoshi.epub
 
 import kotlinx.coroutines.runBlocking
+import moe.antimony.hoshi.ui.ErrorDiagnosticEvents
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.nio.file.Files
-import java.util.zip.ZipFile
 
 class BookRepositoryDataSourceTest {
     @Test fun directorySortReadsEachTimestampOnlyOnceEvenWhenFilesChange() {
@@ -33,22 +33,27 @@ class BookRepositoryDataSourceTest {
         try {
             val repository = BookRepository(filesDir)
             val root = repository.createBookDirectory("known")
+            repository.saveMetadata(root, BookMetadata(java.util.UUID.randomUUID().toString(), folder = root.name, lastAccess = 1.0))
             val entry = repository.loadBookEntries().single()
             val id = entry.metadata.id
             val unrelated = repository.createBookDirectory("unrelated")
+            unrelated.resolve("metadata.json").writeText("{")
+            ErrorDiagnosticEvents.buffer.drain()
             assertTrue(unrelated.setLastModified(root.lastModified() + 10_000L))
 
             repository.sidecarDataSource.saveMetadata(root, entry.metadata.copy(title = "New title"))
             assertEquals("New title", repository.loadBookEntry(id)?.metadata?.title)
-            assertNull(repository.loadMetadata(unrelated))
+            assertTrue(ErrorDiagnosticEvents.buffer.drain().isEmpty())
 
-            unrelated.delete()
+            unrelated.deleteRecursively()
             val freshRepository = BookRepository(filesDir)
             assertEquals(root, freshRepository.loadBookEntry(id)?.root)
             unrelated.mkdir()
+            unrelated.resolve("metadata.json").writeText("{")
+            ErrorDiagnosticEvents.buffer.drain()
             assertTrue(unrelated.setLastModified(root.lastModified() + 10_000L))
             assertEquals(root, freshRepository.loadBookEntry(id)?.root)
-            assertNull(repository.loadMetadata(unrelated))
+            assertTrue(ErrorDiagnosticEvents.buffer.drain().isEmpty())
         } finally {
             filesDir.deleteRecursively()
         }
@@ -67,13 +72,16 @@ class BookRepositoryDataSourceTest {
             )
             assertTrue(repository.saveImportedMetadata(root, imported, targetShelf = null))
             val unrelated = repository.createBookDirectory("unrelated")
+            unrelated.resolve("metadata.json").writeText("{")
+            ErrorDiagnosticEvents.buffer.drain()
             assertTrue(unrelated.setLastModified(root.lastModified() + 10_000L))
             assertEquals(root, repository.loadBookEntry(imported.id)?.root)
-            assertNull(repository.loadMetadata(unrelated))
+            assertTrue(ErrorDiagnosticEvents.buffer.drain().isEmpty())
 
             val replacement = imported.copy(id = java.util.UUID.randomUUID().toString())
             repository.sidecarDataSource.saveMetadata(root, replacement)
             assertNull(repository.loadBookEntry(imported.id))
+            assertTrue(ErrorDiagnosticEvents.buffer.drain().any { it.error?.message?.contains(unrelated.name) == true })
             assertEquals(replacement.id, repository.loadMetadata(root)?.id)
         } finally {
             filesDir.deleteRecursively()
@@ -86,6 +94,7 @@ class BookRepositoryDataSourceTest {
         try {
             val repository = BookRepository(filesDir)
             val root = repository.createBookDirectory("old")
+            repository.saveMetadata(root, BookMetadata(java.util.UUID.randomUUID().toString(), folder = root.name, lastAccess = 1.0))
             val entry = repository.loadBookEntries().single()
             val id = entry.metadata.id
             val moved = root.resolveSibling("new")
@@ -354,48 +363,42 @@ class BookRepositoryDataSourceTest {
     }
 
     @Test
-    fun metadataCoverPathCanCacheCoverResourceFromPackedEpubParserResult() = runBlocking {
-        val repository = BookRepository(Files.createTempDirectory("hoshi-packed-cover").toFile())
-        val root = repository.createBookDirectory("packed-cover")
-        writeMinimalEpubArchive(root.resolve("packed-cover.epub"), title = "Packed Cover")
-        val parsed = EpubBookParser(root.resolve("parser-cache")) { file ->
-            javax.imageio.ImageIO.read(file)?.let { it.width to it.height }
-        }.parse(root)
+    fun orphanArchiveCannotMakeACloudOnlyBookLocal() = runBlocking {
+        val repository = BookRepository(Files.createTempDirectory("hoshi-cloud-reference").toFile())
+        val root = repository.createBookDirectory("cloud")
+        val orphan = root.resolve("cloud.epub")
+        writeMinimalEpubArchive(orphan, title = "Unpublished")
 
-        val coverPath = repository.metadataCoverPath(root, parsed)
+        assertNull(repository.epubFile(root))
+        repository.saveMetadata(root, BookMetadata("book", lastAccess = 0.0))
+        val cloud = repository.loadBookEntries().single()
+        assertNull(repository.epubFile(cloud))
+        assertNull(cloud.metadata.author)
+        assertFalse(cloud.metadata.epubAuthorChecked)
+        assertTrue(orphan.isFile)
 
-        assertEquals("Books/packed-cover/cover.jpg", coverPath)
-        org.junit.Assert.assertArrayEquals(parsed.readResource("OPS/images/cover.jpg"), root.resolve("cover.jpg").readBytes())
+        repository.saveMetadata(root, cloud.metadata.copy(epub = orphan.name))
+        assertEquals(orphan.canonicalFile, repository.epubFile(root))
     }
 
     @Test
-    fun legacyExtractedMigrationWritesRootCoverIntoPackedEpubAndPreservesSidecarCopy() = runBlocking {
-        val repository = BookRepository(Files.createTempDirectory("hoshi-legacy-root-cover").toFile())
-        val root = repository.createBookDirectory("legacy-root-cover")
-        writeMinimalExtractedEpub(root, title = "Legacy Root Cover")
-        root.resolve("OPS/package.opf").writeText(
-            root.resolve("OPS/package.opf").readText().replace("images/cover.jpg", "../cover.jpg"),
-        )
-        root.resolve("OPS/images/cover.jpg").copyTo(root.resolve("cover.jpg"), overwrite = true)
-        root.resolve("OPS/images/cover.jpg").delete()
-        repository.saveMetadata(
-            root,
-            BookMetadata(
-                id = "legacy-root-cover",
-                title = "Legacy Root Cover",
-                cover = "cover.jpg",
-                folder = "legacy-root-cover",
-                lastAccess = 1.0,
-            ),
-        )
+    fun metadataCoverPathCanCacheCoverResourceFromPackedEpubParserResult() = runBlocking {
+        val repository = BookRepository(Files.createTempDirectory("hoshi-packed-cover").toFile())
+        val root = repository.createBookDirectory("packed-cover")
+        val epub = root.resolve("packed-cover.epub")
+        writeMinimalEpubArchive(epub, title = "Packed Cover")
+        val parsed = EpubBookParser(root.resolve("parser-cache")) { file ->
+            javax.imageio.ImageIO.read(file)?.let { it.width to it.height }
+        }.parsePacked(epub)
 
-        val entry = repository.loadBookEntries().single()
-
-        assertEquals("legacy-root-cover.epub", entry.metadata.epub)
-        assertTrue(root.resolve("cover.jpg").isFile)
-        assertFalse(root.resolve("OPS").exists())
-        ZipFile(root.resolve("legacy-root-cover.epub")).use { archive ->
-            assertTrue(archive.getEntry("cover.jpg") != null)
+        val stale = root.resolve("OPS/images/cover.jpg").apply {
+            parentFile!!.mkdirs()
+            writeText("leftover image")
         }
+        val coverPath = repository.metadataCoverPath(root, parsed)
+
+        assertEquals("Books/packed-cover/cover.jpg", coverPath)
+        assertEquals("leftover image", stale.readText())
+        org.junit.Assert.assertArrayEquals(parsed.readResource("OPS/images/cover.jpg"), root.resolve("cover.jpg").readBytes())
     }
 }

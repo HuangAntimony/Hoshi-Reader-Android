@@ -159,9 +159,16 @@ Names without an extension are searchable types, not necessarily filenames.
   language tags or reselect boundary implementations. `SelectionLanguageAssets`
   shares lazy language-script reads between reader documents and popup resource routes.
 - Reading appearance, dictionary and Anki settings are profile-owned JSON.
+  `ProfileAnkiSettingsRepository` serializes profile reads and edits. Deck and
+  note type bindings, mappings and tags belong only to `cardFormats`. Lookup
+  actions require the requested format ID. Missing formats cannot submit notes.
   Reader behavior, theme/E-ink, statistics goals and TTS preferences are global;
   TTS voice routes are partitioned by content language and source, shared by profiles of the same language.
-  `ReaderSettingsRepository` combines display and profile reading state;
+  `ReaderSettingsRepository` combines profile appearance with global behavior
+  and statistics from DataStore and the palette from `AppDisplaySettingsRepository`.
+  Only appearance edits and profile migrations write the profile file. Loading an
+  absent profile uses default appearance without creating a file. Resolve display
+  settings before any migration can rewrite the profile's original colors.
   `ReaderSettingsHostViewModel` gates both Activity hosts on confirmed settings.
   Statistics reads the repository's dedicated global reset-time flow, without
   loading profile appearance or display settings for each book/session operation.
@@ -319,6 +326,12 @@ Validation guidance and failure injection methods are in
   `Books/` (including archived books) that retain the cache directory's
   group, without following symlinks or rewriting content. A local no-backup
   marker is written after a successful pass so interrupted work can retry.
+- `resolveBookEpub` restricts library reads to the packed file named in the
+  current entry's metadata. A leftover archive or extracted directory cannot
+  make a cloud-only book readable. Imports parse their staging files explicitly.
+  Imported covers come from the parsed EPUB. `resolveBookCover` validates the
+  same `Books/` path for the library, Reader, statistics and sync, including the
+  `statistics_archive/` prefix for archived entries.
 - `EpubBookParser` resolves unsupported spine items through cycle-checked manifest
   fallbacks to HTML. Chapter resources, reader facts and media use the resolved
   href; the original href remains a navigation alias. Rebuilt reader facts restore
@@ -341,21 +354,20 @@ Validation guidance and failure injection methods are in
   Book backup restore holds it while replacing or rolling back the library.
   TTU import builds and parses a complete replacement in staging before publishing
   under this lock. Import and remote-book deduplication recognize incomplete
-  destinations even after discovery has created fallback metadata for them.
+  destinations left by interrupted TTU imports.
   Publication restores a displaced destination if installation fails.
   `BookWorkRegistry` joins active book work before deletion or generation
   replacement, before acquiring that lock.
-  Book discovery rechecks each directory and completes its legacy metadata/EPUB
-  migration under the same storage lock; an earlier directory snapshot must not
-  recreate or return a book that has since been deleted.
+  Discovery rechecks each directory under the storage lock and lists only books
+  with published metadata. It never creates identities for partial imports or
+  recreates a directory after deletion.
   Discovery and local imports record ID-to-directory hints in `BookRepository`. Single-book
   reads check the directory and freshly read metadata under the storage lock.
   Missing or stale hints fall back to discovery. Reader rechecks the root,
   identity and EPUB after opening sync before publishing a ready book.
-  Only a missing `metadata.json` allows fallback identity creation. A read or
-  decode failure raises `BookMetadataReadException`. Discovery skips and diagnoses
-  that directory. Edits and sync that depend on its previous identity must fail
-  before replacing or deleting the original.
+  `readBookMetadata` distinguishes an absent file from `BookMetadataReadException`.
+  Discovery skips and diagnoses unreadable directories. Archive, restore and
+  other mutations validate the identities they depend on before writing.
   EPUB parsing prefers the first creator tagged `aut` through an EPUB 2 role attribute
   or an EPUB 3 role refinement and falls back to the first creator. Discovery uses
   the same rule to backfill missing authors from local EPUBs. Metadata records a completed
@@ -363,8 +375,10 @@ Validation guidance and failure injection methods are in
   This local check survives same-generation sync and does not advance the shared title timestamp.
   Directory ordering snapshots modification times before sorting; comparators
   must not reread timestamps that concurrent sidecar writes can change.
-- Bookshelf loading reuses the migrated `BookEntry` snapshot for shelf membership
-  instead of rereading every book's metadata. `SyncStorage.prepareLibrary` prepares
+- Shelf loading reuses the `BookEntry` snapshot. Conversion of array-format
+  shelves copies memberships before discovery and publishes the index only
+  after all metadata reads succeed. Discovery may show a partial library.
+  Edits and sync require the complete index. `SyncStorage.prepareLibrary` prepares
   only missing live bookkeeping and checks empty archives; live-book sessions are loaded/migrated
   when needed by sync/statistics, not eagerly under the startup storage lock.
   A live directory with a deleted sync record is marked pending during preparation
@@ -460,8 +474,8 @@ Validation guidance and failure injection methods are in
   A failed listing can retry independently when Books returns.
   `BookshelfViewModel` keeps the loaded library visible during file operations.
   Only initial discovery uses page loading. File tasks own the blocking overlay
-  from folder scanning through publication, independently of background loads
-  and legacy migration. File and folder pickers retain the originating shelf
+  from folder scanning through publication, independently of background loads.
+  File and folder pickers retain the originating shelf
   across Activity recreation. New EPUBs record that membership with their
   initial metadata. Duplicate local files keep their existing membership.
   A local import returns the book identity and directory. `SyncStorage.handleBookImport`
@@ -536,9 +550,10 @@ Validation guidance and failure injection methods are in
   metadata and unlinking the local file so the remote copy remains downloadable.
 - Sidecars preserve iOS contracts. Bookmark dates use the Apple reference epoch;
   sync/session timestamps use Unix milliseconds. Provider conversion belongs
-  at the sync boundary. JSON uses Kotlin Serialization or Moshi. Compatibility
-  migrations protect released user data; unreleased features use current formats
-  and interactions.
+  at the sync boundary. JSON uses Kotlin Serialization or Moshi. Android upgrade
+  paths start from the formats written by v1.3.3. Preserve migrations introduced
+  in v1.4.0 and later. Current iOS backup and sync formats remain independent
+  of that cutoff.
 - Dictionaries are global under `Dictionaries/`; profile config/settings live
   under `Profiles/<profileId>/`. Enabled dictionary membership is independent
   of Anki categories: `exclude` removes aggregate Anki definitions, not lookup.
@@ -560,8 +575,11 @@ Validation guidance and failure injection methods are in
   write a new `phf.table` and remove its legacy index files. Keep the dictionary
   directory writable during session creation. Builds that require the legacy
   index files cannot open a migrated dictionary without restoring those files.
-- Dictionary backup retains the legacy root shape and profile metadata in
-  `.hoshi-profiles/`, preserving unrelated profile settings.
+- Dictionary backups carry the iOS `config.json` at the archive root and Android
+  profiles in `.hoshi-profiles/`. Only explicit restore imports the root config.
+  Live dictionary configuration always comes from the effective profile.
+  DataStore holds update scheduling, last update time and the low-memory import
+  flag. These values stay out of the profile JSON.
 - `LocalAudioRepository` owns both private-copy and external-link imports, source
   settings and one serialized reusable session on the injected IO dispatcher.
   `LocalAudioSettingsViewModel` owns loading, progress, mutations and recoverable
@@ -797,8 +815,8 @@ and copying an asset snapshot creates independent template caches.
   calls the same native navigation entry as swipe/keys. Native selection and restore
   locks apply to every entry.
 - `ReaderProgressCount` is profile appearance state: Off, Characters or Pages.
-  Legacy visibility migrates before decoding in preferences, profile JSON and
-  backup reads; new fields win and only new fields are written. English retains
+  Profile reads, including restored backups, convert legacy visibility before
+  decoding. Explicit counts take priority. English retains
   estimated words, other languages characters, including continuous mode.
   `ReaderPageIndex` supplies one-based book/TOC chapter progress and row labels;
   percentages, statistics, contents summaries, jump input and durable positions
@@ -967,8 +985,8 @@ and copying an asset snapshot creates independent template caches.
   than a runtime object's identity. Keep one latest layout per book, treat corrupt data as a miss,
   and exclude this rebuildable cache from backup/sync. Cache hits create no
   measurement WebView.
-- `ReaderParagraphSettingsMigration` converts legacy VN preferences and profile JSON
-  before enum decoding, including display migration/backup reads. New fields win,
+- `ReaderParagraphSettingsMigration` converts VN fields in profile JSON before enum
+  decoding, including display migration and restored backups. New fields win,
   only new fields are written, and blank-tap false is preserved. Paragraph layout
   fields reload content; animation/speed/blank-tap updates do not. Character-based
   bookmarks, highlights and sync formats are unchanged.
@@ -1108,7 +1126,7 @@ and copying an asset snapshot creates independent template caches.
 | TTS text | `TtsBookRepository` extracts full chapter source. `TtsText`/dialogue/replacement transforms preserve source offsets and original Anki text. Block boundaries delimit quote pairing; inline nodes, line breaks and images retain the current paragraph context. Paragraph-local paired outer Japanese, curly and ASCII double quotes create separate playback units alongside existing sentence/block boundaries; nested quotes and ruby spans remain intact, unmatched openers are discarded at paragraph boundaries and cannot leak dialogue roles, and Latin-word apostrophes do not close dialogue. Optional clause splitting handles commas, semicolons, ellipses and clause dashes with short-fragment protection in TTS only; Sasayaki transcription and stored matches are independent. The immutable segmentation setting travels through chapter/selection/navigation reads and chapter cache keys. All units share navigation, prefetch and sentence-pause behavior. Replacements operate per playback unit; full selections/Anki exports retain their selected text across units. Synthesis/cache is owned by `TtsAudioRepository`; distinct playback requests share a two-slot budget, identical audio identities serialize through reference-counted key locks, and cache clearing drains writers while a generation/barrier rejects obsolete work. |
 | TTS transport | `TtsPlaybackController` queues ready units through `TtsPlaybackOutput` into the service-owned Media3 playlist, including ordinary chapter boundaries. Actual media transitions select the current unit; asynchronous Reader highlighting/following does not gate ordinary audio. Explicit sentence pauses and image holds remain barriers; `TtsBookRepository` retains trailing images and detects image-only intervening chapters. Queue exhaustion appends to the prepared player; manual navigation resets playback. Settings changes discard future units after reconciling the actual current token; segmentation changes capture the pending or reconciled source offset, pause, replace old position work and resolve the new cues without resuming. Reader cue preparation and WebView installation carry a generation to reject obsolete results, including a rapid switch back to identical cues; chapter extraction remains lazy until TTS starts. Other settings changes discard future units, and suspended prefetch rechecks its epoch and live queue tail before appending. Prefetch uses a bounded two-request pipeline within the configured sentence horizon, publishes results in source order without waiting for farther chapter discovery, and continues caching later units after a failed unit without skipping it in playback. |
 | TTS providers | `TtsRepository` combines persisted global settings with the effective profile content language (including book activation), independent of UI locale; writes capture the displayed language before suspension and transform the latest DataStore value. Legacy source routes migrate to Japanese, and source deletion/protocol replacement removes routes in all languages. `TtsEngineRouter` dispatches installed, online and custom engines from that snapshot. Raw online/custom catalogs retain locale metadata and use a versioned source/connection cache; device catalogs and automatic engine selection are language-specific. Filtering matches catalog languages (Microsoft's primary locale), normalizes regional/script tags and ISO aliases including zh/cmn/yue, and uses the selected matching locale for synthesis. Microsoft secondary locales are retained as capability metadata. Microsoft catalogs prefer LocalName, DisplayName and FriendlyName in that order for display, shorten the standard Edge FriendlyName format, and use ShortName as the selection and synthesis ID. OpenAI-compatible services permit unknown/manual voices; unavailable UI placeholders cannot become VITS speakers. Language participates in synthesis identity, cancels preview/discovery and pauses playback; unsupported style/role controls are normalized per request. Voice discovery is separate from synthesis; playback speed/prefetch/delay are separate from synthesis identity. Online/custom synthesis permits two concurrent calls; device TTS retains its engine serialization. Playback synthesis retries transient network/timeout/rate-limit failures at most twice with 500/1000 ms backoff and any longer server `Retry-After`, releasing request permits during waits; cancellation and permanent errors are not retried. A fully read HTTP 200 synthesis response with zero audio bytes contributes no file across playback, preview and export; Google envelopes must parse successfully before this check. Partial nonempty audio, malformed payloads, empty authorization/catalog responses and empty responses with other status codes remain errors; Edge and device TTS retain their existing completion rules. Empty file lists use the existing silent-unit playback traversal, while all-empty preview/export fails with `EmptyText`. Background failures retain diagnostic history. Disabling TTS cancels work without deleting configuration. |
-| Updates | Stable releases and manual previews have separate records/downloads. The stable manager serializes installed-APK cleanup with downloads. `UpdatePromptEvents` prepares the initial prompt key once on application IO. The prompt and update checks await that snapshot without blocking UI startup. Only the initial available release, a live automatic check or an existing downloaded APK can open the global prompt. Each automatic stable check tries the primary API and mirror fallback before deciding whether to retry. Only transient API failures get one WorkManager retry per startup job or daily run. A rate limit from any failed source ends the round when no source succeeds. Diagnostics retain the original terminal failure once per round. Manual About checks run immediately and show full error details in a dialog. Preview build identity is the full commit SHA. Only the foreground About session that confirmed a preview download may turn its stored completion result into a failure dialog or automatic installer launch, matched by download ID. Component publication is independent of APK releases. |
+| Updates | Stable releases and manual previews have separate records/downloads. Stable checks select an exact versioned APK name in device ABI priority order. The stable manager serializes installed-APK cleanup with downloads. `UpdatePromptEvents` prepares the initial prompt key once on application IO. The prompt and update checks await that snapshot without blocking UI startup. Only the initial available release, a live automatic check or an existing downloaded APK can open the global prompt. Each automatic stable check tries the primary API and mirror fallback before deciding whether to retry. Only transient API failures get one WorkManager retry per startup job or daily run. A rate limit from any failed source ends the round when no source succeeds. Diagnostics retain the original terminal failure once per round. Manual About checks run immediately and show full error details in a dialog. Preview build identity is the full commit SHA. Only the foreground About session that confirmed a preview download may turn its stored completion result into a failure dialog or automatic installer launch, matched by download ID. Component publication is independent of APK releases. |
 
 ## Maintaining this map
 

@@ -38,6 +38,7 @@ import kotlin.math.abs
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.Dispatchers
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookRepository
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.Bookmark
@@ -47,7 +48,6 @@ import moe.antimony.hoshi.features.bookshelf.AndroidBookCoverThumbnailEncoder
 import moe.antimony.hoshi.features.bookshelf.BookCoverSource
 import moe.antimony.hoshi.features.bookshelf.BookCoverThumbnailStore
 import moe.antimony.hoshi.features.sync.SyncFileType
-import moe.antimony.hoshi.navigation.DefaultReaderRouteEpubParser
 import moe.antimony.hoshi.navigation.ReaderRouteLoadState
 import moe.antimony.hoshi.navigation.ReaderRouteStateHolder
 import org.json.JSONObject
@@ -69,7 +69,7 @@ class EpubImageFallbackDeviceTest {
         try {
             val repository = BookRepository(scratch)
             val parser = EpubBookParser(scratch.resolve("parser"))
-            val holder = ReaderRouteStateHolder(repository, DefaultReaderRouteEpubParser(parser))
+            val holder = ReaderRouteStateHolder(repository, parser::parse)
             val bitmap = Bitmap.createBitmap(20, 30, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
             val png = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
             bitmap.recycle()
@@ -93,7 +93,7 @@ class EpubImageFallbackDeviceTest {
                     cover = if (hasCover) "Books/${root.name}/cover.svg" else null, epub = "book.epub")
                 if (hasCover) root.resolve("cover.svg").writeText(svg)
                 repository.saveMetadata(root, metadata)
-                val parsed = parser.parse(root)
+                val parsed = parser.parse(BookEntry(root, metadata))
                 repository.saveBookInfo(root, parsed.bookInfo)
                 val bookmark = Bookmark(0, 0.4, 4, 123.0)
                 repository.saveBookmark(root, bookmark)
@@ -185,7 +185,7 @@ class EpubImageFallbackDeviceTest {
         try {
             val parser = EpubBookParser(scratch.resolve("parser"))
             val repository = BookRepository(scratch.resolve("library"))
-            val holder = ReaderRouteStateHolder(repository, DefaultReaderRouteEpubParser(parser))
+            val holder = ReaderRouteStateHolder(repository, parser::parse)
             val thumbnails = BookCoverThumbnailStore(scratch, AndroidBookCoverThumbnailEncoder(), Dispatchers.IO)
             for ((name, image, chapters) in listOf(Triple("front", "o_c01.jpg", 17), Triple("back", "o_c02.jpg", 20))) {
                 val root = repository.createBookDirectory(name)

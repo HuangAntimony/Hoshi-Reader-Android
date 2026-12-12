@@ -23,6 +23,7 @@ import moe.antimony.hoshi.dictionary.DictionaryType
 import moe.antimony.hoshi.dictionary.NativeDictionaryImportResult
 import moe.antimony.hoshi.features.anki.AnkiSettings
 import moe.antimony.hoshi.features.anki.AnkiSettingsRepository
+import moe.antimony.hoshi.profiles.ProfileRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -130,7 +131,7 @@ class DictionaryAutoUpdateSchedulerTest {
     fun workerRunnerSkipsWhenAutoUpdateWasDisabledBeforeExecution() = runBlocking {
         settingsRepository("disabled-before-worker").use { settingsHandle ->
             val filesDir = temporaryFolder.newFolder("disabled-worker-files")
-            val storage = DictionaryStorageDataSource(filesDir)
+            val storage = DictionaryStorageDataSource(filesDir, ProfileRepository(filesDir))
             val installed = updatableIndex()
             val remote = CountingDictionaryRemoteDataSource()
             writeDictionary(storage.typeDirectory(DictionaryType.Term), installed.title, installed)
@@ -139,7 +140,6 @@ class DictionaryAutoUpdateSchedulerTest {
                 it.copy(autoUpdateDictionaries = false)
             }
             val runner = autoUpdateRunner(
-                filesDir = filesDir,
                 storage = storage,
                 remote = remote,
                 settingsRepository = settingsHandle.repository,
@@ -156,7 +156,7 @@ class DictionaryAutoUpdateSchedulerTest {
     fun workerRunnerSkipsWhenManualUpdateAlreadyMadeQueuedWorkNotDue() = runBlocking {
         settingsRepository("not-due-before-worker").use { settingsHandle ->
             val filesDir = temporaryFolder.newFolder("not-due-worker-files")
-            val storage = DictionaryStorageDataSource(filesDir)
+            val storage = DictionaryStorageDataSource(filesDir, ProfileRepository(filesDir))
             val installed = updatableIndex()
             val remote = CountingDictionaryRemoteDataSource()
             val now = 1_900_000_000_000L
@@ -170,7 +170,6 @@ class DictionaryAutoUpdateSchedulerTest {
                 )
             }
             val runner = autoUpdateRunner(
-                filesDir = filesDir,
                 storage = storage,
                 remote = remote,
                 settingsRepository = settingsHandle.repository,
@@ -187,7 +186,7 @@ class DictionaryAutoUpdateSchedulerTest {
     fun workerRunnerSkipsWhenDictionaryMutationIsAlreadyInProgress() = runBlocking {
         settingsRepository("busy-worker").use { settingsHandle ->
             val filesDir = temporaryFolder.newFolder("busy-worker-files")
-            val storage = DictionaryStorageDataSource(filesDir)
+            val storage = DictionaryStorageDataSource(filesDir, ProfileRepository(filesDir))
             val installed = updatableIndex()
             val remote = CountingDictionaryRemoteDataSource()
             val coordinator = DictionaryMutationCoordinator()
@@ -199,7 +198,6 @@ class DictionaryAutoUpdateSchedulerTest {
                 it.copy(autoUpdateDictionaries = true)
             }
             val runner = autoUpdateRunner(
-                filesDir = filesDir,
                 storage = storage,
                 remote = remote,
                 settingsRepository = settingsHandle.repository,
@@ -248,18 +246,17 @@ class DictionaryAutoUpdateSchedulerTest {
             scope = scope,
             produceFile = { temporaryFolder.newFile("$name.preferences_pb") },
         )
-        return SettingsHandle(DictionarySettingsRepository(dataStore), scope)
+        val profiles = ProfileRepository(temporaryFolder.newFolder())
+        return SettingsHandle(DictionarySettingsRepository(dataStore, profiles), scope)
     }
 
     private fun autoUpdateRunner(
-        filesDir: File,
         storage: DictionaryStorageDataSource,
         remote: DictionaryRemoteDataSource,
         settingsRepository: DictionarySettingsRepository,
         mutationCoordinator: DictionaryMutationCoordinator = DictionaryMutationCoordinator(),
     ): DictionaryAutoUpdateRunner {
         val dictionaryRepository = DictionaryRepository(
-            filesDir,
             storage,
             DictionaryImportDataSource(NoOpDictionaryNativeBridge),
             DictionaryLookupQueryService(NoOpDictionaryNativeBridge),

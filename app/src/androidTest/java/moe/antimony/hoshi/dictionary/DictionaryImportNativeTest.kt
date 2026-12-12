@@ -7,6 +7,7 @@ import java.io.File
 import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import moe.antimony.hoshi.profiles.ProfileRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -17,9 +18,9 @@ class DictionaryImportNativeTest {
     fun manualReimportReplacesAnInstalledV3DirectoryWithQueryableV5() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val root = File(context.cacheDir, "reimport-test-${UUID.randomUUID()}").apply { mkdirs() }
-        val storage = DictionaryStorageDataSource(root)
+        val storage = DictionaryStorageDataSource(root, ProfileRepository(root))
         val bridge = HoshiDictionaryNativeBridge()
-        val repository = DictionaryRepository(root, storage, DictionaryImportDataSource(bridge), DictionaryLookupQueryService(bridge))
+        val repository = DictionaryRepository(storage, DictionaryImportDataSource(bridge), DictionaryLookupQueryService(bridge))
         try {
             val index = """{"title":"再インポート","revision":"1","format":3}"""
             val installed = storage.typeDirectory(DictionaryType.Term).resolve("再インポート").apply { mkdirs() }

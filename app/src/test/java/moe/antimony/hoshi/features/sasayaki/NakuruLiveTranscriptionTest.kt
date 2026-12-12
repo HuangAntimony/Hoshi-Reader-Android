@@ -1,17 +1,17 @@
 package moe.antimony.hoshi.features.sasayaki
 
-import java.io.File
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookRepository
 import moe.antimony.hoshi.epub.BookWorkRegistry
 import moe.antimony.hoshi.epub.EpubBookParser
 import moe.antimony.hoshi.epub.SasayakiMatch
 import moe.antimony.hoshi.epub.SasayakiMatchData
-import moe.antimony.hoshi.epub.writeMinimalExtractedEpub
+import moe.antimony.hoshi.epub.writeMinimalEpubArchive
 import moe.antimony.hoshi.features.sasayaki.transcription.SasayakiTranscriptionBackend
 import moe.antimony.hoshi.features.sasayaki.transcription.SasayakiTranscriptionBatch
 import org.junit.Assert.*
@@ -25,12 +25,14 @@ class NakuruLiveTranscriptionTest {
 
     @Test fun actualNakuruMatchesStayLiveAndAreSavedOnlyWhenTranscriptionStops() = runTest {
         val root = temporary.newFolder()
-        writeMinimalExtractedEpub(root,
+        val epub = root.resolve("narration.epub")
+        writeMinimalEpubArchive(epub,
             firstChapterHtml = "<body><p>今日は、いい天気です。明日も晴れるでしょう。</p></body>",
             secondChapterHtml = "<body><p>新しい章が始まりました。</p></body>",
         )
         val dispatcher = StandardTestDispatcher(testScheduler)
         val books = BookRepository(temporary.newFolder(), dispatcher)
+        books.saveMetadata(root, BookMetadata("narration", lastAccess = 0.0, epub = epub.name))
         val previousMatch = SasayakiMatchData(listOf(SasayakiMatch("old", 0.0, 1.0, "以前", 0, 0, 2)), 0)
         books.saveSasayakiMatch(root, previousMatch)
         var matchChanges = 0
@@ -79,7 +81,7 @@ class NakuruLiveTranscriptionTest {
         assertFalse(coordinator.state.value.running)
         batches.close()
         coordinator.start(root, "audio"); runCurrent()
-        val expected = NakuruTranscriptAligner(parser.parse(root)).align(first + next + last)
+        val expected = NakuruTranscriptAligner(parser.parsePacked(epub)).align(first + next + last)
         assertEquals(expected, coordinator.state.value.match)
         assertTrue(store.load(root)!!.isComplete)
         assertFalse(coordinator.state.value.running)

@@ -23,7 +23,7 @@ class SasayakiSettingsRepositoryTest {
     val tempFolder = TemporaryFolder()
 
     @Test
-    fun emitsDefaultSettingsWhenThereIsNoLegacyStore() = runBlocking {
+    fun emitsDefaultsFromAnEmptyDataStore() = runBlocking {
         repository().use { repository ->
             val settings = repository.settings.first()
 
@@ -42,38 +42,6 @@ class SasayakiSettingsRepositoryTest {
             )
             assertEquals(1f, settings.imageHoldSeconds, 0f)
             assertFalse(settings.showReaderRestartSentenceButton)
-        }
-    }
-
-    @Test
-    fun migratesLegacySharedPreferencesSettingsOnce() = runBlocking {
-        val legacySettings = SasayakiSettings(
-            enabled = true,
-            showReaderToggle = true,
-            showReaderBottomPlaybackControls = false,
-            readerSkipButtonAction = SasayakiReaderSkipButtonAction.Seconds15,
-            reverseVerticalReaderSkipButtons = true,
-            copyAudiobookToPrivateStorage = true,
-            pageAdvance = true,
-            autoScroll = false,
-            autoPause = false,
-            imageHoldSeconds = 2.5f,
-            lightTextColor = 0xFF111111,
-            lightBackgroundColor = 0x22123456,
-            darkTextColor = 0xFFEEEEEE,
-            darkBackgroundColor = 0x88456789,
-        )
-        val legacy = FakeLegacySasayakiSettingsSource(legacySettings)
-
-        repository(legacy).use { repository ->
-            assertEquals(legacySettings, repository.settings.first())
-
-            repository.update { it.copy(autoPause = true) }
-            val updated = repository.settings.first()
-
-            assertTrue(updated.autoPause)
-            assertEquals(legacySettings.copy(autoPause = true), updated)
-            assertEquals(1, legacy.loadCount)
         }
     }
 
@@ -154,19 +122,14 @@ class SasayakiSettingsRepositoryTest {
         } finally { secondJob.cancelAndJoin() }
     }
 
-    private fun repository(
-        legacySource: SasayakiSettingsLegacySource? = null,
-    ): RepositoryHandle {
+    private fun repository(): RepositoryHandle {
         val scope = CoroutineScope(Dispatchers.IO + Job())
         val dataStore = PreferenceDataStoreFactory.create(
             scope = scope,
             produceFile = { tempFolder.newFile("sasayaki-settings.preferences_pb") },
         )
         return RepositoryHandle(
-            repository = SasayakiSettingsRepository(
-                dataStore = dataStore,
-                legacySource = legacySource,
-            ),
+            repository = SasayakiSettingsRepository(dataStore),
             scope = scope,
         )
     }
@@ -184,18 +147,6 @@ class SasayakiSettingsRepositoryTest {
 
         override fun close() {
             scope.cancel()
-        }
-    }
-
-    private class FakeLegacySasayakiSettingsSource(
-        private val settings: SasayakiSettings,
-    ) : SasayakiSettingsLegacySource {
-        var loadCount = 0
-            private set
-
-        override fun load(): SasayakiSettings {
-            loadCount += 1
-            return settings
         }
     }
 }

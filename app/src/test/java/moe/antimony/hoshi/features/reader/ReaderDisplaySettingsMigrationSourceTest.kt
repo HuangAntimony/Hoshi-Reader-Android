@@ -5,7 +5,6 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -22,6 +21,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 
 class ReaderDisplaySettingsMigrationSourceTest {
     @get:Rule
@@ -34,7 +34,7 @@ class ReaderDisplaySettingsMigrationSourceTest {
         file.parentFile?.mkdirs()
         file.writeText("""{"viewMode":"VisualNovel","theme":"Dark","customBackgroundColor":4279312947}""")
         dataStore("legacy-vn-display").use { handle ->
-            val payload = ReaderDisplaySettingsMigrationSource(handle.dataStore, null, profiles).loadMigrationPayload()
+            val payload = ReaderDisplaySettingsMigrationSource(handle.dataStore, profiles).loadMigrationPayload()
             assertEquals(LegacyDisplayTheme.Dark, payload.activeSettings?.theme)
             assertEquals(4279312947L, payload.activeSettings?.customBackgroundColor)
         }
@@ -70,7 +70,6 @@ class ReaderDisplaySettingsMigrationSourceTest {
             handle.dataStore.edit { it[stringPreferencesKey("theme")] = "Light" }
             val payload = ReaderDisplaySettingsMigrationSource(
                 dataStore = handle.dataStore,
-                legacySource = FakeLegacy(ReaderSettings(theme = ReaderTheme.Sepia)),
                 profileRepository = profiles,
             ).loadMigrationPayload()
 
@@ -89,7 +88,6 @@ class ReaderDisplaySettingsMigrationSourceTest {
             profileFile.writeText(malformed)
             dataStore("malformed-reader-$index").use { reader ->
                 reader.dataStore.edit { preferences ->
-                    preferences[booleanPreferencesKey("readerSettingsMigratedFromSharedPreferences")] = true
                     preferences[stringPreferencesKey("theme")] = "Custom"
                     preferences[booleanPreferencesKey("eInkMode")] = true
                     preferences[longPreferencesKey("customBackgroundColor")] = 0x44112233L
@@ -101,7 +99,6 @@ class ReaderDisplaySettingsMigrationSourceTest {
                         display.dataStore,
                         ReaderDisplaySettingsMigrationSource(
                             dataStore = reader.dataStore,
-                            legacySource = FakeLegacy(ReaderSettings(theme = ReaderTheme.Light)),
                             profileRepository = profiles,
                         ),
                     )
@@ -125,25 +122,6 @@ class ReaderDisplaySettingsMigrationSourceTest {
     }
 
     @Test
-    fun malformedReleaseProfileWithEmptyDataStoreFallsBackToSharedPreferences() = runBlocking {
-        val profiles = ProfileRepository(tempFolder.newFolder("malformed-shared-profile"))
-        val profileFile = profiles.readerSettingsFile()
-        profileFile.parentFile?.mkdirs()
-        profileFile.writeText("{")
-        dataStore("malformed-shared").use { handle ->
-            val payload = ReaderDisplaySettingsMigrationSource(
-                dataStore = handle.dataStore,
-                legacySource = FakeLegacy(ReaderSettings(theme = ReaderTheme.Sepia, sepiaInvertInDark = true)),
-                profileRepository = profiles,
-            ).loadMigrationPayload()
-
-            assertEquals(LegacyDisplayTheme.Sepia, payload.activeSettings?.theme)
-            assertEquals(true, payload.activeSettings?.sepiaInvertInDark)
-            assertEquals("{", profileFile.readText())
-        }
-    }
-
-    @Test
     fun malformedReleaseProfileWithoutFallbackUsesDefaultDisplaySettings() = runBlocking {
         val profiles = ProfileRepository(tempFolder.newFolder("malformed-default-profile"))
         val profileFile = profiles.readerSettingsFile()
@@ -153,7 +131,7 @@ class ReaderDisplaySettingsMigrationSourceTest {
             dataStore("malformed-default-display").use { display ->
                 val settings = AppDisplaySettingsRepository(
                     display.dataStore,
-                    ReaderDisplaySettingsMigrationSource(reader.dataStore, null, profiles),
+                    ReaderDisplaySettingsMigrationSource(reader.dataStore, profiles),
                 ).settings.first()
 
                 assertTrue(settings.autoSwitch)
@@ -169,7 +147,6 @@ class ReaderDisplaySettingsMigrationSourceTest {
         val profiles = ProfileRepository(tempFolder.newFolder("datastore-fallback-files"))
         dataStore("datastore-fallback").use { handle ->
             handle.dataStore.edit { preferences ->
-                preferences[booleanPreferencesKey("readerSettingsMigratedFromSharedPreferences")] = true
                 preferences[stringPreferencesKey("theme")] = "Custom"
                 preferences[booleanPreferencesKey("eInkMode")] = true
                 preferences[longPreferencesKey("customBackgroundColor")] = 0x44112233L
@@ -179,35 +156,12 @@ class ReaderDisplaySettingsMigrationSourceTest {
 
             val payload = ReaderDisplaySettingsMigrationSource(
                 dataStore = handle.dataStore,
-                legacySource = FakeLegacy(ReaderSettings(theme = ReaderTheme.Light)),
                 profileRepository = profiles,
             ).loadMigrationPayload()
 
             assertEquals(LegacyDisplayTheme.Custom, payload.activeSettings?.theme)
             assertEquals(0x44112233L, payload.activeSettings?.customBackgroundColor)
             assertEquals(true, payload.activeSettings?.eInkMode)
-        }
-    }
-
-    @Test
-    fun emptyReaderDataStoreFallsBackToSharedPreferencesSnapshot() = runBlocking {
-        val profiles = ProfileRepository(tempFolder.newFolder("shared-fallback-files"))
-        dataStore("shared-fallback").use { handle ->
-            val payload = ReaderDisplaySettingsMigrationSource(
-                dataStore = handle.dataStore,
-                legacySource = FakeLegacy(
-                    ReaderSettings(
-                        theme = ReaderTheme.Sepia,
-                        sepiaInvertInDark = true,
-                        customBackgroundColor = 0xFF123456L,
-                    ),
-                ),
-                profileRepository = profiles,
-            ).loadMigrationPayload()
-
-            assertEquals(LegacyDisplayTheme.Sepia, payload.activeSettings?.theme)
-            assertEquals(true, payload.activeSettings?.sepiaInvertInDark)
-            assertEquals(0xFF123456L, payload.activeSettings?.customBackgroundColor)
         }
     }
 
@@ -220,10 +174,6 @@ class ReaderDisplaySettingsMigrationSourceTest {
             ),
             scope = scope,
         )
-    }
-
-    private class FakeLegacy(private val settings: ReaderSettings) : ReaderSettingsLegacySource {
-        override fun load(): ReaderSettings = settings
     }
 
     private class DataStoreHandle(

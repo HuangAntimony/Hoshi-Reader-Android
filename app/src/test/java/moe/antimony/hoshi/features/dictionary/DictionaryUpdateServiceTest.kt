@@ -29,10 +29,9 @@ import moe.antimony.hoshi.dictionary.NativeDictionaryImportResult
 import moe.antimony.hoshi.features.anki.AnkiSettings
 import moe.antimony.hoshi.features.anki.AnkiCardFormat
 import moe.antimony.hoshi.features.anki.AnkiSettingsRepository
-import moe.antimony.hoshi.features.anki.DataStoreAnkiSettingsRepository
+import moe.antimony.hoshi.features.anki.ProfileAnkiSettingsRepository
 import moe.antimony.hoshi.profiles.ProfileRepository
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -58,7 +57,7 @@ class DictionaryUpdateServiceTest {
         settingsRepository().use { settingsHandle ->
             settingsHandle.repository.update { it.copy(lowRamDictionaryImport = lowRamSetting) }
             val filesDir = temporaryFolder.newFolder("low-ram-files")
-            val storage = DictionaryStorageDataSource(filesDir)
+            val storage = DictionaryStorageDataSource(filesDir, ProfileRepository(filesDir))
             val installed = updatableIndex("Dictionary", "old")
             val replacement = installed.copy(revision = "new")
             writeDictionary(storage.typeDirectory(DictionaryType.Term), installed.title, installed)
@@ -67,7 +66,7 @@ class DictionaryUpdateServiceTest {
             val coordinator = DictionaryMutationCoordinator()
             val service = DictionaryUpdateService(
                 dictionaryRepository = DictionaryRepository(
-                    filesDir, storage, DictionaryImportDataSource(bridge),
+                    storage, DictionaryImportDataSource(bridge),
                     DictionaryLookupQueryService(NoOpDictionaryNativeBridge),
                     FakeDictionaryRemoteDataSource(
                         indexes = mapOf(installed.indexUrl to replacement),
@@ -92,7 +91,7 @@ class DictionaryUpdateServiceTest {
     fun successfulUpdateRecordsLastUpdateAndMigratesDictionaryTitleReferences() = runBlocking {
         settingsRepository().use { settingsHandle ->
             val filesDir = temporaryFolder.newFolder("service-files")
-            val storage = DictionaryStorageDataSource(filesDir)
+            val storage = DictionaryStorageDataSource(filesDir, ProfileRepository(filesDir))
             val installed = updatableIndex("JMdict [2026-01-01]", "rev-2026")
             val remoteIndex = installed.copy(
                 title = "JMdict [2099-01-01]",
@@ -113,21 +112,19 @@ class DictionaryUpdateServiceTest {
                         AnkiCardFormat(
                             id = "format",
                             name = "Default",
-                            fieldMappings = mapOf("MainDefinition" to "{single-glossary-${installed.title}}"),
+                            fieldMappings = mapOf(
+                                "MainDefinition" to "{single-glossary-${installed.title}}",
+                                "BriefDefinition" to "{single-glossary-${installed.title}-brief}",
+                                "CleanDefinition" to "{single-glossary-${installed.title}-no-dictionary}",
+                                "Sentence" to "{sentence}",
+                            ),
                         ),
-                    ),
-                    fieldMappings = mapOf(
-                        "MainDefinition" to "{single-glossary-${installed.title}}",
-                        "BriefDefinition" to "{single-glossary-${installed.title}-brief}",
-                        "CleanDefinition" to "{single-glossary-${installed.title}-no-dictionary}",
-                        "Sentence" to "{sentence}",
                     ),
                 ),
             )
             val coordinator = DictionaryMutationCoordinator()
             val service = DictionaryUpdateService(
                 dictionaryRepository = DictionaryRepository(
-                    filesDir,
                     storage,
                     DictionaryImportDataSource(ImportingDictionaryNativeBridge()),
                     DictionaryLookupQueryService(NoOpDictionaryNativeBridge),
@@ -150,21 +147,18 @@ class DictionaryUpdateServiceTest {
             val savedSettings = settingsHandle.repository.settings.first()
             assertEquals(1_900_000_000_000L, savedSettings.lastDictionaryUpdateEpochMillis)
             assertEquals(setOf(remoteIndex.title, "Other"), savedSettings.collapsedDictionaries)
-            assertEquals(
-                "{single-glossary-${remoteIndex.title}}",
-                ankiRepository.settings.first().fieldMappings["MainDefinition"],
-            )
+            assertEquals("{sentence}", ankiRepository.settings.first().cardFormats.single().fieldMappings["Sentence"])
             assertEquals(
                 "{single-glossary-${remoteIndex.title}}",
                 ankiRepository.settings.first().cardFormats.single().fieldMappings["MainDefinition"],
             )
             assertEquals(
                 "{single-glossary-${remoteIndex.title}-brief}",
-                ankiRepository.settings.first().fieldMappings["BriefDefinition"],
+                ankiRepository.settings.first().cardFormats.single().fieldMappings["BriefDefinition"],
             )
             assertEquals(
                 "{single-glossary-${remoteIndex.title}-no-dictionary}",
-                ankiRepository.settings.first().fieldMappings["CleanDefinition"],
+                ankiRepository.settings.first().cardFormats.single().fieldMappings["CleanDefinition"],
             )
         }
     }
@@ -187,7 +181,7 @@ class DictionaryUpdateServiceTest {
                 it.copy(collapsedDictionaries = setOf(installed.title, "Japanese only"))
             }
             settingsHandle.ankiRepository.update {
-                it.copy(fieldMappings = mapOf("MainDefinition" to "{single-glossary-${installed.title}}"))
+                it.copy(cardFormats = listOf(AnkiCardFormat("one", "One", fieldMappings = mapOf("MainDefinition" to "{single-glossary-${installed.title}}"))))
             }
             val englishProfile = profileRepository.createProfile("English", "en")
             profileRepository.activateGlobal(englishProfile.id)
@@ -195,12 +189,11 @@ class DictionaryUpdateServiceTest {
                 it.copy(collapsedDictionaries = setOf(installed.title, "English only"))
             }
             settingsHandle.ankiRepository.update {
-                it.copy(fieldMappings = mapOf("BriefDefinition" to "{single-glossary-${installed.title}-brief}"))
+                it.copy(cardFormats = listOf(AnkiCardFormat("one", "One", fieldMappings = mapOf("BriefDefinition" to "{single-glossary-${installed.title}-brief}"))))
             }
             profileRepository.activateGlobal(ProfileRepository.DefaultProfileId)
             val service = DictionaryUpdateService(
                 dictionaryRepository = DictionaryRepository(
-                    filesDir,
                     storage,
                     DictionaryImportDataSource(ImportingDictionaryNativeBridge()),
                     DictionaryLookupQueryService(NoOpDictionaryNativeBridge),
@@ -208,7 +201,6 @@ class DictionaryUpdateServiceTest {
                         indexes = mapOf(installed.indexUrl to remoteIndex),
                         archives = mapOf(remoteIndex.downloadUrl to dictionaryArchive(remoteIndex)),
                     ),
-                    profileRepository,
                 ),
                 dictionarySettingsRepository = settingsHandle.dictionaryRepository,
                 ankiSettingsRepository = settingsHandle.ankiRepository,
@@ -225,7 +217,7 @@ class DictionaryUpdateServiceTest {
             )
             assertEquals(
                 "{single-glossary-${remoteIndex.title}}",
-                settingsHandle.ankiRepository.settings.first().fieldMappings["MainDefinition"],
+                settingsHandle.ankiRepository.settings.first().cardFormats.single().fieldMappings["MainDefinition"],
             )
             profileRepository.activateGlobal(englishProfile.id)
             assertEquals(
@@ -234,7 +226,7 @@ class DictionaryUpdateServiceTest {
             )
             assertEquals(
                 "{single-glossary-${remoteIndex.title}-brief}",
-                settingsHandle.ankiRepository.settings.first().fieldMappings["BriefDefinition"],
+                settingsHandle.ankiRepository.settings.first().cardFormats.single().fieldMappings["BriefDefinition"],
             )
         }
     }
@@ -257,7 +249,7 @@ class DictionaryUpdateServiceTest {
                 it.copy(collapsedDictionaries = setOf(installed.title, "Japanese only"), frequencySortDictionary = installed.title)
             }
             settingsHandle.ankiRepository.update {
-                it.copy(fieldMappings = mapOf("MainDefinition" to "{single-glossary-${installed.title}}"))
+                it.copy(cardFormats = listOf(AnkiCardFormat("one", "One", fieldMappings = mapOf("MainDefinition" to "{single-glossary-${installed.title}}"))))
             }
             val englishProfile = profileRepository.createProfile("English", "en")
             profileRepository.activateGlobal(englishProfile.id)
@@ -265,12 +257,11 @@ class DictionaryUpdateServiceTest {
                 it.copy(collapsedDictionaries = setOf(installed.title, "English only"), frequencySortDictionary = installed.title)
             }
             settingsHandle.ankiRepository.update {
-                it.copy(fieldMappings = mapOf("BriefDefinition" to "{single-glossary-${installed.title}-brief}"))
+                it.copy(cardFormats = listOf(AnkiCardFormat("one", "One", fieldMappings = mapOf("BriefDefinition" to "{single-glossary-${installed.title}-brief}"))))
             }
             profileRepository.activateGlobal(ProfileRepository.DefaultProfileId)
             val service = DictionaryUpdateService(
                 dictionaryRepository = DictionaryRepository(
-                    filesDir,
                     storage,
                     DictionaryImportDataSource(ImportingDictionaryNativeBridge()),
                     DictionaryLookupQueryService(NoOpDictionaryNativeBridge),
@@ -278,7 +269,6 @@ class DictionaryUpdateServiceTest {
                         indexes = mapOf(installed.indexUrl to remoteIndex),
                         archives = mapOf(remoteIndex.downloadUrl to dictionaryArchive(remoteIndex)),
                     ),
-                    profileRepository,
                 ),
                 dictionarySettingsRepository = settingsHandle.dictionaryRepository,
                 ankiSettingsRepository = settingsHandle.ankiRepository,
@@ -296,7 +286,7 @@ class DictionaryUpdateServiceTest {
             )
             assertEquals(
                 "{single-glossary-${remoteIndex.title}}",
-                settingsHandle.ankiRepository.settings.first().fieldMappings["MainDefinition"],
+                settingsHandle.ankiRepository.settings.first().cardFormats.single().fieldMappings["MainDefinition"],
             )
             profileRepository.activateGlobal(englishProfile.id)
             assertEquals(remoteIndex.title, settingsHandle.dictionaryRepository.settings.first().frequencySortDictionary)
@@ -306,7 +296,7 @@ class DictionaryUpdateServiceTest {
             )
             assertEquals(
                 "{single-glossary-${remoteIndex.title}-brief}",
-                settingsHandle.ankiRepository.settings.first().fieldMappings["BriefDefinition"],
+                settingsHandle.ankiRepository.settings.first().cardFormats.single().fieldMappings["BriefDefinition"],
             )
         }
     }
@@ -315,14 +305,13 @@ class DictionaryUpdateServiceTest {
     fun failedUpdateDoesNotRecordLastUpdate() = runBlocking {
         settingsRepository().use { settingsHandle ->
             val filesDir = temporaryFolder.newFolder("service-failure-files")
-            val storage = DictionaryStorageDataSource(filesDir)
+            val storage = DictionaryStorageDataSource(filesDir, ProfileRepository(filesDir))
             val installed = updatableIndex("JMdict [2026-01-01]", "rev-2026")
             writeDictionary(storage.typeDirectory(DictionaryType.Term), installed.title, installed)
             storage.saveConfigFromStorage()
             val coordinator = DictionaryMutationCoordinator()
             val service = DictionaryUpdateService(
                 dictionaryRepository = DictionaryRepository(
-                    filesDir,
                     storage,
                     DictionaryImportDataSource(ImportingDictionaryNativeBridge()),
                     DictionaryLookupQueryService(NoOpDictionaryNativeBridge),
@@ -351,7 +340,7 @@ class DictionaryUpdateServiceTest {
     fun autoUpdatePublishesMutationStateAndProgress() = runBlocking {
         settingsRepository().use { settingsHandle ->
             val filesDir = temporaryFolder.newFolder("service-auto-files")
-            val storage = DictionaryStorageDataSource(filesDir)
+            val storage = DictionaryStorageDataSource(filesDir, ProfileRepository(filesDir))
             val installed = updatableIndex("JMdict [2026-01-01]", "rev-2026")
             val remoteIndex = installed.copy(
                 title = "JMdict [2099-01-01]",
@@ -363,7 +352,6 @@ class DictionaryUpdateServiceTest {
             val coordinator = DictionaryMutationCoordinator()
             val service = DictionaryUpdateService(
                 dictionaryRepository = DictionaryRepository(
-                    filesDir,
                     storage,
                     DictionaryImportDataSource(ImportingDictionaryNativeBridge()),
                     DictionaryLookupQueryService(NoOpDictionaryNativeBridge),
@@ -400,7 +388,7 @@ class DictionaryUpdateServiceTest {
     fun busyMutationSkipsUpdateWithoutTouchingRepository() = runBlocking {
         settingsRepository().use { settingsHandle ->
             val filesDir = temporaryFolder.newFolder("service-busy-files")
-            val storage = DictionaryStorageDataSource(filesDir)
+            val storage = DictionaryStorageDataSource(filesDir, ProfileRepository(filesDir))
             val installed = updatableIndex("JMdict [2026-01-01]", "rev-2026")
             writeDictionary(storage.typeDirectory(DictionaryType.Term), installed.title, installed)
             storage.saveConfigFromStorage()
@@ -411,7 +399,6 @@ class DictionaryUpdateServiceTest {
             val coordinator = DictionaryMutationCoordinator()
             val service = DictionaryUpdateService(
                 dictionaryRepository = DictionaryRepository(
-                    filesDir,
                     storage,
                     DictionaryImportDataSource(ImportingDictionaryNativeBridge()),
                     DictionaryLookupQueryService(NoOpDictionaryNativeBridge),
@@ -447,7 +434,7 @@ class DictionaryUpdateServiceTest {
     fun unchangedPartialSuccessRecordsLastUpdateWithoutCompletedChangeVersion() = runBlocking {
         settingsRepository().use { settingsHandle ->
             val filesDir = temporaryFolder.newFolder("service-partial-files")
-            val storage = DictionaryStorageDataSource(filesDir)
+            val storage = DictionaryStorageDataSource(filesDir, ProfileRepository(filesDir))
             val unchanged = updatableIndex("JMdict [2026-01-01]", "rev-2026")
             val failing = updatableIndex("Jiten [2026-01-01]", "rev-failing")
             writeDictionary(storage.typeDirectory(DictionaryType.Term), unchanged.title, unchanged)
@@ -456,7 +443,6 @@ class DictionaryUpdateServiceTest {
             val coordinator = DictionaryMutationCoordinator()
             val service = DictionaryUpdateService(
                 dictionaryRepository = DictionaryRepository(
-                    filesDir,
                     storage,
                     DictionaryImportDataSource(ImportingDictionaryNativeBridge()),
                     DictionaryLookupQueryService(NoOpDictionaryNativeBridge),
@@ -491,10 +477,6 @@ class DictionaryUpdateServiceTest {
             scope = scope,
             produceFile = { temporaryFolder.newFile("profile-dictionary-update-service.preferences_pb") },
         )
-        val ankiDataStore = PreferenceDataStoreFactory.create(
-            scope = scope,
-            produceFile = { temporaryFolder.newFile("profile-anki-update-service.preferences_pb") },
-        )
         return ProfileSettingsHandle(
             filesDir = filesDir,
             profileRepository = profileRepository,
@@ -503,8 +485,7 @@ class DictionaryUpdateServiceTest {
                 profileRepository = profileRepository,
                 ioDispatcher = Dispatchers.Unconfined,
             ),
-            ankiRepository = DataStoreAnkiSettingsRepository(
-                dataStore = ankiDataStore,
+            ankiRepository = ProfileAnkiSettingsRepository(
                 profileRepository = profileRepository,
                 ioDispatcher = Dispatchers.Unconfined,
             ),
@@ -516,7 +497,7 @@ class DictionaryUpdateServiceTest {
         val filesDir: File,
         val profileRepository: ProfileRepository,
         val dictionaryRepository: DictionarySettingsRepository,
-        val ankiRepository: DataStoreAnkiSettingsRepository,
+        val ankiRepository: ProfileAnkiSettingsRepository,
         private val scope: CoroutineScope,
     ) : AutoCloseable {
         override fun close() {
@@ -530,7 +511,8 @@ class DictionaryUpdateServiceTest {
             scope = scope,
             produceFile = { temporaryFolder.newFile("dictionary-update-service.preferences_pb") },
         )
-        return SettingsHandle(DictionarySettingsRepository(dataStore), scope)
+        val profiles = ProfileRepository(temporaryFolder.newFolder())
+        return SettingsHandle(DictionarySettingsRepository(dataStore, profiles), scope)
     }
 
     private class SettingsHandle(

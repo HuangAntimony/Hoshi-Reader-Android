@@ -27,8 +27,8 @@ class UpdateCheckServiceTest {
     private val update = AvailableUpdate(
         versionName = "0.3.5",
         releaseUrl = "https://example.com/releases/tag/v0.3.5",
-        assetName = "Hoshi-Reader-v0.3.5.apk",
-        downloadUrl = "https://example.com/Hoshi-Reader-v0.3.5.apk",
+        assetName = "Hoshi-Reader-v0.3.5-arm64-v8a.apk",
+        downloadUrl = "https://example.com/Hoshi-Reader-v0.3.5-arm64-v8a.apk",
         sha256 = "7977f9e95adec03fce35ef0640fdd2fe662c6521d625dc12242df5b66fb2254b",
     )
 
@@ -212,6 +212,8 @@ class UpdateCheckServiceTest {
     private class FakeReleaseRepository(
         private val update: AvailableUpdate,
     ) : ReleaseUpdateRepository {
+        override val supportedAbis = listOf("arm64-v8a")
+
         override suspend fun latestRelease(): GitHubRelease =
             GitHubRelease(
                 tagName = "v${update.versionName}",

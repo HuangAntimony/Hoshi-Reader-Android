@@ -348,7 +348,7 @@ fun AnkiCardFormatView(
     val dictionaryViewModel: DictionaryViewModel = hiltViewModel()
     val dictionaryUiState by dictionaryViewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(dictionaryViewModel) { dictionaryViewModel.reload() }
-    val format = uiState.settings.cardFormats.firstOrNull { it.id == formatId }
+    val format = uiState.settings.cardFormat(formatId)
     val duplicateName = stringResource(R.string.anki_format_default_name, uiState.settings.cardFormats.size + 1)
     SettingsDetailScaffold(
         state = ankiDictionarySettingsState(uiState, dictionaryUiState),
@@ -357,12 +357,13 @@ fun AnkiCardFormatView(
         modifier = modifier,
         onRetry = { viewModel.retrySettings(); dictionaryViewModel.retrySettings() },
     ) { padding, (uiState, dictionaryState) ->
-        val format = uiState.settings.cardFormats.firstOrNull { it.id == formatId } ?: return@SettingsDetailScaffold
+        val format = uiState.settings.cardFormat(formatId) ?: return@SettingsDetailScaffold
         val handlebarOptions = AnkiHandlebarOptions.forTermDictionaries(
             dictionaryState.dictionaries[DictionaryType.Term].orEmpty().map { it.index.title },
             uiState.settings.showAllHandlebars,
         )
-        val noteType = uiState.availableNoteTypes.firstOrNull { it.id == format.selectedNoteTypeId || it.name == format.selectedNoteTypeName }
+        val deck = format.deckIn(uiState.availableDecks)
+        val noteType = format.noteTypeIn(uiState.availableNoteTypes)
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = SettingsPagePadding,
@@ -387,18 +388,18 @@ fun AnkiCardFormatView(
                     AnkiFormatIconRow(format.icon) { viewModel.updateFormatIcon(formatId, it) }
                     SettingsMenuRow(
                         label = stringResource(R.string.anki_deck),
-                        value = format.selectedDeckName ?: stringResource(R.string.none),
+                        value = deck?.name ?: format.selectedDeckName ?: stringResource(R.string.none),
                         enabled = uiState.availableDecks.isNotEmpty(),
                         options = uiState.availableDecks,
-                        isSelected = { it.id == format.selectedDeckId || it.name == format.selectedDeckName },
+                        isSelected = { it == deck },
                         itemLabel = { it.name },
                     ) { viewModel.selectDeck(formatId, it) }
                     SettingsMenuRow(
                         label = stringResource(R.string.anki_model),
-                        value = format.selectedNoteTypeName ?: stringResource(R.string.none),
+                        value = noteType?.name ?: format.selectedNoteTypeName ?: stringResource(R.string.none),
                         enabled = uiState.availableNoteTypes.isNotEmpty(),
                         options = uiState.availableNoteTypes,
-                        isSelected = { it.id == format.selectedNoteTypeId || it.name == format.selectedNoteTypeName },
+                        isSelected = { it == noteType },
                         itemLabel = { it.name },
                     ) { viewModel.selectNoteType(formatId, it) }
                 }

@@ -51,28 +51,18 @@ data class AnkiUiState(
     val availableNoteTypes: List<AnkiNoteType>
         get() = noteTypes.ifEmpty { settings.availableNoteTypes }
 
-    val selectedNoteType: AnkiNoteType?
-        get() = availableNoteTypes.firstOrNull { it.id == settings.selectedNoteTypeId }
-            ?: settings.selectedNoteTypeName?.let { name -> availableNoteTypes.firstOrNull { it.name == name } }
-
     val isConfigured: Boolean
-        get() = settings.effectiveCardFormats().any { format ->
-            val deckExists = availableDecks.any { deck ->
-                deck.id == format.selectedDeckId || format.selectedDeckName != null && deck.name == format.selectedDeckName
-            }
-            val noteType = availableNoteTypes.firstOrNull { type ->
-                type.id == format.selectedNoteTypeId ||
-                    format.selectedNoteTypeName != null && type.name == format.selectedNoteTypeName
-            }
-            deckExists && noteType?.fields?.firstOrNull()?.let { field ->
-                !format.fieldMappings[field].isNullOrBlank()
-            } == true
-        }
+        get() = settings.cardFormats.any { isConfigured(it) }
 
-    fun usesHandlebar(formatId: String?, handlebar: String): Boolean {
-        val formats = settings.effectiveCardFormats()
-        val format = (if (formatId == null) formats.firstOrNull() else formats.firstOrNull { it.id == formatId }) ?: return false
-        val noteType = availableNoteTypes.firstOrNull { it.id == format.selectedNoteTypeId || it.name == format.selectedNoteTypeName }
+    private fun isConfigured(format: AnkiCardFormat): Boolean {
+        if (format.deckIn(availableDecks) == null) return false
+        val first = format.noteTypeIn(availableNoteTypes)?.fields?.firstOrNull() ?: return false
+        return !format.fieldMappings[first].isNullOrBlank()
+    }
+
+    fun usesHandlebar(formatId: String, handlebar: String): Boolean {
+        val format = settings.cardFormat(formatId) ?: return false
+        val noteType = format.noteTypeIn(availableNoteTypes)
         val mappings = noteType?.let(format.fieldMappings::activeAnkiFieldMappings) ?: format.fieldMappings
         return mappings.values.any { handlebar in it }
     }
@@ -83,28 +73,11 @@ data class AnkiUiState(
                 AnkiBackendKind.AnkiDroid -> isAnkiDroidAvailable
                 AnkiBackendKind.AnkiConnect -> settings.ankiConnectEndpoint() != null
             }
-            val formats = settings.effectiveCardFormats().map { format ->
-                val deckExists = availableDecks.any { deck ->
-                    deck.id == format.selectedDeckId || format.selectedDeckName != null && deck.name == format.selectedDeckName
-                }
-                val noteType = availableNoteTypes.firstOrNull { type ->
-                    type.id == format.selectedNoteTypeId ||
-                        format.selectedNoteTypeName != null && type.name == format.selectedNoteTypeName
-                }
-                val firstFieldMapped = noteType?.fields?.firstOrNull()?.let { field ->
-                    !format.fieldMappings[field].isNullOrBlank()
-                } == true
-                AnkiPopupFormat(
-                    id = format.id,
-                    icon = format.icon,
-                    isValid = backendAvailable && deckExists && noteType != null && firstFieldMapped,
-                )
+            val formats = settings.cardFormats.map { format ->
+                AnkiPopupFormat(format.id, format.icon, isValid = backendAvailable && isConfigured(format))
             }
-            val activeMappings = settings.effectiveCardFormats().flatMap { format ->
-                val noteType = availableNoteTypes.firstOrNull { type ->
-                    type.id == format.selectedNoteTypeId ||
-                        format.selectedNoteTypeName != null && type.name == format.selectedNoteTypeName
-                }
+            val activeMappings = settings.cardFormats.flatMap { format ->
+                val noteType = format.noteTypeIn(availableNoteTypes)
                 (noteType?.let(format.fieldMappings::activeAnkiFieldMappings) ?: format.fieldMappings).values
             }
             return AnkiPopupSettings(
@@ -123,22 +96,6 @@ data class AnkiUiState(
             )
         }
 }
-
-private fun AnkiSettings.effectiveCardFormats(): List<AnkiCardFormat> =
-    cardFormats.ifEmpty {
-        listOf(
-            AnkiCardFormat(
-                id = "legacy",
-                name = "Default",
-                selectedDeckId = selectedDeckId,
-                selectedDeckName = selectedDeckName,
-                selectedNoteTypeId = selectedNoteTypeId,
-                selectedNoteTypeName = selectedNoteTypeName,
-                fieldMappings = fieldMappings,
-                tags = tags,
-            ),
-        )
-    }
 
 enum class AnkiErrorAction {
     OpenPermissionSettings,
@@ -561,7 +518,7 @@ internal class AnkiViewModel @Inject constructor(
     }
 
     suspend fun minePreparedEntry(
-        formatId: String?,
+        formatId: String,
         rawPayload: String,
         context: AnkiMiningContext,
         onWarning: (Throwable) -> Unit,
@@ -581,7 +538,7 @@ internal class AnkiViewModel @Inject constructor(
     }
 
     fun mineEntryAsync(
-        formatId: String?, rawPayload: String, context: AnkiMiningContext,
+        formatId: String, rawPayload: String, context: AnkiMiningContext,
         onError: (Throwable) -> Unit,
         onWarning: (Throwable) -> Unit = onError,
         onResult: (Boolean) -> Unit,
@@ -594,9 +551,6 @@ internal class AnkiViewModel @Inject constructor(
             onResult(mined)
         }
     }
-
-    fun mineEntryAsync(rawPayload: String, context: AnkiMiningContext, onError: (Throwable) -> Unit, onResult: (Boolean) -> Unit) =
-        mineEntryAsync(null, rawPayload, context, onError, onResult = onResult)
 
     fun duplicateStatesAsync(valuesByHandlebar: Map<String, String>, onResult: (Map<String, AnkiDuplicateState>) -> Unit) {
         val target = currentMiningTarget()
@@ -632,30 +586,10 @@ internal class AnkiViewModel @Inject constructor(
         onError(error)
         return false
     }
-
-    fun duplicateCheckAsync(expression: String, onResult: (Boolean) -> Unit) {
-        viewModelScope.launch {
-            val isDuplicate = runCatching {
-                repository.isDuplicate(
-                    expression = expression,
-                    decks = _uiState.value.availableDecks,
-                    noteTypes = _uiState.value.availableNoteTypes,
-                )
-            }.getOrElse { error ->
-                if (error is CancellationException) throw error
-                ErrorDiagnosticEvents.buffer.record(UiText.Resource(R.string.anki_operation_failed), error)
-                false
-            }
-            onResult(isDuplicate)
-        }
-    }
 }
-
 
 private fun AnkiSettings.withoutAnkiCatalog(): AnkiSettings = copy(
     availableDecks = emptyList(),
     availableNoteTypes = emptyList(),
-    selectedDeckId = null,
-    selectedNoteTypeId = null,
     cardFormats = cardFormats.map { it.copy(selectedDeckId = null, selectedNoteTypeId = null) },
 )

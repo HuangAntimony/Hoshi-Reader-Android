@@ -15,7 +15,6 @@ import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.SavedShelfEdit
 import moe.antimony.hoshi.epub.BookEpubFile
 import moe.antimony.hoshi.epub.BookReadingState
-import moe.antimony.hoshi.epub.LegacyBookMigrationProgress
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.BookSortOption
@@ -188,7 +187,6 @@ class BookshelfViewModelTest {
         val importGate = CompletableDeferred<Unit>()
         val loadGate = CompletableDeferred<Unit>()
         val repository = FakeBookshelfRepository(
-            migrationProgressEvents = listOf(LegacyBookMigrationProgress(1, 2)),
             loadPlans = ArrayDeque(listOf(FakeBookshelfRepository.LoadPlan(loadGate, emptyList()))),
         )
         val viewModel = BookshelfViewModel(repository, testScope())
@@ -550,33 +548,6 @@ class BookshelfViewModelTest {
         assertFalse(viewModel.uiState.value.showSeries)
         assertEquals(BookshelfHomeLayout.List, repository.settings.homeLayout)
         assertFalse(repository.settings.showCompleted)
-    }
-
-    @Test
-    fun reloadBooksShowsLegacyPackedMigrationProgressWhileLoading() {
-        val continueLoad = CompletableDeferred<Unit>()
-        val entry = bookEntry("legacy-book")
-        val repository = FakeBookshelfRepository(
-            migrationProgressEvents = listOf(LegacyBookMigrationProgress(current = 1, total = 2)),
-            loadPlans = ArrayDeque(
-                listOf(
-                    FakeBookshelfRepository.LoadPlan(
-                        gate = continueLoad,
-                        entries = listOf(entry),
-                    ),
-                ),
-            ),
-        )
-        val viewModel = BookshelfViewModel(repository, testScope())
-
-        viewModel.reloadBookEntries()
-
-        assertEquals("Preparing older books 1 / 2...", viewModel.uiState.value.migrationProgressMessage.testString())
-
-        continueLoad.complete(Unit)
-
-        assertEquals(listOf(entry), viewModel.uiState.value.bookEntries)
-        assertNull(viewModel.uiState.value.migrationProgressMessage.testString())
     }
 
     @Test
@@ -2804,7 +2775,6 @@ class BookshelfViewModelTest {
         val remoteImportGate: CompletableDeferred<Unit>? = null,
         val remoteDeleteGate: CompletableDeferred<Unit>? = null,
         val remoteImportProgress: List<Double> = emptyList(),
-        val migrationProgressEvents: List<LegacyBookMigrationProgress> = emptyList(),
         val syncGate: CompletableDeferred<Unit>? = null,
         val syncResult: SyncResult? = null,
         val progressLoadGate: CompletableDeferred<Unit>? = null,
@@ -2851,12 +2821,10 @@ class BookshelfViewModelTest {
 
         override suspend fun loadBooks(
             sortOption: BookSortOption,
-            onLegacyBookMigrationProgress: (LegacyBookMigrationProgress) -> Unit,
             resolveSeries: (List<BookEntry>, SeriesLibrary) -> BookSeriesCatalog,
         ): BookshelfLoadResult {
             localLoadError?.let { throw it }
             loadRequests += sortOption
-            migrationProgressEvents.forEach(onLegacyBookMigrationProgress)
             val plan = loadPlans.removeFirstOrNull()
             val savedSeries = seriesLibrary
             plan?.gate?.await()
@@ -3111,7 +3079,6 @@ private fun UiText?.testString(): String? =
         is UiText.Resource -> when (id) {
             R.string.bookshelf_importing_named_format -> "Importing ${args[0]}..."
             R.string.bookshelf_importing_progress_format -> "Importing ${args[0]} / ${args[1]}..."
-            R.string.bookshelf_legacy_migration_progress_format -> "Preparing older books ${args[0]} / ${args[1]}..."
             R.string.bookshelf_import_failed -> "Failed to import EPUB."
             R.string.bookshelf_update_failed -> "Could not update the bookshelf."
             R.string.bookshelf_import_failed_list_format -> "Failed to import:\n${(args[0] as? UiText)?.testString() ?: args[0]}"

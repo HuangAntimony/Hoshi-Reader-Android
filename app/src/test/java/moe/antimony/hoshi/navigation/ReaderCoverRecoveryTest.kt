@@ -1,6 +1,5 @@
 package moe.antimony.hoshi.navigation
 
-import java.io.File
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
@@ -39,9 +38,7 @@ class ReaderCoverRecoveryTest {
     }
 
     private suspend fun open(entry: BookEntry, parsedBook: EpubBook = book): ReaderRouteLoadState.Ready {
-        val holder = ReaderRouteStateHolder(repository, object : ReaderRouteEpubParser {
-            override fun parse(root: File, cachedBookInfo: BookInfo?) = parsedBook
-        })
+        val holder = ReaderRouteStateHolder(repository, { _, _ -> parsedBook })
         return holder.load(entry.metadata.id) as ReaderRouteLoadState.Ready
     }
 

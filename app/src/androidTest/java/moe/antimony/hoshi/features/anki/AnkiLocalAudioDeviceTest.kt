@@ -31,13 +31,18 @@ class AnkiLocalAudioDeviceTest {
             backend = backend,
             settingsRepository = FakeAnkiSettingsRepository(
                 AnkiSettings(
-                    selectedDeckId = 1L,
-                    selectedDeckName = "Mining",
-                    selectedNoteTypeId = 7L,
-                    selectedNoteTypeName = "Lapis",
-                    fieldMappings = mapOf(
-                        "Expression" to "{expression}",
-                        "Audio" to "{audio}",
+                    cardFormats = listOf(
+                        AnkiCardFormat(
+                            id = "fixture", name = "Fixture",
+                            selectedDeckId = 1L,
+                            selectedDeckName = "Mining",
+                            selectedNoteTypeId = 7L,
+                            selectedNoteTypeName = "Lapis",
+                            fieldMappings = mapOf(
+                                "Expression" to "{expression}",
+                                "Audio" to "{audio}",
+                            ),
+                        ),
                     ),
                 ),
             ),
@@ -51,6 +56,7 @@ class AnkiLocalAudioDeviceTest {
             context = AnkiMiningContext(sentence = "パンを食べる。"),
             decks = listOf(AnkiDeck(1L, "Mining")),
             noteTypes = listOf(AnkiNoteType(7L, "Lapis", listOf("Expression", "Audio"))),
+            formatId = "fixture",
         )
 
         assertTrue(added)

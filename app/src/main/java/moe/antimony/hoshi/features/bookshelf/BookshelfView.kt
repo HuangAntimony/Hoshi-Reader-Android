@@ -918,7 +918,7 @@ internal fun BooksTab(
     var renameSeriesKey by rememberSaveable { mutableStateOf<String?>(null) }
     var resetOrderShelf by remember(openSectionKey) { mutableStateOf<BookShelf?>(null) }
     val emptyLibrary = state.bookEntries.isEmpty() && state.remoteBookEntries.isEmpty() && home.shelves.isEmpty()
-    val fileTaskBlocked = state.blockingProgressMessage != null || state.migrationProgressMessage != null || state.isMarkingBooks
+    val fileTaskBlocked = state.blockingProgressMessage != null || state.isMarkingBooks
     val homeGridState = rememberLazyGridState()
     val searchGridState = rememberLazyGridState()
 
@@ -1493,7 +1493,6 @@ internal fun BooksTab(
                     start = 16.dp, end = 16.dp, bottom = if (searchKeyboardVisible) 16.dp else 96.dp,
                 ))
                 val progressMessage = state.blockingProgressMessage?.asString()
-                    ?: state.migrationProgressMessage?.asString()
                     ?: if (state.isMarkingBooks) stringResource(R.string.bookshelf_marking_books) else null
                 progressMessage?.let { message ->
                     HoshiBlockingProgressOverlay(message = message, delayFeedback = true)

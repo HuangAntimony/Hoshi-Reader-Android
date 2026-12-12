@@ -87,7 +87,7 @@ class BookshelfLargeLibraryTest {
                     ioDispatcher = Dispatchers.IO,
                 )
                 // Model an existing installation: create the profile/settings once, before timing.
-                settings.update { it.copy(statisticsResetMinutes = 240) }
+                settings.update { it.copy(statisticsResetMinutes = 240, fontSize = 25) }
                 assertEquals(240, settings.settings.first().statisticsResetMinutes)
                 assertTrue(profiles.readerSettingsFile().isFile)
                 val statistics = BookStatisticsStore(files, Dispatchers.IO, settings, BookStorageLock())

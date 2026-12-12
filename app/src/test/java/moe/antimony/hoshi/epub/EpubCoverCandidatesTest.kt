@@ -18,10 +18,10 @@ class EpubCoverCandidatesTest {
         for (contents in listOf("", null)) {
             val root = fixture()
             if (contents != null) root.resolve("OPS/preferred.svg").writeText(contents)
-            val book = parser.parse(root)
+            val book = parser.parseExtracted(root)
             assertEquals("OPS/images/alternate.jpg", book.coverHref)
             assertArrayEquals(root.resolve("OPS/images/alternate.jpg").readBytes(), book.readResource(book.coverHref!!))
-            val cached = parser.parse(root, cachedBookInfo = book.bookInfo)
+            val cached = parser.parseExtracted(root, cachedBookInfo = book.bookInfo)
             assertEquals(book.coverHref, cached.coverHref)
             assertSame(book.bookInfo, cached.bookInfo)
         }
@@ -30,17 +30,17 @@ class EpubCoverCandidatesTest {
     @Test fun brokenBitmapFallsBackToAnotherDeclaredCover() {
         val root = fixture(preferredName = "broken.jpg", preferredType = "image/jpeg")
         root.resolve("OPS/broken.jpg").writeText("not an image")
-        assertEquals("OPS/images/alternate.jpg", parser.parse(root).coverHref)
+        assertEquals("OPS/images/alternate.jpg", parser.parseExtracted(root).coverHref)
     }
 
     @Test fun validPreferredBitmapAndSimpleSvgKeepPriorityOverMetadataCover() {
         val bitmap = fixture(preferredName = "preferred.jpg", preferredType = "image/jpeg")
         writeRaster(bitmap.resolve("OPS/preferred.jpg"))
-        assertEquals("OPS/preferred.jpg", parser.parse(bitmap).coverHref)
+        assertEquals("OPS/preferred.jpg", parser.parseExtracted(bitmap).coverHref)
         val svg = fixture()
         writeRaster(svg.resolve("OPS/images/wrapped.jpg"))
         svg.resolve("OPS/preferred.svg").writeText("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 20"><image href="images/wrapped.jpg" width="10" height="20"/></svg>""")
-        assertEquals("OPS/images/wrapped.jpg", parser.parse(svg).coverHref)
+        assertEquals("OPS/images/wrapped.jpg", parser.parseExtracted(svg).coverHref)
     }
 
     @Test fun triesRemainingCoverImageDeclarationsBeforeLegacyMetadata() {
@@ -50,14 +50,14 @@ class EpubCoverCandidatesTest {
         root.resolve("OPS/package.opf").apply {
             writeText(readText().replace("</manifest>", """<item id="second" href="images/second.jpg" media-type="image/jpeg" properties="cover-image"/></manifest>"""))
         }
-        assertEquals("OPS/images/second.jpg", parser.parse(root).coverHref)
+        assertEquals("OPS/images/second.jpg", parser.parseExtracted(root).coverHref)
     }
 
     @Test fun keepsDecodablePreferredCoversWithOtherRasterMimeTypes() {
         for ((extension, type) in listOf("jpg" to "image/jpg", "bmp" to "image/bmp")) {
             val root = fixture(preferredName = "preferred.$extension", preferredType = type)
             ImageIO.write(BufferedImage(10, 20, BufferedImage.TYPE_INT_RGB), extension, root.resolve("OPS/preferred.$extension"))
-            assertEquals("OPS/preferred.$extension", parser.parse(root).coverHref)
+            assertEquals("OPS/preferred.$extension", parser.parseExtracted(root).coverHref)
         }
     }
 
@@ -69,7 +69,7 @@ class EpubCoverCandidatesTest {
         root.resolve("OPS/package.opf").apply {
             writeText(readText().replace("</manifest>", """<item id="illustration" href="images/body.jpg" media-type="image/jpeg"/></manifest>"""))
         }
-        assertNull(parser.parse(root).coverHref)
+        assertNull(parser.parseExtracted(root).coverHref)
     }
 
     @Test fun rejectsExternalAndEscapingAlternativePathsBeforeReadingThem() {
@@ -79,7 +79,7 @@ class EpubCoverCandidatesTest {
             writeRaster(root.parentFile.resolve("outside.jpg"))
             val inspected = mutableListOf<File>()
             val guarded = EpubBookParser(temp.newFolder()) { file -> inspected += file; 10 to 20 }
-            assertNull(href, guarded.parse(root).coverHref)
+            assertNull(href, guarded.parseExtracted(root).coverHref)
             assertTrue(href, inspected.isEmpty())
         }
     }
@@ -88,7 +88,7 @@ class EpubCoverCandidatesTest {
         val root = fixture()
         root.resolve("OPS/preferred.svg").writeText("""<svg xmlns="http://www.w3.org/2000/svg"><text>Cover</text></svg>""")
         root.resolve("OPS/images/alternate.jpg").writeText("broken JPEG")
-        assertEquals("OPS/preferred.svg", parser.parse(root).coverHref)
+        assertEquals("OPS/preferred.svg", parser.parseExtracted(root).coverHref)
     }
 
     private fun fixture(

@@ -36,7 +36,7 @@ class CompletedBookArchiveTest {
                 bitmap.recycle()
             }
             val metadata = BookMetadata("id", "Title", folder = root.name, epub = "fixture.epub",
-                cover = source.name, lastAccess = 0.0, completed = Timestamped(1, 0L))
+                cover = "Books/${root.name}/${source.name}", lastAccess = 0.0, completed = Timestamped(1, 0L))
             books.saveMetadata(root, metadata)
             val epub = root.resolve("fixture.epub").apply { writeText("test payload") }
             assertTrue(store.removeBookEpub(BookEntry(root, metadata), epub.readBookEpubFile()!!))

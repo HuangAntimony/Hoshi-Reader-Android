@@ -50,8 +50,7 @@ internal class AndroidSasayakiTranscriptionRepository @Inject constructor(
 
     override suspend fun openAlignment(root: File): SasayakiTranscriptionAlignment {
         val book = withContext(ioDispatcher) {
-            check(root.isDirectory)
-            parser.parse(root)
+            parser.parsePacked(checkNotNull(books.epubFile(root)), fallbackTitle = root.name)
         }
         val aligner = withContext(defaultDispatcher) { NakuruTranscriptAligner(book) }
         return SasayakiTranscriptionAlignment { tokens ->

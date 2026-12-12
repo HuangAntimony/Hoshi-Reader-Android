@@ -73,19 +73,16 @@ internal fun AvailableUpdate.downloadUrlAfterFailed(failedDownloadUrl: String?):
 
 internal fun GitHubRelease.availableUpdateOrNull(
     currentVersionName: String,
-    supportedAbis: List<String> = AndroidSupportedAbis.current(),
+    supportedAbis: List<String>,
 ): AvailableUpdate? {
     val releaseVersion = AppVersion.parse(tagName) ?: return null
     val currentVersion = AppVersion.parse(currentVersionName) ?: return null
     if (releaseVersion <= currentVersion) return null
 
     val normalizedVersion = releaseVersion.toString()
-    val apkAssets = assets.filter { it.name.endsWith(".apk", ignoreCase = true) }
-    val expectedName = "Hoshi-Reader-v$normalizedVersion.apk"
-    val selectedAsset = apkAssets.selectCompatibleAbiAsset(normalizedVersion, supportedAbis)
-        ?: apkAssets.firstOrNull { it.name == expectedName }
-        ?: apkAssets.singleOrNull()
-        ?: return null
+    val selectedAsset = supportedAbis.firstNotNullOfOrNull { abi ->
+        assets.singleOrNull { it.name == "Hoshi-Reader-v$normalizedVersion-$abi.apk" }
+    } ?: return null
     return AvailableUpdate(
         versionName = normalizedVersion,
         releaseUrl = htmlUrl,
@@ -96,36 +93,13 @@ internal fun GitHubRelease.availableUpdateOrNull(
     )
 }
 
-private fun List<GitHubReleaseAsset>.selectCompatibleAbiAsset(
-    normalizedVersion: String,
-    supportedAbis: List<String>,
-): GitHubReleaseAsset? {
-    val expectedPrefix = "Hoshi-Reader-v$normalizedVersion-"
-    val expectedSuffix = ".apk"
-    val assetsByAbi = mapNotNull { asset ->
-        val abi = asset.name
-            .takeIf { it.startsWith(expectedPrefix) && it.endsWith(expectedSuffix) }
-            ?.removePrefix(expectedPrefix)
-            ?.removeSuffix(expectedSuffix)
-            ?: return@mapNotNull null
-        abi to asset
-    }
-    return supportedAbis.firstNotNullOfOrNull { abi ->
-        assetsByAbi.singleOrNull { (assetAbi, _) -> assetAbi == abi }?.second
-    }
-}
-
-private object AndroidSupportedAbis {
-    fun current(): List<String> =
-        runCatching { Build.SUPPORTED_ABIS.toList() }.getOrDefault(emptyList())
-}
-
 internal fun GitHubReleaseAsset.normalizedSha256(): String? =
     digest
         ?.removePrefix("sha256:")
         ?.takeIf { it.matches(Regex("[A-Fa-f0-9]{64}")) }
 
 internal interface ReleaseUpdateRepository {
+    val supportedAbis: List<String>
     suspend fun latestRelease(): GitHubRelease
 }
 
@@ -133,35 +107,16 @@ internal interface GitHubHttpClient {
     fun get(url: String, headers: Map<String, String>): String
 }
 
-internal class GitHubReleaseUpdateRepository private constructor(
-    private val latestReleaseUrl: String,
-    private val apiMirrorPrefixes: List<String>,
-    private val downloadMirrorPrefixes: List<String>,
+internal class GitHubReleaseUpdateRepository(
+    private val latestReleaseUrl: String = LatestReleaseUrl,
+    private val apiMirrorPrefixes: List<String> = DefaultApiMirrorPrefixes,
+    private val downloadMirrorPrefixes: List<String> = DefaultDownloadMirrorPrefixes,
     private val httpClient: GitHubHttpClient,
-    @Suppress("UNUSED_PARAMETER")
-    marker: Unit,
 ) : ReleaseUpdateRepository {
     @Inject
-    constructor() : this(
-        latestReleaseUrl = LatestReleaseUrl,
-        apiMirrorPrefixes = DefaultApiMirrorPrefixes,
-        downloadMirrorPrefixes = DefaultDownloadMirrorPrefixes,
-        httpClient = UrlConnectionGitHubHttpClient,
-        marker = Unit,
-    )
+    constructor() : this(httpClient = UrlConnectionGitHubHttpClient)
 
-    internal constructor(
-        latestReleaseUrl: String = LatestReleaseUrl,
-        apiMirrorPrefixes: List<String> = DefaultApiMirrorPrefixes,
-        downloadMirrorPrefixes: List<String> = DefaultDownloadMirrorPrefixes,
-        httpClient: GitHubHttpClient,
-    ) : this(
-        latestReleaseUrl = latestReleaseUrl,
-        apiMirrorPrefixes = apiMirrorPrefixes,
-        downloadMirrorPrefixes = downloadMirrorPrefixes,
-        httpClient = httpClient,
-        marker = Unit,
-    )
+    override val supportedAbis: List<String> get() = Build.SUPPORTED_ABIS.toList()
 
     override suspend fun latestRelease(): GitHubRelease {
         return readGitHubApi(latestReleaseUrl, apiMirrorPrefixes, httpClient) { body, preferMirrors ->

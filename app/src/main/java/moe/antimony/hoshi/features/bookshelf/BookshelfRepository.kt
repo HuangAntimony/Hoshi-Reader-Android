@@ -28,8 +28,6 @@ import moe.antimony.hoshi.epub.BookReadingState
 import moe.antimony.hoshi.epub.Bookmark
 import moe.antimony.hoshi.epub.EpubBook
 import moe.antimony.hoshi.epub.EpubBookParser
-import moe.antimony.hoshi.epub.LegacyBookMigrationProgress
-import moe.antimony.hoshi.epub.isUuidString
 import moe.antimony.hoshi.features.sync.GoogleDriveSyncManager
 import moe.antimony.hoshi.features.sync.syncKey
 import moe.antimony.hoshi.features.sync.StatisticsSyncMode
@@ -66,7 +64,6 @@ internal interface BookshelfRepository {
 
     suspend fun loadBooks(
         sortOption: BookSortOption,
-        onLegacyBookMigrationProgress: (LegacyBookMigrationProgress) -> Unit,
         resolveSeries: (List<BookEntry>, SeriesLibrary) -> BookSeriesCatalog,
     ): BookshelfLoadResult
     suspend fun loadBook(entry: BookEntry): BookshelfBookSnapshot?
@@ -135,12 +132,11 @@ internal class AndroidBookshelfRepository @Inject constructor(
 
     override suspend fun loadBooks(
         sortOption: BookSortOption,
-        onLegacyBookMigrationProgress: (LegacyBookMigrationProgress) -> Unit,
         resolveSeries: (List<BookEntry>, SeriesLibrary) -> BookSeriesCatalog,
     ): BookshelfLoadResult = withContext(ioDispatcher) {
         // A restored route or media intent can open Reader before any shelf snapshot exists.
         bookRepository.awaitReaderSaves()
-        val entries = hoshiSync.store.reconcileEpubRemovals(bookRepository.loadBookEntries(sortOption, onLegacyBookMigrationProgress))
+        val entries = hoshiSync.store.reconcileEpubRemovals(bookRepository.loadBookEntries(sortOption))
         val library = bookRepository.loadSeriesLibrary()
         val catalog = async(calculationDispatcher) { resolveSeries(entries, library) }
         val shelves = bookRepository.loadShelves(entries)
@@ -228,7 +224,7 @@ internal class AndroidBookshelfRepository @Inject constructor(
         var shelfAvailable = true
         var imported: BookEntry? = null
         val root = bookRepository.importBook(contentResolver, uri) { root, epub ->
-            val parsedBook = bookParser.parse(epub)
+            val parsedBook = bookParser.parsePacked(epub)
             val metadata = importedMetadata(root, parsedBook, bookRepository.loadMetadata(root), epub.name)
             shelfAvailable = bookRepository.saveImportedMetadata(root, metadata, targetShelf)
             bookRepository.saveProcessedBookInfo(BookEntry(root, metadata), parsedBook.bookInfo)
@@ -267,10 +263,10 @@ internal class AndroidBookshelfRepository @Inject constructor(
                 }
             }
             val imported = ttuBookDataConverter.importBookData(tempRoot)
-            hoshiSync.store.handleBookImport(bookRepository.loadMetadata(imported.root)!!, imported.root)
+            hoshiSync.store.handleBookImport(imported.metadata, imported.root)
             importRemoteSidecars(imported, entry, syncStats, syncAudioBook)
             prewarmBookCover(imported.root)
-            readerBookId(imported.root)
+            imported.metadata.id
         } finally {
             tempRoot.delete()
         }
@@ -395,10 +391,9 @@ internal class AndroidBookshelfRepository @Inject constructor(
 
     private suspend fun importedMetadata(root: File, parsedBook: EpubBook, previous: BookMetadata?, epub: String) =
         BookMetadata(
-            id = previous?.id?.takeIf { it.isUuidString() } ?: UUID.randomUUID().toString(),
+            id = previous?.id ?: UUID.randomUUID().toString(),
             title = parsedBook.title,
-            cover = if (previous?.epubRemoved == true) bookRepository.restoreImportedCover(root, parsedBook, previous)
-                else bookRepository.metadataCoverPath(root, parsedBook),
+            cover = bookRepository.metadataCoverPath(root, parsedBook) ?: previous?.takeIf { it.epubRemoved }?.cover,
             folder = root.name,
             lastAccess = bookRepository.currentAppleReferenceDateSeconds(),
             renamedTitle = previous?.renamedTitle,
@@ -474,9 +469,6 @@ internal class AndroidBookshelfRepository @Inject constructor(
             }
         }
     }
-
-    private suspend fun readerBookId(root: File): String =
-        bookRepository.loadMetadata(root)?.id ?: root.name
 
     private fun releasePersistedSasayakiAudioUri(uriString: String) {
         contentResolver.releasePersistableUriPermission(

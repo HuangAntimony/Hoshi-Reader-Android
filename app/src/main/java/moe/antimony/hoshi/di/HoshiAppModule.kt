@@ -16,7 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import moe.antimony.hoshi.BuildConfig
 import moe.antimony.hoshi.features.anki.AnkiSettingsRepository
-import moe.antimony.hoshi.features.anki.ankiSettingsRepository
+import moe.antimony.hoshi.features.anki.ProfileAnkiSettingsRepository
 import moe.antimony.hoshi.features.audio.AudioSettingsRepository
 import moe.antimony.hoshi.features.audio.AudioRequestHandler
 import moe.antimony.hoshi.features.audio.LocalAudioRepository
@@ -164,11 +164,10 @@ internal object HoshiAppModule {
     @Provides
     @Singleton
     fun provideAnkiSettingsRepository(
-        @ApplicationContext context: Context,
         profileRepository: ProfileRepository,
         @IoDispatcher ioDispatcher: CoroutineDispatcher,
     ): AnkiSettingsRepository =
-        context.ankiSettingsRepository(profileRepository, ioDispatcher)
+        ProfileAnkiSettingsRepository(profileRepository, ioDispatcher)
 
     @Provides
     @Singleton

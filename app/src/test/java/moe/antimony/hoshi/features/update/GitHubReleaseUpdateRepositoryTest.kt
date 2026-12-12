@@ -228,9 +228,9 @@ class GitHubReleaseUpdateRepositoryTest {
               "html_url": "https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/tag/v0.3.5",
               "assets": [
                 {
-                  "name": "Hoshi-Reader-v0.3.5.apk",
+                  "name": "Hoshi-Reader-v0.3.5-arm64-v8a.apk",
                   "digest": "sha256:7977f9e95adec03fce35ef0640fdd2fe662c6521d625dc12242df5b66fb2254b",
-                  "browser_download_url": "https://example.com/Hoshi-Reader-v0.3.5.apk"
+                  "browser_download_url": "https://example.com/Hoshi-Reader-v0.3.5-arm64-v8a.apk"
                 },
                 {
                   "name": "LICENSE",
@@ -241,12 +241,12 @@ class GitHubReleaseUpdateRepositoryTest {
             """.trimIndent(),
         )
 
-        val update = release.availableUpdateOrNull(currentVersionName = "0.3.4")
+        val update = release.availableUpdateOrNull(currentVersionName = "0.3.4", supportedAbis = listOf("arm64-v8a"))
 
         requireNotNull(update)
         assertEquals("0.3.5", update.versionName)
-        assertEquals("Hoshi-Reader-v0.3.5.apk", update.assetName)
-        assertEquals("https://example.com/Hoshi-Reader-v0.3.5.apk", update.downloadUrl)
+        assertEquals("Hoshi-Reader-v0.3.5-arm64-v8a.apk", update.assetName)
+        assertEquals("https://example.com/Hoshi-Reader-v0.3.5-arm64-v8a.apk", update.downloadUrl)
         assertEquals("7977f9e95adec03fce35ef0640fdd2fe662c6521d625dc12242df5b66fb2254b", update.sha256)
     }
 
@@ -260,8 +260,8 @@ class GitHubReleaseUpdateRepositoryTest {
                       "html_url": "https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/tag/v0.3.5",
                       "assets": [
                         {
-                          "name": "Hoshi-Reader-v0.3.5.apk",
-                          "browser_download_url": "https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk"
+                          "name": "Hoshi-Reader-v0.3.5-arm64-v8a.apk",
+                          "browser_download_url": "https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5-arm64-v8a.apk"
                         }
                       ]
                     }
@@ -272,7 +272,7 @@ class GitHubReleaseUpdateRepositoryTest {
         val repository = GitHubReleaseUpdateRepository(httpClient = client)
 
         val release = repository.latestRelease()
-        val update = release.availableUpdateOrNull(currentVersionName = "0.3.4")
+        val update = release.availableUpdateOrNull(currentVersionName = "0.3.4", supportedAbis = listOf("arm64-v8a"))
 
         requireNotNull(update)
         assertEquals(
@@ -283,10 +283,10 @@ class GitHubReleaseUpdateRepositoryTest {
             client.requestedUrls.take(2),
         )
         assertEquals(
-            "https://gh-proxy.com/https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk",
+            "https://gh-proxy.com/https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5-arm64-v8a.apk",
             update.downloadUrl,
         )
-        assertTrue(update.fallbackDownloadUrls.contains("https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk"))
+        assertTrue(update.fallbackDownloadUrls.contains("https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5-arm64-v8a.apk"))
     }
 
     @Test
@@ -299,8 +299,8 @@ class GitHubReleaseUpdateRepositoryTest {
                       "html_url": "https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/tag/v0.3.5",
                       "assets": [
                         {
-                          "name": "Hoshi-Reader-v0.3.5.apk",
-                          "browser_download_url": "https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk"
+                          "name": "Hoshi-Reader-v0.3.5-arm64-v8a.apk",
+                          "browser_download_url": "https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5-arm64-v8a.apk"
                         }
                       ]
                     }
@@ -309,14 +309,14 @@ class GitHubReleaseUpdateRepositoryTest {
         )
         val repository = GitHubReleaseUpdateRepository(httpClient = client)
 
-        val update = repository.latestRelease().availableUpdateOrNull(currentVersionName = "0.3.4")
+        val update = repository.latestRelease().availableUpdateOrNull(currentVersionName = "0.3.4", supportedAbis = listOf("arm64-v8a"))
 
         requireNotNull(update)
         assertEquals(
-            "https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk",
+            "https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5-arm64-v8a.apk",
             update.downloadUrl,
         )
-        assertTrue(update.fallbackDownloadUrls.contains("https://gh-proxy.com/https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk"))
+        assertTrue(update.fallbackDownloadUrls.contains("https://gh-proxy.com/https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5-arm64-v8a.apk"))
     }
 
     @Test
@@ -324,44 +324,24 @@ class GitHubReleaseUpdateRepositoryTest {
         val update = AvailableUpdate(
             versionName = "0.3.5",
             releaseUrl = "https://example.com/releases/tag/v0.3.5",
-            assetName = "Hoshi-Reader-v0.3.5.apk",
-            downloadUrl = "https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk",
+            assetName = "Hoshi-Reader-v0.3.5-arm64-v8a.apk",
+            downloadUrl = "https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5-arm64-v8a.apk",
             fallbackDownloadUrls = listOf(
-                "https://gh-proxy.com/https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk",
-                "https://gh.llkk.cc/https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk",
+                "https://gh-proxy.com/https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5-arm64-v8a.apk",
+                "https://gh.llkk.cc/https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5-arm64-v8a.apk",
             ),
             sha256 = null,
         )
 
         assertEquals(update.downloadUrl, update.downloadUrlAfterFailed(null))
         assertEquals(
-            "https://gh-proxy.com/https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk",
+            "https://gh-proxy.com/https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5-arm64-v8a.apk",
             update.downloadUrlAfterFailed(update.downloadUrl),
         )
         assertEquals(
-            "https://gh.llkk.cc/https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk",
+            "https://gh.llkk.cc/https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5-arm64-v8a.apk",
             update.downloadUrlAfterFailed(update.fallbackDownloadUrls.first()),
         )
-    }
-
-    @Test
-    fun fallsBackToOnlyApkAssetWhenFileNameDoesNotMatchExpectedPattern() {
-        val release = GitHubRelease(
-            tagName = "0.3.5",
-            htmlUrl = "https://example.com/releases/tag/0.3.5",
-            assets = listOf(
-                GitHubReleaseAsset(
-                    name = "hoshi-universal.apk",
-                    browserDownloadUrl = "https://example.com/hoshi-universal.apk",
-                    digest = null,
-                ),
-            ),
-        )
-
-        val update = release.availableUpdateOrNull(currentVersionName = "0.3.4")
-
-        requireNotNull(update)
-        assertEquals("hoshi-universal.apk", update.assetName)
     }
 
     @Test
@@ -392,27 +372,6 @@ class GitHubReleaseUpdateRepositoryTest {
     }
 
     @Test
-    fun prefersMatchingAbiAssetOverLegacyArm64AliasDuringTransition() {
-        val release = splitAbiRelease().copy(
-            assets = listOf(
-                GitHubReleaseAsset(
-                    name = "Hoshi-Reader-v0.3.5.apk",
-                    browserDownloadUrl = "https://example.com/Hoshi-Reader-v0.3.5.apk",
-                    digest = null,
-                ),
-            ) + splitAbiRelease().assets,
-        )
-
-        val update = release.availableUpdateOrNull(
-            currentVersionName = "0.3.4",
-            supportedAbis = listOf("armeabi-v7a"),
-        )
-
-        requireNotNull(update)
-        assertEquals("Hoshi-Reader-v0.3.5-armeabi-v7a.apk", update.assetName)
-    }
-
-    @Test
     fun returnsNoUpdateWhenSplitAbiReleaseHasNoCompatibleAsset() {
         val release = splitAbiRelease()
 
@@ -425,23 +384,16 @@ class GitHubReleaseUpdateRepositoryTest {
     }
 
     @Test
-    fun rejectsInvalidReleaseVersionAndAmbiguousApkAssets() {
-        val invalidVersion = GitHubRelease(
-            tagName = "latest",
-            htmlUrl = "https://example.com/releases/latest",
-            assets = listOf(GitHubReleaseAsset("Hoshi.apk", "https://example.com/Hoshi.apk", null)),
-        )
-        val ambiguousAssets = GitHubRelease(
-            tagName = "v0.3.5",
-            htmlUrl = "https://example.com/releases/tag/v0.3.5",
-            assets = listOf(
-                GitHubReleaseAsset("arm64.apk", "https://example.com/arm64.apk", null),
-                GitHubReleaseAsset("universal.apk", "https://example.com/universal.apk", null),
-            ),
-        )
-
-        assertEquals(null, invalidVersion.availableUpdateOrNull(currentVersionName = "0.3.4"))
-        assertEquals(null, ambiguousAssets.availableUpdateOrNull(currentVersionName = "0.3.4"))
+    fun ignoresAmbiguousUnlabelledAndIncompatibleAssetsEvenWhenThereIsOnlyOneApk() {
+        val release = splitAbiRelease()
+        val abi = listOf("arm64-v8a")
+        val arm = release.assets.single { it.name.endsWith("-arm64-v8a.apk") }
+        assertEquals(null, release.copy(tagName = "latest").availableUpdateOrNull("0.3.4", abi))
+        assertEquals(null, release.copy(assets = listOf(arm, arm)).availableUpdateOrNull("0.3.4", abi))
+        for (name in listOf("Hoshi-Reader-v0.3.5.apk", "Hoshi-Reader-v0.3.5-armeabi-v7a.apk", "other.apk")) {
+            val single = release.copy(assets = listOf(arm.copy(name = name)))
+            assertEquals(null, single.availableUpdateOrNull("0.3.4", abi))
+        }
     }
 
     @Test

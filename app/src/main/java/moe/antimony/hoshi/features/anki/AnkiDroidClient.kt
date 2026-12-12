@@ -30,10 +30,6 @@ internal fun AnkiSettings.withAnkiDroidClient(client: AnkiDroidClient): AnkiSett
         ankiDroidClientRevision = ankiDroidClientRevision + 1,
         availableDecks = emptyList(),
         availableNoteTypes = emptyList(),
-        selectedDeckId = null,
-        selectedDeckName = null,
-        selectedNoteTypeId = null,
-        selectedNoteTypeName = null,
         cardFormats = cardFormats.map {
             it.copy(selectedDeckId = null, selectedDeckName = null, selectedNoteTypeId = null, selectedNoteTypeName = null)
         },

@@ -1,15 +1,7 @@
 package moe.antimony.hoshi.features.anki
 
-import android.content.Context
-import java.nio.charset.StandardCharsets
 import java.util.UUID
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -42,156 +34,72 @@ interface AnkiSettingsRepository {
 
 data class AnkiProfileSettings(val profileId: String, val settings: AnkiSettings)
 
-class DataStoreAnkiSettingsRepository(
-    private val dataStore: DataStore<Preferences>,
-    private val profileRepository: ProfileRepository? = null,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+internal class ProfileAnkiSettingsRepository(
+    private val profileRepository: ProfileRepository,
+    private val ioDispatcher: CoroutineDispatcher,
 ) : AnkiSettingsRepository {
-    private val profileSettingsVersion = MutableStateFlow(0)
-    private val profileSettingsLock = Mutex()
-    override val profileIds: Flow<String> = profileRepository?.state
-        ?.map { it.effectiveProfile.id }
-        ?.distinctUntilChanged()
-        ?: flowOf("default")
+    private val version = MutableStateFlow(0)
+    private val lock = Mutex()
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    override val profileIds = profileRepository.state.map { it.effectiveProfile.id }.distinctUntilChanged()
 
     override val profileSettings: Flow<AnkiProfileSettings> =
-        if (profileRepository == null) {
-            dataStore.data.map { preferences -> AnkiProfileSettings("default", preferences.toAnkiSettings()) }
-        } else {
-            combine(dataStore.data, profileRepository.state, profileSettingsVersion) { preferences, _, _ ->
-                profileSettingsLock.withLock {
-                    val id = profileRepository.currentEffectiveProfileId
-                    AnkiProfileSettings(id, readProfileSettingsOrMigrate(preferences.toAnkiSettings(), id))
-                }
+        combine(profileRepository.state, version) { state, _ ->
+            val id = state.effectiveProfile.id
+            withContext(ioDispatcher) {
+                lock.withLock { AnkiProfileSettings(id, read(id)) }
             }
         }
 
-    override val settings: Flow<AnkiSettings> = profileSettings.map { it.settings }
+    override val settings = profileSettings.map { it.settings }
 
     override suspend fun update(transform: (AnkiSettings) -> AnkiSettings) {
-        val targetProfileId = profileRepository?.state?.value?.effectiveProfile?.id
-        updateProfile(targetProfileId, requireCurrent = false, transform)
+        updateProfile(profileRepository.currentEffectiveProfileId, requireCurrent = false, transform)
     }
 
     override suspend fun updateIfCurrent(profileId: String, transform: (AnkiSettings) -> AnkiSettings): Boolean =
-        updateProfile(profileId.takeIf { profileRepository != null }, requireCurrent = true, transform)
+        updateProfile(profileId, requireCurrent = true, transform)
 
     private suspend fun updateProfile(
-        targetProfileId: String?,
+        id: String,
         requireCurrent: Boolean,
         transform: (AnkiSettings) -> AnkiSettings,
-    ): Boolean {
-        var applied = false
-        if (profileRepository == null) {
-            dataStore.edit { preferences ->
-                val current = preferences.toAnkiSettings()
-                preferences[KEY_SETTINGS] = json.encodeToString(transform(current))
-                applied = true
-            }
-        } else {
-            dataStore.edit { preferences ->
-                profileSettingsLock.withLock {
-                    if (requireCurrent && profileRepository.state.value.effectiveProfile.id != targetProfileId) return@withLock
-                    val current = readProfileSettingsOrMigrate(preferences.toAnkiSettings(), targetProfileId)
-                    if (requireCurrent && profileRepository.state.value.effectiveProfile.id != targetProfileId) return@withLock
-                    saveProfileSettings(transform(current), targetProfileId)
-                    applied = true
-                }
-                profileSettingsVersion.value += 1
-            }
-        }
-        return applied
-    }
-
-    override suspend fun updateAllProfiles(transform: (AnkiSettings) -> AnkiSettings) {
-        val repository = profileRepository
-        if (repository == null) {
-            update(transform)
-            return
-        }
-        dataStore.edit { preferences ->
-            profileSettingsLock.withLock {
-                val fallbackSettings = preferences.toAnkiSettings()
-                repository.state.value.profiles.forEach { profile ->
-                    val current = readProfileSettingsOrMigrate(fallbackSettings, profile.id)
-                    saveProfileSettings(transform(current), profile.id)
-                }
-            }
-            profileSettingsVersion.value += 1
+    ): Boolean = withContext(ioDispatcher) {
+        lock.withLock {
+            if (requireCurrent && profileRepository.currentEffectiveProfileId != id) return@withLock false
+            val current = read(id)
+            if (requireCurrent && profileRepository.currentEffectiveProfileId != id) return@withLock false
+            save(id, transform(current))
+            version.value++
+            true
         }
     }
 
-    private suspend fun readProfileSettingsOrMigrate(
-        fallbackSettings: AnkiSettings,
-        profileId: String? = null,
-    ): AnkiSettings = withContext(ioDispatcher) {
-        val repository = profileRepository
-        if (repository == null) {
-            fallbackSettings
-        } else {
-            val file = if (profileId == null) {
-                repository.ankiConfigFile()
-            } else {
-                repository.ankiConfigFile(profileId)
+    override suspend fun updateAllProfiles(transform: (AnkiSettings) -> AnkiSettings) = withContext(ioDispatcher) {
+        lock.withLock {
+            profileRepository.state.value.profiles.forEach { profile ->
+                save(profile.id, transform(read(profile.id)))
             }
-            if (file.isFile) {
-                val raw = file.readText()
-                val decoded = decodeAnkiSettings(raw) { UUID.randomUUID().toString() }
-                if (decoded.didMigrate) {
-                    file.writeText(json.encodeToString(decoded.settings))
-                }
-                decoded.settings
-            } else {
-                val migrated = fallbackSettings.ensureAnkiCardFormat()
-                saveProfileSettings(migrated, profileId)
-                migrated
-            }
+            version.value += 1
         }
     }
 
-    private suspend fun saveProfileSettings(
-        settings: AnkiSettings,
-        profileId: String? = null,
-    ) = withContext(ioDispatcher) {
-        val repository = profileRepository ?: return@withContext
-        val file = if (profileId == null) {
-            repository.ankiConfigFile()
-        } else {
-            repository.ankiConfigFile(profileId)
-        }
+    private fun read(id: String): AnkiSettings {
+        val file = profileRepository.ankiConfigFile(id)
+        val stored = if (file.isFile) {
+            val raw = file.readText()
+            runCatching { json.decodeFromString<AnkiSettings>(raw) }.getOrNull()
+        } else null
+        val settings = (stored ?: AnkiSettings()).normalizedFormats { UUID.randomUUID().toString() }
+        // New and repaired formats need a stable ID across reads and process restarts.
+        if (settings != stored) save(id, settings)
+        return settings
+    }
+
+    private fun save(id: String, settings: AnkiSettings) {
+        val file = profileRepository.ankiConfigFile(id)
         file.parentFile?.mkdirs()
         file.writeText(json.encodeToString(settings))
     }
-
-    private fun Preferences.toAnkiSettings(): AnkiSettings =
-        this[KEY_SETTINGS]?.let { raw ->
-            decodeAnkiSettings(raw) {
-                UUID.nameUUIDFromBytes(raw.toByteArray(StandardCharsets.UTF_8)).toString()
-            }.settings
-        } ?: AnkiSettings(cardFormats = listOf(defaultAnkiCardFormat(UUID.randomUUID().toString())))
-
-    private companion object {
-        val KEY_SETTINGS = stringPreferencesKey("ankiSettings")
-        val json = Json {
-            ignoreUnknownKeys = true
-            encodeDefaults = true
-        }
-    }
 }
-
-private fun AnkiSettings.ensureAnkiCardFormat(): AnkiSettings =
-    if (cardFormats.isNotEmpty()) this else copy(
-        cardFormats = listOf(defaultAnkiCardFormat(UUID.randomUUID().toString())),
-    )
-
-private val Context.ankiDataStore by preferencesDataStore(name = "anki_settings")
-
-fun Context.ankiSettingsRepository(
-    profileRepository: ProfileRepository? = null,
-    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-): AnkiSettingsRepository =
-    DataStoreAnkiSettingsRepository(
-        dataStore = ankiDataStore,
-        profileRepository = profileRepository,
-        ioDispatcher = ioDispatcher,
-    )

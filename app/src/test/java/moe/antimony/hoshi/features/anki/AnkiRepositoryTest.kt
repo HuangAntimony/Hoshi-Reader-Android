@@ -3,7 +3,6 @@ package moe.antimony.hoshi.features.anki
 import kotlinx.coroutines.runBlocking
 import moe.antimony.hoshi.features.audio.LocalAudioResolver
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -87,42 +86,33 @@ class AnkiRepositoryTest {
                 "Sentence" to "{sentence}",
                 "Picture" to "{book-cover}",
             ),
-            fieldMappingsAfterFetch(noteType, AnkiSettings()),
+            AnkiFieldTemplates.defaultMappings(noteType),
         )
     }
 
     @Test
-    fun fetchDoesNotApplyDefaultsWhenSelectedModelFieldsAreAlreadyMapped() {
+    fun switchingNoteTypesKeepsExistingMappingsForTheNewFields() {
         val noteType = AnkiNoteType(
             id = 7L,
             name = "Lapis",
             fields = listOf("Expression", "MainDefinition", "Sentence", "Picture"),
         )
-        val current = AnkiSettings(
-            selectedNoteTypeId = 7L,
-            selectedNoteTypeName = "Lapis",
-            fieldMappings = mapOf("Expression" to "{expression}"),
-        )
+        val current = mapOf("Expression" to "{expression}")
 
         assertEquals(
             mapOf("Expression" to "{expression}"),
-            fieldMappingsAfterFetch(noteType, current),
+            AnkiFieldTemplates.applyDefaultsIfUnmapped(noteType, current),
         )
     }
 
     @Test
-    fun fetchAppliesDefaultsWhenSwitchingFromNonTemplateModelToTemplateModel() {
+    fun switchingFromNonTemplateToTemplateAppliesDefaults() {
         val noteType = AnkiNoteType(
             id = 7L,
             name = "Lapis",
             fields = listOf("Expression", "MainDefinition", "Sentence", "Picture"),
         )
-        val current = AnkiSettings(
-            selectedNoteTypeId = 5L,
-            selectedNoteTypeName = "Basic",
-            availableNoteTypes = listOf(AnkiNoteType(5L, "Basic", listOf("Front", "Back"))),
-            fieldMappings = mapOf("Front" to "{expression}", "Back" to "{glossary}"),
-        )
+        val current = mapOf("Front" to "{expression}", "Back" to "{glossary}")
 
         assertEquals(
             mapOf(
@@ -131,7 +121,7 @@ class AnkiRepositoryTest {
                 "Sentence" to "{sentence}",
                 "Picture" to "{book-cover}",
             ),
-            fieldMappingsAfterFetch(noteType, current),
+            AnkiFieldTemplates.applyDefaultsIfUnmapped(noteType, current),
         )
     }
 
@@ -160,43 +150,22 @@ class AnkiRepositoryTest {
                 "sentenceAudio" to "{sasayaki-audio}",
                 "freqSort" to "{frequency-harmonic-rank}",
             ),
-            fieldMappingsAfterFetch(noteType, AnkiSettings()),
+            AnkiFieldTemplates.defaultMappings(noteType),
         )
     }
 
     @Test
-    fun fetchSelectionKeepsCurrentDeckAndNoteTypeWhenStillAvailable() {
-        val current = AnkiSettings(
-            selectedDeckId = 2L,
-            selectedDeckName = "Mining",
-            selectedNoteTypeId = 7L,
-            selectedNoteTypeName = "Custom Lapis",
-        )
+    fun cardFormatPrefersIdsThenNamesAndNeverFallsBackToAnUnrelatedSelection() {
         val decks = listOf(AnkiDeck(1L, "Default"), AnkiDeck(2L, "Mining"))
-        val noteTypes = listOf(
-            AnkiNoteType(5L, "Basic", listOf("Front", "Back")),
-            AnkiNoteType(7L, "Custom Lapis", listOf("Expression", "MainDefinition", "Sentence")),
-        )
-
-        assertEquals(AnkiDeck(2L, "Mining"), selectDeckAfterFetch(decks, current))
-        assertEquals(AnkiNoteType(7L, "Custom Lapis", listOf("Expression", "MainDefinition", "Sentence")), selectNoteTypeAfterFetch(noteTypes, current))
-    }
-
-    @Test
-    fun fetchSelectionFallsBackOnlyWhenCurrentSelectionIsMissing() {
-        val current = AnkiSettings(
-            selectedDeckId = 99L,
-            selectedDeckName = "Old Deck",
-            selectedNoteTypeId = 99L,
-            selectedNoteTypeName = "Old Model",
-        )
-        val decks = listOf(AnkiDeck(1L, "Default"), AnkiDeck(2L, "Mining"))
-        val noteTypes = listOf(
-            AnkiNoteType(5L, "Basic", listOf("Front", "Back")),
-            AnkiNoteType(7L, "Lapis", listOf("Expression", "MainDefinition", "Sentence")),
-        )
-
-        assertEquals(AnkiDeck(2L, "Mining"), selectDeckAfterFetch(decks, current))
-        assertEquals(AnkiNoteType(7L, "Lapis", listOf("Expression", "MainDefinition", "Sentence")), selectNoteTypeAfterFetch(noteTypes, current))
+        val types = listOf(AnkiNoteType(5L, "Basic", listOf("Front")), AnkiNoteType(7L, "Lapis", listOf("Expression")))
+        val format = AnkiCardFormat("one", "One", selectedDeckId = 2, selectedDeckName = "Default",
+            selectedNoteTypeId = 7, selectedNoteTypeName = "Basic")
+        assertEquals(decks.last(), format.deckIn(decks))
+        assertEquals(types.last(), format.noteTypeIn(types))
+        val renamed = format.copy(selectedDeckId = null, selectedNoteTypeId = null)
+        assertEquals(decks.first(), renamed.deckIn(decks))
+        assertEquals(types.first(), renamed.noteTypeIn(types))
+        assertEquals(null, renamed.deckIn(decks.drop(1)))
+        assertEquals(null, renamed.noteTypeIn(types.drop(1)))
     }
 }

@@ -9,15 +9,15 @@ import moe.antimony.hoshi.epub.Bookmark
 import moe.antimony.hoshi.epub.BookInfo
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.EpubBook
-import moe.antimony.hoshi.epub.EpubBookParser
 import moe.antimony.hoshi.epub.ReadingSessions
 import moe.antimony.hoshi.epub.ReaderRouteBookRepository
 import moe.antimony.hoshi.epub.requireCurrentEpub
+import moe.antimony.hoshi.epub.resolveBookCover
 import java.io.File
 
 internal class ReaderRouteStateHolder(
     private val repository: ReaderRouteBookRepository,
-    private val parser: ReaderRouteEpubParser = DefaultReaderRouteEpubParser(),
+    private val parser: ReaderRouteEpubParser,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     suspend fun load(
@@ -31,7 +31,7 @@ internal class ReaderRouteStateHolder(
             val entry = prepareEpub(stored)
             check(!entry.metadata.epubRemoved) { "The EPUB was removed." }
             val cachedBookInfo = repository.loadReaderBookInfo(entry.root)
-            val parsedBook = parser.parse(entry.root, cachedBookInfo)
+            val parsedBook = parser.parse(entry, cachedBookInfo)
             val displayEntry = repository.updateOpenedMetadata(entry, parsedBook)
             val displayBook = parsedBook.copy(title = displayEntry.displayTitle)
             if (cachedBookInfo != displayBook.bookInfo) {
@@ -44,7 +44,7 @@ internal class ReaderRouteStateHolder(
                 "Book moved while processing its EPUB"
             }
             entry.requireCurrentEpub(refreshed.metadata)
-            val bookCoverFile = resolveMetadataCoverFile(entry.root, refreshed.metadata.cover)
+            val bookCoverFile = resolveBookCover(refreshed.root, refreshed.metadata.cover)
             ReaderRouteLoadState.Ready(
                 entry = refreshed,
                 bookRoot = entry.root,
@@ -81,22 +81,15 @@ internal class ReaderRouteStateHolder(
     }
 }
 
-internal interface ReaderRouteEpubParser {
-    fun parse(root: File, cachedBookInfo: BookInfo? = null): EpubBook
-}
-
-internal class DefaultReaderRouteEpubParser(
-    private val parser: EpubBookParser = EpubBookParser(),
-) : ReaderRouteEpubParser {
-    override fun parse(root: File, cachedBookInfo: BookInfo?): EpubBook =
-        parser.parse(root, cachedBookInfo = cachedBookInfo)
+internal fun interface ReaderRouteEpubParser {
+    fun parse(entry: BookEntry, cachedBookInfo: BookInfo?): EpubBook
 }
 
 internal sealed interface ReaderRouteLoadState {
     data object Loading : ReaderRouteLoadState
 
     data class Ready(
-        val entry: moe.antimony.hoshi.epub.BookEntry,
+        val entry: BookEntry,
         val bookRoot: File,
         val book: EpubBook,
         val bookCoverFile: File?,
@@ -115,9 +108,4 @@ internal fun ReaderRouteLoadState.publishProfileActivation(
         is ReaderRouteLoadState.Error -> clearLoadedProfile()
         ReaderRouteLoadState.Loading -> Unit
     }
-}
-
-internal fun resolveMetadataCoverFile(bookRoot: File, metadataCoverPath: String?): File? {
-    val fileName = metadataCoverPath?.takeIf { it.isNotBlank() }?.let { File(it).name } ?: return null
-    return bookRoot.resolve(fileName).takeIf { it.isFile }
 }

@@ -55,7 +55,6 @@ internal data class BookshelfUiState(
     val hasLoadedBooks: Boolean = false,
     val isLoading: Boolean = false,
     val blockingProgressMessage: UiText? = null,
-    val migrationProgressMessage: UiText? = null,
     val statusMessage: UiText? = null,
     val errorMessage: UiText? = null,
     val openReaderBookId: String? = null,

@@ -21,28 +21,18 @@ fun Context.updateSettingsRepository(): UpdateSettingsRepository =
 class UpdateSettingsRepository(
     private val dataStore: DataStore<Preferences>,
 ) {
-    val settings: Flow<UpdateSettings> = dataStore.data.map { preferences ->
-        UpdateSettings(
-            autoCheckUpdates = preferences[KEY_AUTO_CHECK_UPDATES]
-                ?: preferences[KEY_AUTO_DOWNLOAD_UPDATES]
-                ?: true,
-        )
-    }
+    val settings: Flow<UpdateSettings> = dataStore.data.map { it.toUpdateSettings() }
 
     suspend fun update(transform: (UpdateSettings) -> UpdateSettings) {
         dataStore.edit { preferences ->
-            val current = UpdateSettings(
-                autoCheckUpdates = preferences[KEY_AUTO_CHECK_UPDATES]
-                    ?: preferences[KEY_AUTO_DOWNLOAD_UPDATES]
-                    ?: true,
-            )
-            val next = transform(current)
-            preferences[KEY_AUTO_CHECK_UPDATES] = next.autoCheckUpdates
+            preferences[KEY_AUTO_CHECK_UPDATES] = transform(preferences.toUpdateSettings()).autoCheckUpdates
         }
     }
 
+    private fun Preferences.toUpdateSettings() =
+        UpdateSettings(autoCheckUpdates = this[KEY_AUTO_CHECK_UPDATES] ?: true)
+
     companion object {
         private val KEY_AUTO_CHECK_UPDATES = booleanPreferencesKey("autoCheckUpdates")
-        private val KEY_AUTO_DOWNLOAD_UPDATES = booleanPreferencesKey("autoDownloadUpdates")
     }
 }

@@ -7,7 +7,6 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -19,18 +18,22 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.Transient
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.display.AppDisplayMigrationPayload
 import moe.antimony.hoshi.features.display.AppDisplaySettings
@@ -41,6 +44,8 @@ import moe.antimony.hoshi.features.display.LegacyDisplayTheme
 import moe.antimony.hoshi.features.display.resolveDisplaySettings
 import moe.antimony.hoshi.features.sync.StatisticsSyncMode
 import moe.antimony.hoshi.profiles.ProfileRepository
+import java.io.File
+import java.io.IOException
 import java.util.Locale
 
 internal const val ReaderPopupScaleMin = 0.8
@@ -82,6 +87,8 @@ internal fun Int.coerceReaderBottomSafeAreaDp(): Int {
     return if (clamped - lower < upper - clamped) lower else upper
 }
 
+// Profile JSON contains appearance only. Global preferences and the active palette are overlaid at runtime.
+@Serializable
 data class ReaderSettings(
     val theme: ReaderTheme = ReaderTheme.System,
     val eInkMode: Boolean = false,
@@ -105,11 +112,11 @@ data class ReaderSettings(
     val textAnimation: Boolean = false,
     val textSpeed: Int = 35,
     val paragraphClickAdvance: Boolean = false,
-    val statisticsAutostartOnBookOpen: Boolean = false,
-    val statisticsAutostartOnPageTurn: Boolean = false,
-    val statisticsResetMinutes: Int = 0,
-    val statisticsSyncEnabled: Boolean = true,
-    val statisticsSyncMode: StatisticsSyncMode = StatisticsSyncMode.Merge,
+    @Transient val statisticsAutostartOnBookOpen: Boolean = false,
+    @Transient val statisticsAutostartOnPageTurn: Boolean = false,
+    @Transient val statisticsResetMinutes: Int = 0,
+    @Transient val statisticsSyncEnabled: Boolean = true,
+    @Transient val statisticsSyncMode: StatisticsSyncMode = StatisticsSyncMode.Merge,
     val showStatisticsToggle: Boolean = false,
     val showReadingSpeed: Boolean = false,
     val showReadingTime: Boolean = false,
@@ -144,15 +151,15 @@ data class ReaderSettings(
     val popupReducedMotionScrolling: Boolean = false,
     val popupReducedMotionScrollPercent: Int = 100,
     val popupReducedMotionSwipeThreshold: Int = 40,
-    val volumeKeysTurnPages: Boolean = false,
-    val volumeKeysNavigatePopupTerms: Boolean = false,
-    val volumeKeysSeekSasayaki: Boolean = false,
-    val reverseVolumeKeyDirection: Boolean = false,
-    val exitReaderOnFirstBack: Boolean = false,
-    val keepScreenOnWhileReading: Boolean = false,
-    val lockCurrentOrientation: Boolean = false,
-    val openLastReadBookOnLaunch: Boolean = false,
-    val displaySettings: AppDisplaySettings? = null,
+    @Transient val volumeKeysTurnPages: Boolean = false,
+    @Transient val volumeKeysNavigatePopupTerms: Boolean = false,
+    @Transient val volumeKeysSeekSasayaki: Boolean = false,
+    @Transient val reverseVolumeKeyDirection: Boolean = false,
+    @Transient val exitReaderOnFirstBack: Boolean = false,
+    @Transient val keepScreenOnWhileReading: Boolean = false,
+    @Transient val lockCurrentOrientation: Boolean = false,
+    @Transient val openLastReadBookOnLaunch: Boolean = false,
+    @Transient val displaySettings: AppDisplaySettings? = null,
 ) {
     val continuousMode: Boolean
         get() = viewMode == ReaderViewMode.Continuous
@@ -292,49 +299,24 @@ enum class FuriganaMode(@param:StringRes val labelResId: Int) {
     Off(R.string.reader_furigana_off),
     Dimmed(R.string.reader_furigana_dimmed),
     Toggle(R.string.reader_furigana_toggle),
-    Hidden(R.string.reader_furigana_hidden);
-
-    companion object {
-        fun fromStorage(value: String?, legacyHidden: Boolean = false): FuriganaMode =
-            entries.firstOrNull { it.name == value } ?: if (legacyHidden) Hidden else Off
-    }
+    Hidden(R.string.reader_furigana_hidden),
 }
 
-enum class ReaderTheme(val label: String) {
-    System("System"),
-    Light("Light"),
-    Dark("Dark"),
-    Sepia("Sepia"),
-    Custom("Custom"),
-}
+enum class ReaderTheme { System, Light, Dark, Sepia, Custom }
 
-enum class ReaderInterfaceTheme(val label: String) {
-    System("System"),
-    Light("Light"),
-    Dark("Dark");
+enum class ReaderInterfaceTheme {
+    System,
+    Light,
+    Dark;
 
     fun usesDarkInterface(systemDark: Boolean): Boolean = when (this) {
         System -> systemDark
         Light -> false
         Dark -> true
     }
-
-    companion object {
-        fun fromStorage(value: String?): ReaderInterfaceTheme =
-            entries.firstOrNull { it.label == value || it.name == value } ?: System
-    }
 }
 
-enum class ReaderViewMode(val rawValue: String) {
-    Paginated("paginated"),
-    Continuous("continuous");
-
-    companion object {
-        fun fromStorage(value: String?, legacyContinuousMode: Boolean = false): ReaderViewMode =
-            entries.firstOrNull { it.rawValue == value || it.name == value }
-                ?: if (legacyContinuousMode) Continuous else Paginated
-    }
-}
+enum class ReaderViewMode { Paginated, Continuous }
 
 internal data class LegacyStatisticsAutostart(
     val onBookOpen: Boolean,
@@ -397,200 +379,15 @@ fun ReaderSettings.resolvedForDisplay(systemDark: Boolean): ReaderSettings {
     )
 }
 
-interface ReaderSettingsLegacySource {
-    fun load(): ReaderSettings
-}
-
-class ReaderSettingsStore(context: Context) : ReaderSettingsLegacySource {
-    private val preferences = context.getSharedPreferences("reader-settings", Context.MODE_PRIVATE)
-
-    override fun load(): ReaderSettings {
-        val paragraph = paragraphSettingsFromPreferences(preferences.all)
-        val legacyStatisticsAutostart = migrateLegacyStatisticsAutostart(
-            preferences.getString("statisticsAutostartMode", null),
-        )
-        return ReaderSettings(
-        theme = preferences.getString("theme", null)
-            ?.let { saved -> ReaderTheme.entries.firstOrNull { it.label == saved } }
-            ?: ReaderTheme.System,
-        eInkMode = preferences.getBoolean("eInkMode", false),
-        uiTheme = ReaderInterfaceTheme.fromStorage(preferences.getString("uiTheme", null)),
-        systemLightSepia = preferences.getBoolean("systemLightSepia", false),
-        sepiaInvertInDark = preferences.getBoolean("sepiaInvertInDark", false),
-        customBackgroundColor = preferences.getLong("customBackgroundColor", 0xFFFFFFFF),
-        customTextColor = preferences.getLong("customTextColor", 0xFF000000),
-        customInfoColor = preferences.getLong("customInfoColor", 0xFF999999),
-        verticalWriting = preferences.getBoolean("verticalWriting", true),
-        selectedFont = preferences.getString("selectedFont", null) ?: ReaderFontManager.defaultMinchoFont,
-        selectedFontFamilyId = preferences.getString("selectedFontFamilyId", null),
-        selectedFontVariantId = preferences.getString("selectedFontVariantId", null),
-        fontVariantSelections = preferences.getString("fontVariantSelections", null)
-            ?.let { runCatching { Json.decodeFromString<Map<String, String>>(it) }.getOrNull() }
-            .orEmpty(),
-        fontSize = preferences.getInt("fontSize", 22),
-        furiganaMode = FuriganaMode.fromStorage(
-            preferences.getString("furiganaMode", null),
-            preferences.getBoolean("readerHideFurigana", false),
-        ),
-        viewMode = migrateReaderViewMode(
-            preferences.getString("readerViewMode", null),
-            legacyContinuousMode = preferences.getBoolean("continuousMode", false),
-        ),
-        paragraphMode = paragraph.paragraphMode,
-        maxSentencesPerPage = paragraph.maxSentencesPerPage,
-        splitDialogue = paragraph.splitDialogue,
-        textAnimation = paragraph.textAnimation,
-        textSpeed = paragraph.textSpeed,
-        paragraphClickAdvance = paragraph.paragraphClickAdvance,
-        statisticsAutostartOnBookOpen = if (preferences.contains("statisticsAutostartOnBookOpen")) {
-            preferences.getBoolean("statisticsAutostartOnBookOpen", false)
-        } else {
-            legacyStatisticsAutostart.onBookOpen
-        },
-        statisticsAutostartOnPageTurn = if (preferences.contains("statisticsAutostartOnPageTurn")) {
-            preferences.getBoolean("statisticsAutostartOnPageTurn", false)
-        } else {
-            legacyStatisticsAutostart.onPageTurn
-        },
-        statisticsSyncEnabled = preferences.getBoolean("statisticsEnableSync", true),
-        statisticsSyncMode = StatisticsSyncMode.fromRawValue(preferences.getString("statisticsSyncMode", null)),
-        showStatisticsToggle = preferences.getBoolean("readerShowStatisticsToggle", false),
-        showReadingSpeed = preferences.getBoolean("readerShowReadingSpeed", false),
-        showReadingTime = preferences.getBoolean("readerShowReadingTime", false),
-        pageSwipeThresholdPx = preferences.getInt(
-            "pageSwipeThresholdPx",
-            ReaderPageSwipeThresholdDefaultPx,
-        ).coerceReaderPageSwipeThresholdPx(),
-        horizontalPadding = preferences.getInt("layoutHorizontalPadding", 5),
-        verticalPadding = preferences.getInt("layoutVerticalPadding", 0),
-        topSafeAreaDp = preferences.getInt("readerTopSafeAreaDp", ReaderTopSafeAreaDefaultDp)
-            .coerceReaderTopSafeAreaDp(),
-        bottomSafeAreaDp = preferences.getInt("readerBottomSafeAreaDp", ReaderBottomSafeAreaDefaultDp)
-            .coerceReaderBottomSafeAreaDp(),
-        avoidPageBreak = preferences.getBoolean("avoidPageBreak", false),
-        justifyText = preferences.getBoolean("justifyText", false),
-        blurImages = preferences.getBoolean("blurImages", false),
-        layoutAdvanced = preferences.getBoolean("layoutAdvanced", false),
-        lineHeight = preferences.getFloat("lineHeight", 1.65f).toDouble(),
-        characterSpacing = preferences.getFloat("characterSpacing", 0f).toDouble(),
-        paragraphSpacing = preferences.getFloat("paragraphSpacing", 0f).toDouble(),
-        showTitle = preferences.getBoolean("readerShowTitle", true),
-        showProgress = preferences.getBoolean("readerShowProgress", true),
-        showChapterProgress = preferences.getBoolean("readerShowChapterProgress", false),
-        progressCount = readerProgressCount(preferences.getString("readerProgressCount", null), preferences.getBoolean("readerShowCharacters", true)),
-        showPercentage = preferences.getBoolean("readerShowPercentage", true),
-        alwaysShowProgress = preferences.getBoolean("readerAlwaysShowProgress", true),
-        showProgressTop = preferences.getBoolean("readerShowProgressTop", true),
-        showReaderBackButton = preferences.getBoolean("readerShowBackButton", true),
-        popupWidth = preferences.getInt("popupWidth", 500),
-        popupHeight = preferences.getInt("popupHeight", 500),
-        popupScale = preferences.getFloat("popupScale", 1.0f).toDouble().coerceReaderPopupScale(),
-        popupActionBar = preferences.getBoolean("popupActionBar", false),
-        popupFullWidth = preferences.getBoolean("popupFullWidth", false),
-        popupSwipeToDismiss = preferences.getBoolean("popupSwipeToDismiss", true),
-        popupSwipeThreshold = preferences.getInt("popupSwipeThreshold", 30).coerceIn(20, 60),
-        popupReducedMotionScrolling = preferences.getBoolean("popupReducedMotionScrolling", false),
-        popupReducedMotionScrollPercent = preferences.getInt("popupReducedMotionScrollPercent", 100).coerceIn(40, 100),
-        popupReducedMotionSwipeThreshold = preferences.getInt("popupReducedMotionSwipeThreshold", 40).coerceIn(0, 100),
-        volumeKeysTurnPages = preferences.getBoolean("volumeKeysTurnPages", false),
-        volumeKeysNavigatePopupTerms = preferences.getBoolean("volumeKeysNavigatePopupTerms", false),
-        volumeKeysSeekSasayaki = preferences.getBoolean("volumeKeysSeekSasayaki", false),
-        reverseVolumeKeyDirection = preferences.getBoolean("reverseVolumeKeyDirection", false),
-        exitReaderOnFirstBack = preferences.getBoolean("exitReaderOnFirstBack", false),
-        keepScreenOnWhileReading = preferences.getBoolean("keepScreenOnWhileReading", false),
-        lockCurrentOrientation = preferences.getBoolean("lockCurrentOrientation", false),
-        openLastReadBookOnLaunch = preferences.getBoolean("openLastReadBookOnLaunch", false),
-        )
-    }
-
-    fun save(settings: ReaderSettings) {
-        preferences.edit()
-            .putString("theme", settings.theme.label)
-            .putBoolean("eInkMode", settings.eInkMode)
-            .putString("uiTheme", settings.uiTheme.label)
-            .putBoolean("systemLightSepia", settings.systemLightSepia)
-            .putBoolean("sepiaInvertInDark", settings.sepiaInvertInDark)
-            .putLong("customBackgroundColor", settings.customBackgroundColor)
-            .putLong("customTextColor", settings.customTextColor)
-            .putLong("customInfoColor", settings.customInfoColor)
-            .putBoolean("verticalWriting", settings.verticalWriting)
-            .putString("selectedFont", settings.selectedFont)
-            .putString("selectedFontFamilyId", settings.selectedFontFamilyId)
-            .putString("selectedFontVariantId", settings.selectedFontVariantId)
-            .putString("fontVariantSelections", Json.encodeToString(settings.fontVariantSelections))
-            .putInt("fontSize", settings.fontSize)
-            .putString("furiganaMode", settings.furiganaMode.name)
-            .putBoolean("readerHideFurigana", settings.furiganaMode == FuriganaMode.Hidden)
-            .putString("readerViewMode", settings.viewMode.rawValue)
-            .putBoolean("continuousMode", settings.continuousMode)
-            .removeLegacyParagraphSettings()
-            .putBoolean("paragraphMode", settings.paragraphMode)
-            .putInt("maxSentencesPerPage", settings.maxSentencesPerPage.coerceIn(0, 10))
-            .putBoolean("splitDialogue", settings.splitDialogue)
-            .putBoolean("textAnimation", settings.textAnimation)
-            .putInt("textSpeed", settings.textSpeed.coerceParagraphTextSpeed())
-            .putBoolean("paragraphClickAdvance", settings.paragraphClickAdvance)
-            .putBoolean("statisticsAutostartOnBookOpen", settings.statisticsAutostartOnBookOpen)
-            .putBoolean("statisticsAutostartOnPageTurn", settings.statisticsAutostartOnPageTurn)
-            .remove("statisticsAutostartMode")
-            .putBoolean("statisticsEnableSync", settings.statisticsSyncEnabled)
-            .putString("statisticsSyncMode", settings.statisticsSyncMode.rawValue)
-            .putBoolean("readerShowStatisticsToggle", settings.showStatisticsToggle)
-            .putBoolean("readerShowReadingSpeed", settings.showReadingSpeed)
-            .putBoolean("readerShowReadingTime", settings.showReadingTime)
-            .putInt("pageSwipeThresholdPx", settings.pageSwipeThresholdPx.coerceReaderPageSwipeThresholdPx())
-            .putInt("layoutHorizontalPadding", settings.horizontalPadding)
-            .putInt("layoutVerticalPadding", settings.verticalPadding)
-            .putInt("readerTopSafeAreaDp", settings.topSafeAreaDp.coerceReaderTopSafeAreaDp())
-            .putInt("readerBottomSafeAreaDp", settings.bottomSafeAreaDp.coerceReaderBottomSafeAreaDp())
-            .putBoolean("avoidPageBreak", settings.avoidPageBreak)
-            .putBoolean("justifyText", settings.justifyText)
-            .putBoolean("blurImages", settings.blurImages)
-            .putBoolean("layoutAdvanced", settings.layoutAdvanced)
-            .putFloat("lineHeight", settings.lineHeight.toFloat())
-            .putFloat("characterSpacing", settings.characterSpacing.toFloat())
-            .putFloat("paragraphSpacing", settings.paragraphSpacing.toFloat())
-            .putBoolean("readerShowTitle", settings.showTitle)
-            .putBoolean("readerShowProgress", settings.showProgress)
-            .putBoolean("readerShowChapterProgress", settings.showChapterProgress)
-            .putString("readerProgressCount", settings.progressCount.name)
-            .remove("readerShowCharacters")
-            .putBoolean("readerShowPercentage", settings.showPercentage)
-            .putBoolean("readerAlwaysShowProgress", settings.alwaysShowProgress)
-            .putBoolean("readerShowProgressTop", settings.showProgressTop)
-            .putBoolean("readerShowBackButton", settings.showReaderBackButton)
-            .putInt("popupWidth", settings.popupWidth)
-            .putInt("popupHeight", settings.popupHeight)
-            .putFloat("popupScale", settings.popupScale.coerceReaderPopupScale().toFloat())
-            .putBoolean("popupActionBar", settings.popupActionBar)
-            .putBoolean("popupFullWidth", settings.popupFullWidth)
-            .putBoolean("popupSwipeToDismiss", settings.popupSwipeToDismiss)
-            .putInt("popupSwipeThreshold", settings.popupSwipeThreshold)
-            .putBoolean("popupReducedMotionScrolling", settings.popupReducedMotionScrolling)
-            .putInt("popupReducedMotionScrollPercent", settings.popupReducedMotionScrollPercent)
-            .putInt("popupReducedMotionSwipeThreshold", settings.popupReducedMotionSwipeThreshold)
-            .putBoolean("volumeKeysTurnPages", settings.volumeKeysTurnPages)
-            .putBoolean("volumeKeysNavigatePopupTerms", settings.volumeKeysNavigatePopupTerms)
-            .putBoolean("volumeKeysSeekSasayaki", settings.volumeKeysSeekSasayaki)
-            .putBoolean("reverseVolumeKeyDirection", settings.reverseVolumeKeyDirection)
-            .putBoolean("exitReaderOnFirstBack", settings.exitReaderOnFirstBack)
-            .putBoolean("keepScreenOnWhileReading", settings.keepScreenOnWhileReading)
-            .putBoolean("lockCurrentOrientation", settings.lockCurrentOrientation)
-            .putBoolean("openLastReadBookOnLaunch", settings.openLastReadBookOnLaunch)
-            .apply()
-    }
-}
-
 private val Context.readerSettingsDataStore by preferencesDataStore(name = ReaderSettingsRepository.DataStoreName)
 
 fun Context.readerSettingsRepository(
-    profileRepository: ProfileRepository? = null,
-    displaySettings: Flow<AppDisplaySettings>? = null,
+    profileRepository: ProfileRepository,
+    displaySettings: Flow<AppDisplaySettings>,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ): ReaderSettingsRepository =
     ReaderSettingsRepository(
         dataStore = readerSettingsDataStore,
-        legacySource = ReaderSettingsStore(this),
         profileRepository = profileRepository,
         displaySettings = displaySettings,
         ioDispatcher = ioDispatcher,
@@ -598,100 +395,62 @@ fun Context.readerSettingsRepository(
 
 class ReaderSettingsRepository(
     private val dataStore: DataStore<Preferences>,
-    private val legacySource: ReaderSettingsLegacySource? = null,
-    private val profileRepository: ProfileRepository? = null,
-    private val displaySettings: Flow<AppDisplaySettings>? = null,
+    private val profileRepository: ProfileRepository,
+    private val displaySettings: Flow<AppDisplaySettings>,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val profileSettingsVersion = MutableStateFlow(0)
-    private val profileSettingsLock = Mutex()
-    val profileIds: Flow<String> = profileRepository?.state
-        ?.map { it.effectiveProfile.id }
-        ?.distinctUntilChanged()
-        ?: flowOf("default")
+    private val settingsLock = Mutex()
+    val profileIds: Flow<String> = profileRepository.state
+        .map { it.effectiveProfile.id }
+        .distinctUntilChanged()
 
-    // Statistics is global; checking a book must not reload profile appearance or display state.
     val statisticsResetMinutes: Flow<Int> = dataStore.data
-        .onStart { migrateSettingsIfNeeded() }
         .map { it[KEY_STATISTICS_RESET_MINUTES] ?: 0 }
         .distinctUntilChanged()
 
-    private val profileSettings: Flow<ReaderSettings> =
-        if (profileRepository == null) {
-            dataStore.data
-                .onStart { migrateSettingsIfNeeded() }
-                .map { preferences -> preferences.toReaderSettings() }
+    private val globalPreferences = dataStore.data.map { preferences ->
+        if (preferences[KEY_STATISTICS_AUTOSTART_MODE] == null) {
+            preferences
         } else {
-            combine(
-                dataStore.data.onStart { migrateSettingsIfNeeded() },
-                profileRepository.state,
-                profileSettingsVersion,
-            ) { preferences, _, _ ->
-                val globalSettings = preferences.toReaderSettings()
-                globalSettings.withProfileAppearance(profileAppearanceSettingsOrMigrate(globalSettings))
-            }
+            dataStore.edit { it.migrateStatisticsAutostartIfNeeded() }
         }
+    }.distinctUntilChanged()
 
-    val settings: Flow<ReaderSettings> = displaySettings?.let { globalDisplay ->
-        combine(profileSettings, globalDisplay) { reader, display ->
-            reader.withDisplaySettingsProjection(display)
-        }.onStart {
-            // Snapshot legacy colors before profile initialization can create its JSON file.
-            globalDisplay.first()
-        }
-    } ?: profileSettings
-
-    suspend fun update(transform: (ReaderSettings) -> ReaderSettings) {
-        val profileId = profileRepository?.currentEffectiveProfileId
-        migrateSettingsIfNeeded()
-        if (profileId != null) {
-            val globalCurrent = dataStore.data.first().toReaderSettings()
-            val updated = profileSettingsLock.withLock {
-                val appearance = readProfileAppearanceSettingsOrMigrate(globalCurrent, profileId)
-                val current = globalCurrent.withProfileAppearance(appearance).let { reader ->
-                    displaySettings?.first()?.let(reader::withDisplaySettingsProjection) ?: reader
-                }
-                transform(current).also { settings ->
-                    val appearanceToSave = settings.toProfileAppearanceSettings().let { updatedAppearance ->
-                        if (displaySettings == null) updatedAppearance else updatedAppearance.withLegacyDisplayFrom(appearance)
-                    }
-                    saveProfileAppearanceSettings(
-                        appearanceToSave,
-                        profileId,
-                    )
-                }
-            }
-            dataStore.edit { preferences ->
-                preferences.writeGlobalReaderSettings(updated)
-                preferences[KEY_MIGRATED_FROM_SHARED_PREFERENCES] = true
-            }
-            profileSettingsVersion.value += 1
-            return
-        }
-        dataStore.edit { preferences ->
-            val current = preferences.toReaderSettings()
-            preferences.writeReaderSettings(transform(current))
-            preferences[KEY_MIGRATED_FROM_SHARED_PREFERENCES] = true
+    // The first display emission captures the original colors before a profile migration can rewrite them.
+    val settings: Flow<ReaderSettings> = combine(
+        globalPreferences, profileRepository.state, profileSettingsVersion, displaySettings,
+    ) { preferences, profiles, _, display ->
+        settingsLock.withLock {
+            readProfile(profiles.effectiveProfile.id)
+                .withGlobalPreferences(preferences)
+                .withDisplaySettingsProjection(display)
         }
     }
 
-    private suspend fun migrateSettingsIfNeeded() {
-        dataStore.edit { preferences ->
-            if (preferences[KEY_MIGRATED_FROM_SHARED_PREFERENCES] != true) {
-                preferences.writeReaderSettings(legacySource?.load() ?: ReaderSettings())
-                preferences[KEY_MIGRATED_FROM_SHARED_PREFERENCES] = true
+    suspend fun update(transform: (ReaderSettings) -> ReaderSettings) {
+        val profileId = profileRepository.currentEffectiveProfileId
+        settingsLock.withLock {
+            val display = displaySettings.first()
+            val preferences = globalPreferences.first()
+            val original = readProfile(profileId).withGlobalPreferences(preferences)
+            val updated = transform(original.withDisplaySettingsProjection(display))
+                .withStoredDisplayFrom(original)
+            val appearance = updated.withGlobalPreferences(preferences)
+            if (appearance != original) {
+                withContext(ioDispatcher) {
+                    profileRepository.readerSettingsFile(profileId).writeReaderProfile(appearance)
+                }
+                profileSettingsVersion.value += 1
             }
-            if (preferences[KEY_FURIGANA_MODE] == null) {
-                preferences[KEY_FURIGANA_MODE] = FuriganaMode.fromStorage(
-                    null,
-                    preferences[KEY_HIDE_FURIGANA] ?: false,
-                ).name
+            if (updated != appearance) {
+                dataStore.edit { it.writeGlobalReaderSettings(updated) }
             }
-            preferences[KEY_PROGRESS_COUNT] = readerProgressCount(preferences[KEY_PROGRESS_COUNT], preferences[KEY_SHOW_CHARACTERS]).name
-            preferences.remove(KEY_SHOW_CHARACTERS)
-            preferences.migrateStatisticsAutostartIfNeeded()
-            preferences.migrateLegacyParagraphPreferences()
         }
+    }
+
+    private suspend fun readProfile(profileId: String): ReaderSettings = withContext(ioDispatcher) {
+        profileRepository.readerSettingsFile(profileId).readReaderProfile(writeBack = true) ?: ReaderSettings()
     }
 
     private fun MutablePreferences.migrateStatisticsAutostartIfNeeded() {
@@ -705,174 +464,26 @@ class ReaderSettingsRepository(
         remove(KEY_STATISTICS_AUTOSTART_MODE)
     }
 
-    private fun Preferences.toReaderSettings(): ReaderSettings {
-        val paragraph = paragraphSettingsFromPreferences(asMap().mapKeys { it.key.name })
-        return ReaderSettings(
-            theme = this[KEY_THEME]
-                ?.let { saved -> ReaderTheme.entries.firstOrNull { it.label == saved } }
-                ?: ReaderTheme.System,
-            eInkMode = this[KEY_E_INK_MODE] ?: false,
-            uiTheme = ReaderInterfaceTheme.fromStorage(this[KEY_UI_THEME]),
-            systemLightSepia = this[KEY_SYSTEM_LIGHT_SEPIA] ?: false,
-            sepiaInvertInDark = this[KEY_SEPIA_INVERT_IN_DARK] ?: false,
-            customBackgroundColor = this[KEY_CUSTOM_BACKGROUND_COLOR] ?: 0xFFFFFFFF,
-            customTextColor = this[KEY_CUSTOM_TEXT_COLOR] ?: 0xFF000000,
-            customInfoColor = this[KEY_CUSTOM_INFO_COLOR] ?: 0xFF999999,
-            verticalWriting = this[KEY_VERTICAL_WRITING] ?: true,
-            selectedFont = this[KEY_SELECTED_FONT] ?: ReaderFontManager.defaultMinchoFont,
-            selectedFontFamilyId = this[KEY_SELECTED_FONT_FAMILY_ID],
-            selectedFontVariantId = this[KEY_SELECTED_FONT_VARIANT_ID],
-            fontVariantSelections = this[KEY_FONT_VARIANT_SELECTIONS]
-                ?.let { runCatching { json.decodeFromString<Map<String, String>>(it) }.getOrNull() }
-                .orEmpty(),
-            fontSize = this[KEY_FONT_SIZE] ?: 22,
-            furiganaMode = FuriganaMode.fromStorage(this[KEY_FURIGANA_MODE], this[KEY_HIDE_FURIGANA] ?: false),
-            viewMode = migrateReaderViewMode(
-                this[KEY_READER_VIEW_MODE],
-                legacyContinuousMode = this[KEY_CONTINUOUS_MODE] ?: false,
-            ),
-            paragraphMode = paragraph.paragraphMode,
-            maxSentencesPerPage = paragraph.maxSentencesPerPage,
-            splitDialogue = paragraph.splitDialogue,
-            textAnimation = paragraph.textAnimation,
-            textSpeed = paragraph.textSpeed,
-            paragraphClickAdvance = paragraph.paragraphClickAdvance,
-            statisticsAutostartOnBookOpen = this[KEY_STATISTICS_AUTOSTART_ON_BOOK_OPEN] ?: false,
-            statisticsAutostartOnPageTurn = this[KEY_STATISTICS_AUTOSTART_ON_PAGE_TURN] ?: false,
-            statisticsResetMinutes = this[KEY_STATISTICS_RESET_MINUTES] ?: 0,
-            statisticsSyncEnabled = this[KEY_STATISTICS_SYNC_ENABLED] ?: true,
-            statisticsSyncMode = StatisticsSyncMode.fromRawValue(this[KEY_STATISTICS_SYNC_MODE]),
-            showStatisticsToggle = this[KEY_SHOW_STATISTICS_TOGGLE] ?: false,
-            showReadingSpeed = this[KEY_SHOW_READING_SPEED] ?: false,
-            showReadingTime = this[KEY_SHOW_READING_TIME] ?: false,
-            pageSwipeThresholdPx = (
-                this[KEY_PAGE_SWIPE_THRESHOLD_PX] ?: ReaderPageSwipeThresholdDefaultPx
-            ).coerceReaderPageSwipeThresholdPx(),
-            horizontalPadding = this[KEY_HORIZONTAL_PADDING] ?: 5,
-            verticalPadding = this[KEY_VERTICAL_PADDING] ?: 0,
-            topSafeAreaDp = (this[KEY_TOP_SAFE_AREA_DP] ?: ReaderTopSafeAreaDefaultDp)
-                .coerceReaderTopSafeAreaDp(),
-            bottomSafeAreaDp = (this[KEY_BOTTOM_SAFE_AREA_DP] ?: ReaderBottomSafeAreaDefaultDp)
-                .coerceReaderBottomSafeAreaDp(),
-            avoidPageBreak = this[KEY_AVOID_PAGE_BREAK] ?: false,
-            justifyText = this[KEY_JUSTIFY_TEXT] ?: false,
-            blurImages = this[KEY_BLUR_IMAGES] ?: false,
-            layoutAdvanced = this[KEY_LAYOUT_ADVANCED] ?: false,
-            lineHeight = (this[KEY_LINE_HEIGHT] ?: 1.65f).toDouble(),
-            characterSpacing = (this[KEY_CHARACTER_SPACING] ?: 0f).toDouble(),
-            paragraphSpacing = (this[KEY_PARAGRAPH_SPACING] ?: 0f).toDouble(),
-            showTitle = this[KEY_SHOW_TITLE] ?: true,
-            showProgress = this[KEY_SHOW_PROGRESS] ?: true,
-            showChapterProgress = this[KEY_SHOW_CHAPTER_PROGRESS] ?: false,
-            progressCount = readerProgressCount(this[KEY_PROGRESS_COUNT], this[KEY_SHOW_CHARACTERS]),
-            showPercentage = this[KEY_SHOW_PERCENTAGE] ?: true,
-            alwaysShowProgress = this[KEY_ALWAYS_SHOW_PROGRESS] ?: true,
-            showProgressTop = this[KEY_SHOW_PROGRESS_TOP] ?: true,
-            showProgressScrubber = this[KEY_SHOW_PROGRESS_SCRUBBER] ?: true,
-            showReaderBackButton = this[KEY_SHOW_READER_BACK_BUTTON] ?: true,
-            popupWidth = this[KEY_POPUP_WIDTH] ?: 500,
-            popupHeight = this[KEY_POPUP_HEIGHT] ?: 500,
-            popupScale = (this[KEY_POPUP_SCALE] ?: 1.0f).toDouble().coerceReaderPopupScale(),
-            popupActionBar = this[KEY_POPUP_ACTION_BAR] ?: false,
-            popupFullWidth = this[KEY_POPUP_FULL_WIDTH] ?: false,
-            popupSwipeToDismiss = this[KEY_POPUP_SWIPE_TO_DISMISS] ?: true,
-            popupSwipeThreshold = (this[KEY_POPUP_SWIPE_THRESHOLD] ?: 30).coerceIn(20, 60),
-            popupReducedMotionScrolling = this[KEY_POPUP_REDUCED_MOTION_SCROLLING] ?: false,
-            popupReducedMotionScrollPercent = (this[KEY_POPUP_REDUCED_MOTION_SCROLL_PERCENT] ?: 100).coerceIn(40, 100),
-            popupReducedMotionSwipeThreshold = (this[KEY_POPUP_REDUCED_MOTION_SWIPE_THRESHOLD] ?: 40).coerceIn(0, 100),
-            volumeKeysTurnPages = this[KEY_VOLUME_KEYS_TURN_PAGES] ?: false,
-            volumeKeysNavigatePopupTerms = this[KEY_VOLUME_KEYS_NAVIGATE_POPUP_TERMS] ?: false,
-            volumeKeysSeekSasayaki = this[KEY_VOLUME_KEYS_SEEK_SASAYAKI] ?: false,
-            reverseVolumeKeyDirection = this[KEY_REVERSE_VOLUME_KEY_DIRECTION] ?: false,
-            exitReaderOnFirstBack = this[KEY_EXIT_READER_ON_FIRST_BACK] ?: false,
-            keepScreenOnWhileReading = this[KEY_KEEP_SCREEN_ON_WHILE_READING] ?: false,
-            lockCurrentOrientation = this[KEY_LOCK_CURRENT_ORIENTATION] ?: false,
-            openLastReadBookOnLaunch = this[KEY_OPEN_LAST_READ_BOOK_ON_LAUNCH] ?: false,
+    private fun ReaderSettings.withGlobalPreferences(preferences: Preferences): ReaderSettings =
+        copy(
+            statisticsAutostartOnBookOpen = preferences[KEY_STATISTICS_AUTOSTART_ON_BOOK_OPEN] ?: false,
+            statisticsAutostartOnPageTurn = preferences[KEY_STATISTICS_AUTOSTART_ON_PAGE_TURN] ?: false,
+            statisticsResetMinutes = preferences[KEY_STATISTICS_RESET_MINUTES] ?: 0,
+            statisticsSyncEnabled = preferences[KEY_STATISTICS_SYNC_ENABLED] ?: true,
+            statisticsSyncMode = StatisticsSyncMode.fromRawValue(preferences[KEY_STATISTICS_SYNC_MODE]),
+            volumeKeysTurnPages = preferences[KEY_VOLUME_KEYS_TURN_PAGES] ?: false,
+            volumeKeysNavigatePopupTerms = preferences[KEY_VOLUME_KEYS_NAVIGATE_POPUP_TERMS] ?: false,
+            volumeKeysSeekSasayaki = preferences[KEY_VOLUME_KEYS_SEEK_SASAYAKI] ?: false,
+            reverseVolumeKeyDirection = preferences[KEY_REVERSE_VOLUME_KEY_DIRECTION] ?: false,
+            exitReaderOnFirstBack = preferences[KEY_EXIT_READER_ON_FIRST_BACK] ?: false,
+            keepScreenOnWhileReading = preferences[KEY_KEEP_SCREEN_ON_WHILE_READING] ?: false,
+            lockCurrentOrientation = preferences[KEY_LOCK_CURRENT_ORIENTATION] ?: false,
+            openLastReadBookOnLaunch = preferences[KEY_OPEN_LAST_READ_BOOK_ON_LAUNCH] ?: false,
         )
-    }
-
-    private fun MutablePreferences.writeReaderSettings(settings: ReaderSettings) {
-        this[KEY_THEME] = settings.theme.label
-        this[KEY_E_INK_MODE] = settings.eInkMode
-        this[KEY_UI_THEME] = settings.uiTheme.label
-        this[KEY_SYSTEM_LIGHT_SEPIA] = settings.systemLightSepia
-        this[KEY_SEPIA_INVERT_IN_DARK] = settings.sepiaInvertInDark
-        this[KEY_CUSTOM_BACKGROUND_COLOR] = settings.customBackgroundColor
-        this[KEY_CUSTOM_TEXT_COLOR] = settings.customTextColor
-        this[KEY_CUSTOM_INFO_COLOR] = settings.customInfoColor
-        this[KEY_VERTICAL_WRITING] = settings.verticalWriting
-        this[KEY_SELECTED_FONT] = settings.selectedFont
-        settings.selectedFontFamilyId?.let { this[KEY_SELECTED_FONT_FAMILY_ID] = it }
-            ?: remove(KEY_SELECTED_FONT_FAMILY_ID)
-        settings.selectedFontVariantId?.let { this[KEY_SELECTED_FONT_VARIANT_ID] = it }
-            ?: remove(KEY_SELECTED_FONT_VARIANT_ID)
-        this[KEY_FONT_VARIANT_SELECTIONS] = json.encodeToString(settings.fontVariantSelections)
-        this[KEY_FONT_SIZE] = settings.fontSize
-        this[KEY_FURIGANA_MODE] = settings.furiganaMode.name
-        this[KEY_HIDE_FURIGANA] = settings.furiganaMode == FuriganaMode.Hidden
-        this[KEY_READER_VIEW_MODE] = settings.viewMode.rawValue
-        this[KEY_CONTINUOUS_MODE] = settings.continuousMode
-        this[KEY_PARAGRAPH_MODE] = settings.paragraphMode
-        this[KEY_MAX_SENTENCES_PER_PAGE] = settings.maxSentencesPerPage.coerceIn(0, 10)
-        this[KEY_SPLIT_DIALOGUE] = settings.splitDialogue
-        this[KEY_TEXT_ANIMATION] = settings.textAnimation
-        this[KEY_TEXT_SPEED] = settings.textSpeed.coerceParagraphTextSpeed()
-        this[KEY_PARAGRAPH_CLICK_ADVANCE] = settings.paragraphClickAdvance
-        this[KEY_STATISTICS_AUTOSTART_ON_BOOK_OPEN] = settings.statisticsAutostartOnBookOpen
-        this[KEY_STATISTICS_AUTOSTART_ON_PAGE_TURN] = settings.statisticsAutostartOnPageTurn
-        remove(KEY_STATISTICS_AUTOSTART_MODE)
-        this[KEY_STATISTICS_RESET_MINUTES] = settings.statisticsResetMinutes
-        this[KEY_STATISTICS_SYNC_ENABLED] = settings.statisticsSyncEnabled
-        this[KEY_STATISTICS_SYNC_MODE] = settings.statisticsSyncMode.rawValue
-        this[KEY_SHOW_STATISTICS_TOGGLE] = settings.showStatisticsToggle
-        this[KEY_SHOW_READING_SPEED] = settings.showReadingSpeed
-        this[KEY_SHOW_READING_TIME] = settings.showReadingTime
-        this[KEY_PAGE_SWIPE_THRESHOLD_PX] = settings.pageSwipeThresholdPx.coerceReaderPageSwipeThresholdPx()
-        this[KEY_HORIZONTAL_PADDING] = settings.horizontalPadding
-        this[KEY_VERTICAL_PADDING] = settings.verticalPadding
-        this[KEY_TOP_SAFE_AREA_DP] = settings.topSafeAreaDp.coerceReaderTopSafeAreaDp()
-        this[KEY_BOTTOM_SAFE_AREA_DP] = settings.bottomSafeAreaDp.coerceReaderBottomSafeAreaDp()
-        this[KEY_AVOID_PAGE_BREAK] = settings.avoidPageBreak
-        this[KEY_JUSTIFY_TEXT] = settings.justifyText
-        this[KEY_BLUR_IMAGES] = settings.blurImages
-        this[KEY_LAYOUT_ADVANCED] = settings.layoutAdvanced
-        this[KEY_LINE_HEIGHT] = settings.lineHeight.toFloat()
-        this[KEY_CHARACTER_SPACING] = settings.characterSpacing.toFloat()
-        this[KEY_PARAGRAPH_SPACING] = settings.paragraphSpacing.toFloat()
-        this[KEY_SHOW_TITLE] = settings.showTitle
-        this[KEY_SHOW_PROGRESS] = settings.showProgress
-        this[KEY_SHOW_CHAPTER_PROGRESS] = settings.showChapterProgress
-        this[KEY_PROGRESS_COUNT] = settings.progressCount.name
-        remove(KEY_SHOW_CHARACTERS)
-        this[KEY_SHOW_PERCENTAGE] = settings.showPercentage
-        this[KEY_ALWAYS_SHOW_PROGRESS] = settings.alwaysShowProgress
-        this[KEY_SHOW_PROGRESS_TOP] = settings.showProgressTop
-        this[KEY_SHOW_PROGRESS_SCRUBBER] = settings.showProgressScrubber
-        this[KEY_SHOW_READER_BACK_BUTTON] = settings.showReaderBackButton
-        this[KEY_POPUP_WIDTH] = settings.popupWidth
-        this[KEY_POPUP_HEIGHT] = settings.popupHeight
-        this[KEY_POPUP_SCALE] = settings.popupScale.coerceReaderPopupScale().toFloat()
-        this[KEY_POPUP_ACTION_BAR] = settings.popupActionBar
-        this[KEY_POPUP_FULL_WIDTH] = settings.popupFullWidth
-        this[KEY_POPUP_SWIPE_TO_DISMISS] = settings.popupSwipeToDismiss
-        this[KEY_POPUP_SWIPE_THRESHOLD] = settings.popupSwipeThreshold
-        this[KEY_POPUP_REDUCED_MOTION_SCROLLING] = settings.popupReducedMotionScrolling
-        this[KEY_POPUP_REDUCED_MOTION_SCROLL_PERCENT] = settings.popupReducedMotionScrollPercent
-        this[KEY_POPUP_REDUCED_MOTION_SWIPE_THRESHOLD] = settings.popupReducedMotionSwipeThreshold
-        this[KEY_VOLUME_KEYS_TURN_PAGES] = settings.volumeKeysTurnPages
-        this[KEY_VOLUME_KEYS_NAVIGATE_POPUP_TERMS] = settings.volumeKeysNavigatePopupTerms
-        this[KEY_VOLUME_KEYS_SEEK_SASAYAKI] = settings.volumeKeysSeekSasayaki
-        this[KEY_REVERSE_VOLUME_KEY_DIRECTION] = settings.reverseVolumeKeyDirection
-        this[KEY_EXIT_READER_ON_FIRST_BACK] = settings.exitReaderOnFirstBack
-        this[KEY_KEEP_SCREEN_ON_WHILE_READING] = settings.keepScreenOnWhileReading
-        this[KEY_LOCK_CURRENT_ORIENTATION] = settings.lockCurrentOrientation
-        this[KEY_OPEN_LAST_READ_BOOK_ON_LAUNCH] = settings.openLastReadBookOnLaunch
-    }
 
     private fun MutablePreferences.writeGlobalReaderSettings(settings: ReaderSettings) {
         this[KEY_STATISTICS_AUTOSTART_ON_BOOK_OPEN] = settings.statisticsAutostartOnBookOpen
         this[KEY_STATISTICS_AUTOSTART_ON_PAGE_TURN] = settings.statisticsAutostartOnPageTurn
-        remove(KEY_STATISTICS_AUTOSTART_MODE)
         this[KEY_STATISTICS_RESET_MINUTES] = settings.statisticsResetMinutes
         this[KEY_STATISTICS_SYNC_ENABLED] = settings.statisticsSyncEnabled
         this[KEY_STATISTICS_SYNC_MODE] = settings.statisticsSyncMode.rawValue
@@ -884,79 +495,11 @@ class ReaderSettingsRepository(
         this[KEY_KEEP_SCREEN_ON_WHILE_READING] = settings.keepScreenOnWhileReading
         this[KEY_LOCK_CURRENT_ORIENTATION] = settings.lockCurrentOrientation
         this[KEY_OPEN_LAST_READ_BOOK_ON_LAUNCH] = settings.openLastReadBookOnLaunch
-    }
-
-    private suspend fun profileAppearanceSettingsOrMigrate(
-        globalSettings: ReaderSettings,
-        profileId: String? = profileRepository?.currentEffectiveProfileId,
-    ): ProfileReaderAppearanceSettings =
-        profileSettingsLock.withLock {
-            readProfileAppearanceSettingsOrMigrate(globalSettings, profileId)
-        }
-
-    private suspend fun readProfileAppearanceSettingsOrMigrate(
-        globalSettings: ReaderSettings,
-        profileId: String?,
-    ): ProfileReaderAppearanceSettings = withContext(ioDispatcher) {
-        val repository = profileRepository
-        if (repository == null || profileId == null) {
-            globalSettings.toProfileAppearanceSettings()
-        } else {
-            val file = repository.readerSettingsFile(profileId)
-            if (file.isFile) {
-                runCatching {
-                    val original = json.parseToJsonElement(file.readText()).jsonObject
-                    val migrated = migrateReaderProgressCountJson(migrateParagraphSettingsJson(original))
-                    json.decodeFromJsonElement<ProfileReaderAppearanceSettings>(migrated).also {
-                        if (migrated != original) saveProfileAppearanceSettings(it, profileId)
-                    }
-                }.getOrDefault(globalSettings.toProfileAppearanceSettings())
-            } else {
-                val migrated = globalSettings.toProfileAppearanceSettings()
-                saveProfileAppearanceSettings(migrated, profileId)
-                migrated
-            }
-        }
-    }
-
-    private suspend fun saveProfileAppearanceSettings(
-        settings: ProfileReaderAppearanceSettings,
-        profileId: String?,
-    ) = withContext(ioDispatcher) {
-        val file = profileId?.let { profileRepository?.readerSettingsFile(it) } ?: return@withContext
-        file.parentFile?.mkdirs()
-        file.writeText(json.encodeToString(ProfileReaderAppearanceSettings.serializer(), settings))
     }
 
     companion object {
         const val DataStoreName = "reader-settings"
 
-        private val KEY_MIGRATED_FROM_SHARED_PREFERENCES =
-            booleanPreferencesKey("readerSettingsMigratedFromSharedPreferences")
-        private val KEY_THEME = stringPreferencesKey("theme")
-        private val KEY_E_INK_MODE = booleanPreferencesKey("eInkMode")
-        private val KEY_UI_THEME = stringPreferencesKey("uiTheme")
-        private val KEY_SYSTEM_LIGHT_SEPIA = booleanPreferencesKey("systemLightSepia")
-        private val KEY_SEPIA_INVERT_IN_DARK = booleanPreferencesKey("sepiaInvertInDark")
-        private val KEY_CUSTOM_BACKGROUND_COLOR = longPreferencesKey("customBackgroundColor")
-        private val KEY_CUSTOM_TEXT_COLOR = longPreferencesKey("customTextColor")
-        private val KEY_CUSTOM_INFO_COLOR = longPreferencesKey("customInfoColor")
-        private val KEY_VERTICAL_WRITING = booleanPreferencesKey("verticalWriting")
-        private val KEY_SELECTED_FONT = stringPreferencesKey("selectedFont")
-        private val KEY_SELECTED_FONT_FAMILY_ID = stringPreferencesKey("selectedFontFamilyId")
-        private val KEY_SELECTED_FONT_VARIANT_ID = stringPreferencesKey("selectedFontVariantId")
-        private val KEY_FONT_VARIANT_SELECTIONS = stringPreferencesKey("fontVariantSelections")
-        private val KEY_FONT_SIZE = intPreferencesKey("fontSize")
-        private val KEY_FURIGANA_MODE = stringPreferencesKey("furiganaMode")
-        private val KEY_HIDE_FURIGANA = booleanPreferencesKey("readerHideFurigana")
-        private val KEY_READER_VIEW_MODE = stringPreferencesKey("readerViewMode")
-        private val KEY_CONTINUOUS_MODE = booleanPreferencesKey("continuousMode")
-        private val KEY_PARAGRAPH_MODE = booleanPreferencesKey("paragraphMode")
-        private val KEY_MAX_SENTENCES_PER_PAGE = intPreferencesKey("maxSentencesPerPage")
-        private val KEY_SPLIT_DIALOGUE = booleanPreferencesKey("splitDialogue")
-        private val KEY_TEXT_ANIMATION = booleanPreferencesKey("textAnimation")
-        private val KEY_TEXT_SPEED = intPreferencesKey("textSpeed")
-        private val KEY_PARAGRAPH_CLICK_ADVANCE = booleanPreferencesKey("paragraphClickAdvance")
         private val KEY_STATISTICS_AUTOSTART_MODE = stringPreferencesKey("statisticsAutostartMode")
         private val KEY_STATISTICS_AUTOSTART_ON_BOOK_OPEN =
             booleanPreferencesKey("statisticsAutostartOnBookOpen")
@@ -965,41 +508,6 @@ class ReaderSettingsRepository(
         private val KEY_STATISTICS_RESET_MINUTES = intPreferencesKey("statisticsResetMinutes")
         private val KEY_STATISTICS_SYNC_ENABLED = booleanPreferencesKey("statisticsEnableSync")
         private val KEY_STATISTICS_SYNC_MODE = stringPreferencesKey("statisticsSyncMode")
-        private val KEY_SHOW_STATISTICS_TOGGLE = booleanPreferencesKey("readerShowStatisticsToggle")
-        private val KEY_SHOW_READING_SPEED = booleanPreferencesKey("readerShowReadingSpeed")
-        private val KEY_SHOW_READING_TIME = booleanPreferencesKey("readerShowReadingTime")
-        private val KEY_PAGE_SWIPE_THRESHOLD_PX = intPreferencesKey("pageSwipeThresholdPx")
-        private val KEY_HORIZONTAL_PADDING = intPreferencesKey("layoutHorizontalPadding")
-        private val KEY_VERTICAL_PADDING = intPreferencesKey("layoutVerticalPadding")
-        private val KEY_TOP_SAFE_AREA_DP = intPreferencesKey("readerTopSafeAreaDp")
-        private val KEY_BOTTOM_SAFE_AREA_DP = intPreferencesKey("readerBottomSafeAreaDp")
-        private val KEY_AVOID_PAGE_BREAK = booleanPreferencesKey("avoidPageBreak")
-        private val KEY_JUSTIFY_TEXT = booleanPreferencesKey("justifyText")
-        private val KEY_BLUR_IMAGES = booleanPreferencesKey("blurImages")
-        private val KEY_LAYOUT_ADVANCED = booleanPreferencesKey("layoutAdvanced")
-        private val KEY_LINE_HEIGHT = floatPreferencesKey("lineHeight")
-        private val KEY_CHARACTER_SPACING = floatPreferencesKey("characterSpacing")
-        private val KEY_PARAGRAPH_SPACING = floatPreferencesKey("paragraphSpacing")
-        private val KEY_SHOW_TITLE = booleanPreferencesKey("readerShowTitle")
-        private val KEY_SHOW_PROGRESS = booleanPreferencesKey("readerShowProgress")
-        private val KEY_SHOW_CHAPTER_PROGRESS = booleanPreferencesKey("readerShowChapterProgress")
-        private val KEY_PROGRESS_COUNT = stringPreferencesKey("readerProgressCount")
-        private val KEY_SHOW_CHARACTERS = booleanPreferencesKey("readerShowCharacters")
-        private val KEY_SHOW_PERCENTAGE = booleanPreferencesKey("readerShowPercentage")
-        private val KEY_ALWAYS_SHOW_PROGRESS = booleanPreferencesKey("readerAlwaysShowProgress")
-        private val KEY_SHOW_PROGRESS_TOP = booleanPreferencesKey("readerShowProgressTop")
-        private val KEY_SHOW_PROGRESS_SCRUBBER = booleanPreferencesKey("readerShowProgressScrubber")
-        private val KEY_SHOW_READER_BACK_BUTTON = booleanPreferencesKey("readerShowBackButton")
-        private val KEY_POPUP_WIDTH = intPreferencesKey("popupWidth")
-        private val KEY_POPUP_HEIGHT = intPreferencesKey("popupHeight")
-        private val KEY_POPUP_SCALE = floatPreferencesKey("popupScale")
-        private val KEY_POPUP_ACTION_BAR = booleanPreferencesKey("popupActionBar")
-        private val KEY_POPUP_FULL_WIDTH = booleanPreferencesKey("popupFullWidth")
-        private val KEY_POPUP_SWIPE_TO_DISMISS = booleanPreferencesKey("popupSwipeToDismiss")
-        private val KEY_POPUP_SWIPE_THRESHOLD = intPreferencesKey("popupSwipeThreshold")
-        private val KEY_POPUP_REDUCED_MOTION_SCROLLING = booleanPreferencesKey("popupReducedMotionScrolling")
-        private val KEY_POPUP_REDUCED_MOTION_SCROLL_PERCENT = intPreferencesKey("popupReducedMotionScrollPercent")
-        private val KEY_POPUP_REDUCED_MOTION_SWIPE_THRESHOLD = intPreferencesKey("popupReducedMotionSwipeThreshold")
         private val KEY_VOLUME_KEYS_TURN_PAGES = booleanPreferencesKey("volumeKeysTurnPages")
         private val KEY_VOLUME_KEYS_NAVIGATE_POPUP_TERMS = booleanPreferencesKey("volumeKeysNavigatePopupTerms")
         private val KEY_VOLUME_KEYS_SEEK_SASAYAKI = booleanPreferencesKey("volumeKeysSeekSasayaki")
@@ -1008,44 +516,83 @@ class ReaderSettingsRepository(
         private val KEY_KEEP_SCREEN_ON_WHILE_READING = booleanPreferencesKey("keepScreenOnWhileReading")
         private val KEY_LOCK_CURRENT_ORIENTATION = booleanPreferencesKey("lockCurrentOrientation")
         private val KEY_OPEN_LAST_READ_BOOK_ON_LAUNCH = booleanPreferencesKey("openLastReadBookOnLaunch")
-
-        private val json = Json {
-            prettyPrint = true
-            encodeDefaults = true
-            ignoreUnknownKeys = true
-        }
     }
 }
 
+private val profileJson = Json {
+    prettyPrint = true
+    encodeDefaults = true
+    ignoreUnknownKeys = true
+}
+
+private fun File.readReaderProfile(writeBack: Boolean): ReaderSettings? {
+    if (!isFile) return null
+    val source: JsonObject
+    val migrated: JsonObject
+    val settings: ReaderSettings
+    try {
+        source = profileJson.parseToJsonElement(readText()).jsonObject
+        migrated = migrateReaderAppearance(source)
+        settings = profileJson.decodeFromJsonElement<ReaderSettings>(migrated).normalizedAppearance()
+    } catch (_: IOException) {
+        return null
+    } catch (_: IllegalArgumentException) {
+        return null
+    }
+    if (writeBack && migrated != source) writeReaderProfile(settings)
+    return settings
+}
+
+private fun File.writeReaderProfile(settings: ReaderSettings) {
+    parentFile?.mkdirs()
+    writeText(profileJson.encodeToString(settings))
+}
+
+private fun migrateReaderAppearance(source: JsonObject): JsonObject {
+    val result = migrateReaderProgressCountJson(migrateParagraphSettingsJson(source))
+    if ("hideFurigana" !in result && result["furiganaMode"] != JsonNull && result["viewMode"] != JsonNull) {
+        return result
+    }
+    val fields = result.toMutableMap()
+    val hidden = fields.remove("hideFurigana")?.jsonPrimitive?.booleanOrNull == true
+    if (fields["furiganaMode"]?.jsonPrimitive?.contentOrNull == null) {
+        fields["furiganaMode"] = JsonPrimitive(if (hidden) FuriganaMode.Hidden.name else FuriganaMode.Off.name)
+    }
+    if (fields["viewMode"] == JsonNull) fields.remove("viewMode")
+    return JsonObject(fields)
+}
+
+private fun ReaderSettings.normalizedAppearance(): ReaderSettings =
+    copy(
+        maxSentencesPerPage = maxSentencesPerPage.coerceIn(0, 10),
+        textSpeed = textSpeed.coerceParagraphTextSpeed(),
+        pageSwipeThresholdPx = pageSwipeThresholdPx.coerceReaderPageSwipeThresholdPx(),
+        topSafeAreaDp = topSafeAreaDp.coerceReaderTopSafeAreaDp(),
+        bottomSafeAreaDp = bottomSafeAreaDp.coerceReaderBottomSafeAreaDp(),
+        popupScale = popupScale.coerceReaderPopupScale(),
+        popupSwipeThreshold = popupSwipeThreshold.coerceIn(20, 60),
+        popupReducedMotionScrollPercent = popupReducedMotionScrollPercent.coerceIn(40, 100),
+        popupReducedMotionSwipeThreshold = popupReducedMotionSwipeThreshold.coerceIn(0, 100),
+    )
+
 internal class ReaderDisplaySettingsMigrationSource(
     private val dataStore: DataStore<Preferences>,
-    private val legacySource: ReaderSettingsLegacySource?,
     private val profileRepository: ProfileRepository,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : AppDisplaySettingsMigrationSource {
     override suspend fun loadMigrationPayload(): AppDisplayMigrationPayload = withContext(ioDispatcher) {
-        val state = profileRepository.state.value
-        val globalProfile = state.globalActiveProfile
-        val globalFile = profileRepository.readerSettingsFile(globalProfile.id)
-        val profileSettings = globalFile.takeIf { it.isFile }?.let { file ->
-            runCatching {
-                migrationJson.decodeFromJsonElement<ProfileReaderAppearanceSettings>(
-                    migrateReaderProgressCountJson(migrateParagraphSettingsJson(migrationJson.parseToJsonElement(file.readText()).jsonObject)),
-                )
-                    .toLegacyDisplaySnapshot()
-            }.getOrNull()
-        }
-        val active = profileSettings ?: run {
-            val preferences = dataStore.data.first()
-            preferences.toLegacyDisplaySnapshotOrNull()
-                ?: legacySource?.load()?.toLegacyDisplaySnapshot()
-        }
+        val profileId = profileRepository.state.value.globalActiveProfile.id
+        val active = profileRepository.readerSettingsFile(profileId)
+            .readReaderProfile(writeBack = false)?.toLegacyDisplaySnapshot()
+            ?: dataStore.data.first().toLegacyDisplaySnapshotOrNull()
         AppDisplayMigrationPayload(activeSettings = active)
     }
 
     private fun Preferences.toLegacyDisplaySnapshotOrNull(): LegacyDisplaySettingsSnapshot? {
-        val hasStoredDisplay = this[DISPLAY_MIGRATED_KEY] != null ||
-            this[DISPLAY_THEME_KEY] != null ||
+        val hasStoredDisplay = this[DISPLAY_THEME_KEY] != null ||
+            this[DISPLAY_E_INK_KEY] != null ||
+            this[DISPLAY_SYSTEM_LIGHT_SEPIA_KEY] != null ||
+            this[DISPLAY_SEPIA_INVERT_KEY] != null ||
             this[DISPLAY_CUSTOM_BACKGROUND_KEY] != null ||
             this[DISPLAY_CUSTOM_TEXT_KEY] != null ||
             this[DISPLAY_CUSTOM_INFO_KEY] != null
@@ -1062,7 +609,6 @@ internal class ReaderDisplaySettingsMigrationSource(
     }
 
     companion object {
-        private val DISPLAY_MIGRATED_KEY = booleanPreferencesKey("readerSettingsMigratedFromSharedPreferences")
         private val DISPLAY_THEME_KEY = stringPreferencesKey("theme")
         private val DISPLAY_E_INK_KEY = booleanPreferencesKey("eInkMode")
         private val DISPLAY_SYSTEM_LIGHT_SEPIA_KEY = booleanPreferencesKey("systemLightSepia")
@@ -1070,7 +616,6 @@ internal class ReaderDisplaySettingsMigrationSource(
         private val DISPLAY_CUSTOM_BACKGROUND_KEY = longPreferencesKey("customBackgroundColor")
         private val DISPLAY_CUSTOM_TEXT_KEY = longPreferencesKey("customTextColor")
         private val DISPLAY_CUSTOM_INFO_KEY = longPreferencesKey("customInfoColor")
-        private val migrationJson = Json { ignoreUnknownKeys = true }
     }
 }
 
@@ -1079,21 +624,9 @@ internal fun Context.readerDisplaySettingsMigrationSource(
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ): AppDisplaySettingsMigrationSource = ReaderDisplaySettingsMigrationSource(
     dataStore = readerSettingsDataStore,
-    legacySource = ReaderSettingsStore(this),
     profileRepository = profileRepository,
     ioDispatcher = ioDispatcher,
 )
-
-private fun ProfileReaderAppearanceSettings.toLegacyDisplaySnapshot(): LegacyDisplaySettingsSnapshot =
-    LegacyDisplaySettingsSnapshot(
-        theme = theme.toLegacyDisplayTheme(),
-        eInkMode = eInkMode,
-        systemLightSepia = systemLightSepia,
-        sepiaInvertInDark = sepiaInvertInDark,
-        customBackgroundColor = customBackgroundColor,
-        customTextColor = customTextColor,
-        customInfoColor = customInfoColor,
-    )
 
 private fun ReaderSettings.toLegacyDisplaySnapshot(): LegacyDisplaySettingsSnapshot =
     LegacyDisplaySettingsSnapshot(
@@ -1117,197 +650,10 @@ private fun ReaderTheme.toLegacyDisplayTheme(): LegacyDisplayTheme = when (this)
 private fun String?.toLegacyDisplayTheme(): LegacyDisplayTheme =
     LegacyDisplayTheme.entries.firstOrNull { it.name == this } ?: LegacyDisplayTheme.System
 
-@Serializable
-private data class ProfileReaderAppearanceSettings(
-    val theme: ReaderTheme = ReaderTheme.System,
-    val eInkMode: Boolean = false,
-    val uiTheme: ReaderInterfaceTheme = ReaderInterfaceTheme.System,
-    val systemLightSepia: Boolean = false,
-    val sepiaInvertInDark: Boolean = false,
-    val customBackgroundColor: Long = 0xFFFFFFFF,
-    val customTextColor: Long = 0xFF000000,
-    val customInfoColor: Long = 0xFF999999,
-    val verticalWriting: Boolean = true,
-    val selectedFont: String = ReaderFontManager.defaultMinchoFont,
-    val selectedFontFamilyId: String? = null,
-    val selectedFontVariantId: String? = null,
-    val fontVariantSelections: Map<String, String> = emptyMap(),
-    val fontSize: Int = 22,
-    val furiganaMode: FuriganaMode? = null,
-    val hideFurigana: Boolean = false,
-    val viewMode: ReaderViewMode? = null,
-    val continuousMode: Boolean = false,
-    val paragraphMode: Boolean = false,
-    val maxSentencesPerPage: Int = 0,
-    val splitDialogue: Boolean = false,
-    val textAnimation: Boolean = false,
-    val textSpeed: Int = 35,
-    val paragraphClickAdvance: Boolean = false,
-    val showStatisticsToggle: Boolean = false,
-    val showReadingSpeed: Boolean = false,
-    val showReadingTime: Boolean = false,
-    val pageSwipeThresholdPx: Int = ReaderPageSwipeThresholdDefaultPx,
-    val horizontalPadding: Int = 5,
-    val verticalPadding: Int = 0,
-    val topSafeAreaDp: Int = ReaderTopSafeAreaDefaultDp,
-    val bottomSafeAreaDp: Int = ReaderBottomSafeAreaDefaultDp,
-    val avoidPageBreak: Boolean = false,
-    val justifyText: Boolean = false,
-    val blurImages: Boolean = false,
-    val layoutAdvanced: Boolean = false,
-    val lineHeight: Double = 1.65,
-    val characterSpacing: Double = 0.0,
-    val paragraphSpacing: Double = 0.0,
-    val showTitle: Boolean = true,
-    val showProgress: Boolean = true,
-    val showChapterProgress: Boolean = false,
-    val progressCount: ReaderProgressCount = ReaderProgressCount.Characters,
-    val showPercentage: Boolean = true,
-    val alwaysShowProgress: Boolean = true,
-    val showProgressTop: Boolean = true,
-    val showProgressScrubber: Boolean = true,
-    val showReaderBackButton: Boolean = true,
-    val popupWidth: Int = 500,
-    val popupHeight: Int = 500,
-    val popupScale: Double = 1.0,
-    val popupActionBar: Boolean = false,
-    val popupFullWidth: Boolean = false,
-    val popupSwipeToDismiss: Boolean = true,
-    val popupSwipeThreshold: Int = 30,
-    val popupReducedMotionScrolling: Boolean = false,
-    val popupReducedMotionScrollPercent: Int = 100,
-    val popupReducedMotionSwipeThreshold: Int = 40,
-)
-
-private fun ReaderSettings.toProfileAppearanceSettings(): ProfileReaderAppearanceSettings =
-    ProfileReaderAppearanceSettings(
-        theme = theme,
-        eInkMode = eInkMode,
-        uiTheme = uiTheme,
-        systemLightSepia = systemLightSepia,
-        sepiaInvertInDark = sepiaInvertInDark,
-        customBackgroundColor = customBackgroundColor,
-        customTextColor = customTextColor,
-        customInfoColor = customInfoColor,
-        verticalWriting = verticalWriting,
-        selectedFont = selectedFont,
-        selectedFontFamilyId = selectedFontFamilyId,
-        selectedFontVariantId = selectedFontVariantId,
-        fontVariantSelections = fontVariantSelections,
-        fontSize = fontSize,
-        furiganaMode = furiganaMode,
-        hideFurigana = furiganaMode == FuriganaMode.Hidden,
-        viewMode = viewMode,
-        continuousMode = continuousMode,
-        paragraphMode = paragraphMode,
-        maxSentencesPerPage = maxSentencesPerPage.coerceIn(0, 10),
-        splitDialogue = splitDialogue,
-        textAnimation = textAnimation,
-        textSpeed = textSpeed.coerceParagraphTextSpeed(),
-        paragraphClickAdvance = paragraphClickAdvance,
-        showStatisticsToggle = showStatisticsToggle,
-        showReadingSpeed = showReadingSpeed,
-        showReadingTime = showReadingTime,
-        pageSwipeThresholdPx = pageSwipeThresholdPx.coerceReaderPageSwipeThresholdPx(),
-        horizontalPadding = horizontalPadding,
-        verticalPadding = verticalPadding,
-        topSafeAreaDp = topSafeAreaDp.coerceReaderTopSafeAreaDp(),
-        bottomSafeAreaDp = bottomSafeAreaDp.coerceReaderBottomSafeAreaDp(),
-        avoidPageBreak = avoidPageBreak,
-        justifyText = justifyText,
-        blurImages = blurImages,
-        layoutAdvanced = layoutAdvanced,
-        lineHeight = lineHeight,
-        characterSpacing = characterSpacing,
-        paragraphSpacing = paragraphSpacing,
-        showTitle = showTitle,
-        showProgress = showProgress,
-        showChapterProgress = showChapterProgress,
-        progressCount = progressCount,
-        showPercentage = showPercentage,
-        alwaysShowProgress = alwaysShowProgress,
-        showProgressTop = showProgressTop,
-        showProgressScrubber = showProgressScrubber,
-        showReaderBackButton = showReaderBackButton,
-        popupWidth = popupWidth,
-        popupHeight = popupHeight,
-        popupScale = popupScale,
-        popupActionBar = popupActionBar,
-        popupFullWidth = popupFullWidth,
-        popupSwipeToDismiss = popupSwipeToDismiss,
-        popupSwipeThreshold = popupSwipeThreshold,
-        popupReducedMotionScrolling = popupReducedMotionScrolling,
-        popupReducedMotionScrollPercent = popupReducedMotionScrollPercent,
-        popupReducedMotionSwipeThreshold = popupReducedMotionSwipeThreshold,
-    )
-
-private fun ReaderSettings.withProfileAppearance(appearance: ProfileReaderAppearanceSettings): ReaderSettings =
-    copy(
-        theme = appearance.theme,
-        eInkMode = appearance.eInkMode,
-        uiTheme = appearance.uiTheme,
-        systemLightSepia = appearance.systemLightSepia,
-        sepiaInvertInDark = appearance.sepiaInvertInDark,
-        customBackgroundColor = appearance.customBackgroundColor,
-        customTextColor = appearance.customTextColor,
-        customInfoColor = appearance.customInfoColor,
-        verticalWriting = appearance.verticalWriting,
-        selectedFont = appearance.selectedFont,
-        selectedFontFamilyId = appearance.selectedFontFamilyId,
-        selectedFontVariantId = appearance.selectedFontVariantId,
-        fontVariantSelections = appearance.fontVariantSelections,
-        fontSize = appearance.fontSize,
-        furiganaMode = appearance.furiganaMode ?: FuriganaMode.fromStorage(null, appearance.hideFurigana),
-        viewMode = appearance.viewMode ?: if (appearance.continuousMode) {
-            ReaderViewMode.Continuous
-        } else {
-            ReaderViewMode.Paginated
-        },
-        paragraphMode = appearance.paragraphMode,
-        maxSentencesPerPage = appearance.maxSentencesPerPage.coerceIn(0, 10),
-        splitDialogue = appearance.splitDialogue,
-        textAnimation = appearance.textAnimation,
-        textSpeed = appearance.textSpeed.coerceParagraphTextSpeed(),
-        paragraphClickAdvance = appearance.paragraphClickAdvance,
-        showStatisticsToggle = appearance.showStatisticsToggle,
-        showReadingSpeed = appearance.showReadingSpeed,
-        showReadingTime = appearance.showReadingTime,
-        pageSwipeThresholdPx = appearance.pageSwipeThresholdPx.coerceReaderPageSwipeThresholdPx(),
-        horizontalPadding = appearance.horizontalPadding,
-        verticalPadding = appearance.verticalPadding,
-        topSafeAreaDp = appearance.topSafeAreaDp.coerceReaderTopSafeAreaDp(),
-        bottomSafeAreaDp = appearance.bottomSafeAreaDp.coerceReaderBottomSafeAreaDp(),
-        avoidPageBreak = appearance.avoidPageBreak,
-        justifyText = appearance.justifyText,
-        blurImages = appearance.blurImages,
-        layoutAdvanced = appearance.layoutAdvanced,
-        lineHeight = appearance.lineHeight,
-        characterSpacing = appearance.characterSpacing,
-        paragraphSpacing = appearance.paragraphSpacing,
-        showTitle = appearance.showTitle,
-        showProgress = appearance.showProgress,
-        showChapterProgress = appearance.showChapterProgress,
-        progressCount = appearance.progressCount,
-        showPercentage = appearance.showPercentage,
-        alwaysShowProgress = appearance.alwaysShowProgress,
-        showProgressTop = appearance.showProgressTop,
-        showProgressScrubber = appearance.showProgressScrubber,
-        showReaderBackButton = appearance.showReaderBackButton,
-        popupWidth = appearance.popupWidth,
-        popupHeight = appearance.popupHeight,
-        popupScale = appearance.popupScale.coerceReaderPopupScale(),
-        popupActionBar = appearance.popupActionBar,
-        popupFullWidth = appearance.popupFullWidth,
-        popupSwipeToDismiss = appearance.popupSwipeToDismiss,
-        popupSwipeThreshold = appearance.popupSwipeThreshold.coerceIn(20, 60),
-        popupReducedMotionScrolling = appearance.popupReducedMotionScrolling,
-        popupReducedMotionScrollPercent = appearance.popupReducedMotionScrollPercent.coerceIn(40, 100),
-        popupReducedMotionSwipeThreshold = appearance.popupReducedMotionSwipeThreshold.coerceIn(0, 100),
-    )
-
-private fun ProfileReaderAppearanceSettings.withLegacyDisplayFrom(
-    original: ProfileReaderAppearanceSettings,
-): ProfileReaderAppearanceSettings = copy(
+private fun ReaderSettings.withStoredDisplayFrom(
+    original: ReaderSettings,
+): ReaderSettings = copy(
+    displaySettings = null,
     theme = original.theme,
     eInkMode = original.eInkMode,
     uiTheme = original.uiTheme,

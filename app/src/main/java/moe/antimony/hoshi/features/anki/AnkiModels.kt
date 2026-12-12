@@ -97,14 +97,8 @@ data class AnkiSettings(
     val backendKind: AnkiBackendKind = AnkiBackendKind.AnkiDroid,
     val ankiDroidClient: AnkiDroidClient = AnkiDroidClient.AnkiDroid,
     val ankiDroidClientRevision: Long = 0,
-    val selectedDeckId: Long? = null,
-    val selectedDeckName: String? = null,
-    val selectedNoteTypeId: Long? = null,
-    val selectedNoteTypeName: String? = null,
     val availableDecks: List<AnkiDeck> = emptyList(),
     val availableNoteTypes: List<AnkiNoteType> = emptyList(),
-    val fieldMappings: Map<String, String> = emptyMap(),
-    val tags: String = "",
     val allowDupes: Boolean = false,
     val preventAccidentalDuplicates: Boolean = false,
     val checkDuplicatesAcrossAllModels: Boolean = false,
@@ -155,55 +149,21 @@ internal fun AnkiSettings.removeCardFormat(formatId: String): AnkiSettings =
         copy(cardFormats = cardFormats.filterNot { it.id == formatId })
     }
 
-data class AnkiSettingsDecodeResult(
-    val settings: AnkiSettings,
-    val didMigrate: Boolean,
-)
+internal fun AnkiSettings.cardFormat(id: String): AnkiCardFormat? = cardFormats.firstOrNull { it.id == id }
 
-internal fun decodeAnkiSettings(
-    raw: String,
-    newFormatId: () -> String,
-): AnkiSettingsDecodeResult {
-    val root = runCatching { ankiSettingsJson.parseToJsonElement(raw).jsonObject }.getOrNull()
-        ?: return AnkiSettingsDecodeResult(
-            settings = AnkiSettings(cardFormats = listOf(defaultAnkiCardFormat(newFormatId()))),
-            didMigrate = true,
-        )
-    val decoded = runCatching { ankiSettingsJson.decodeFromJsonElement(AnkiSettings.serializer(), root) }
-        .getOrElse { AnkiSettings() }
-    val hasVersionTwoFormats = root["schemaVersion"]?.jsonPrimitive?.contentOrNull == AnkiSettingsSchemaVersion.toString() &&
-        root["cardFormats"] != null
-    if (hasVersionTwoFormats && decoded.cardFormats.isNotEmpty()) {
-        val seenIds = mutableSetOf<String>()
-        val normalizedFormats = decoded.cardFormats.take(MaxAnkiCardFormats).map { format ->
-            val id = format.id.takeIf { it.isNotBlank() && seenIds.add(it) }
-                ?: newFormatId().also(seenIds::add)
-            format.copy(id = id, name = format.name.ifBlank { "Default" })
-        }
-        val normalized = decoded.copy(cardFormats = normalizedFormats)
-        return AnkiSettingsDecodeResult(normalized, didMigrate = normalized != decoded)
-    }
-    val format = if (hasVersionTwoFormats) {
-        defaultAnkiCardFormat(newFormatId())
-    } else {
-        AnkiCardFormat(
-            id = newFormatId(),
-            name = "Default",
-            selectedDeckId = decoded.selectedDeckId,
-            selectedDeckName = decoded.selectedDeckName,
-            selectedNoteTypeId = decoded.selectedNoteTypeId,
-            selectedNoteTypeName = decoded.selectedNoteTypeName,
-            fieldMappings = decoded.fieldMappings,
-            tags = decoded.tags,
-        )
-    }
-    return AnkiSettingsDecodeResult(
-        settings = decoded.copy(
-            schemaVersion = AnkiSettingsSchemaVersion,
-            cardFormats = listOf(format),
-        ),
-        didMigrate = true,
-    )
+internal fun AnkiCardFormat.deckIn(decks: List<AnkiDeck>): AnkiDeck? =
+    decks.firstOrNull { it.id == selectedDeckId } ?: decks.firstOrNull { it.name == selectedDeckName }
+
+internal fun AnkiCardFormat.noteTypeIn(noteTypes: List<AnkiNoteType>): AnkiNoteType? =
+    noteTypes.firstOrNull { it.id == selectedNoteTypeId } ?: noteTypes.firstOrNull { it.name == selectedNoteTypeName }
+
+internal fun AnkiSettings.normalizedFormats(newFormatId: () -> String): AnkiSettings {
+    val ids = mutableSetOf<String>()
+    val formats = cardFormats.take(MaxAnkiCardFormats).map { format ->
+        val id = format.id.takeIf { it.isNotBlank() && ids.add(it) } ?: newFormatId().also(ids::add)
+        format.copy(id = id, name = format.name.ifBlank { "Default" })
+    }.ifEmpty { listOf(defaultAnkiCardFormat(newFormatId())) }
+    return copy(schemaVersion = AnkiSettingsSchemaVersion, cardFormats = formats)
 }
 
 internal fun defaultAnkiCardFormat(id: String): AnkiCardFormat =
@@ -212,11 +172,6 @@ internal fun defaultAnkiCardFormat(id: String): AnkiCardFormat =
         name = "Default",
         tags = DefaultAnkiTag,
     )
-
-private val ankiSettingsJson = Json {
-    ignoreUnknownKeys = true
-    encodeDefaults = true
-}
 
 data class AnkiPopupFormat(
     val id: String,

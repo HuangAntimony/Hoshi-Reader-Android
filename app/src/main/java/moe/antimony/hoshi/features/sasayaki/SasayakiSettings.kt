@@ -14,7 +14,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
 import kotlin.math.roundToInt
 
 enum class SasayakiReaderSkipButtonAction(
@@ -82,105 +81,21 @@ fun normalizeSasayakiImageHoldSeconds(value: Float): Float {
 fun sasayakiImageHoldMillis(seconds: Float): Long =
     (normalizeSasayakiImageHoldSeconds(seconds) * 1_000f).roundToInt().toLong()
 
-interface SasayakiSettingsLegacySource {
-    fun load(): SasayakiSettings
-}
-
-class SasayakiSettingsStore(context: Context) : SasayakiSettingsLegacySource {
-    private val preferences = context.getSharedPreferences("sasayaki-settings", Context.MODE_PRIVATE)
-
-    override fun load(): SasayakiSettings =
-        SasayakiSettings(
-            enabled = preferences.getBoolean(KEY_ENABLE, true),
-            syncEnabled = preferences.getBoolean(KEY_SYNC_ENABLED, false),
-            showReaderToggle = preferences.getBoolean(KEY_SHOW_READER_TOGGLE, true),
-            showReaderBottomPlaybackControls = preferences.getBoolean(KEY_SHOW_READER_BOTTOM_PLAYBACK_CONTROLS, true),
-            readerSkipButtonAction = SasayakiReaderSkipButtonAction.fromStorage(
-                preferences.getString(KEY_READER_SKIP_BUTTON_ACTION, null),
-            ),
-            reverseVerticalReaderSkipButtons = preferences.getBoolean(KEY_REVERSE_VERTICAL_READER_SKIP_BUTTONS, false),
-            copyAudiobookToPrivateStorage = preferences.getBoolean(KEY_COPY_AUDIOBOOK_TO_PRIVATE_STORAGE, false),
-            pageAdvance = preferences.getBoolean(KEY_PAGE_ADVANCE, false),
-            autoScroll = preferences.getBoolean(KEY_AUTO_SCROLL, true),
-            autoPause = preferences.getBoolean(KEY_AUTO_PAUSE, true),
-            imageHoldSeconds = normalizeSasayakiImageHoldSeconds(
-                preferences.getFloat(KEY_IMAGE_HOLD_SECONDS, SasayakiImageHoldDefaultSeconds),
-            ),
-            lightTextColor = preferences.getLong(KEY_LIGHT_TEXT_COLOR, 0xFF000000),
-            lightBackgroundColor = preferences.getLong(KEY_LIGHT_BACKGROUND_COLOR, 0x6687CEEB),
-            darkTextColor = preferences.getLong(KEY_DARK_TEXT_COLOR, 0xFFFFFFFF),
-            darkBackgroundColor = preferences.getLong(KEY_DARK_BACKGROUND_COLOR, 0x6687CEEB),
-        )
-
-    fun save(settings: SasayakiSettings) {
-        preferences.edit()
-            .putBoolean(KEY_ENABLE, settings.enabled)
-            .putBoolean(KEY_SYNC_ENABLED, settings.syncEnabled)
-            .putBoolean(KEY_SHOW_READER_TOGGLE, settings.showReaderToggle)
-            .putBoolean(KEY_SHOW_READER_BOTTOM_PLAYBACK_CONTROLS, settings.showReaderBottomPlaybackControls)
-            .putString(KEY_READER_SKIP_BUTTON_ACTION, settings.readerSkipButtonAction.name)
-            .putBoolean(KEY_REVERSE_VERTICAL_READER_SKIP_BUTTONS, settings.reverseVerticalReaderSkipButtons)
-            .putBoolean(KEY_COPY_AUDIOBOOK_TO_PRIVATE_STORAGE, settings.copyAudiobookToPrivateStorage)
-            .putBoolean(KEY_PAGE_ADVANCE, settings.pageAdvance)
-            .putBoolean(KEY_AUTO_SCROLL, settings.autoScroll)
-            .putBoolean(KEY_AUTO_PAUSE, settings.autoPause)
-            .putFloat(KEY_IMAGE_HOLD_SECONDS, normalizeSasayakiImageHoldSeconds(settings.imageHoldSeconds))
-            .putLong(KEY_LIGHT_TEXT_COLOR, settings.lightTextColor)
-            .putLong(KEY_LIGHT_BACKGROUND_COLOR, settings.lightBackgroundColor)
-            .putLong(KEY_DARK_TEXT_COLOR, settings.darkTextColor)
-            .putLong(KEY_DARK_BACKGROUND_COLOR, settings.darkBackgroundColor)
-            .apply()
-    }
-
-    private companion object {
-        const val KEY_ENABLE = "enableSasayaki"
-        const val KEY_SYNC_ENABLED = "sasayakiEnableSync"
-        const val KEY_SHOW_READER_TOGGLE = "readerShowSasayakiToggle"
-        const val KEY_SHOW_READER_BOTTOM_PLAYBACK_CONTROLS = "sasayakiShowReaderSkipButtons"
-        const val KEY_READER_SKIP_BUTTON_ACTION = "sasayakiReaderSkipButtonAction"
-        const val KEY_REVERSE_VERTICAL_READER_SKIP_BUTTONS = "sasayakiReverseVerticalReaderSkipButtons"
-        const val KEY_COPY_AUDIOBOOK_TO_PRIVATE_STORAGE = "sasayakiCopyAudiobookToPrivateStorage"
-        const val KEY_PAGE_ADVANCE = "pageAdvance"
-        const val KEY_AUTO_SCROLL = "sasayakiAutoScroll"
-        const val KEY_AUTO_PAUSE = "sasayakiAutoPause"
-        const val KEY_IMAGE_HOLD_SECONDS = "sasayakiImageHoldSeconds"
-        const val KEY_LIGHT_TEXT_COLOR = "sasayakiTextColor"
-        const val KEY_LIGHT_BACKGROUND_COLOR = "sasayakiBackgroundColor"
-        const val KEY_DARK_TEXT_COLOR = "sasayakiDarkTextColor"
-        const val KEY_DARK_BACKGROUND_COLOR = "sasayakiDarkBackgroundColor"
-    }
-}
-
 private val Context.sasayakiSettingsDataStore by preferencesDataStore(name = SasayakiSettingsRepository.DataStoreName)
 
 fun Context.sasayakiSettingsRepository(): SasayakiSettingsRepository =
-    SasayakiSettingsRepository(
-        dataStore = sasayakiSettingsDataStore,
-        legacySource = SasayakiSettingsStore(this),
-    )
+    SasayakiSettingsRepository(sasayakiSettingsDataStore)
 
 class SasayakiSettingsRepository(
     private val dataStore: DataStore<Preferences>,
-    private val legacySource: SasayakiSettingsLegacySource? = null,
 ) {
     val settings: Flow<SasayakiSettings> = dataStore.data
-        .onStart { migrateLegacySettingsIfNeeded() }
         .map { preferences -> preferences.toSasayakiSettings() }
 
     suspend fun update(transform: (SasayakiSettings) -> SasayakiSettings) {
-        migrateLegacySettingsIfNeeded()
         dataStore.edit { preferences ->
             val current = preferences.toSasayakiSettings()
             preferences.writeSasayakiSettings(transform(current))
-            preferences[KEY_MIGRATED_FROM_SHARED_PREFERENCES] = true
-        }
-    }
-
-    private suspend fun migrateLegacySettingsIfNeeded() {
-        dataStore.edit { preferences ->
-            if (preferences[KEY_MIGRATED_FROM_SHARED_PREFERENCES] == true) return@edit
-            preferences.writeSasayakiSettings(legacySource?.load() ?: SasayakiSettings())
-            preferences[KEY_MIGRATED_FROM_SHARED_PREFERENCES] = true
         }
     }
 
@@ -230,8 +145,6 @@ class SasayakiSettingsRepository(
     companion object {
         const val DataStoreName = "sasayaki-settings"
 
-        private val KEY_MIGRATED_FROM_SHARED_PREFERENCES =
-            booleanPreferencesKey("sasayakiSettingsMigratedFromSharedPreferences")
         private val KEY_ENABLE = booleanPreferencesKey("enableSasayaki")
         private val KEY_SYNC_ENABLED = booleanPreferencesKey("sasayakiEnableSync")
         private val KEY_SHOW_READER_TOGGLE = booleanPreferencesKey("readerShowSasayakiToggle")

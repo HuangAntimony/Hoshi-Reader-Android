@@ -57,12 +57,11 @@ private const val HASH_SUFFIX_UTF8_BYTES = HASH_HEX_LENGTH + 1
 /** A pre-archive Android version could import this exact title as a regular book. */
 internal fun migrateReservedStatisticsBook(booksDirectory: java.io.File) = withReservedBookMigrationLock {
     val legacy = booksDirectory.resolve(STATISTICS_ARCHIVE_DIRECTORY)
-    if (!legacy.resolve("metadata.json").isFile && !legacy.resolve("statistics_archive.epub").isFile && !legacy.resolve("META-INF/container.xml").isFile) return@withReservedBookMigrationLock
+    if (!legacy.resolve(METADATA_FILE_NAME).isFile && !legacy.resolve("statistics_archive.epub").isFile && !legacy.resolve("META-INF/container.xml").isFile) return@withReservedBookMigrationLock
     val destination = booksDirectory.resolve(STATISTICS_ARCHIVE_DIRECTORY.toImportedBookStorageName())
     check(!destination.exists()) { "The reserved book folder cannot be migrated because its destination exists." }
-    val metadataFile = legacy.resolve("metadata.json")
     val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }
-    val metadata = metadataFile.takeIf { it.isFile }?.let { json.decodeFromString(BookMetadata.serializer(), it.readText()) }
+    val metadata = json.readBookMetadata(legacy)
     java.nio.file.Files.move(legacy.toPath(), destination.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
     try {
         metadata?.let {
@@ -72,7 +71,7 @@ internal fun migrateReservedStatisticsBook(booksDirectory: java.io.File) = withR
                     folder = destination.name,
                     cover = it.cover?.replaceFirst("Books/$STATISTICS_ARCHIVE_DIRECTORY/", "Books/${destination.name}/"),
                 )))
-                java.nio.file.Files.move(temporary.toPath(), destination.resolve("metadata.json").toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                java.nio.file.Files.move(temporary.toPath(), destination.resolve(METADATA_FILE_NAME).toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
             } finally { temporary.delete() }
         }
     } catch (error: Exception) {

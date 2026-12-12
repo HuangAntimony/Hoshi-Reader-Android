@@ -133,7 +133,7 @@ fun AppShell(
     val bookRepository = appContainer.bookRepository
     val epubBookParser = appContainer.epubBookParser
     val readerRouteStateHolder = remember(bookRepository, epubBookParser) {
-        ReaderRouteStateHolder(bookRepository, DefaultReaderRouteEpubParser(epubBookParser))
+        ReaderRouteStateHolder(bookRepository, epubBookParser::parse)
     }
     val readerFontManager = appContainer.readerFontManager
     val sasayakiSettingsRepository = appContainer.sasayakiSettingsRepository

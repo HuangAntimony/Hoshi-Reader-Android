@@ -36,7 +36,6 @@ import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.SavedShelfEdit
 import moe.antimony.hoshi.epub.BookEpubFile
 import moe.antimony.hoshi.epub.BookShelf
-import moe.antimony.hoshi.epub.LegacyBookMigrationProgress
 import moe.antimony.hoshi.epub.BookSortOption
 import moe.antimony.hoshi.features.sync.isTransientDriveNetworkFailure
 import moe.antimony.hoshi.features.sync.StatisticsSyncMode
@@ -1248,19 +1247,14 @@ internal class BookshelfViewModel private constructor(
     }
 
     private suspend fun loadBookEntries(sortOption: BookSortOption, generation: Int): BookshelfLoadResult {
-        // A later discovery owns its own migration progress, independent of file tasks.
         activeDiscovery = generation
-        _uiState.update { it.copy(isLoading = !it.hasLoadedBooks, migrationProgressMessage = null) }
+        _uiState.update { it.copy(isLoading = !it.hasLoadedBooks) }
         try {
-            return repository.loadBooks(
-                sortOption,
-                { progress -> showLegacyBookMigrationProgress(progress, generation) },
-                _uiState.value::seriesForReload,
-            )
+            return repository.loadBooks(sortOption, _uiState.value::seriesForReload)
         } finally {
             if (activeDiscovery == generation) {
                 activeDiscovery = null
-                _uiState.update { it.copy(isLoading = false, migrationProgressMessage = null) }
+                _uiState.update { it.copy(isLoading = false) }
             }
         }
     }
@@ -1414,21 +1408,6 @@ internal class BookshelfViewModel private constructor(
                     sortOption = it.sortOption,
                     sortReversed = it.sortReversed,
                 ),
-            )
-        }
-    }
-
-    private fun showLegacyBookMigrationProgress(progress: LegacyBookMigrationProgress, generation: Int) {
-        _uiState.update {
-            if (activeDiscovery != generation) return@update it
-            it.copy(
-                migrationProgressMessage = UiText.Resource(
-                    R.string.bookshelf_legacy_migration_progress_format,
-                    progress.current,
-                    progress.total,
-                ),
-                statusMessage = null,
-                errorMessage = null,
             )
         }
     }

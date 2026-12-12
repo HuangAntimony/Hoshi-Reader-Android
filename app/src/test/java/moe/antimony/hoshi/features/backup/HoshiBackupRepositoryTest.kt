@@ -8,13 +8,12 @@ import kotlinx.serialization.json.jsonPrimitive
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookRepository
 import moe.antimony.hoshi.epub.Bookmark
-import moe.antimony.hoshi.epub.EpubArchiveExtractor
 import moe.antimony.hoshi.epub.EpubBookParser
 import moe.antimony.hoshi.epub.ReadingStatistics
 import moe.antimony.hoshi.epub.SasayakiPlaybackData
 import moe.antimony.hoshi.epub.SeriesLibrary
 import moe.antimony.hoshi.epub.StoredSeries
-import moe.antimony.hoshi.epub.writeMinimalExtractedEpub
+import moe.antimony.hoshi.epub.writeMinimalEpubArchive
 import moe.antimony.hoshi.features.sync.SyncStorage
 import moe.antimony.hoshi.features.sync.TtuBookDataConverter
 import moe.antimony.hoshi.profiles.ProfileRepository
@@ -446,7 +445,10 @@ class HoshiBackupRepositoryTest {
         sourceDir.resolve("Dictionaries/Kanji/KANJIDIC").mkdirs()
         sourceDir.resolve("Dictionaries/Kanji/KANJIDIC/index.json").writeText("""{"title":"KANJIDIC"}""")
         val config = """{"termDictionaries":[{"fileName":"JMdict","isEnabled":true,"order":0,"category":"exclude"}],"frequencyDictionaries":[],"pitchDictionaries":[],"kanjiDictionaries":[{"fileName":"KANJIDIC","isEnabled":true,"order":0,"category":"none"}]}"""
-        sourceDir.resolve("Dictionaries/config.json").writeText(config)
+        ProfileRepository(sourceDir).dictionaryConfigFile().apply {
+            parentFile!!.mkdirs()
+            writeText(config)
+        }
         val output = ByteArrayOutputStream()
         HoshiBackupRepository(sourceDir).exportDictionaries(output)
         val targetDir = Files.createTempDirectory("hoshi-dictionaries-backup-target").toFile()
@@ -465,7 +467,7 @@ class HoshiBackupRepositoryTest {
     }
 
     @Test
-    fun exportDictionariesAddsProfilePayloadAndLegacyDefaultConfigWithoutTopLevelFolder() = runBlocking {
+    fun exportDictionariesAddsProfilePayloadAndIosDefaultConfigWithoutTopLevelFolder() = runBlocking {
         val sourceDir = Files.createTempDirectory("hoshi-dictionaries-profile-backup-source").toFile()
         val profileRepository = ProfileRepository(sourceDir)
         val defaultConfig = dictionaryConfig("JMdict", enabled = false)
@@ -496,19 +498,19 @@ class HoshiBackupRepositoryTest {
     }
 
     @Test
-    fun restoreLegacyDictionaryArchiveWritesDefaultProfileDictionaryConfig() = runBlocking {
-        val legacyConfig = dictionaryConfig("JMdict", enabled = false)
+    fun restoreIosDictionaryArchiveWritesDefaultProfileDictionaryConfig() = runBlocking {
+        val rootConfig = dictionaryConfig("JMdict", enabled = false)
         val archive = zipBytes(
             "Term/JMdict/index.json" to """{"title":"JMdict"}""".toByteArray(),
-            "config.json" to legacyConfig.toByteArray(),
+            "config.json" to rootConfig.toByteArray(),
         )
         val targetDir = Files.createTempDirectory("hoshi-dictionaries-legacy-profile-restore").toFile()
 
         HoshiBackupRepository(targetDir).restoreDictionaries(ByteArrayInputStream(archive))
 
         assertEquals("""{"title":"JMdict"}""", targetDir.resolve("Dictionaries/Term/JMdict/index.json").readText())
-        assertEquals(legacyConfig, targetDir.resolve("Dictionaries/config.json").readText())
-        assertEquals(legacyConfig, targetDir.resolve("Profiles/default-ja/dictionary_config.json").readText())
+        assertEquals(rootConfig, targetDir.resolve("Dictionaries/config.json").readText())
+        assertEquals(rootConfig, targetDir.resolve("Profiles/default-ja/dictionary_config.json").readText())
     }
 
     @Test
@@ -576,11 +578,11 @@ class HoshiBackupRepositoryTest {
     }
 
     @Test
-    fun restoreLegacyDictionaryArchivePreservesExistingProfilesAndProfileOwnedSettingsOutsideDictionaryPayload() = runBlocking {
-        val legacyConfig = dictionaryConfig("JMdict", enabled = false)
+    fun restoreIosDictionaryArchivePreservesExistingProfilesAndProfileOwnedSettingsOutsideDictionaryPayload() = runBlocking {
+        val rootConfig = dictionaryConfig("JMdict", enabled = false)
         val archive = zipBytes(
             "Term/JMdict/index.json" to """{"title":"JMdict"}""".toByteArray(),
-            "config.json" to legacyConfig.toByteArray(),
+            "config.json" to rootConfig.toByteArray(),
         )
         val targetDir = Files.createTempDirectory("hoshi-dictionaries-legacy-profile-restore-preserve").toFile()
         val targetProfiles = ProfileRepository(targetDir)
@@ -594,7 +596,7 @@ class HoshiBackupRepositoryTest {
 
         val repository = ProfileRepository(targetDir)
         assertEquals(listOf("default-ja", english.id), repository.state.value.profiles.map { it.id })
-        assertEquals(legacyConfig, repository.dictionaryConfigFile("default-ja").readText())
+        assertEquals(rootConfig, repository.dictionaryConfigFile("default-ja").readText())
         assertEquals("""{"fontSize":20}""", repository.readerSettingsFile("default-ja").readText())
         assertEquals("""{"deck":"Japanese"}""", repository.ankiConfigFile("default-ja").readText())
         assertEquals("""{"fontSize":22}""", repository.readerSettingsFile(english.id).readText())
@@ -961,12 +963,9 @@ class HoshiBackupRepositoryTest {
 
     private suspend fun BookRepository.createPackedTestBook(title: String): moe.antimony.hoshi.epub.BookEntry {
         val root = createBookDirectory(title)
-        val extracted = root.parentFile!!.resolve(".${root.name}-extracted").also { it.deleteRecursively() }
-        writeMinimalExtractedEpub(extracted, title = title)
         val epub = root.resolve("${root.name}.epub")
-        EpubArchiveExtractor().createArchive(extracted, epub)
-        extracted.deleteRecursively()
-        val parsed = EpubBookParser().parse(root)
+        writeMinimalEpubArchive(epub, title = title)
+        val parsed = EpubBookParser().parsePacked(epub)
         val metadata = BookMetadata(
             id = UUID.randomUUID().toString(),
             title = title,

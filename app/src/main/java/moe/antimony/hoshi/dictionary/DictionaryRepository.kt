@@ -10,38 +10,19 @@ import android.net.Uri
 import de.manhhao.hoshi.LookupOptions
 import de.manhhao.hoshi.LookupResult
 import de.manhhao.hoshi.KanjiResult
-import java.io.File
 import java.io.InputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import moe.antimony.hoshi.profiles.HoshiProfile
-import moe.antimony.hoshi.profiles.ProfileRepository
 
 @Singleton
 internal class DictionaryRepository @Inject constructor(
     private val storage: DictionaryStorageDataSource,
     private val importDataSource: DictionaryImportDataSource,
     private val lookupQueryService: DictionaryLookupQueryService,
-    private val remoteDataSource: DictionaryRemoteDataSource,
-    private val profileRepository: ProfileRepository,
+    private val remoteDataSource: DictionaryRemoteDataSource = UrlDictionaryRemoteDataSource(),
 ) {
-    internal constructor(
-        @Suppress("UNUSED_PARAMETER")
-        filesDir: File,
-        storage: DictionaryStorageDataSource,
-        importDataSource: DictionaryImportDataSource,
-        lookupQueryService: DictionaryLookupQueryService,
-        remoteDataSource: DictionaryRemoteDataSource = UrlDictionaryRemoteDataSource(),
-        profileRepository: ProfileRepository? = null,
-    ) : this(
-        storage = storage,
-        importDataSource = importDataSource,
-        lookupQueryService = lookupQueryService,
-        remoteDataSource = remoteDataSource,
-        profileRepository = profileRepository ?: ProfileRepository(filesDir),
-    )
-
     private val lookupQueryLock = Any()
 
     @Volatile
@@ -101,7 +82,7 @@ internal class DictionaryRepository @Inject constructor(
             val refreshResult = runCatching {
                 synchronized(lookupQueryLock) {
                     if (addedDictionary) storage.saveConfigFromStorage()
-                    rebuildLookupQueryLocked(profileRepository.state.value.effectiveProfile)
+                    rebuildLookupQueryLocked(storage.effectiveProfile)
                 }
             }
             onDictionariesChanged()
@@ -179,9 +160,6 @@ internal class DictionaryRepository @Inject constructor(
                     type = candidate.type,
                     oldFileName = installed.path.name,
                     replacementFileName = replacement.fileName,
-                    enabled = installed.isEnabled,
-                    order = installed.order,
-                    category = installed.category,
                 )
                 if (replacement.index.title != installedIndex.title) {
                     renames += DictionaryRename(
@@ -263,15 +241,15 @@ internal class DictionaryRepository @Inject constructor(
 
     fun rebuildLookupQuery() {
         synchronized(lookupQueryLock) {
-            rebuildLookupQueryLocked(profileRepository.state.value.effectiveProfile)
+            rebuildLookupQueryLocked(storage.effectiveProfile)
         }
     }
 
     fun ensureLookupQueryReady() {
-        if (lookupQueryMatches(profileRepository.state.value.effectiveProfile)) return
+        if (lookupQueryMatches(storage.effectiveProfile)) return
         synchronized(lookupQueryLock) {
             while (true) {
-                val profile = profileRepository.state.value.effectiveProfile
+                val profile = storage.effectiveProfile
                 if (lookupQueryMatches(profile)) return
                 rebuildLookupQueryLocked(profile)
             }

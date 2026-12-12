@@ -18,10 +18,6 @@ enum class SyncMode(val rawValue: String) {
     }
 }
 
-enum class SyncAuthProvider {
-    DeviceCode,
-}
-
 enum class StatisticsSyncMode(val rawValue: String) {
     Merge("Merge"),
     Replace("Replace");
@@ -37,7 +33,6 @@ data class SyncSettings(
     val provider: SyncProvider = SyncProvider.Gdrive,
     val mode: SyncMode = SyncMode.Auto,
     val autoSyncEnabled: Boolean = false,
-    val authProvider: SyncAuthProvider = SyncAuthProvider.DeviceCode,
     val uploadBooks: Boolean = true,
     val transferConcurrency: Int = DefaultTransferConcurrency,
 ) {

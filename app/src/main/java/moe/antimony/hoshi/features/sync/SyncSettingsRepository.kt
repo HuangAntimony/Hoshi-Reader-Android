@@ -67,7 +67,6 @@ class SyncSettingsRepository(
             provider = SyncProvider.entries.firstOrNull { it.rawValue == this[KEY_PROVIDER] } ?: SyncProvider.Gdrive,
             mode = SyncMode.fromRawValue(this[KEY_MODE]),
             autoSyncEnabled = this[KEY_AUTO_SYNC_ENABLED] ?: false,
-            authProvider = SyncAuthProvider.DeviceCode,
             uploadBooks = this[KEY_UPLOAD_BOOKS] ?: true,
             transferConcurrency = (this[KEY_TRANSFER_CONCURRENCY] ?: SyncSettings.DefaultTransferConcurrency).coerceIn(1, 8),
         )
@@ -77,7 +76,6 @@ class SyncSettingsRepository(
         this[KEY_PROVIDER] = settings.provider.rawValue
         this[KEY_MODE] = settings.mode.rawValue
         this[KEY_AUTO_SYNC_ENABLED] = settings.autoSyncEnabled
-        this[KEY_AUTH_PROVIDER] = settings.authProvider.name
         this[KEY_UPLOAD_BOOKS] = settings.uploadBooks
         this[KEY_TRANSFER_CONCURRENCY] = settings.transferConcurrency.coerceIn(1, 8)
     }
@@ -89,7 +87,6 @@ class SyncSettingsRepository(
         private val KEY_ENABLED = booleanPreferencesKey("syncEnabled")
         private val KEY_MODE = stringPreferencesKey("syncMode")
         private val KEY_AUTO_SYNC_ENABLED = booleanPreferencesKey("autoSyncEnabled")
-        private val KEY_AUTH_PROVIDER = stringPreferencesKey("syncAuthProvider")
         private val KEY_TRANSFER_CONCURRENCY = intPreferencesKey("transferConcurrency")
         private val KEY_UPLOAD_BOOKS = booleanPreferencesKey("uploadBooks")
     }

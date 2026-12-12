@@ -12,7 +12,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
+import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.EpubBookParser
+import moe.antimony.hoshi.epub.readBookMetadata
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeNotNull
@@ -27,7 +29,8 @@ class SasayakiIncrementalMatchDeviceTest {
         val root = File(requireNotNull(bookPath))
         val scratch = File(context.cacheDir, "incremental-match-benchmark").apply { mkdirs() }
         val transcript = checkNotNull(SasayakiTranscriptStore(Dispatchers.IO).load(root))
-        val book = EpubBookParser(scratch).parse(root)
+        val metadata = checkNotNull(Json { ignoreUnknownKeys = true }.readBookMetadata(root))
+        val book = EpubBookParser(scratch).parse(BookEntry(root, metadata))
         fun now() = SystemClock.elapsedRealtimeNanos()
         val preparing = now()
         val session = NakuruTranscriptAligner(book)

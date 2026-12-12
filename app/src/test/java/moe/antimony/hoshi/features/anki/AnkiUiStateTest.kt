@@ -26,25 +26,30 @@ class AnkiUiStateTest {
         )
         val state = AnkiUiState(
             settings = AnkiSettings(
-                selectedDeckId = 3L,
-                selectedDeckName = "Mining",
-                selectedNoteTypeId = lapis.id,
-                selectedNoteTypeName = lapis.name,
+                cardFormats = listOf(
+                    AnkiCardFormat(
+                        id = "fixture", name = "Fixture",
+                        selectedDeckId = 3L,
+                        selectedDeckName = "Mining",
+                        selectedNoteTypeId = lapis.id,
+                        selectedNoteTypeName = lapis.name,
+                        fieldMappings = mapOf("Expression" to "{expression}"),
+                    ),
+                ),
                 availableDecks = listOf(AnkiDeck(3L, "Mining")),
                 availableNoteTypes = listOf(lapis),
-                fieldMappings = mapOf("Expression" to "{expression}"),
             ),
             decks = emptyList(),
             noteTypes = emptyList(),
         )
 
-        assertEquals(lapis, state.selectedNoteType)
+        assertEquals(lapis, state.settings.cardFormats.single().noteTypeIn(state.availableNoteTypes))
         assertEquals(listOf(lapis), state.availableNoteTypes)
         assertTrue(state.isConfigured)
     }
 
     @Test
-    fun oldPersistedAnkiSettingsDefaultToCollectionScopeAndSelectedModelOnly() {
+    fun settingsDefaultToCollectionScopeAndSelectedModelOnly() {
         val settings = json.decodeFromString<AnkiSettings>("""{"allowDupes":false,"compactGlossaries":true}""")
 
         assertEquals(AnkiBackendKind.AnkiDroid, settings.backendKind)
@@ -60,9 +65,14 @@ class AnkiUiStateTest {
     fun popupMediaNeedsFollowHandlebarsReferencedInsideTemplates() {
         val state = AnkiUiState(
             settings = AnkiSettings(
-                fieldMappings = mapOf(
-                    "Audio" to "<div>{audio}</div>",
-                    "SentenceAudio" to "clip: {sasayaki-audio}",
+                cardFormats = listOf(
+                    AnkiCardFormat(
+                        id = "fixture", name = "Fixture",
+                        fieldMappings = mapOf(
+                            "Audio" to "<div>{audio}</div>",
+                            "SentenceAudio" to "clip: {sasayaki-audio}",
+                        ),
+                    ),
                 ),
             ),
         )
@@ -80,15 +90,20 @@ class AnkiUiStateTest {
         )
         val state = AnkiUiState(
             settings = AnkiSettings(
-                selectedDeckId = 3L,
-                selectedNoteTypeId = basic.id,
-                selectedNoteTypeName = basic.name,
-                availableNoteTypes = listOf(basic),
-                fieldMappings = mapOf(
-                    "Front" to "{expression}",
-                    "ExpressionAudio" to "{audio}",
-                    "SentenceAudio" to "{sasayaki-audio}",
+                cardFormats = listOf(
+                    AnkiCardFormat(
+                        id = "fixture", name = "Fixture",
+                        selectedDeckId = 3L,
+                        selectedNoteTypeId = basic.id,
+                        selectedNoteTypeName = basic.name,
+                        fieldMappings = mapOf(
+                            "Front" to "{expression}",
+                            "ExpressionAudio" to "{audio}",
+                            "SentenceAudio" to "{sasayaki-audio}",
+                        ),
+                    ),
                 ),
+                availableNoteTypes = listOf(basic),
             ),
         )
 
@@ -99,7 +114,14 @@ class AnkiUiStateTest {
     @Test
     fun popupMediaNeedsAreOffWhenMediaHandlebarsAreAbsent() {
         val state = AnkiUiState(
-            settings = AnkiSettings(fieldMappings = mapOf("Expression" to "{expression}")),
+            settings = AnkiSettings(
+                cardFormats = listOf(
+                    AnkiCardFormat(
+                        id = "fixture", name = "Fixture",
+                        fieldMappings = mapOf("Expression" to "{expression}"),
+                    ),
+                ),
+            ),
         )
 
         assertFalse(state.popupSettings.needsAudio)

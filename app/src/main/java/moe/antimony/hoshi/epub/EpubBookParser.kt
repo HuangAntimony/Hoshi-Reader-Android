@@ -10,7 +10,6 @@ import java.nio.file.Files
 import javax.inject.Inject
 import javax.xml.parsers.DocumentBuilder
 import javax.xml.parsers.DocumentBuilderFactory
-import kotlinx.serialization.json.Json
 import moe.antimony.hoshi.di.CacheDir
 import org.w3c.dom.Document
 
@@ -102,19 +101,12 @@ class EpubBookParser internal constructor(
         check(extracted.deleteRecursively()) { "Unable to remove cached EPUB." }
     }
 
-    fun parse(root: File, fallbackTitle: String? = null, cachedBookInfo: BookInfo? = null): EpubBook {
-        if (root.isFile && root.extension.equals("epub", ignoreCase = true)) {
-            return parsePacked(root, fallbackTitle = fallbackTitle ?: root.nameWithoutExtension, cachedBookInfo = cachedBookInfo)
-        }
-        root.packedEpubFileFromBookRoot()?.let { epubFile ->
-            return parsePacked(
-                epubFile = epubFile,
-                fallbackTitle = fallbackTitle ?: root.name,
-                cachedBookInfo = cachedBookInfo,
-            )
-        }
-        return parseExtracted(root, fallbackTitle, cachedBookInfo)
-    }
+    fun parse(entry: BookEntry, cachedBookInfo: BookInfo? = null): EpubBook =
+        parsePacked(
+            epubFile = checkNotNull(resolveBookEpub(entry.root, entry.metadata)) { "Book has no local EPUB." },
+            fallbackTitle = entry.root.name,
+            cachedBookInfo = cachedBookInfo,
+        )
 
     fun parsePacked(
         epubFile: File,
@@ -155,7 +147,7 @@ class EpubBookParser internal constructor(
         }
     }
 
-    private fun parseExtracted(root: File, fallbackTitle: String? = null, cachedBookInfo: BookInfo? = null): EpubBook {
+    internal fun parseExtracted(root: File, fallbackTitle: String? = null, cachedBookInfo: BookInfo? = null): EpubBook {
         require(root.isDirectory) { "Extracted EPUB directory does not exist: ${root.absolutePath}" }
 
         val nativeBook = parseExtractedEpub(root.absolutePath)
@@ -275,23 +267,11 @@ private fun EpubBook.hasMissingChapterFiles(): Boolean {
     }
 }
 
-private fun File.packedEpubFileFromBookRoot(): File? {
-    if (!isDirectory) return null
-    val root = canonicalFile
-    val metadata = runCatching {
-        val metadataFile = resolve("metadata.json")
-        if (!metadataFile.isFile) return@runCatching null
-        epubParserJson.decodeFromString(BookMetadata.serializer(), metadataFile.readText())
-    }.getOrNull()
-    check(metadata?.epubRemoved != true) { "The EPUB has been removed." }
-    metadata?.epub
-        ?.takeIf { it.isNotBlank() }
-        ?.let { root.safeChildFile(it) }
-        ?.takeIf(File::isFile)
-        ?.let { return it }
-
-    val conventional = root.safeChildFile("$name.epub")?.takeIf(File::isFile) ?: return null
-    return if (resolve("META-INF/container.xml").isFile) null else conventional
+// A missing reference identifies a cloud-only or removed book, even if files remain on disk.
+internal fun resolveBookEpub(root: File, metadata: BookMetadata?): File? {
+    if (metadata == null || metadata.epubRemoved) return null
+    val name = metadata.epub?.takeIf { it.isNotBlank() } ?: return null
+    return root.canonicalFile.safeChildFile(name)?.takeIf(File::isFile)
 }
 
 private fun File.safeChildFile(relativePath: String): File? {
@@ -308,10 +288,6 @@ private fun File.stableExtractionDirectoryName(): String {
     val prefix = nameWithoutExtension.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "book" }
     val pathHash = canonical.absolutePath.hashCode().toUInt().toString(16)
     return "$prefix-$pathHash-${lastModified()}-${length()}".fitUtf8PathComponent(MAX_PATH_COMPONENT_UTF8_BYTES)
-}
-
-private val epubParserJson = Json {
-    ignoreUnknownKeys = true
 }
 
 internal fun BookInfo.matchesChapterShells(chapters: List<EpubChapter>): Boolean {

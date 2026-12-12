@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookSortOption
-import moe.antimony.hoshi.epub.LegacyBookMigrationProgress
 import moe.antimony.hoshi.epub.SeriesLibrary
 import moe.antimony.hoshi.features.sync.SyncSettings
 import moe.antimony.hoshi.navigation.MainShellLayoutSpec
@@ -33,7 +32,6 @@ internal abstract class BookshelfFixtureRepository(
 
     override suspend fun loadBooks(
         sortOption: BookSortOption,
-        onLegacyBookMigrationProgress: (LegacyBookMigrationProgress) -> Unit,
         resolveSeries: (List<BookEntry>, SeriesLibrary) -> BookSeriesCatalog,
     ): BookshelfLoadResult {
         reads.incrementAndGet()

@@ -26,7 +26,7 @@ class ReaderRouteStateHolderTest {
                 entry = BookEntry(File("book"), BookMetadata("book", "Book", null, "book", 0.0)),
             ),
             parser = object : ReaderRouteEpubParser {
-                override fun parse(root: File, cachedBookInfo: BookInfo?): EpubBook = throw cancelled
+                override fun parse(entry: BookEntry, cachedBookInfo: BookInfo?): EpubBook = throw cancelled
             },
         )
         val failure = runCatching { stateHolder.load("book") }.exceptionOrNull()
@@ -70,8 +70,9 @@ class ReaderRouteStateHolderTest {
             repository.saveMetadata(root, stored)
             val replacement = stored.copy(epub = "new.epub")
             val parser = object : ReaderRouteEpubParser {
-                override fun parse(root: File, cachedBookInfo: BookInfo?): EpubBook {
-                    assertEquals("new bytes", root.resolve("new.epub").readText())
+                override fun parse(entry: BookEntry, cachedBookInfo: BookInfo?): EpubBook {
+                    assertEquals(replacement, entry.metadata)
+                    assertEquals("new bytes", entry.root.resolve(requireNotNull(entry.metadata.epub)).readText())
                     return readerBook()
                 }
             }
@@ -103,7 +104,7 @@ class ReaderRouteStateHolderTest {
                 ),
             ),
             parser = object : ReaderRouteEpubParser {
-                override fun parse(root: File, cachedBookInfo: BookInfo?): EpubBook {
+                override fun parse(entry: BookEntry, cachedBookInfo: BookInfo?): EpubBook {
                     error("Parser implementation detail")
                 }
             },
@@ -162,7 +163,7 @@ class ReaderRouteStateHolderTest {
         repository.saveBookInfo(root, original.bookInfo)
         repository.saveBookmark(root, bookmark)
         val parser = object : ReaderRouteEpubParser {
-            override fun parse(root: File, cachedBookInfo: BookInfo?): EpubBook = updated
+            override fun parse(entry: BookEntry, cachedBookInfo: BookInfo?): EpubBook = updated
         }
         val state = ReaderRouteStateHolder(repository, parser).load(id) as ReaderRouteLoadState.Ready
         assertEquals(bookmark.copy(chapterIndex = 1, progress = 0.4), state.bookmark)
@@ -177,7 +178,7 @@ class ReaderRouteStateHolderTest {
         repository.saveMetadata(root, metadata)
         val removed = metadata.copy(epub = null, epubRemoved = true)
         val parser = object : ReaderRouteEpubParser {
-            override fun parse(root: File, cachedBookInfo: BookInfo?): EpubBook {
+            override fun parse(entry: BookEntry, cachedBookInfo: BookInfo?): EpubBook {
                 runBlocking { repository.sidecarDataSource.saveMetadata(root, removed) }
                 return readerBook()
             }
@@ -194,6 +195,7 @@ class ReaderRouteStateHolderTest {
         try {
             val repository = BookRepository(filesDir)
             val root = repository.createBookDirectory("before")
+            repository.saveMetadata(root, BookMetadata(java.util.UUID.randomUUID().toString(), folder = root.name, lastAccess = 1.0))
             val entry = repository.loadBookEntries().single()
             val state = ReaderRouteStateHolder(repository, FakeReaderRouteEpubParser(readerBook()))
                 .load(entry.metadata.id) {
@@ -317,7 +319,7 @@ class ReaderRouteStateHolderTest {
         var cachedBookInfo: BookInfo? = null
             private set
 
-        override fun parse(root: File, cachedBookInfo: BookInfo?): EpubBook {
+        override fun parse(entry: BookEntry, cachedBookInfo: BookInfo?): EpubBook {
             this.cachedBookInfo = cachedBookInfo
             return cachedBookInfo?.let { book.copy(bookInfo = it) } ?: book
         }

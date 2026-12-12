@@ -375,6 +375,6 @@ class ReaderScrubberChromeTest {
                 zip.closeEntry()
             }
         }
-        return EpubBookParser(temporaryFolder.newFolder("parser")).parse(archive)
+        return EpubBookParser(temporaryFolder.newFolder("parser")).parsePacked(archive)
     }
 }

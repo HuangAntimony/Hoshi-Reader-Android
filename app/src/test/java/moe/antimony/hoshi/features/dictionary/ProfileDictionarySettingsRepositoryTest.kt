@@ -1,12 +1,18 @@
 package moe.antimony.hoshi.features.dictionary
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import moe.antimony.hoshi.profiles.ProfileRepository
 import moe.antimony.hoshi.testing.CountingCoroutineDispatcher
 import org.junit.Assert.assertEquals
@@ -163,57 +169,27 @@ class ProfileDictionarySettingsRepositoryTest {
     }
 
     @Test
-    fun migratesProfileDictionarySettingsFromDataStore() = runBlocking {
-        val filesDir = tempFolder.newFolder("files")
-        val profileRepository = ProfileRepository(filesDir)
+    fun profileJsonContainsOnlyProfileFieldsAndDoesNotInheritObsoleteGlobalValues() = runBlocking {
+        val profiles = ProfileRepository(tempFolder.newFolder("files"))
         val scope = CoroutineScope(Dispatchers.IO + Job())
-        val dataStore = PreferenceDataStoreFactory.create(
-            scope = scope,
-            produceFile = { tempFolder.newFile("dictionary-settings-migration.preferences_pb") },
-        )
         try {
-            DictionarySettingsRepository(dataStore).update {
-                it.copy(
-                    dictionaryTabDefault = true,
-                    scanNonJapaneseText = false,
-                    maxResults = 100,
-                    scanLength = 0,
-                    searchTextSize = 100,
-                    collapseMode = DictionaryCollapseMode.Custom,
-                    expandFirstDictionary = true,
-                    collapsedDictionaries = setOf("DataStore"),
-                    compactGlossaries = false,
-                    showExpressionTags = true,
-                    harmonicFrequency = true,
-                    deduplicatePitchAccents = true,
-                    compactPitchAccents = false,
-                    customCSS = ".legacy { color: green; }",
-                )
+            val dataStore = PreferenceDataStoreFactory.create(scope = scope) { tempFolder.newFile("dictionary.preferences_pb") }
+            dataStore.edit {
+                it[stringPreferencesKey("customCSS")] = "old global value"
+                it[booleanPreferencesKey("autoUpdateDictionaries")] = false
             }
-            filesDir.resolve("Profiles/${profileRepository.state.value.defaultProfileId}/dictionary_collapsed.json")
-                .writeProfileText("""["CollapsedFile"]""")
-
-            val repository = DictionarySettingsRepository(
-                dataStore = dataStore,
-                profileRepository = profileRepository,
-            )
-
-            val migrated = repository.settings.first()
-            assertTrue(profileRepository.dictionarySettingsFile().isFile)
-            assertTrue(migrated.dictionaryTabDefault)
-            assertFalse(migrated.scanNonJapaneseText)
-            assertEquals(50, migrated.maxResults)
-            assertEquals(1, migrated.scanLength)
-            assertEquals(48, migrated.searchTextSize)
-            assertEquals(DictionaryCollapseMode.Custom, migrated.collapseMode)
-            assertTrue(migrated.expandFirstDictionary)
-            assertEquals(setOf("DataStore"), migrated.collapsedDictionaries)
-            assertFalse(migrated.compactGlossaries)
-            assertTrue(migrated.showExpressionTags)
-            assertTrue(migrated.harmonicFrequency)
-            assertTrue(migrated.deduplicatePitchAccents)
-            assertFalse(migrated.compactPitchAccents)
-            assertEquals(".legacy { color: green; }", migrated.customCSS)
+            val repository = DictionarySettingsRepository(dataStore, profiles)
+            assertEquals("", repository.settings.first().customCSS)
+            assertFalse(repository.settings.first().autoUpdateDictionaries)
+            repository.update { it.copy(lowRamDictionaryImport = true) }
+            assertFalse(profiles.dictionarySettingsFile().exists())
+            repository.update { it.copy(customCSS = "profile", frequencySortOrder = FrequencySortOrder.Descending) }
+            val saved = Json.parseToJsonElement(profiles.dictionarySettingsFile().readText()).jsonObject
+            assertEquals("profile", saved.getValue("customCSS").jsonPrimitive.content)
+            assertEquals("Descending", saved.getValue("frequencySortOrder").jsonPrimitive.content)
+            assertFalse(saved.containsKey("autoUpdateDictionaries"))
+            assertFalse(saved.containsKey("lowRamDictionaryImport"))
+            assertEquals("old global value", dataStore.data.first()[stringPreferencesKey("customCSS")])
         } finally {
             scope.cancel()
         }

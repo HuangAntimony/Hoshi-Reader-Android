@@ -616,7 +616,7 @@ class SasayakiMatcherTest {
     fun skipsGuideTocSpineItemsLikeIosDuringMatch() {
         val root = tempFolder.newFolder("guide-toc-book")
         writeGuideTocExtractedEpub(root)
-        val book = EpubBookParser().parse(root)
+        val book = EpubBookParser().parseExtracted(root)
         val cues = listOf(
             SasayakiCue("0", 0.0, 1.0, "目次第一部"),
             SasayakiCue("1", 1.0, 2.0, "本文一番長い文章"),
@@ -644,7 +644,7 @@ class SasayakiMatcherTest {
     fun skipsNonLinearAndNavSpineItemsLikeIosDuringMatch() {
         val root = tempFolder.newFolder("non-reader-spine-book")
         writeNonReaderSpineExtractedEpub(root)
-        val book = EpubBookParser().parse(root)
+        val book = EpubBookParser().parseExtracted(root)
         val cues = listOf(
             SasayakiCue("0", 0.0, 1.0, "ナビ見出し本文"),
             SasayakiCue("1", 1.0, 2.0, "付録非線形本文"),

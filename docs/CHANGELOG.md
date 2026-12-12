@@ -20,6 +20,11 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Changed
 
+- Books now uses the EPUB and cover paths saved with each book and no longer repacks unpacked EPUBs or generates missing book IDs during upgrades.
+- Direct upgrades no longer import Android preferences from before v0.3.0 or move pre-v1.2.0 reading, dictionary and Anki settings into profiles.
+- If your Anki settings still use the single-format layout from before v1.3.3, you’ll need to set up your card format again.
+- Automatic update checks no longer inherit the automatic download setting from before v0.6.2.
+- Stable update checks now offer only APKs that match the release version and a processor architecture supported by the device.
 - Switch tabs from any Settings page and return to the same page when you switch back.
 - Tap the active **Books**, **Statistics** or **Settings** tab to return to where you left off on its main page.
 - Related settings appear in groups, with arrows for subpages and external link icons for browser links.

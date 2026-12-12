@@ -12,7 +12,7 @@ class EpubFallbackTest {
 
     @Test fun resolvesFallbackInSpineOrderAndUsesItsContentAndResourceBase() {
         val root = fixture()
-        val book = EpubBookParser().parse(root)
+        val book = EpubBookParser().parseExtracted(root)
         assertEquals(listOf("OPS/text/front.xhtml", "OPS/text/chapter-1.xhtml", "OPS/text/chapter-2.xhtml"), book.chapters.map { it.href })
         assertEquals(listOf(0, 1, 2), book.chapters.map { it.spineIndex })
         assertFalse(book.chapters.first().linear)
@@ -24,7 +24,7 @@ class EpubFallbackTest {
         }
         assertEquals("OPS/text/front.xhtml#art", book.toc.single().href)
         assertEquals(0, book.bookInfo.chapterInfo.getValue("OPS/text/front.xhtml").fragmentOffsets?.get("art"))
-        val warm = EpubBookParser().parse(root, cachedBookInfo = book.bookInfo)
+        val warm = EpubBookParser().parseExtracted(root, cachedBookInfo = book.bookInfo)
         assertSame(book.bookInfo, warm.bookInfo)
         assertTrue(warm.chapters.all { it.html.isEmpty() })
         assertTrue(warm.readResource(warm.chapters.first().href)!!.decodeToString().contains("../images/cover.jpg"))
@@ -35,13 +35,13 @@ class EpubFallbackTest {
         val opf = root.resolve("OPS/package.opf")
         val original = opf.readText()
         opf.writeText(original.replace("fallback=\"front-html\"", "fallback=\"middle\"").replace("</manifest>", "<item id=\"middle\" href=\"middle.bin\" media-type=\"application/octet-stream\" fallback=\"front-html\"/></manifest>"))
-        assertEquals(3, EpubBookParser().parse(root).chapters.size)
+        assertEquals(3, EpubBookParser().parseExtracted(root).chapters.size)
         for (fallback in listOf("front", "missing", "")) {
             opf.writeText(original.replace("fallback=\"front-html\"", "fallback=\"$fallback\""))
-            assertEquals(2, EpubBookParser().parse(root).chapters.size)
+            assertEquals(2, EpubBookParser().parseExtracted(root).chapters.size)
         }
         opf.writeText(original.replace("fallback=\"front-html\"", "fallback=\"middle\"").replace("</manifest>", "<item id=\"middle\" href=\"middle.bin\" media-type=\"application/octet-stream\" fallback=\"front\"/></manifest>"))
-        assertEquals(2, EpubBookParser().parse(root).chapters.size)
+        assertEquals(2, EpubBookParser().parseExtracted(root).chapters.size)
     }
 
     @Test fun oldFilteredCacheIsRebuiltWithoutChangingTextCount() {
@@ -49,9 +49,9 @@ class EpubFallbackTest {
         val opf = root.resolve("OPS/package.opf")
         val complete = opf.readText()
         opf.writeText(complete.replace("fallback=\"front-html\"", ""))
-        val old = EpubBookParser().parse(root).bookInfo
+        val old = EpubBookParser().parseExtracted(root).bookInfo
         opf.writeText(complete)
-        val updated = EpubBookParser().parse(root, cachedBookInfo = old)
+        val updated = EpubBookParser().parseExtracted(root, cachedBookInfo = old)
         assertNotEquals(old, updated.bookInfo)
         assertEquals(old.characterCount, updated.bookInfo.characterCount)
         assertEquals(3, updated.bookInfo.chapterInfo.size)

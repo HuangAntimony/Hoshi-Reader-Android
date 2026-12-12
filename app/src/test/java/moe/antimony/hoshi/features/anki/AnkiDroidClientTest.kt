@@ -7,32 +7,27 @@ import org.junit.Test
 
 class AnkiDroidClientTest {
     @Test fun oldSettingsDefaultToOfficialClientAndKumaRoundTrips() {
-        val old = decodeAnkiSettings("""{"schemaVersion":2,"cardFormats":[{"id":"one","name":"One"}]}""") { "new" }
-        assertEquals(AnkiDroidClient.AnkiDroid, old.settings.ankiDroidClient)
-        assertFalse(old.didMigrate)
-        val kuma = old.settings.copy(ankiDroidClient = AnkiDroidClient.Kuma3)
-        assertEquals(kuma, decodeAnkiSettings(Json { encodeDefaults = true }.encodeToString(kuma)) { "new" }.settings)
+        val old = Json.decodeFromString<AnkiSettings>("""{"schemaVersion":2,"cardFormats":[{"id":"one","name":"One"}]}""")
+        assertEquals(AnkiDroidClient.AnkiDroid, old.ankiDroidClient)
+        val kuma = old.copy(ankiDroidClient = AnkiDroidClient.Kuma3)
+        assertEquals(kuma, Json.decodeFromString<AnkiSettings>(Json.encodeToString(kuma)))
         assertEquals(2, kuma.schemaVersion)
     }
 
     @Test fun switchingClearsBindingsButKeepsFormatMetadataAndOtherPreferences() {
         val format = AnkiCardFormat("one", "Mining", AnkiFormatIcon.Circle, 1, "Deck", 2, "Basic", mapOf("Front" to "{expression}"), "custom")
         val original = AnkiSettings(
-            cardFormats = listOf(format), selectedDeckId = 1, selectedDeckName = "Deck",
-            selectedNoteTypeId = 2, selectedNoteTypeName = "Basic",
+            cardFormats = listOf(format),
             availableDecks = listOf(AnkiDeck(1, "Deck")),
             availableNoteTypes = listOf(AnkiNoteType(2, "Basic", listOf("Front"))),
-            allowDupes = true, ankiConnectUrl = "http://localhost:8765",
+            allowDupes = true,
+            ankiConnectUrl = "http://localhost:8765",
         )
         val switched = original.withAnkiDroidClient(AnkiDroidClient.Kuma3)
         assertEquals(AnkiDroidClient.Kuma3, switched.ankiDroidClient)
         assertEquals(format.copy(selectedDeckId = null, selectedDeckName = null, selectedNoteTypeId = null, selectedNoteTypeName = null), switched.cardFormats.single())
         assertTrue(switched.availableDecks.isEmpty())
         assertTrue(switched.availableNoteTypes.isEmpty())
-        assertNull(switched.selectedDeckId)
-        assertNull(switched.selectedDeckName)
-        assertNull(switched.selectedNoteTypeId)
-        assertNull(switched.selectedNoteTypeName)
         assertTrue(switched.allowDupes)
         assertEquals(original.ankiConnectUrl, switched.ankiConnectUrl)
         assertEquals(original, original.withAnkiDroidClient(AnkiDroidClient.AnkiDroid))

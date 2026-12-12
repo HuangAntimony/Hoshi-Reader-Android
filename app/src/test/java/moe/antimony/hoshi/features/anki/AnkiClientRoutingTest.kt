@@ -46,7 +46,7 @@ class AnkiClientRoutingTest {
         val official = Backend()
         val kuma = Backend { settings.state.value = settings.state.value.withAnkiDroidClient(AnkiDroidClient.AnkiDroid) }
         val repository = repository(settings, official, kuma)
-        assertTrue(repository.mineEntry("""{"expression":"猫"}""", AnkiMiningContext(sentence = ""), emptyList(), listOf(noteType)))
+        assertTrue(repository.mineEntry("""{"expression":"猫"}""", AnkiMiningContext(sentence = ""), emptyList(), listOf(noteType), formatId = "one"))
         assertEquals(1, kuma.added)
         assertEquals(1, kuma.syncs)
         assertEquals(0, official.added)

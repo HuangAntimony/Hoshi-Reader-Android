@@ -247,13 +247,13 @@ class HoshiBackupRepository @Inject constructor(
         val root = filesDir.resolve(BackupTarget.Dictionaries.folderName)
         if (root.isDirectory) {
             zip.writeFolderContents(root) { relativePath ->
-                relativePath != LegacyDictionaryConfigEntryName &&
+                relativePath != ProfileRepository.DictionaryBackupConfigFileName &&
                     relativePath != ProfileRepository.DictionaryBackupProfilesDirectoryName &&
                     !relativePath.startsWith("${ProfileRepository.DictionaryBackupProfilesDirectoryName}/")
             }
         }
         profileRepository.defaultDictionaryConfigFileForBackup()?.let { config ->
-            zip.writeFile(LegacyDictionaryConfigEntryName, config)
+            zip.writeFile(ProfileRepository.DictionaryBackupConfigFileName, config)
         }
         val profilePayload = filesDir.resolve(".dictionary-profile-backup-${UUID.randomUUID()}")
         try {
@@ -558,7 +558,6 @@ class HoshiBackupRepository @Inject constructor(
     )
 
     private companion object {
-        const val LegacyDictionaryConfigEntryName = "config.json"
     }
 }
 

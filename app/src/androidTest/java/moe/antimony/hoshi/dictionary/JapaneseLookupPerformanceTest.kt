@@ -7,6 +7,7 @@ import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.system.measureNanoTime
+import moe.antimony.hoshi.profiles.ProfileRepository
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -41,7 +42,7 @@ class JapaneseLookupPerformanceTest {
             }
         }
         try {
-            val storage = DictionaryStorageDataSource(root)
+            val storage = DictionaryStorageDataSource(root, ProfileRepository(root))
             val dictionaryDirectory = storage.typeDirectory(DictionaryType.Term)
             val archive = File(root, "fixture.zip")
             val terms = JSONArray().apply {
@@ -61,7 +62,7 @@ class JapaneseLookupPerformanceTest {
             val imported = native.importDictionary(archive.absolutePath, dictionaryDirectory.absolutePath, false)
             assertTrue(imported.error, imported.success)
             storage.saveConfigFromStorage()
-            val repository = DictionaryRepository(root, storage, DictionaryImportDataSource(bridge), DictionaryLookupQueryService(bridge))
+            val repository = DictionaryRepository(storage, DictionaryImportDataSource(bridge), DictionaryLookupQueryService(bridge))
             val cases = listOf("食べました" to "食べる", "読んだ" to "読む", "𠮟られた" to "𠮟る", "猫" to "猫", "犬" to "犬")
             fun runBlock(rebuild: Boolean): JSONObject {
                 val beforeCreates = creates

@@ -1,12 +1,11 @@
 package moe.antimony.hoshi.features.anki
 
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import moe.antimony.hoshi.profiles.ProfileRepository
 import moe.antimony.hoshi.testing.CountingCoroutineDispatcher
 import org.junit.Assert.assertEquals
@@ -28,11 +27,13 @@ class ProfileAnkiSettingsRepositoryTest {
         val english = profiles.createProfile("English", "en")
         profiles.activateGlobal(english.id)
         repository.update { it.withAnkiDroidClient(AnkiDroidClient.AnkiDroid) }
-        assertFalse(repository.updateIfCurrent(originalProfile) { it.copy(tags = "stale") })
+        assertFalse(repository.updateIfCurrent(originalProfile) { settings ->
+            settings.updateCardFormat(settings.cardFormats.single().id) { it.copy(tags = "stale") }
+        })
         assertEquals(AnkiDroidClient.AnkiDroid, repository(profiles).settings.first().ankiDroidClient)
         profiles.activateGlobal(originalProfile)
         assertEquals(AnkiDroidClient.Kuma3, repository(profiles).settings.first().ankiDroidClient)
-        assertFalse(repository.settings.first().tags == "stale")
+        assertEquals("hoshi", repository.settings.first().cardFormats.single().tags)
     }
 
     @Test
@@ -82,8 +83,8 @@ class ProfileAnkiSettingsRepositoryTest {
             )
             val beforeProfileAccess = ioDispatcher.dispatchCount
 
-            repository.update { it.copy(selectedDeckName = "Japanese") }
-            assertEquals("Japanese", repository.settings.first().selectedDeckName)
+            repository.update { it.updateCardFormat(it.cardFormats.single().id) { format -> format.copy(selectedDeckName = "Japanese") } }
+            assertEquals("Japanese", repository.settings.first().cardFormats.single().selectedDeckName)
 
             assertTrue(ioDispatcher.dispatchCount >= beforeProfileAccess + 2)
         }
@@ -94,18 +95,18 @@ class ProfileAnkiSettingsRepositoryTest {
         val profileRepository = ProfileRepository(tempFolder.newFolder("files"))
         val repository = repository(profileRepository)
 
-        repository.update { it.copy(selectedDeckName = "Japanese") }
+        repository.update { it.updateCardFormat(it.cardFormats.single().id) { format -> format.copy(selectedDeckName = "Japanese") } }
         val english = profileRepository.createProfile("English", "en")
         profileRepository.activateGlobal(english.id)
 
-        assertEquals("Japanese", repository.settings.first().selectedDeckName)
+        assertEquals("Japanese", repository.settings.first().cardFormats.single().selectedDeckName)
 
-        repository.update { it.copy(selectedDeckName = "English") }
+        repository.update { it.updateCardFormat(it.cardFormats.single().id) { format -> format.copy(selectedDeckName = "English") } }
         profileRepository.activateGlobal(profileRepository.state.value.defaultProfileId)
 
-        assertEquals("Japanese", repository.settings.first().selectedDeckName)
+        assertEquals("Japanese", repository.settings.first().cardFormats.single().selectedDeckName)
         profileRepository.activateGlobal(english.id)
-        assertEquals("English", repository.settings.first().selectedDeckName)
+        assertEquals("English", repository.settings.first().cardFormats.single().selectedDeckName)
     }
 
     @Test
@@ -128,33 +129,22 @@ class ProfileAnkiSettingsRepositoryTest {
         assertEquals("english-format", repository.settings.first().cardFormats.single().id)
     }
 
-    @Test
-    fun legacyProfileSettingsAreMigratedAndWrittenBackWithStableFormatId() = runBlocking {
-        val profileRepository = ProfileRepository(tempFolder.newFolder("legacy-files"))
-        val legacyFile = profileRepository.ankiConfigFile()
-        legacyFile.parentFile?.mkdirs()
-        legacyFile.writeText(
-            """
-                {
-                  "selectedDeckId": 3,
-                  "selectedDeckName": "Mining",
-                  "selectedNoteTypeId": 7,
-                  "selectedNoteTypeName": "Lapis",
-                  "fieldMappings": {"Expression":"{expression}"},
-                  "tags": "legacy"
-                }
-            """.trimIndent(),
-        )
-        val repository = repository(profileRepository)
-
-        val firstRead = repository.settings.first()
-        val firstId = firstRead.cardFormats.single().id
-        val secondRead = repository.settings.first()
-
-        assertTrue(firstId.isNotBlank())
-        assertEquals(firstId, secondRead.cardFormats.single().id)
-        assertTrue(legacyFile.readText().contains("\"schemaVersion\":2"))
-        assertTrue(legacyFile.readText().contains(firstId))
+    @Test fun formatSettingsAreOnlyWrittenInsideTheSelectedFormat() = runBlocking {
+        val profiles = ProfileRepository(tempFolder.newFolder("format-storage"))
+        val settings = repository(profiles)
+        val id = settings.settings.first().cardFormats.single().id
+        settings.update { current ->
+            current.updateCardFormat(id) { format ->
+                format.copy(selectedDeckId = 5L, selectedNoteTypeName = "Note", tags = "seen", fieldMappings = mapOf("Front" to "{expression}"))
+            }
+        }
+        val raw = Json.parseToJsonElement(profiles.ankiConfigFile().readText()).jsonObject
+        val format = raw.getValue("cardFormats").jsonArray.single().jsonObject
+        for (field in listOf("selectedDeckId", "selectedDeckName", "selectedNoteTypeId", "selectedNoteTypeName", "fieldMappings", "tags")) {
+            assertFalse(field, field in raw)
+            assertTrue(field, field in format)
+        }
+        assertEquals(id, repository(profiles).settings.first().cardFormats.single().id)
     }
 
     @Test
@@ -176,18 +166,5 @@ class ProfileAnkiSettingsRepositoryTest {
     private fun repository(
         profileRepository: ProfileRepository,
         ioDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
-    ): AnkiSettingsRepository {
-        val scope = CoroutineScope(Dispatchers.IO + Job())
-        val dataStore = PreferenceDataStoreFactory.create(
-            scope = scope,
-            produceFile = { tempFolder.newFolder().resolve("anki-settings.preferences_pb") },
-        )
-        return DataStoreAnkiSettingsRepository(
-            dataStore = dataStore,
-            profileRepository = profileRepository,
-            ioDispatcher = ioDispatcher,
-        ).also {
-            Runtime.getRuntime().addShutdownHook(Thread { scope.cancel() })
-        }
-    }
+    ): AnkiSettingsRepository = ProfileAnkiSettingsRepository(profileRepository, ioDispatcher)
 }

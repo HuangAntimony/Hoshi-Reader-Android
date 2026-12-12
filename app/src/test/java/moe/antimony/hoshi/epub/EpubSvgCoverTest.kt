@@ -64,7 +64,7 @@ class EpubSvgCoverTest {
         root.resolve("OPS/package.opf").apply {
             writeText(readText().replace("href=\"images/cover.jpg\" media-type=\"image/jpeg\"", "href=\"$svgName\" media-type=\"image/svg+xml\""))
         }
-        return EpubBookParser(temp.root) { file -> ImageIO.read(file)?.let { it.width to it.height } }.parse(root).coverHref
+        return EpubBookParser(temp.root) { file -> ImageIO.read(file)?.let { it.width to it.height } }.parseExtracted(root).coverHref
     }
 
     private val image = "image x=\"0\" y=\"0\" width=\"100\" height=\"200\""

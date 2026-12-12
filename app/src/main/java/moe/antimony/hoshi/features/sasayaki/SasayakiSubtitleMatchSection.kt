@@ -72,7 +72,7 @@ internal fun SasayakiSubtitleMatchSection(
                     val srtBytes = context.contentResolver.openInputStream(uri).use { input ->
                         requireNotNull(input) { resources.getString(R.string.sasayaki_open_srt_failed) }.readBytes()
                     }
-                    val book = activeDependencies.epubBookParser.parse(activeDependencies.bookEntry.root)
+                    val book = activeDependencies.epubBookParser.parse(activeDependencies.bookEntry)
                     val nextMatch = SasayakiMatcher.match(
                         book = book,
                         cues = SasayakiParser.parseCues(srtBytes),

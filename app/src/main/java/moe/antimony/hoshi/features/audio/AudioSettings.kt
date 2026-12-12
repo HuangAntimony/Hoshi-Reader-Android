@@ -113,106 +113,35 @@ private fun AudioSettings.normalizedAudioSettings(): AudioSettings {
     )
 }
 
-interface AudioSettingsLegacySource {
-    fun load(): AudioSettings
-
-    fun clearObsoleteLocalAudioDatabaseUri() = Unit
-}
-
-class AudioSettingsStore(context: Context) : AudioSettingsLegacySource {
-    private val preferences = context.getSharedPreferences("audio-settings", Context.MODE_PRIVATE)
-    private val json = Json { ignoreUnknownKeys = true }
-
-    override fun load(): AudioSettings {
-        val sources = preferences.getString(KEY_AUDIO_SOURCES, null)
-            ?.let { encoded ->
-                runCatching { json.decodeFromString(ListSerializer(AudioSource.serializer()), encoded) }.getOrNull()
-            }
-            ?: AudioSettings.DefaultAudioSources
-        return AudioSettings(
-            audioSources = sources,
-            enableLocalAudio = preferences.getBoolean(KEY_ENABLE_LOCAL_AUDIO, false),
-            enableAutoplay = preferences.getBoolean(KEY_AUDIO_ENABLE_AUTOPLAY, false),
-            playbackMode = AudioPlaybackMode.fromRawValue(preferences.getString(KEY_AUDIO_PLAYBACK_MODE, null)),
-        ).let { settings ->
-            if (settings.enableLocalAudio && settings.audioSources.none { it.isBuiltInLocalAudioSource }) {
-                settings.withLocalAudioEnabled(true)
-            } else if (!settings.enableLocalAudio && settings.audioSources.any { it.isBuiltInLocalAudioSource }) {
-                settings.withLocalAudioEnabled(false)
-            } else {
-                settings
-            }
-        }
-    }
-
-    override fun clearObsoleteLocalAudioDatabaseUri() {
-        preferences.edit()
-            .remove(KEY_LOCAL_AUDIO_DATABASE_URI)
-            .apply()
-    }
-
-    fun save(settings: AudioSettings) {
-        preferences.edit()
-            .putString(KEY_AUDIO_SOURCES, json.encodeToString(ListSerializer(AudioSource.serializer()), settings.audioSources))
-            .putBoolean(KEY_ENABLE_LOCAL_AUDIO, settings.enableLocalAudio)
-            .remove(KEY_LOCAL_AUDIO_DATABASE_URI)
-            .putBoolean(KEY_AUDIO_ENABLE_AUTOPLAY, settings.enableAutoplay)
-            .putString(KEY_AUDIO_PLAYBACK_MODE, settings.playbackMode.rawValue)
-            .apply()
-    }
-
-    private companion object {
-        const val KEY_AUDIO_SOURCES = "audioSources"
-        const val KEY_ENABLE_LOCAL_AUDIO = "enableLocalAudio"
-        const val KEY_LOCAL_AUDIO_DATABASE_URI = "localAudioDatabaseUri"
-        const val KEY_AUDIO_ENABLE_AUTOPLAY = "audioEnableAutoplay"
-        const val KEY_AUDIO_PLAYBACK_MODE = "audioPlaybackMode"
-    }
-}
-
 private val Context.audioSettingsDataStore by preferencesDataStore(name = AudioSettingsRepository.DataStoreName)
 
 fun Context.audioSettingsRepository(): AudioSettingsRepository =
-    AudioSettingsRepository(
-        dataStore = audioSettingsDataStore,
-        legacySource = AudioSettingsStore(this),
-    )
+    AudioSettingsRepository(audioSettingsDataStore)
 
 class AudioSettingsRepository(
     private val dataStore: DataStore<Preferences>,
-    private val legacySource: AudioSettingsLegacySource? = null,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
     val settings: Flow<AudioSettings> = dataStore.data
-        .onStart { migrateLegacySettingsIfNeeded() }
+        .onStart { migrateDefaultSourcesIfNeeded() }
         .map { preferences -> preferences.toAudioSettings() }
 
     suspend fun update(transform: (AudioSettings) -> AudioSettings) {
-        migrateLegacySettingsIfNeeded()
+        migrateDefaultSourcesIfNeeded()
         dataStore.edit { preferences ->
             val current = preferences.toAudioSettings()
-            preferences.writeAudioSettings(transform(current).normalizedAudioSettings())
-            preferences[KEY_MIGRATED_FROM_SHARED_PREFERENCES] = true
+            preferences.writeAudioSettings(transform(current))
         }
     }
 
-    private suspend fun migrateLegacySettingsIfNeeded() {
-        var didMigrate = false
+    private suspend fun migrateDefaultSourcesIfNeeded() {
         dataStore.edit { preferences ->
-            if (preferences[KEY_MIGRATED_FROM_SHARED_PREFERENCES] != true) {
-                preferences.writeAudioSettings(legacySource?.load()?.normalizedAudioSettings() ?: AudioSettings())
-                preferences[KEY_MIGRATED_FROM_SHARED_PREFERENCES] = true
-                didMigrate = true
-            }
             if ((preferences[KEY_DEFAULT_SOURCES_VERSION] ?: 0) < 1) {
                 val settings = preferences.toAudioSettings()
                 preferences.writeAudioSettings(settings.copy(audioSources = migrateDefaultAudioSources(settings.audioSources)))
                 preferences[KEY_DEFAULT_SOURCES_VERSION] = 1
             }
-        }
-        if (didMigrate) {
-            legacySource?.clearObsoleteLocalAudioDatabaseUri()
         }
     }
 
@@ -237,7 +166,6 @@ class AudioSettingsRepository(
             normalized.audioSources,
         )
         this[KEY_ENABLE_LOCAL_AUDIO] = normalized.enableLocalAudio
-        remove(KEY_LOCAL_AUDIO_DATABASE_URI)
         this[KEY_AUDIO_ENABLE_AUTOPLAY] = normalized.enableAutoplay
         this[KEY_AUDIO_PLAYBACK_MODE] = normalized.playbackMode.rawValue
     }
@@ -247,11 +175,8 @@ class AudioSettingsRepository(
 
         private val KEY_DEFAULT_SOURCES_VERSION = intPreferencesKey("defaultAudioSourcesVersion")
 
-        private val KEY_MIGRATED_FROM_SHARED_PREFERENCES =
-            booleanPreferencesKey("audioSettingsMigratedFromSharedPreferences")
         private val KEY_AUDIO_SOURCES = stringPreferencesKey("audioSources")
         private val KEY_ENABLE_LOCAL_AUDIO = booleanPreferencesKey("enableLocalAudio")
-        private val KEY_LOCAL_AUDIO_DATABASE_URI = stringPreferencesKey("localAudioDatabaseUri")
         private val KEY_AUDIO_ENABLE_AUTOPLAY = booleanPreferencesKey("audioEnableAutoplay")
         private val KEY_AUDIO_PLAYBACK_MODE = stringPreferencesKey("audioPlaybackMode")
     }

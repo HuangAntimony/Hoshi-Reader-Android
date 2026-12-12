@@ -69,7 +69,7 @@ class ProfileRepositoryTest {
         val restoredFiles = tempFolder.newFolder("restored")
         val restored = ProfileRepository(restoredFiles)
         // Dictionary restoration preserves the destination's unrelated profile-owned settings.
-        restored.ankiConfigFile(chinese.id).writeProfileText("""{"selectedDeckName":"keep"}""")
+        restored.ankiConfigFile(chinese.id).writeProfileText("""{"schemaVersion":2,"cardFormats":[{"id":"one","name":"One","selectedDeckName":"keep"}]}""")
         val prepared = tempFolder.newFolder("prepared")
         restored.prepareDictionaryBackupProfilesRestore(dictionaries, prepared)
         restoredFiles.resolve("Profiles").deleteRecursively()
@@ -80,11 +80,11 @@ class ProfileRepositoryTest {
         assertEquals(korean.id, restored.state.value.primaryProfileIdsByLanguage["ko"])
         assertEquals("""{"customCSS":".zh{}"}""", restored.dictionarySettingsFile(chinese.id).readText())
         assertEquals("""{"customCSS":".ko{}"}""", restored.dictionarySettingsFile(korean.id).readText())
-        assertEquals("""{"selectedDeckName":"keep"}""", restored.ankiConfigFile(chinese.id).readText())
+        assertEquals("""{"schemaVersion":2,"cardFormats":[{"id":"one","name":"One","selectedDeckName":"keep"}]}""", restored.ankiConfigFile(chinese.id).readText())
     }
 
     @Test
-    fun firstLaunchCreatesJapaneseDefaultProfileAndMigratesDictionaryConfig() {
+    fun firstLaunchCreatesJapaneseDefaultProfileWithoutImportingRootFiles() {
         val filesDir = tempFolder.newFolder("files")
         val legacyConfig = filesDir.resolve("Dictionaries/config.json")
         requireNotNull(legacyConfig.parentFile).mkdirs()
@@ -97,8 +97,8 @@ class ProfileRepositoryTest {
         assertEquals(state.defaultProfileId, state.globalActiveProfileId)
         assertEquals(state.defaultProfileId, state.primaryProfileIdsByLanguage.getValue("ja"))
         assertEquals("dictionary_config.json", repository.dictionaryConfigFile().name)
-        assertTrue(repository.dictionaryConfigFile().isFile)
-        assertFalse(legacyConfig.exists())
+        assertFalse(repository.dictionaryConfigFile().exists())
+        assertTrue(legacyConfig.isFile)
     }
 
     @Test
@@ -136,7 +136,7 @@ class ProfileRepositoryTest {
         val sourceProfileId = repository.state.value.globalActiveProfileId
         val dictionaryConfig = """{"termDictionaries":[{"fileName":"b","isEnabled":true,"order":0}]}"""
         val dictionarySettings = """{"maxResults":12,"customCSS":".term{}"}"""
-        val ankiConfig = """{"selectedDeckName":"Japanese"}"""
+        val ankiConfig = """{"schemaVersion":2,"cardFormats":[{"id":"one","name":"One","selectedDeckName":"Japanese"}]}"""
         val readerSettings = """{"theme":"Dark","fontSize":30}"""
         repository.dictionaryConfigFile(sourceProfileId).writeProfileText(dictionaryConfig)
         repository.dictionarySettingsFile(sourceProfileId).writeProfileText(dictionarySettings)
@@ -162,7 +162,7 @@ class ProfileRepositoryTest {
         val englishSettings = """{"customCSS":".en{}"}"""
         repository.dictionaryConfigFile(defaultId).writeProfileText(defaultConfig)
         repository.dictionarySettingsFile(defaultId).writeProfileText(defaultSettings)
-        repository.ankiConfigFile(defaultId).writeProfileText("""{"selectedDeckName":"Japanese"}""")
+        repository.ankiConfigFile(defaultId).writeProfileText("""{"schemaVersion":2,"cardFormats":[{"id":"one","name":"One","selectedDeckName":"Japanese"}]}""")
         repository.readerSettingsFile(defaultId).writeProfileText("""{"theme":"Dark"}""")
         repository.dictionaryConfigFile(english.id).writeProfileText(englishConfig)
         repository.dictionarySettingsFile(english.id).writeProfileText(englishSettings)
