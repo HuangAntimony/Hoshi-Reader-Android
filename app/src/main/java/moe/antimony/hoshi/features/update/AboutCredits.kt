@@ -9,7 +9,7 @@ import moe.antimony.hoshi.features.settings.StaticSettingsDetailScaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import moe.antimony.hoshi.R
-import moe.antimony.hoshi.features.settings.GroupDivider
+import moe.antimony.hoshi.features.settings.SettingsSection
 
 private data class AboutCredit(val name: Int, val license: Int, val url: String)
 
@@ -77,9 +77,8 @@ private fun AboutCreditsScreen(title: String, credits: List<AboutCredit>, onClos
             contentPadding = PaddingValues(16.dp),
         ) {
             item {
-                AboutSection {
-                    credits.forEachIndexed { index, credit ->
-                        if (index > 0) GroupDivider()
+                SettingsSection {
+                    credits.forEach { credit ->
                         CreditRow(credit, openLink)
                     }
                 }
@@ -90,6 +89,5 @@ private fun AboutCreditsScreen(title: String, credits: List<AboutCredit>, onClos
 
 @Composable
 private fun CreditRow(credit: AboutCredit, openLink: (String) -> Unit) {
-    AboutRow(stringResource(credit.name), value = stringResource(credit.license),
-        onClick = { openLink(credit.url) })
+    AboutLinkRow(stringResource(credit.name), credit.url, openLink, supportingText = stringResource(credit.license))
 }

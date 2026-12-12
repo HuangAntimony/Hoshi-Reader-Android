@@ -15,6 +15,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.features.settings.SettingsGroup
 import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.HoshiButton
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
@@ -48,7 +49,7 @@ internal fun TtsProviderConfiguration(
     val selectedRegion = TtsAzureRegion.from(region)
     val regionReady = source != TtsOnlineSource.Azure || selectedRegion != null
     val scope = rememberCoroutineScope()
-    TtsSelectionSheet(stringResource(source.labelRes), onDismiss) {
+    TtsSelectionSheet(stringResource(source.labelRes), onDismiss, allowHalfHeight = false) {
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(stringResource(R.string.tts_cloud_credentials_hint), style = MaterialTheme.typography.bodyMedium, color = hoshiSurfaces.muted)
@@ -56,10 +57,12 @@ internal fun TtsProviderConfiguration(
                 val regions = TtsAzureRegion.entries.map {
                     TtsChoiceOption(it.id, it.id)
                 }
-                TtsChoice(stringResource(R.string.tts_azure_region),
-                    regions.firstOrNull { it.id == region }?.label ?: stringResource(R.string.tts_azure_region_select),
-                    region, regions, enabled = !busy, compact = true,
-                ) { region = it; tested = false; failure = null }
+                SettingsGroup {
+                    TtsChoice(stringResource(R.string.tts_azure_region),
+                        regions.firstOrNull { it.id == region }?.label ?: stringResource(R.string.tts_azure_region_select),
+                        region, regions, enabled = !busy, compact = true,
+                    ) { region = it; tested = false; failure = null }
+                }
                 Text(stringResource(R.string.tts_azure_region_hint), style = MaterialTheme.typography.bodySmall, color = hoshiSurfaces.muted)
             }
             OutlinedTextField(apiKey, { apiKey = it; tested = false; failure = null }, modifier = Modifier.fillMaxWidth(),

@@ -1,0 +1,225 @@
+package moe.antimony.hoshi.features.statistics
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.NavKey
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.flowOf
+import moe.antimony.hoshi.R
+import moe.antimony.hoshi.epub.ReadingSession
+import moe.antimony.hoshi.epub.StatisticsArchiveSummary
+import moe.antimony.hoshi.features.bookshelf.MainTab
+import moe.antimony.hoshi.features.reader.ReaderSettings
+import moe.antimony.hoshi.features.settings.SettingsLoadingDelayMillis
+import moe.antimony.hoshi.features.sync.Timestamped
+import moe.antimony.hoshi.navigation.AppRoute
+import moe.antimony.hoshi.navigation.HoshiMainShell
+import moe.antimony.hoshi.navigation.MainTabContent
+import moe.antimony.hoshi.navigation.appShellMainShellRoute
+import moe.antimony.hoshi.navigation.appShellNavEntryMetadata
+import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+class StatisticsNavigationTest {
+    @get:Rule val compose = createComposeRule()
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val ready = CompletableDeferred<Unit>()
+    private val edits = mutableListOf<Pair<Int?, Double?>>()
+    private val deletions = mutableListOf<String>()
+    private val updates = mutableListOf<ReaderSettings>()
+    private val settings = ReaderSettings(statisticsResetMinutes = 315)
+    private val repository = object : StatisticsRepository {
+        override suspend fun loadBookStatistics(folder: String): StatisticsBookRecords {
+            ready.await()
+            return StatisticsBookRecords(folder, "Fixture", false, mapOf(
+                "session" to Timestamped<ReadingSession?>(1, ReadingSession(0, 60000, charactersRead = 123, readingTime = 60.0)),
+            ))
+        }
+        override suspend fun loadArchiveSummary(): StatisticsArchiveSummary {
+            ready.await()
+            return StatisticsArchiveSummary(0)
+        }
+        override suspend fun loadSnapshot(): StatisticsSnapshot = error("Unexpected load")
+        override suspend fun clearArchive() = error("Unexpected clear")
+        override suspend fun editSession(folder: String, id: String, characters: Int?, readingTime: Double?) {
+            assertEquals("session", id)
+            edits += characters to readingTime
+        }
+        override suspend fun deleteSessions(folder: String, ids: Collection<String>) {
+            deletions += ids
+        }
+    }
+
+    @After fun tearDown() = scope.cancel()
+
+    private fun row(id: Int) = compose.onNodeWithText(context.getString(id))
+
+    private fun statisticsTab() = compose.onNode(hasText(context.getString(R.string.main_tab_statistics)) and hasClickAction())
+
+    private fun openDetail(route: AppRoute, width: Int, eInk: Boolean = false) {
+        val open = mutableStateOf(false)
+        val selected = mutableStateOf(MainTab.Statistics)
+        val close = { open.value = false }
+        compose.setContent {
+            HoshiReaderTheme(darkTheme = false, dynamicColor = false, eInkMode = eInk) {
+                CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                    val dashboard = remember {
+                        NavEntry<NavKey>(AppRoute.StatisticsRoute, metadata = appShellNavEntryMetadata(AppRoute.StatisticsRoute)) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Dashboard") }
+                        }
+                    }
+                    val detail = remember {
+                        NavEntry<NavKey>(route, metadata = appShellNavEntryMetadata(route)) {
+                            when (route) {
+                                is AppRoute.StatisticsBookRoute -> StatisticsBookView(route.folder, close,
+                                    viewModel = remember { StatisticsBookViewModel(repository, scope) })
+                                else -> StatisticsSettingsView(close, viewModel = remember {
+                                    StatisticsSettingsViewModel(flowOf(settings), { updates += it(settings) }, repository, scope)
+                                })
+                            }
+                        }
+                    }
+                    val stats = if (open.value) listOf(dashboard, detail) else listOf(dashboard)
+                    val books = remember { listOf(NavEntry<NavKey>(AppRoute.BooksRoute, metadata = appShellNavEntryMetadata(AppRoute.BooksRoute)) { Text("Other tab") }) }
+                    val current = if (selected.value == MainTab.Statistics) stats else books
+                    HoshiMainShell(
+                        selected.value, { selected.value = it }, Modifier.requiredSize(width.dp, 720.dp),
+                        showNavigation = appShellMainShellRoute(current) != null,
+                    ) {
+                        MainTabContent(selected.value, current, emptyList(), stats, close)
+                    }
+                }
+            }
+        }
+        val original = compose.onRoot().captureToImage().asAndroidBitmap()
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.runOnUiThread { open.value = true }
+            compose.mainClock.advanceTimeBy(SettingsLoadingDelayMillis / 2L)
+            statisticsTab().assertIsSelected()
+            assertTrue(original.sameAs(compose.onRoot().captureToImage().asAndroidBitmap()))
+            compose.runOnUiThread { ready.complete(Unit) }
+            compose.mainClock.advanceTimeBy(48)
+            compose.onNodeWithText("Dashboard").assertDoesNotExist()
+            row(R.string.loading).assertDoesNotExist()
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        statisticsTab().assertIsSelected()
+    }
+
+    private fun returnToDashboard() {
+        compose.onNodeWithContentDescription(context.getString(R.string.action_back)).performClick()
+        compose.onNodeWithText("Dashboard").assertIsDisplayed()
+        statisticsTab().assertIsSelected()
+    }
+
+    @Test fun settingsKeepBottomBarAndOnlyConfirmedTimeIsSaved() {
+        openDetail(AppRoute.StatisticsSettingsRoute, 360)
+        val reset = row(R.string.reader_statistics_reset_time)
+        reset.performTouchInput { click(percentOffset(.93f, .5f)) }
+        row(R.string.action_cancel).performClick()
+        compose.runOnIdle { assertTrue(updates.isEmpty()) }
+        reset.performTouchInput { click(percentOffset(.2f, .5f)) }
+        row(R.string.action_ok).performClick()
+        compose.runOnIdle { assertEquals(listOf(settings), updates) }
+        returnToDashboard()
+    }
+
+    @Test fun bookRecordsKeepRailAndRemainAvailableAfterSwitchingTabs() {
+        openDetail(AppRoute.StatisticsBookRoute("folder"), 720)
+        compose.onNodeWithText("Fixture").assertIsDisplayed()
+        row(R.string.main_tab_books).performClick()
+        compose.onNodeWithText("Other tab").assertIsDisplayed()
+        statisticsTab().performClick()
+        compose.onNodeWithText("123").performClick()
+        compose.onNode(isDialog()).assertIsDisplayed()
+        row(R.string.action_cancel).performClick()
+        compose.runOnIdle { assertTrue(edits.isEmpty() && deletions.isEmpty()) }
+        returnToDashboard()
+    }
+
+    @Test fun eInkSessionDialogLeavesThePageUndimmed() {
+        openDetail(AppRoute.StatisticsBookRoute("folder"), 360, eInk = true)
+        // Use the composited screen so this catches dimming by the dialog window itself.
+        fun backgroundPixel(): Int {
+            val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+            automation.waitForIdle(300, 5000)
+            val screen = requireNotNull(automation.takeScreenshot())
+            return try {
+                screen.getPixel(screen.width / 2, screen.height / 8)
+            } finally {
+                screen.recycle()
+            }
+        }
+        val before = backgroundPixel()
+        compose.onNodeWithText("123").performClick()
+        compose.onNode(isDialog()).assertIsDisplayed()
+        assertEquals(before, backgroundPixel())
+        row(R.string.action_cancel).performClick()
+    }
+
+    @Test fun sessionDialogValidatesMinutesAndKeepsDeletionSeparateFromSave() {
+        openDetail(AppRoute.StatisticsBookRoute("folder"), 360)
+        compose.onNodeWithText("123").performClick()
+        compose.onNode(isDialog()).assertIsDisplayed()
+        val fields = compose.onAllNodes(hasSetTextAction())
+        fields[0].performTextReplacement("456")
+        fields[1].performTextReplacement("1")
+        fields[2].performTextReplacement("60")
+        row(R.string.action_save).assertIsNotEnabled()
+        fields[2].performTextReplacement("30")
+        row(R.string.action_save).performClick()
+        compose.onNode(isDialog()).assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(listOf(456 to 5400.0), edits)
+            assertTrue(deletions.isEmpty())
+        }
+
+        compose.onNodeWithText("123").performClick()
+        row(R.string.action_delete).performClick()
+        compose.onNode(isDialog()).assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(listOf("session"), deletions)
+            assertEquals(1, edits.size)
+        }
+    }
+}

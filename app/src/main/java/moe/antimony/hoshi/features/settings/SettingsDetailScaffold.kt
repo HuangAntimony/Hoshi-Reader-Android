@@ -9,12 +9,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import moe.antimony.hoshi.navigation.LocalMainShellLayoutSpec
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -35,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.ErrorDetailsText
@@ -55,33 +55,19 @@ fun <T> SettingsDetailScaffold(
     contentColor: Color = MaterialTheme.colorScheme.onBackground,
     actions: @Composable RowScope.() -> Unit = {},
     onRetry: (() -> Unit)? = null,
+    backEnabled: Boolean = true,
+    titleMaxLines: Int = Int.MAX_VALUE,
     content: @Composable (PaddingValues, T) -> Unit,
 ) {
     StaticSettingsDetailScaffold(
         title, onClose, modifier, containerColor, contentColor, actions,
         loading = state is SettingsLoadState.Loading,
+        backEnabled = backEnabled,
+        titleMaxLines = titleMaxLines,
     ) { padding ->
         SettingsContent(state, Modifier.fillMaxSize().padding(padding), onRetry) { settings ->
             content(padding, settings)
         }
-    }
-}
-
-/** Single-label rows already inside a settings card need only one layout pass. */
-@Composable
-internal fun SettingsRow(
-    label: String,
-    modifier: Modifier = Modifier,
-    color: Color = MaterialTheme.colorScheme.onSurface,
-    trailingContent: (@Composable () -> Unit)? = null,
-) {
-    Row(
-        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = color)
-        trailingContent?.invoke()
     }
 }
 
@@ -123,9 +109,11 @@ fun StaticSettingsDetailScaffold(
     actions: @Composable RowScope.() -> Unit = {},
     snackbarHost: @Composable () -> Unit = {},
     loading: Boolean = false,
+    backEnabled: Boolean = true,
+    titleMaxLines: Int = Int.MAX_VALUE,
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    BackHandler(onBack = onClose)
+    BackHandler { if (backEnabled) onClose() }
     val transition = LocalSettingsPageTransition.current
     if (loading && transition?.currentState == EnterExitState.PreEnter) {
         // This child exists only while waiting. Removing it releases the outgoing scene
@@ -155,9 +143,11 @@ fun StaticSettingsDetailScaffold(
                     navigationIconContentColor = contentColor,
                     actionIconContentColor = contentColor,
                 ),
-                title = { Text(title, fontWeight = FontWeight.SemiBold) },
+                title = {
+                    Text(title, fontWeight = FontWeight.SemiBold, maxLines = titleMaxLines, overflow = TextOverflow.Ellipsis)
+                },
                 navigationIcon = {
-                    IconButton(onClick = onClose) {
+                    IconButton(enabled = backEnabled, onClick = onClose) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = stringResource(R.string.action_back),
@@ -167,6 +157,20 @@ fun StaticSettingsDetailScaffold(
                 actions = actions,
             )
         },
-        content = content,
-    )
+    ) { padding ->
+        val layout = LocalMainShellLayoutSpec.current
+        if (layout == null) {
+            content(padding)
+        } else {
+            // The list already includes the compact margin. Match the Settings home
+            // width and add only the remaining gutter inside the rail layout.
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                Box(
+                    Modifier.widthIn(max = layout.contentMaxWidthDp.dp)
+                        .fillMaxSize()
+                        .padding(horizontal = layout.pageHorizontalPaddingDp.dp - SettingsPageMargin),
+                ) { content(padding) }
+            }
+        }
+    }
 }

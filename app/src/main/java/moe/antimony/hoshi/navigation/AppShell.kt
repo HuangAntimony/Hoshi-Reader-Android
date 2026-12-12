@@ -483,7 +483,7 @@ internal fun MainTabContent(
     // Retain the visited dashboard, never a reader or detail opened from Statistics.
     if (selectedTab == MainTab.Statistics || statisticsEntries.size == 1) {
         RetainedTabContent(active = selectedTab == MainTab.Statistics) {
-            TabNavDisplay(statisticsEntries, onBack)
+            SettingsNavDisplay(statisticsEntries, onBack)
         }
     }
     if (selectedTab != MainTab.Dictionary && selectedTab != MainTab.Statistics) {
@@ -495,7 +495,7 @@ internal fun MainTabContent(
     }
 }
 
-// Settings hierarchies share one place for forward, pop and predictive back transitions.
+// Settings and Statistics share one place for forward, pop and predictive back transitions.
 // Main tab changes are outside this NavDisplay.
 @Composable
 internal fun SettingsNavDisplay(entries: List<NavEntry<NavKey>>, onBack: () -> Unit) {
@@ -573,7 +573,7 @@ private fun TopLevelRouteContent(
     onOpenStatisticsSettings: () -> Unit = {},
     onOpenBookStatistics: (String) -> Unit = {},
 ) {
-    val layoutSpec = LocalMainShellLayoutSpec.current
+    val layoutSpec = checkNotNull(LocalMainShellLayoutSpec.current)
     when (selectedTab) {
         MainTab.Books -> BookshelfView(
             pendingImportUri = pendingImportUri,

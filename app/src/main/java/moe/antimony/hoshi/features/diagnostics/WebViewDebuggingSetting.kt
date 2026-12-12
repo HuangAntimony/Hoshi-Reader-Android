@@ -1,17 +1,10 @@
 package moe.antimony.hoshi.features.diagnostics
 
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -30,6 +23,7 @@ import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.UiText
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.withErrorDetails
+import moe.antimony.hoshi.features.settings.SettingsSwitchRow
 
 @HiltViewModel
 internal class WebViewDebuggingViewModel @Inject constructor(
@@ -88,12 +82,12 @@ internal fun WebViewDebuggingSetting(
     onRetry: () -> Unit,
 ) {
     SettingsContent(state, onRetry = onRetry) { enabled ->
-        ListItem(
-            modifier = Modifier.toggleable(value = enabled, enabled = !saving, role = Role.Switch, onValueChange = onEnabledChange),
-            headlineContent = { Text(stringResource(R.string.diagnostics_webview_debugging)) },
-            supportingContent = { Text(stringResource(R.string.diagnostics_webview_debugging_help)) },
-            trailingContent = { Switch(checked = enabled, onCheckedChange = null, enabled = !saving) },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        SettingsSwitchRow(
+            label = stringResource(R.string.diagnostics_webview_debugging),
+            supportingText = stringResource(R.string.diagnostics_webview_debugging_help),
+            checked = enabled,
+            enabled = !saving,
+            onCheckedChange = onEnabledChange,
         )
     }
 }

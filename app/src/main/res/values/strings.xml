@@ -29,10 +29,8 @@
     <string name="action_reorder">Reorder</string>
     <string name="action_save">Save</string>
     <string name="action_edit">Edit</string>
-    <string name="action_choose">Choose</string>
     <string name="action_open">Open</string>
     <string name="action_more" comment="Generic action to reveal additional choices, distinct from the heatmap intensity endpoint.">More</string>
-    <string name="action_fetch">Fetch</string>
     <string name="action_connect">Connect</string>
     <string name="action_sign_out">Sign out</string>
     <string name="action_copy_code">Copy code</string>
@@ -565,6 +563,7 @@
     <string name="sync_google_drive_open_link_prompt">Open this link on this device or another phone/computer:</string>
     <string name="sync_google_drive_open_code_format">Open %1$s on this device or another phone/computer and enter %2$s.</string>
     <string name="sync_google_drive_transient_network_format">Hoshi cannot reach Google from this device right now. Keep this screen open, or open %1$s on another phone/computer and enter %2$s.</string>
+    <string name="sync_status">Status</string>
     <string name="sync_status_connected" comment="Sync connection state, intentionally matching AnkiConnect connection state.">Connected</string>
     <string name="sync_status_not_connected" comment="Sync connection state, intentionally matching AnkiConnect connection state.">Not connected</string>
     <string name="sync_status_missing_configuration">OAuth client not configured</string>
@@ -619,6 +618,11 @@
     <string name="audio_linked_database_size">Linked file (%1$s)</string>
     <string name="audio_private_database_size">App copy (%1$s)</string>
     <string name="audio_unlink_database">Unlink</string>
+    <string name="audio_unlink_title">Unlink “%1$s”?</string>
+    <string name="audio_unlink_message">The original file will not be deleted.</string>
+    <string name="audio_delete_copy_title">Delete the app copy of “%1$s”?</string>
+    <string name="audio_delete_previous_copy_title">Delete the previous app copy?</string>
+    <string name="audio_delete_source_title">Delete audio source “%1$s”?</string>
     <string name="audio_link_database_failed">Unable to link the local audio database.</string>
     <string name="audio_unlink_database_failed">Unable to unlink the local audio database.</string>
     <string name="audio_delete_database_failed">Unable to delete the local audio database copy.</string>
@@ -633,8 +637,8 @@
     <string name="audio_local_source_save_failed">Unable to save local audio source settings.</string>
     <string name="audio_local_database_read_failed">Unable to read the local audio database.</string>
     <string name="audio_no_audio_found">No audio found</string>
-    <string name="anki_fetch_decks_ankiconnect">Fetch decks and note types from AnkiConnect.</string>
-    <string name="anki_fetch_decks_ankidroid">Fetch decks and note types from %1$s.</string>
+    <string name="anki_client">Anki app</string>
+    <string name="anki_fetch_decks">Fetch decks and note types</string>
     <string name="anki_open_app_settings">Open App Settings</string>
     <string name="anki_fetching">Fetching</string>
     <string name="anki_deck" comment="Anki deck selector label, intentionally matching duplicate scope deck label.">Deck</string>
@@ -689,7 +693,7 @@
     <string name="anki_connect_setup_warning_title">Most users do not need AnkiConnect</string>
     <string name="anki_connect_setup_warning_message">Hoshi can fetch decks and note types and create cards directly through AnkiDroid with no extra setup.\n\nAnkiConnect is intended only for users who run their own instance and understand how to configure it. Once enabled, it replaces AnkiDroid; incorrect setup will prevent Hoshi from fetching decks and note types or creating cards. Unless you know you need it, leave this switch off.</string>
     <string name="anki_connect_address_help">Use HTTPS for internet hosts. HTTP is accepted only for localhost and private network addresses.</string>
-    <string name="anki_connect_connection">Connection</string>
+    <string name="anki_connect_connection">Connection status</string>
     <string name="anki_connect_connected" comment="AnkiConnect connection state, intentionally matching sync connection state.">Connected</string>
     <string name="anki_connect_not_connected" comment="AnkiConnect connection state, intentionally matching sync connection state.">Not connected</string>
     <string name="anki_connect_connecting">Connecting</string>
@@ -814,7 +818,6 @@
     <string name="sasayaki_current_chapter">Current chapter</string>
     <string name="sasayaki_skip_cue">1 sentence</string>
     <string name="sasayaki_skip_seconds_format">%1$d seconds</string>
-    <string name="sasayaki_settings_description">Open the Reader Sasayaki menu to load a .mp3, .m4b, .m4a, or .opus audiobook. In Resources, match an .srt subtitle file or transcribe Japanese audio on this device.</string>
     <string name="sasayaki_select_srt_file">Select an .srt subtitle file.</string>
     <string name="sasayaki_selected_srt">Selected SRT</string>
     <string name="sasayaki_open_srt_failed">Unable to open selected SRT.</string>
@@ -839,7 +842,6 @@
     <string name="book_cover_wallpaper_export_file">Export file</string>
     <string name="book_cover_wallpaper_export_file_none">No cover file selected</string>
     <string name="book_cover_wallpaper_export_file_failed">The selected file could not be authorized. Choose another file.</string>
-    <string name="book_cover_wallpaper_change_file">Change file</string>
     <string name="book_cover_wallpaper_publish_failed">The book opened, but its current cover could not be published.</string>
     <string name="book_cover_scale_mode">Cover scaling</string>
     <string name="book_cover_scale_fit">Fit</string>
@@ -1007,7 +1009,6 @@
     <string name="sync_attach_upload_confirmation">This will permanently delete the library on Google Drive and replace it with the library from this device. Anything not on this device will be lost.</string>
     <string name="sync_attach_download_confirmation">This will permanently delete the library on this device and replace it with the library from Google Drive. Anything not on Google Drive will be lost.</string>
     <string name="sync_queue">Queue</string>
-    <string name="sync_queue_empty">Empty</string>
     <string name="sync_queue_all_synced">All Books Synced</string>
     <string name="sync_queue_checking_short">Checking</string>
     <string name="sync_queue_checking">Checking for Changes</string>

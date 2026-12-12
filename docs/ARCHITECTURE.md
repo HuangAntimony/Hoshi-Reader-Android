@@ -17,6 +17,7 @@ Names without an extension are searchable types, not necessarily filenames.
 | App startup, dependency injection | `HoshiApplication.kt`, `di/` | Hilt graph, application scope and dispatchers; `HoshiUiDependencies` is a lazy Compose bridge |
 | Tabs, back stacks, opening books | `navigation/AppShell.kt`, `navigation/MainShell.kt`, `navigation/AppRoute.kt`, `navigation/ReaderRouteStateHolder.kt` | Route lifetime, per-tab state, book loading and profile activation |
 | Settings loading, retry | `features/settings/SettingsDetailScaffold.kt`, `SettingsLoadState` | Readiness gate shared by pages and embedded settings |
+| Settings lists | `features/settings/SettingsGroup.kt` | Shared segmented rows, navigation indicators and group styling |
 | Settings writes, concurrent edits | `features/reader/ReaderSettings.kt`, `features/sasayaki/SasayakiSettings.kt`, `features/tts/TtsRepository.kt` | Field transformations, persistence transactions and profile write targets |
 | Profiles, content language | `profiles/ProfileRepository.kt`, `profiles/ProfileActivationService.kt` | Profile metadata, activation and effective language |
 | Theme, E-ink, app surfaces | `features/display/`, `ui/theme/HoshiSurfaceRoles.kt`, `webview/HoshiWebView.kt` | Global display policy, native containers and WebView theme integration |
@@ -67,8 +68,9 @@ Names without an extension are searchable types, not necessarily filenames.
   current workers cover app updates, dictionary updates and Drive sync.
 - Books, Dictionary, Statistics and Settings own independent Navigation3 back
   stacks and per-entry ViewModel/saveable stores. `MainShell.kt` hosts one navigation
-  bar or rail around the tab stacks. It stays visible throughout Settings and
-  is absent in Reader and Statistics details. Advanced pages use the Settings
+  bar or rail around the tab stacks. Only the Reader hides navigation.
+  Statistics settings and book records use the same `SettingsNavDisplay` and
+  `SettingsDetailScaffold` as Settings subpages. Advanced pages use the Settings
   stack. Dictionary preferences, collapsed dictionaries and CSS use a nested
   Navigation3 stack with the parent dictionary ViewModel. Both hierarchies
   use `SettingsNavDisplay` inside the Settings tab. The main shell hosts blocking
@@ -77,11 +79,15 @@ Names without an extension are searchable types, not necessarily filenames.
   composed after their first visit.
   Hidden tabs are unplaced with lifecycle capped at CREATED. Statistics refreshes
   on resume. Its detail screens and reader are excluded from retention.
+  Book records start loading at STARTED so the dashboard can stay visible
+  while the incoming entry waits for data before RESUMED.
   Each main tab stack uses `rememberSaveableStateHolderNavEntryDecorator()` and
   `rememberViewModelStoreNavEntryDecorator()` with typed route keys.
 - Sync settings and its transfer queue are separate Settings-stack routes.
-  The queue observes application-owned transfer state and uses the regular page
-  scaffold; leaving it does not stop synchronization.
+  Show the queue link only while there are queue items, including failed ones.
+  With no items, show ongoing checks and progress beside Sync Now. An already
+  open queue keeps observing application-owned state when it empties. Leaving
+  the page does not stop synchronization.
 - Persisted controls require a confirmed `SettingsLoadState.Loaded`; pages use
   `SettingsDetailScaffold`, embedded controls use `SettingsContent`. Profile
   switches reset readiness and reject late results from the previous profile.
@@ -98,6 +104,18 @@ Names without an extension are searchable types, not necessarily filenames.
   update preference and download record for Behavior and About. Profile-bound
   loads stay scoped to their owners.
   `StaticSettingsDetailScaffold` serves static menus/actions.
+- Settings pages share the home list width and margins through the detail
+  scaffold. Use `SettingsSection` for a titled group or footer and
+  `SettingsGroup` for rows alone. `SettingsNavigationRow` distinguishes
+  subpages from external links. Use `SettingsActionRow` for local actions,
+  `SettingsEditRow` for values edited in a dialog or file picker,
+  `SettingsMenuRow` for choices and `SettingsSwitchRow` for toggles.
+  `SettingsRemoveButton` pairs a trailing warning icon with a confirmation
+  dialog. Key it to the target so a replacement cannot inherit confirmation.
+  Compound controls use `SettingsItem` slots or `Modifier.settingsSegment()`.
+  Keep Material's icon slots and vertical alignment. Groups handle conditional
+  corners, gaps and E-ink motion. Lazy rows use `SettingsListTheme`,
+  `ListItemDefaults.SegmentedGap` and `segmentedShapes(index, count)`.
 - `ProfileRepository` owns profile identity. A book resolves forced profile,
   then EPUB-language primary profile, then global active profile.
   `ContentLanguageProfile` supports `ja`, `en`, `zh` and `ko`; Chinese region/script
@@ -978,7 +996,7 @@ and copying an asset snapshot creates independent template caches.
 | Hoshi first attachment | Live named shelves count as local data even without books. A new association checks the Drive format and prompts before merging two libraries with data. If no choice is needed, clear stale deletion records before binding. Same-root verification keeps pending edits. Deleting an unattached book with sync disabled keeps live reading sessions and completion data. |
 | Hoshi file transport | `GoogleDriveFileTransfer` owns cancellable OkHttp payload I/O and resumable uploads; metadata and TTU stay on `GoogleDriveClient`. Socket and response I/O retain `DrivePayloadNetworkIOException` classification through credential redaction; upload source and download destination failures remain local errors. `GoogleDriveSyncManager` stages downloads under `files/.drive-downloads/` (excluded from Android backup and device transfer), removes abandoned parts before the first transfer of a process, and atomically moves validated downloads into the book directory with regular app ownership. `DriveUploadSessions` atomically persists local-only session capabilities in `noBackupFilesDir`, never diagnostics or backups. Resume queries the server offset; completed responses survive until local file references are saved. Payload requests start at 4 MiB and adapt from confirmed bytes / full request duration toward 30 seconds, aligned to 256 KiB within 256 KiB–8 MiB; network failures reduce the next chunk. Source versions, connection resets and removed books invalidate sessions. |
 | Hoshi EPUB downloads | A newer published EPUB in the same generation invalidates the previous published local copy even when the device misses the removal record. The state merge joins book work and stops the active reader before removing that copy. Bookshelf opens and resumed Reader routes check the stored file version before opening and download a known newer reference if needed. The manager parses the staged file outside the book storage lock. Publication validates the book identity, generation and file reference, writes chapter counts and translates the latest character bookmark to a chapter position while preserving its timestamp. Queued downloads and reader opens use this path. |
-| Hoshi transfer queue | `BookTransferScheduler` shares the configured 1–8 book slots across uploads, queued downloads and priority reader downloads; the default is 8 and saved choices take precedence. Reductions drain existing work. `SyncTransferTracker` accepts identity-checked byte callbacks, uses a monotonic clock, and the manager publishes every 500 ms only while active. UI progress and effective speed are per file: useful progress since this attempt’s starting offset / elapsed payload time, including confirmation and retry waits, excluding preparation and duplicate retransmitted bytes. In-flight progress is provisional and can roll back on recovery; 60 seconds without payload or acknowledgement progress yields zero. `SyncQueueAccounting` combines each file pass’s completed payloads with planned sizes and live bytes by file version, deduplicating priority downloads against queued work. Archive covers with reading sessions contribute while waiting through a read-only session check. Queue planning rechecks file-task ownership after storage reads and starts a new pass if the previous owner drained. Each direction sums active effective rates and estimates remaining time as soon as total bytes and a positive rate are known and work can proceed. Interrupted rows retain confirmed upload offsets or received download bytes in memory, outside aggregate progress, until retry, invalidation or stop/reset. A failed priority EPUB download retains its error on the interrupted payload for display, independent of background retry state and reader diagnostics. Sync settings and the grouped queue share this state. The manager exposes ownership of the state pass separately from overall sync activity. The settings entry and empty queue distinguish checking (including state publication) from other sync work. When transfers are present their progress stays visible, and an empty queue only claims completion after a successful state check and idle sync. |
+| Hoshi transfer queue | `BookTransferScheduler` shares the configured 1–8 book slots across uploads, queued downloads and priority reader downloads; the default is 8 and saved choices take precedence. Reductions drain existing work. `SyncTransferTracker` accepts identity-checked byte callbacks, uses a monotonic clock, and the manager publishes every 500 ms only while active. UI progress and effective speed are per file: useful progress since this attempt’s starting offset / elapsed payload time, including confirmation and retry waits, excluding preparation and duplicate retransmitted bytes. In-flight progress is provisional and can roll back on recovery; 60 seconds without payload or acknowledgement progress yields zero. `SyncQueueAccounting` combines each file pass’s completed payloads with planned sizes and live bytes by file version, deduplicating priority downloads against queued work. Archive covers with reading sessions contribute while waiting through a read-only session check. Queue planning rechecks file-task ownership after storage reads and starts a new pass if the previous owner drained. Each direction sums active effective rates and estimates remaining time as soon as total bytes and a positive rate are known and work can proceed. Interrupted rows retain confirmed upload offsets or received download bytes in memory, outside aggregate progress, until retry, invalidation or stop/reset. A failed priority EPUB download retains its error on the interrupted payload for display, independent of background retry state and reader diagnostics. Sync settings and the grouped queue share this state. The manager exposes ownership of the state pass separately from overall sync activity. Settings and the queue distinguish checking (including state publication) from other sync work. An empty queue only claims completion after a successful state check and idle sync. |
 | Authentication | Hoshi uses native Google authorization or browser PKCE; TTU keeps device-code auth. Native `hasResolution` preserves the connected flag as `RecoveryRequired`, allowing automatic and manual retries plus explicit recovery/sign-out actions; only explicit sign-out/provider replacement clears that native link. Browser tokens stay under `noBackupFilesDir`; credentials and token bodies must not enter diagnostics. `NativeDriveAuthorization` preserves SDK error codes/causes and safe consent, token-presence, Play Services and network flags when authorization fails or requires resolution; HTTP 401 token invalidation is recorded without its token. Never dump authorization results, Intents, accounts or scope contents. Build configuration is in VALIDATION. |
 | Reader sync | Flush pending local saves before reconciliation; suppress write-back during remote restore. `SyncStorage` reports audiobook changes against the persisted position/delay/rate under the storage lock; local snapshot echoes and timestamp-only updates must not seek live playback. Reader highlights refresh only when visible records change; reading back local snapshots or timestamps must not overwrite pending highlight edits in the UI. Remote deletion/replacement closes the reader after statistics/audio cleanup. |
 | Backup restore | `BackupSettingsView` coordinates `HoshiBackupRepository` with sync: stop sync before Books replacement, reset bookkeeping on success, disable sync on failure before restarting the manager. |

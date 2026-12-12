@@ -18,11 +18,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -51,8 +50,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import moe.antimony.hoshi.LocalHoshiUiDependencies
 import moe.antimony.hoshi.R
-import moe.antimony.hoshi.features.settings.GroupCard
-import moe.antimony.hoshi.features.settings.GroupDivider
 import moe.antimony.hoshi.features.settings.SectionTitle
 import moe.antimony.hoshi.features.settings.SettingsContent
 import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
@@ -65,7 +62,6 @@ import moe.antimony.hoshi.ui.HoshiAddButton
 import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.HoshiBlockingProgressOverlay
 import moe.antimony.hoshi.ui.HoshiChoiceButtonGroup
-import moe.antimony.hoshi.ui.HoshiOutlinedButton
 import moe.antimony.hoshi.ui.ReorderDragHandle
 import moe.antimony.hoshi.ui.ReorderableGroup
 import moe.antimony.hoshi.ui.ReorderableLazyColumn
@@ -77,6 +73,12 @@ import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import moe.antimony.hoshi.ui.withErrorDetails
 import moe.antimony.hoshi.ui.HoshiButton as Button
+import moe.antimony.hoshi.features.settings.SettingsGroup
+import moe.antimony.hoshi.features.settings.SettingsActionRow
+import moe.antimony.hoshi.features.settings.SettingsItem
+import moe.antimony.hoshi.features.settings.SettingsRemoveButton
+import moe.antimony.hoshi.features.settings.SettingsSwitchRow
+import moe.antimony.hoshi.features.settings.settingsSegment
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -221,20 +223,13 @@ fun AudioSettingsView(
                 with(reorder) { reorderableItems(onlineGroup) }
                 item {
                     Box(Modifier.padding(top = 18.dp)) {
-                        GroupCard {
-                            ListItem(
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                headlineContent = { Text(stringResource(R.string.audio_auto_play_on_lookup)) },
-                                trailingContent = {
-                                    Switch(
-                                        checked = loadedSettings.enableAutoplay,
-                                        onCheckedChange = { enabled -> save { it.copy(enableAutoplay = enabled) } },
-                                    )
-                                },
+                        SettingsGroup {
+                            SettingsSwitchRow(
+                                label = stringResource(R.string.audio_auto_play_on_lookup),
+                                checked = loadedSettings.enableAutoplay,
+                                onCheckedChange = { enabled -> save { it.copy(enableAutoplay = enabled) } },
                             )
-                            GroupDivider()
-                            ListItem(
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            SettingsItem(
                                 headlineContent = { Text(stringResource(R.string.audio_background_audio)) },
                                 supportingContent = {
                                     HoshiChoiceButtonGroup(
@@ -251,23 +246,16 @@ fun AudioSettingsView(
                 item {
                     Column(Modifier.padding(top = 18.dp)) {
                         SectionTitle(stringResource(R.string.audio_local_audio))
-                        GroupCard {
-                            ListItem(
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                headlineContent = { Text(stringResource(R.string.action_enable)) },
-                                trailingContent = {
-                                    Switch(
-                                        checked = loadedSettings.enableLocalAudio,
-                                        onCheckedChange = { enabled -> save { it.withLocalAudioEnabled(enabled) } },
-                                    )
-                                },
+                        SettingsGroup {
+                            SettingsSwitchRow(
+                                label = stringResource(R.string.action_enable),
+                                checked = loadedSettings.enableLocalAudio,
+                                onCheckedChange = { enabled -> save { it.withLocalAudioEnabled(enabled) } },
                             )
                             if (loadedSettings.enableLocalAudio) {
                                 localState.operationError?.let { error ->
-                                    GroupDivider()
                                     AudioSettingsError(error)
                                 }
-                                GroupDivider()
                                 SettingsContent(
                                     state = localState.database,
                                     modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -375,8 +363,7 @@ internal fun LocalAudioDatabaseSettings(
     val context = LocalContext.current
     val availableDatabase = database?.takeUnless { it.isExternal && state.readError != null }
     if (availableDatabase != null) {
-        ListItem(
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        SettingsItem(
             headlineContent = { Text(availableDatabase.displayName) },
             supportingContent = {
                 Text(
@@ -387,36 +374,42 @@ internal fun LocalAudioDatabaseSettings(
                 )
             },
             trailingContent = {
-                HoshiOutlinedButton(enabled = !state.isBusy, onClick = onDelete) {
-                    Text(stringResource(if (availableDatabase.isExternal) R.string.audio_unlink_database else R.string.action_delete))
-                }
+                SettingsRemoveButton(
+                    targetKey = availableDatabase.generation,
+                    label = stringResource(if (availableDatabase.isExternal) R.string.audio_unlink_database else R.string.action_delete),
+                    confirmationTitle = stringResource(
+                        if (availableDatabase.isExternal) R.string.audio_unlink_title else R.string.audio_delete_copy_title,
+                        availableDatabase.displayName,
+                    ),
+                    message = if (availableDatabase.isExternal) stringResource(R.string.audio_unlink_message) else null,
+                    enabled = !state.isBusy,
+                    icon = if (availableDatabase.isExternal) Icons.Rounded.LinkOff else Icons.Rounded.Delete,
+                    onConfirm = onDelete,
+                )
             },
         )
     } else {
-        ListItem(
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            headlineContent = { Text(stringResource(R.string.audio_import_android_db)) },
-            trailingContent = {
-                Button(enabled = !state.isBusy, onClick = onSelect) {
-                    Text(stringResource(R.string.action_import))
-                }
-            },
+        SettingsActionRow(
+            label = stringResource(R.string.audio_import_android_db),
+            enabled = !state.isBusy,
+            onClick = onSelect,
         )
     }
     listOfNotNull(state.readError, state.source.errorMessage).forEach { error ->
-        GroupDivider()
         AudioSettingsError(error)
     }
     if (state.hasRetainedPrivateDatabase) {
-        GroupDivider()
-        ListItem(
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        SettingsItem(
             headlineContent = { Text(stringResource(R.string.audio_retained_private_database)) },
             supportingContent = { Text(stringResource(R.string.audio_retained_private_database_hint)) },
             trailingContent = {
-                HoshiOutlinedButton(enabled = !state.isBusy, onClick = onDeleteRetainedCopy) {
-                    Text(stringResource(R.string.action_delete))
-                }
+                SettingsRemoveButton(
+                    targetKey = database?.generation,
+                    label = stringResource(R.string.action_delete),
+                    confirmationTitle = stringResource(R.string.audio_delete_previous_copy_title),
+                    enabled = !state.isBusy,
+                    onConfirm = onDeleteRetainedCopy,
+                )
             },
         )
     }
@@ -424,7 +417,7 @@ internal fun LocalAudioDatabaseSettings(
 
 @Composable
 private fun AudioSettingsError(error: UiText) {
-    ErrorDetailsText(error.asString(), modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+    ErrorDetailsText(error.asString(), modifier = Modifier.settingsSegment().padding(horizontal = 16.dp, vertical = 12.dp))
 }
 
 internal fun localAudioSourceGroup(
@@ -501,9 +494,13 @@ private fun AudioSourceRow(
                 }
             }
             if (onDelete != null) {
-                IconButton(onClick = onDelete, enabled = controlsEnabled) {
-                    Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.audio_delete_source))
-                }
+                SettingsRemoveButton(
+                    targetKey = supportingText ?: title,
+                    label = stringResource(R.string.audio_delete_source),
+                    confirmationTitle = stringResource(R.string.audio_delete_source_title, title),
+                    enabled = controlsEnabled,
+                    onConfirm = onDelete,
+                )
             }
             Switch(checked = enabled, onCheckedChange = onEnabledChange, enabled = controlsEnabled)
         }

@@ -1,26 +1,14 @@
 package moe.antimony.hoshi.features.statistics
 
-import moe.antimony.hoshi.ui.theme.hoshiSurfaces
-import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import android.text.format.DateFormat
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -31,7 +19,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -49,6 +36,10 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.antimony.hoshi.ui.asString
+import moe.antimony.hoshi.features.settings.SettingsSwitchRow
+import moe.antimony.hoshi.features.settings.SettingsSection
+import moe.antimony.hoshi.features.settings.SettingsActionRow
+import moe.antimony.hoshi.features.settings.SettingsEditRow
 
 @Composable
 internal fun StatisticsSettingsView(
@@ -125,68 +116,46 @@ private fun StatisticsSettingsContent(
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         item(key = "autostart") {
-            StatisticsSettingsSection(footer = stringResource(R.string.reader_statistics_settings_hint)) {
-                ListItem(
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    headlineContent = {
-                        Text(stringResource(R.string.reader_statistics_autostart_on_book_open))
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = settings.statisticsAutostartOnBookOpen,
-                            onCheckedChange = {
-                                onSettingsChange { current -> current.copy(statisticsAutostartOnBookOpen = it) }
-                            },
-                        )
+            SettingsSection(footer = stringResource(R.string.reader_statistics_settings_hint)) {
+                SettingsSwitchRow(
+                    label = stringResource(R.string.reader_statistics_autostart_on_book_open),
+                    checked = settings.statisticsAutostartOnBookOpen,
+                    onCheckedChange = {
+                        onSettingsChange { current -> current.copy(statisticsAutostartOnBookOpen = it) }
                     },
                 )
-                StatisticsSettingsDivider()
-                ListItem(
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    headlineContent = {
-                        Text(stringResource(R.string.reader_statistics_autostart_on_page_turn))
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = settings.statisticsAutostartOnPageTurn,
-                            onCheckedChange = {
-                                onSettingsChange { current -> current.copy(statisticsAutostartOnPageTurn = it) }
-                            },
-                        )
+                SettingsSwitchRow(
+                    label = stringResource(R.string.reader_statistics_autostart_on_page_turn),
+                    checked = settings.statisticsAutostartOnPageTurn,
+                    onCheckedChange = {
+                        onSettingsChange { current -> current.copy(statisticsAutostartOnPageTurn = it) }
                     },
                 )
             }
         }
         item(key = "reset_time") {
-            StatisticsSettingsSection {
-                ListItem(
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    headlineContent = { Text(stringResource(R.string.reader_statistics_reset_time)) },
-                    trailingContent = {
-                        TextButton(onClick = { showResetTimePicker = true }) {
-                            Text(resetTimeText)
-                        }
-                    },
-                    modifier = Modifier.clickable { showResetTimePicker = true },
+            SettingsSection {
+                SettingsEditRow(
+                    label = stringResource(R.string.reader_statistics_reset_time),
+                    value = resetTimeText,
+                    onEdit = { showResetTimePicker = true },
                 )
             }
         }
         if (archiveSummary.hasArchivedData) {
             item(key = "archive") {
-                StatisticsSettingsSection(
+                SettingsSection(
                     title = stringResource(R.string.statistics_archive_heading),
                     footer = listOfNotNull(
                         pluralStringResource(R.plurals.statistics_archived_book_count, archivedBookCount, archivedBookCount),
                         stringResource(R.string.statistics_partial_unavailable).takeIf { archiveSummary.readErrors.isNotEmpty() },
                     ).joinToString("\n"),
                 ) {
-                    ListItem(
-                        headlineContent = { Text(stringResource(R.string.statistics_clear_archive)) },
-                        modifier = Modifier.clickable(enabled = !isWorking) { showClearArchiveConfirmation = true },
-                        colors = ListItemDefaults.colors(
-                            containerColor = Color.Transparent,
-                            headlineColor = colorScheme.error,
-                        ),
+                    SettingsActionRow(
+                        label = stringResource(R.string.statistics_clear_archive),
+                        color = colorScheme.error,
+                        enabled = !isWorking,
+                        onClick = { showClearArchiveConfirmation = true },
                     )
                 }
             }
@@ -247,41 +216,5 @@ private fun StatisticsResetTimePickerDialog(
             }
         },
         text = { TimePicker(state = timePickerState) },
-    )
-}
-
-@Composable
-private fun StatisticsSettingsSection(
-    title: String? = null,
-    footer: String? = null,
-    content: @Composable () -> Unit,
-) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        title?.let { StatisticsSectionHeading(it, Modifier.padding(horizontal = 16.dp)) }
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            color = hoshiSurfaces.group,
-            border = hoshiContainerBorder(),
-            tonalElevation = 0.dp,
-        ) {
-            Column(content = { content() })
-        }
-        footer?.let {
-            Text(
-                text = it,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun StatisticsSettingsDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 16.dp),
-        color = MaterialTheme.colorScheme.outlineVariant,
     )
 }

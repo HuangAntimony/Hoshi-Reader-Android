@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,13 +18,12 @@ import kotlinx.coroutines.launch
 import moe.antimony.hoshi.LocalHoshiUiDependencies
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.reader.ReaderColorPickerDialog
-import moe.antimony.hoshi.features.reader.ReaderSheetCard
-import moe.antimony.hoshi.features.reader.ReaderSheetSwitchRow
+import moe.antimony.hoshi.features.reader.ReaderAudioSettingsGroup
 import moe.antimony.hoshi.features.reader.ReaderSheetTheme
 import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
 import moe.antimony.hoshi.features.settings.SettingsLoadState
 import moe.antimony.hoshi.features.settings.SettingsLoader
-import moe.antimony.hoshi.ui.theme.hoshiSurfaces
+import moe.antimony.hoshi.features.settings.SettingsSwitchRow
 
 @Composable
 internal fun SasayakiSettingsView(
@@ -38,7 +35,6 @@ internal fun SasayakiSettingsView(
     val scope = rememberCoroutineScope()
     val repository = appContainer.sasayakiSettingsRepository
     val settings = (settingsLoader.state as? SettingsLoadState.Loaded)?.value
-    var skipActionMenuExpanded by remember { mutableStateOf(false) }
     var colorDialogRow by remember { mutableStateOf<SasayakiColorRow?>(null) }
 
     fun save(update: SasayakiSettingsUpdate) {
@@ -59,8 +55,8 @@ internal fun SasayakiSettingsView(
                 modifier = Modifier.fillMaxSize().padding(innerPadding)
                     .verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
             ) {
-                ReaderSheetCard(verticalPadding = 8.dp, horizontalPadding = 0.dp) {
-                    ReaderSheetSwitchRow(
+                ReaderAudioSettingsGroup {
+                    SettingsSwitchRow(
                         label = stringResource(R.string.action_enable),
                         checked = loadedSettings.enabled,
                         onCheckedChange = { save { current -> current.copy(enabled = it) } },
@@ -73,16 +69,8 @@ internal fun SasayakiSettingsView(
                         onSettingsChange = ::save,
                         onColorRowClick = { colorDialogRow = it },
                         includeAudiobookControls = true,
-                        skipActionMenuExpanded = skipActionMenuExpanded,
-                        onSkipActionMenuExpandedChange = { skipActionMenuExpanded = it },
                     )
                 }
-                Text(
-                    text = stringResource(R.string.sasayaki_settings_description),
-                    color = hoshiSurfaces.muted,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                )
             }
         }
         val currentSettings = settings

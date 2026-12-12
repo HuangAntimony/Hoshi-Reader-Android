@@ -7,15 +7,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,7 +22,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -43,12 +38,15 @@ import moe.antimony.hoshi.ui.ErrorDetailsText
 import moe.antimony.hoshi.ui.UiText
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.withErrorDetails
-import moe.antimony.hoshi.features.settings.GroupCard
-import moe.antimony.hoshi.features.settings.GroupDivider
 import moe.antimony.hoshi.features.settings.SectionTitle
 import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
 import moe.antimony.hoshi.features.settings.SettingsLoadState
 import moe.antimony.hoshi.features.settings.rememberSettingsLoader
+import moe.antimony.hoshi.features.settings.SettingsGroup
+import moe.antimony.hoshi.features.settings.SettingsEditRow
+import moe.antimony.hoshi.features.settings.SettingsItem
+import moe.antimony.hoshi.features.settings.SettingsSwitchRow
+import androidx.compose.foundation.selection.selectableGroup
 
 @Composable
 internal fun BookCoverWallpaperSettingsView(
@@ -137,25 +135,19 @@ internal fun BookCoverWallpaperSettingsView(
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             item {
-                GroupCard {
-                    Text(
-                        text = stringResource(R.string.book_cover_scale_mode),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    )
-                    bookCoverScaleModeOptions().forEachIndexed { index, option ->
-                        if (index > 0) GroupDivider()
-                        ListItem(
-                            modifier = Modifier.clickable {
+                SectionTitle(stringResource(R.string.book_cover_scale_mode))
+                SettingsGroup(Modifier.selectableGroup()) {
+                    bookCoverScaleModeOptions().forEach { option ->
+                        SettingsItem(
+                            onClick = {
                                 viewModel.setScaleMode(option.mode)
                             },
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                             headlineContent = { Text(stringResource(option.titleRes)) },
                             supportingContent = { Text(stringResource(option.summaryRes)) },
                             leadingContent = {
                                 RadioButton(
                                     selected = current.scaleMode == option.mode,
-                                    onClick = { viewModel.setScaleMode(option.mode) },
+                                    onClick = null,
                                 )
                             },
                         )
@@ -163,80 +155,50 @@ internal fun BookCoverWallpaperSettingsView(
                 }
             }
             item {
-                GroupCard {
-                    ListItem(
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        headlineContent = { Text(stringResource(R.string.book_cover_wallpaper_lock_screen)) },
-                        supportingContent = {
-                            val summary = when {
-                                !capability.isSupported -> R.string.book_cover_wallpaper_not_supported
-                                !capability.isSetAllowed -> R.string.book_cover_wallpaper_not_allowed
-                                else -> R.string.book_cover_wallpaper_lock_screen_summary
-                            }
-                            Text(stringResource(summary))
-                        },
-                        trailingContent = {
-                            Switch(
-                                checked = current.updateLockScreen,
-                                enabled = isLockScreenSwitchEnabled(current, capability),
-                                onCheckedChange = viewModel::setUpdateLockScreen,
-                            )
-                        },
+                SettingsGroup {
+                    SettingsSwitchRow(
+                        label = stringResource(R.string.book_cover_wallpaper_lock_screen),
+                        supportingText = stringResource(when {
+                            !capability.isSupported -> R.string.book_cover_wallpaper_not_supported
+                            !capability.isSetAllowed -> R.string.book_cover_wallpaper_not_allowed
+                            else -> R.string.book_cover_wallpaper_lock_screen_summary
+                        }),
+                        checked = current.updateLockScreen,
+                        enabled = isLockScreenSwitchEnabled(current, capability),
+                        onCheckedChange = viewModel::setUpdateLockScreen,
                     )
                 }
             }
             item {
-                GroupCard {
-                    ListItem(
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        headlineContent = { Text(stringResource(R.string.book_cover_wallpaper_export)) },
-                        supportingContent = { Text(stringResource(R.string.book_cover_wallpaper_export_summary)) },
-                        trailingContent = {
-                            Switch(
-                                checked = current.exportEnabled,
-                                onCheckedChange = { enabled ->
-                                    if (!enabled) {
-                                        viewModel.setExportEnabled(false)
-                                    } else if (hasPersistedWritePermission(
-                                            context.contentResolver.persistedUriPermissions
-                                                .asSequence()
-                                                .filter { it.isWritePermission }
-                                                .map { it.uri.toString() }
-                                                .toSet(),
-                                            current.exportTargetUri,
-                                        )
-                                    ) {
-                                        viewModel.setExportEnabled(true)
-                                    } else {
-                                        targetLauncher.launch(DefaultExportFileName)
-                                    }
-                                },
-                            )
-                        },
-                    )
-                    GroupDivider()
-                    ListItem(
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        headlineContent = { Text(stringResource(R.string.book_cover_wallpaper_export_file)) },
-                        supportingContent = {
-                            Text(
-                                when {
-                                    targetSelectionError != null -> requireNotNull(targetSelectionError).asString()
-                                    exportTargetName != null -> exportTargetName.orEmpty()
-                                    else -> stringResource(R.string.book_cover_wallpaper_export_file_none)
-                                },
-                                color = if (targetSelectionError != null) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                        },
-                        trailingContent = {
-                            TextButton(onClick = { targetLauncher.launch(DefaultExportFileName) }) {
-                                Text(stringResource(R.string.book_cover_wallpaper_change_file))
+                SettingsGroup {
+                    SettingsSwitchRow(
+                        label = stringResource(R.string.book_cover_wallpaper_export),
+                        supportingText = stringResource(R.string.book_cover_wallpaper_export_summary),
+                        checked = current.exportEnabled,
+                        onCheckedChange = { enabled ->
+                            if (!enabled) {
+                                viewModel.setExportEnabled(false)
+                            } else if (hasPersistedWritePermission(
+                                    context.contentResolver.persistedUriPermissions
+                                        .asSequence()
+                                        .filter { it.isWritePermission }
+                                        .map { it.uri.toString() }
+                                        .toSet(),
+                                    current.exportTargetUri,
+                                )
+                            ) {
+                                viewModel.setExportEnabled(true)
+                            } else {
+                                targetLauncher.launch(DefaultExportFileName)
                             }
                         },
+                    )
+                    SettingsEditRow(
+                        label = stringResource(R.string.book_cover_wallpaper_export_file),
+                        value = targetSelectionError?.asString() ?: exportTargetName
+                            ?: stringResource(R.string.book_cover_wallpaper_export_file_none),
+                        isError = targetSelectionError != null,
+                        onEdit = { targetLauncher.launch(DefaultExportFileName) },
                     )
                 }
             }
@@ -257,22 +219,13 @@ internal fun BookCoverWallpaperSettingsView(
                             bottom = 12.dp,
                         ),
                     )
-                    GroupCard {
-                        ListItem(
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            headlineContent = {
-                                Text(stringResource(R.string.book_cover_wallpaper_ireader))
-                            },
-                            supportingContent = {
-                                Text(stringResource(iReaderBookCoverSummaryRes(iReaderCapability)))
-                            },
-                            trailingContent = {
-                                Switch(
-                                    checked = current.updateIReaderBookCover,
-                                    enabled = iReaderCapability.isSupported,
-                                    onCheckedChange = viewModel::setUpdateIReaderBookCover,
-                                )
-                            },
+                    SettingsGroup {
+                        SettingsSwitchRow(
+                            label = stringResource(R.string.book_cover_wallpaper_ireader),
+                            supportingText = stringResource(iReaderBookCoverSummaryRes(iReaderCapability)),
+                            checked = current.updateIReaderBookCover,
+                            enabled = iReaderCapability.isSupported,
+                            onCheckedChange = viewModel::setUpdateIReaderBookCover,
                         )
                     }
                 }

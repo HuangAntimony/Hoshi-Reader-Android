@@ -12,6 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
@@ -29,7 +31,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.settings.SettingsLoadState
-import moe.antimony.hoshi.features.settings.GroupCard
+import moe.antimony.hoshi.features.settings.SettingsGroup
 import moe.antimony.hoshi.features.settings.SectionTitle
 import moe.antimony.hoshi.ui.ReorderableLazyColumn
 import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
@@ -47,9 +49,9 @@ class LocalAudioImportEntryDeviceTest {
 
     @Test fun noDatabaseShowsImport() {
         withSettings(Actions(isExternal = false, hasDatabase = false)) { _, selections ->
-            node(R.string.action_import).assertIsDisplayed()
+            node(R.string.audio_import_android_db).assertIsDisplayed()
             screenshot("empty")
-            node(R.string.action_import).performClick()
+            node(R.string.audio_import_android_db).performTouchInput { click(percentOffset(.95f, .5f)) }
             compose.runOnIdle { assertEquals(1, selections()) }
         }
     }
@@ -58,22 +60,37 @@ class LocalAudioImportEntryDeviceTest {
 
     @Test fun validLinkHidesImportUntilUnlinked() = verifyRemoval(isExternal = true)
 
+    @Test fun deletingPreviousCopyLeavesTheActiveLinkIntact() {
+        withSettings(Actions(isExternal = true, retainedCopy = true)) { model, _ ->
+            icon(R.string.action_delete).performClick()
+            node(R.string.audio_delete_previous_copy_title).assertIsDisplayed()
+            node(R.string.action_cancel).performClick()
+            node(R.string.audio_retained_private_database).assertIsDisplayed()
+            icon(R.string.action_delete).performClick()
+            node(R.string.action_delete).performClick()
+            awaitIdle(model)
+            node(R.string.audio_retained_private_database).assertDoesNotExist()
+            icon(R.string.audio_unlink_database).assertIsDisplayed()
+            assertNoImportEntry()
+        }
+    }
+
     @Test fun unavailableLinkUsesImportAndRecoveryHidesIt() {
         val actions = Actions(isExternal = true).apply { readFailure = IOException("所选文件不可用。") }
         withSettings(actions) { model, selections ->
-            node(R.string.audio_unlink_database).assertDoesNotExist()
+            icon(R.string.audio_unlink_database).assertDoesNotExist()
             compose.onNodeWithText("android.db").assertDoesNotExist()
             node(R.string.audio_local_database_read_failed, substring = true).assertIsDisplayed()
-            node(R.string.action_import).assertIsDisplayed()
+            node(R.string.audio_import_android_db).assertIsDisplayed()
             screenshot("unavailable-link")
-            node(R.string.action_import).performClick()
+            node(R.string.audio_import_android_db).performClick()
             compose.runOnIdle { assertEquals(1, selections()) }
 
             actions.readFailure = null
             compose.runOnIdle { model.refresh() }
             awaitIdle(model)
             assertNoImportEntry()
-            node(R.string.audio_unlink_database).assertIsDisplayed()
+            icon(R.string.audio_unlink_database).assertIsDisplayed()
             screenshot("recovered-link")
         }
     }
@@ -83,7 +100,7 @@ class LocalAudioImportEntryDeviceTest {
             compose.runOnIdle { model.setSourceEnabled("nhk16", false) }
             awaitIdle(model)
             assertNoImportEntry()
-            node(R.string.audio_unlink_database).assertIsDisplayed()
+            icon(R.string.audio_unlink_database).assertIsDisplayed()
             screenshot("source-save-failure")
         }
     }
@@ -122,11 +139,19 @@ class LocalAudioImportEntryDeviceTest {
         withSettings(Actions(isExternal)) { model, selections ->
             assertNoImportEntry()
             screenshot(if (isExternal) "linked" else "copied")
-            node(if (isExternal) R.string.audio_unlink_database else R.string.action_delete).performClick()
+            val action = if (isExternal) R.string.audio_unlink_database else R.string.action_delete
+            val title = if (isExternal) R.string.audio_unlink_title else R.string.audio_delete_copy_title
+            icon(action).performClick()
+            compose.onNodeWithText(context.getString(title, "android.db")).assertIsDisplayed()
+            if (isExternal) node(R.string.audio_unlink_message).assertIsDisplayed()
+            node(R.string.action_cancel).performClick()
+            assertNoImportEntry()
+            icon(action).performClick()
+            node(action).performClick()
             awaitIdle(model)
-            node(R.string.action_import).assertIsDisplayed()
+            node(R.string.audio_import_android_db).assertIsDisplayed()
             screenshot(if (isExternal) "after-unlink" else "after-delete")
-            node(R.string.action_import).performClick()
+            node(R.string.audio_import_android_db).performClick()
             compose.runOnIdle { assertEquals(1, selections()) }
         }
     }
@@ -146,7 +171,7 @@ class LocalAudioImportEntryDeviceTest {
                     ) { reorder ->
                         item {
                             SectionTitle(context.getString(R.string.audio_local_audio))
-                            GroupCard {
+                            SettingsGroup {
                                 if (state.database is SettingsLoadState.Loaded) {
                                     LocalAudioDatabaseSettings(
                                         database = state.databaseInfo, state = state,
@@ -184,6 +209,8 @@ class LocalAudioImportEntryDeviceTest {
         }
     }
 
+    private fun icon(resource: Int) = compose.onNodeWithContentDescription(context.getString(resource))
+
     private fun node(resource: Int, substring: Boolean = false) = compose.onNodeWithText(context.getString(resource), substring = substring)
 
     private data class SourceOrderWrite(val generation: String, val original: List<String>, val reordered: List<String>)
@@ -191,6 +218,7 @@ class LocalAudioImportEntryDeviceTest {
     private class Actions(
         isExternal: Boolean,
         hasDatabase: Boolean = true,
+        private var retainedCopy: Boolean = false,
         sourceOrder: List<String> = listOf("nhk16"),
     ) : LocalAudioSettingsActions {
         private var database: LocalAudioDatabaseInfo? = LocalAudioDatabaseInfo("android.db", 6218461184, isExternal, "fixture").takeIf { hasDatabase }
@@ -202,9 +230,9 @@ class LocalAudioImportEntryDeviceTest {
             readFailure?.let { throw it }
             return config
         }
-        override suspend fun hasRetainedPrivateDatabase() = false
+        override suspend fun hasRetainedPrivateDatabase() = retainedCopy
         override suspend fun deleteDatabase() { database = null }
-        override suspend fun deleteRetainedPrivateDatabase() = error("No retained copy")
+        override suspend fun deleteRetainedPrivateDatabase() { retainedCopy = false }
         override suspend fun importDatabase(uri: Uri, mode: LocalAudioImportMode, onProgress: (LocalAudioImportProgress) -> Unit) =
             error("No document picker in this fixture")
         override suspend fun updateSourceOrder(

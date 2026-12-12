@@ -16,8 +16,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,13 +28,10 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -47,14 +42,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import java.io.IOException
@@ -68,9 +61,10 @@ import kotlinx.coroutines.launch
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.ErrorDetailsText
 import moe.antimony.hoshi.ui.asString
-import moe.antimony.hoshi.features.settings.GroupCard
-import moe.antimony.hoshi.features.settings.GroupDivider
 import moe.antimony.hoshi.features.settings.SectionTitle
+import moe.antimony.hoshi.features.settings.SettingsGroup
+import moe.antimony.hoshi.features.settings.SettingsNavigationRow
+import moe.antimony.hoshi.features.settings.SettingsItem
 
 @Composable
 fun DiagnosticsView(
@@ -225,50 +219,41 @@ internal fun DiagnosticsScreen(
                 when (records) {
                     null -> {
                         item {
-                            GroupCard {
+                            SettingsGroup {
                                 DiagnosticsInfoRow(stringResource(R.string.diagnostics_package_name), report.packageName)
-                                GroupDivider()
                                 DiagnosticsInfoRow(stringResource(R.string.diagnostics_version_name), report.versionName)
-                                GroupDivider()
                                 DiagnosticsInfoRow(stringResource(R.string.diagnostics_version_code), report.versionCode.toString())
-                                GroupDivider()
                                 val commit = report.buildCommit
-                                DiagnosticsInfoRow(
-                                    stringResource(R.string.build_commit),
-                                    commit?.shortSha ?: stringResource(R.string.diagnostics_unavailable),
-                                    onClick = commit?.let {
-                                        {
-                                            viewModel.openBuildCommit { url ->
-                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                            }
+                                val commitLabel = stringResource(R.string.build_commit)
+                                if (commit != null) {
+                                    SettingsNavigationRow(commitLabel, external = true, supportingText = commit.shortSha) {
+                                        viewModel.openBuildCommit { url ->
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                                         }
-                                    },
-                                )
-                                GroupDivider()
+                                    }
+                                } else {
+                                    DiagnosticsInfoRow(commitLabel, stringResource(R.string.diagnostics_unavailable))
+                                }
                                 DiagnosticsInfoRow(stringResource(R.string.diagnostics_android_sdk), report.sdkInt.toString())
                             }
                             Spacer(Modifier.height(24.dp))
                             SectionTitle(stringResource(R.string.diagnostics_webview))
-                            GroupCard {
+                            SettingsGroup {
                                 DiagnosticsInfoRow(stringResource(R.string.diagnostics_package_name),
                                     report.webViewPackageName ?: stringResource(R.string.diagnostics_unavailable))
-                                GroupDivider()
                                 DiagnosticsInfoRow(stringResource(R.string.diagnostics_version_name),
                                     report.webViewVersionName ?: stringResource(R.string.diagnostics_unavailable))
-                                GroupDivider()
                                 webViewDebugging()
                             }
                             Spacer(Modifier.height(24.dp))
-                            GroupCard {
-                                DiagnosticsNavigationRow(stringResource(R.string.diagnostics_crash_records)) {
+                            SettingsGroup {
+                                SettingsNavigationRow(stringResource(R.string.diagnostics_crash_records)) {
                                     onOpenRecords(DiagnosticsRecordKind.Crashes)
                                 }
-                                GroupDivider()
-                                DiagnosticsNavigationRow(stringResource(R.string.diagnostics_handled_errors)) {
+                                SettingsNavigationRow(stringResource(R.string.diagnostics_handled_errors)) {
                                     onOpenRecords(DiagnosticsRecordKind.RuntimeErrors)
                                 }
-                                GroupDivider()
-                                DiagnosticsNavigationRow(stringResource(R.string.diagnostics_process_exits)) {
+                                SettingsNavigationRow(stringResource(R.string.diagnostics_process_exits)) {
                                     onOpenRecords(DiagnosticsRecordKind.ProcessExits)
                                 }
                             }
@@ -327,31 +312,10 @@ internal fun DiagnosticsScreen(
 }
 
 @Composable
-private fun DiagnosticsInfoRow(label: String, value: String, onClick: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-        .padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(label, Modifier.weight(0.35f), style = MaterialTheme.typography.bodyMedium)
-        if (onClick != null) {
-            Text(value, Modifier.weight(0.65f), style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.End,
-                maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-        } else {
-            SelectionContainer(Modifier.weight(0.65f)) {
-                Text(value, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyMedium,
-                    color = hoshiSurfaces.muted, textAlign = TextAlign.End,
-                    maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
-}
-
-@Composable
-private fun DiagnosticsNavigationRow(label: String, onClick: () -> Unit) {
-    ListItem(
+private fun DiagnosticsInfoRow(label: String, value: String) {
+    SettingsItem(
         headlineContent = { Text(label) },
-        trailingContent = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null) },
-        colors = ListItemDefaults.colors(containerColor = hoshiSurfaces.group),
-        modifier = Modifier.clickable(onClick = onClick),
+        supportingContent = { SelectionContainer { Text(value) } },
     )
 }
 
@@ -361,17 +325,13 @@ private fun DiagnosticsRecordRow(title: String, timestampMillis: Long, summary: 
     val time = remember(timestampMillis, locale) {
         DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM).format(Date(timestampMillis))
     }
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(time, style = MaterialTheme.typography.bodySmall, color = hoshiSurfaces.muted)
-            if (summary.isNotBlank()) {
-                Text(summary, style = MaterialTheme.typography.bodySmall, maxLines = 2,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-            }
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp)) {
+        Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(time, style = MaterialTheme.typography.bodySmall, color = hoshiSurfaces.muted)
+        if (summary.isNotBlank()) {
+            Text(summary, style = MaterialTheme.typography.bodySmall, maxLines = 2,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
         }
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null)
     }
     HorizontalDivider(color = hoshiSurfaces.outline)
 }

@@ -23,10 +23,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.antimony.hoshi.R
-import moe.antimony.hoshi.features.settings.GroupDivider
 import moe.antimony.hoshi.ui.ErrorDetailsText
 import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.asString
+import moe.antimony.hoshi.features.settings.SettingsSection
 
 internal fun showWechatSupport(language: String): Boolean = language == "zh"
 
@@ -62,12 +62,10 @@ internal fun AboutErrorDialog(message: String, onDismiss: () -> Unit) {
 @Composable
 internal fun AboutSupportSection(model: AboutActionsViewModel, openLink: (String) -> Unit) {
     val chinese = showWechatSupport(LocalConfiguration.current.locales[0].language)
-    AboutSection(stringResource(R.string.about_support), footer = stringResource(R.string.about_support_footer)) {
-        AboutRow(stringResource(R.string.about_sponsors), onClick = { openLink("https://github.com/sponsors/HuangAntimony") })
-        GroupDivider()
-        AboutRow(stringResource(R.string.about_kofi), onClick = { openLink("https://ko-fi.com/huangantimony") })
+    SettingsSection(title = stringResource(R.string.about_support), footer = stringResource(R.string.about_support_footer)) {
+        AboutLinkRow(stringResource(R.string.about_sponsors), "https://github.com/sponsors/HuangAntimony", openLink)
+        AboutLinkRow(stringResource(R.string.about_kofi), "https://ko-fi.com/huangantimony", openLink)
         if (chinese) {
-            GroupDivider()
             AboutRow(stringResource(R.string.about_wechat), onClick = { model.openWechat() })
         }
     }

@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import moe.antimony.hoshi.features.settings.AdvancedSettingsView
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertTextEquals
@@ -92,18 +95,22 @@ class MainShellAdaptiveUiTest {
 
     @Test
     fun expandedSettingsListStaysVisibleAndConstrained() {
+        val detail = mutableStateOf(false)
+        val layout = MainShellLayoutSpec.forWidthDp(1200)
         composeRule.setContent {
             MaterialTheme {
                 Box(
                     modifier = Modifier
-                        .requiredSize(width = 840.dp, height = 900.dp)
+                        .requiredSize(width = 1200.dp, height = 900.dp)
                         .testTag(RootTag),
                 ) {
-                    SettingsTab(
-                        onDestination = {},
-                        layoutSpec = MainShellLayoutSpec.forWidthDp(840),
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    CompositionLocalProvider(LocalMainShellLayoutSpec provides layout) {
+                        if (detail.value) {
+                            AdvancedSettingsView(onClose = {}, onOpen = {})
+                        } else {
+                            SettingsTab(onDestination = {}, layoutSpec = layout, modifier = Modifier.fillMaxSize())
+                        }
+                    }
                 }
             }
         }
@@ -116,6 +123,10 @@ class MainShellAdaptiveUiTest {
         assertTrue(firstRowBounds.top > rootBounds.top)
         assertTrue(lastRowBounds.bottom <= rootBounds.bottom)
         assertTrue(firstRowBounds.width < rootBounds.width)
+        composeRule.runOnIdle { detail.value = true }
+        val advanced = composeRule.onNodeWithText(context.getString(R.string.advanced_audio)).getUnclippedBoundsInRoot()
+        assertEquals(firstRowBounds.left, advanced.left)
+        assertEquals(firstRowBounds.right, advanced.right)
     }
 
     private fun setShellContent(widthDp: Int, heightDp: Int) {
@@ -133,7 +144,7 @@ class MainShellAdaptiveUiTest {
                     ) {
                         Box(Modifier.fillMaxSize().testTag(ContentTag)) {
                             Text(
-                                text = LocalMainShellLayoutSpec.current.navigationLayout.name,
+                                text = checkNotNull(LocalMainShellLayoutSpec.current).navigationLayout.name,
                                 modifier = Modifier.testTag(LayoutTag),
                             )
                         }

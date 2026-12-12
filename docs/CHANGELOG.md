@@ -8,7 +8,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 ### Added
 
 - Hold and drag the reader’s progress bar to preview destinations and chapter titles, including illustrated chapter openers, or hide it under **Appearance → Progress**.
-- Create AnkiConnect cards while the server is offline, then send or remove them from **Settings → Anki → Waiting to Send**.
+- Create AnkiConnect cards while the server is offline, then send them or tap the trash icon to remove a card in **Settings → Anki → Waiting to Send**.
 - Choose **Grid**, **List**, or **Spines** in **Library view**, and swipe across spines to preview covers.
 - Browse automatically grouped **Series** that follow your library sort, with recognized volume numbers shown on book spines.
 - Find and name series with keyboard language hints from your profile, edit volume labels, assign several books to a series at once, and remove series while keeping their books.
@@ -21,13 +21,22 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 ### Changed
 
 - Switch tabs from any Settings page and return to the same page when you tap **Settings** again.
+- Related settings appear in groups, with arrows for subpages and external link icons for browser links.
+- In **Syncing**, account actions appear with the connection status and **Queue** appears only when there are transfers to view, including failed ones.
 - **Theme** opens with your current choices, and during short waits for other Settings pages the previous page stays visible until the new one is ready.
 - The main tabs use a shorter bottom bar in narrow windows and a wider side rail in wide windows.
 - Settings menus mark the current choice, with an inverted selection in E-ink mode.
+- In custom themes and highlight settings for audiobooks and TTS, each color shows its hex code below its name and a preview on the right.
+- The color editor shows a live preview inside the hex field and fits each slider beside its label and value when space allows.
+- TTS dropdowns show the current choice below the setting name, and you can tap anywhere on the row to change it.
+- Tap the **Skip Action** row in Audiobook or the **Icon** row in an Anki card format to open a menu with the current choice marked.
+- In **Book Cover Lock Screen**, a pencil marks the **Export file** row where you can change the destination.
 - Theme switches now show their state on neutral rows, and single-choice settings keep the selected button visible when disabled in E-ink mode.
 - Use tabs to switch dictionary types and reading statistics ranges.
+- Keep the main navigation visible in Statistics settings and individual book records, and tap the reset time below its label to edit it.
 - In **Settings → Dictionaries**, the floating **+** imports dictionaries, hides as you scroll down and returns as you scroll up.
-- Open **Custom CSS** directly above **Settings** on the Dictionaries page.
+- In **Dictionaries**, find **Custom CSS** directly above **Settings**, between downloads and updates.
+- The last dictionary update date and time appear below **Last Update**.
 - During imports in Books and Settings, the progress overlay blocks tab changes and dims the whole screen except in E-ink mode.
 - Long-press a book for a compact menu grouped by task, with manual sync in its own submenu and **Unread** marked as a reset action.
 - Choose the top or bottom of the reader for progress that stays visible in focus mode.
@@ -39,6 +48,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - With E-ink mode off, text behind the reader’s top and bottom controls gradually softens and fades into the paper color.
 - The title at the top of the reader uses larger, bolder type and stronger contrast in the built-in palettes.
 - Each tab in the reader’s Appearance panel now ends with its last setting.
+- In **Appearance → Text**, **Font**, **Variant** and **Import Font** appear together, and tapping anywhere on **Import Font** opens the file picker.
 - Tap or swipe between tabs in Contents, Appearance, Audiobook and Text-to-Speech. The reader and Settings share the same preference controls, including paper previews and full-width choices for text direction and reading mode in Appearance.
 - In **Settings → Advanced → TTS**, tap or swipe between the same tabs as in the reader, with the global TTS switch above them.
 - In Audiobook Resources, tap **Transcription** or **Subtitles** to switch matching methods. Swiping still moves between the main audiobook tabs.
@@ -55,9 +65,11 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Scroll through the current session, today’s totals and all-time totals in a single reader Statistics panel.
 - Contents opens full screen with a shorter pause for long chapter lists. Other reader panels open at half height and keep their controls in place as you expand them. Sideways swipes keep the panel at its current height, and a long downward swipe from the top of the content can close it.
 - Font and audiobook import progress stays visible even when the reader panel is only halfway open.
-- In E-ink mode, opening **Library view** or editing a reading session leaves the background undimmed.
+- Edit a reading session in a centered dialog that keeps the background undimmed in E-ink mode.
+- In E-ink mode, opening **Library view** leaves the background undimmed.
 - In E-ink mode, reader panel outlines follow the panel edge as it expands behind the status bar or moves down.
-- Open AnkiConnect connection settings directly from **Settings → Anki**.
+- In **Settings → Anki**, tap **Fetch decks and note types** below the selected Anki app or connected AnkiConnect server.
+- Open **AnkiConnect** to edit the address and API key, or use **Connect** on the Anki page to retry a failed connection.
 - In continuous mode, you can scroll and select text across chapters, and the page stays still when you swipe past either end of the book. ([#110](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/110), [#185](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/185))
 - Books with lots of furigana can open faster in vertical continuous reading on Android WebView 158 and later.
 - Swipe across a settings slider inside a tab to switch tabs, drag its handle to adjust the value, or tap its track to set it directly. In Appearance, + and − adjust font size and margins one step at a time.
@@ -74,12 +86,15 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Long-press a book to see its full preview and action menu even when it’s partly offscreen, with both the angled cover and spine visible in **Spines** view.
 - Clear the Dictionary query to type again while keeping the definition, or close search to return to lookup history.
 - Long-press and drag shelves, dictionaries, or word audio sources to reorder them, and swipe a dictionary to reveal **Delete**.
+- Tap anywhere on **Import android.db** in Word audio to choose how to import the database.
+- Word audio asks for confirmation before deleting a custom source or database copy, or unlinking the original file.
 - Open **Add Source** at the top of Word audio to enter a name and URL, with a message if the URL is already in use.
 - The custom pronunciation list keeps a labeled **Add replacement** button after you add your first entry.
 - Outlined buttons in Settings and the book completion date dialog change shape when pressed.
 
 ### Fixed
 
+- Tap anywhere on the **Sync Now** and **Download All Books** rows in **Syncing** when the actions are available.
 - Lookup history no longer jumps down when you first open **Dictionary** after starting the app.
 - Switching back to **Books** could briefly freeze scrolling when dictionaries were installed.
 - Open very large illustrations full screen from the page or gallery without crashing.

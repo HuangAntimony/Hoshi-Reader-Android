@@ -188,10 +188,14 @@ internal fun <T> HoshiMenuChoices(
     options: List<T>,
     selected: (T) -> Boolean,
     label: @Composable (T) -> String,
+    leadingIcon: (@Composable (T) -> Unit)? = null,
     onSelect: (T) -> Unit,
 ) {
     options.forEachIndexed { index, option ->
-        HoshiMenuChoice(label(option), selected(option), index, options.size) { onSelect(option) }
+        HoshiMenuChoice(
+            label(option), selected(option), index, options.size,
+            leadingIcon = leadingIcon?.let { icon -> { icon(option) } },
+        ) { onSelect(option) }
     }
 }
 

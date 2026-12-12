@@ -1,31 +1,27 @@
 package moe.antimony.hoshi.features.reader
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.ui.ErrorDetailsText
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
+import moe.antimony.hoshi.features.settings.settingsSegment
 
 @Composable
 internal fun readerSliderColorsWithoutTicks() = SliderDefaults.colors(
@@ -58,9 +54,10 @@ internal fun ReaderSheetSliderRow(
     onValueChange: (Float) -> Unit,
     onValueChangeFinished: (() -> Unit)? = null,
     showTicks: Boolean = true,
+    supportingText: String? = null,
 ) {
     val metrics = readerSheetDensityMetrics()
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = metrics.sasayakiSliderVerticalPaddingDp.dp)) {
+    Column(Modifier.settingsSegment().padding(horizontal = 16.dp, vertical = metrics.sasayakiSliderVerticalPaddingDp.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, modifier = Modifier.weight(1f))
             Text(valueText, fontWeight = FontWeight.SemiBold)
@@ -73,6 +70,7 @@ internal fun ReaderSheetSliderRow(
             onValueChangeFinished = onValueChangeFinished,
             colors = if (showTicks) SliderDefaults.colors() else readerSliderColorsWithoutTicks(),
         )
+        supportingText?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = hoshiSurfaces.muted) }
     }
 }
 
@@ -90,37 +88,5 @@ internal fun ReaderSheetCard(
         border = hoshiContainerBorder(),
     ) {
         Column(Modifier.padding(horizontal = horizontalPadding, vertical = verticalPadding), content = content)
-    }
-}
-
-@Composable
-internal fun ReaderSheetSwitchRow(
-    label: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    supportingText: String? = null,
-    enabled: Boolean = true,
-) {
-    val metrics = readerSheetDensityMetrics()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
-            .heightIn(min = 52.dp)
-            .padding(horizontal = 20.dp, vertical = metrics.sasayakiRowVerticalPaddingDp.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyLarge)
-            if (supportingText != null) {
-                Text(supportingText, style = MaterialTheme.typography.bodySmall, color = hoshiSurfaces.muted)
-            }
-        }
-        Switch(
-            checked = checked,
-            onCheckedChange = null,
-            enabled = enabled,
-        )
     }
 }

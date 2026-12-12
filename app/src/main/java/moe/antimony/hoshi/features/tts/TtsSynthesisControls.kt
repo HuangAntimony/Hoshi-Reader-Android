@@ -8,11 +8,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
-import moe.antimony.hoshi.features.reader.ReaderSheetCard
 import moe.antimony.hoshi.features.reader.ReaderSheetSliderRow
-import moe.antimony.hoshi.features.reader.ReaderSheetSwitchRow
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import kotlin.math.roundToInt
+import moe.antimony.hoshi.features.settings.SettingsSwitchRow
+import moe.antimony.hoshi.features.settings.settingsSegment
 
 @Composable
 internal fun TtsSynthesisControls(settings: TtsSettings, voice: TtsVoiceInfo?, onChange: (TtsSettingsUpdate) -> Unit) {
@@ -32,14 +32,12 @@ internal fun TtsSynthesisControls(settings: TtsSettings, voice: TtsVoiceInfo?, o
         onChange { current -> current.copy(sentencePauseMs = value) }
     }
     Text(stringResource(R.string.tts_sentence_pause_hint), style = MaterialTheme.typography.bodySmall,
-        color = hoshiSurfaces.muted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+        color = hoshiSurfaces.muted, modifier = Modifier.settingsSegment().padding(horizontal = 16.dp, vertical = 8.dp))
     settings.customSource()?.let { custom ->
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
-            TtsAudioFormatChoice(custom.format) { format ->
-                onChange { current -> current.copy(customSources = current.customSources.map { profile ->
-                    if (profile.id == custom.id) profile.copy(format = format) else profile
-                }) }
-            }
+        TtsAudioFormatChoice(custom.format) { format ->
+            onChange { current -> current.copy(customSources = current.customSources.map { profile ->
+                if (profile.id == custom.id) profile.copy(format = format) else profile
+            }) }
         }
     }
     if (source == null || source == TtsOnlineSource.GoogleTranslate) return
@@ -52,15 +50,13 @@ internal fun TtsSynthesisControls(settings: TtsSettings, voice: TtsVoiceInfo?, o
 
     if (source.usesAzureRest) {
         if (!voice?.styles.isNullOrEmpty()) {
-            ReaderSheetCard(verticalPadding = 4.dp) {
-                TtsParameterChoice(R.string.tts_speaking_style, options.style, voice.styles) { value ->
-                    update { current -> current.copy(style = value, role = if (value.isBlank()) "" else current.role) }
-                }
+            TtsParameterChoice(R.string.tts_speaking_style, options.style, voice.styles) { value ->
+                update { current -> current.copy(style = value, role = if (value.isBlank()) "" else current.role) }
             }
             if (options.style.isNotBlank()) {
                 TtsParameterSlider(R.string.tts_style_degree, options.styleDegree, .01f..2f, 198,
                     { stringResource(R.string.tts_rate_value, it) }) { value -> update { current -> current.copy(styleDegree = value) } }
-                if (voice.roles.isNotEmpty()) ReaderSheetCard(verticalPadding = 4.dp) {
+                if (voice.roles.isNotEmpty()) {
                     TtsParameterChoice(R.string.tts_speaking_role, options.role, voice.roles) { value -> update { current -> current.copy(role = value) } }
                 }
             }
@@ -73,14 +69,12 @@ internal fun TtsSynthesisControls(settings: TtsSettings, voice: TtsVoiceInfo?, o
         TtsPauseControl(R.string.tts_boundary_pause, options.sentenceBoundaryMs) { value -> update { current -> current.copy(sentenceBoundaryMs = value) } }
     }
     if (source.usesAzureRest || source == TtsOnlineSource.GoogleCloud) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
-            TtsAudioFormatChoice(options.format) { value -> update { current -> current.copy(format = value) } }
-            val rates = listOf(16000, 24000, 48000).map { TtsChoiceOption(it.toString(), stringResource(R.string.tts_sample_rate_hz, it)) }
-            TtsChoice(stringResource(R.string.tts_sample_rate), stringResource(R.string.tts_sample_rate_hz, options.sampleRate),
-                options.sampleRate.toString(), rates) { value -> update { current -> current.copy(sampleRate = value.toInt()) } }
-        }
+        TtsAudioFormatChoice(options.format) { value -> update { current -> current.copy(format = value) } }
+        val rates = listOf(16000, 24000, 48000).map { TtsChoiceOption(it.toString(), stringResource(R.string.tts_sample_rate_hz, it)) }
+        TtsChoice(stringResource(R.string.tts_sample_rate), stringResource(R.string.tts_sample_rate_hz, options.sampleRate),
+            options.sampleRate.toString(), rates) { value -> update { current -> current.copy(sampleRate = value.toInt()) } }
     }
-    if (source == TtsOnlineSource.GoogleCloud) ReaderSheetCard(verticalPadding = 4.dp) {
+    if (source == TtsOnlineSource.GoogleCloud) {
         val labels = listOf(R.string.tts_profile_none, R.string.tts_profile_wearable, R.string.tts_profile_handset,
             R.string.tts_profile_headphones, R.string.tts_profile_small_speaker, R.string.tts_profile_medium_speaker,
             R.string.tts_profile_home, R.string.tts_profile_car, R.string.tts_profile_telephone)
@@ -107,7 +101,7 @@ private fun TtsParameterChoice(label: Int, value: String, choices: List<String>,
 
 @Composable
 private fun TtsPauseControl(label: Int, value: Int, onChange: (Int) -> Unit) {
-    ReaderSheetSwitchRow(
+    SettingsSwitchRow(
         label = stringResource(label), checked = value >= 0,
         onCheckedChange = { onChange(if (it) 300 else -1) },
         supportingText = stringResource(if (value < 0) R.string.tts_provider_default else R.string.tts_pause_override),

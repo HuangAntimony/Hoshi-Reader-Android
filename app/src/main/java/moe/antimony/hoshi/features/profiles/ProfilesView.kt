@@ -27,7 +27,6 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -39,7 +38,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -49,13 +47,14 @@ import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.ErrorDetailsText
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.content.ContentLanguageProfile
-import moe.antimony.hoshi.features.settings.GroupCard
-import moe.antimony.hoshi.features.settings.GroupDivider
 import moe.antimony.hoshi.features.settings.SectionTitle
 import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
 import moe.antimony.hoshi.features.settings.SettingsLoadState
 import moe.antimony.hoshi.profiles.HoshiProfile
 import moe.antimony.hoshi.profiles.ProfileState
+import moe.antimony.hoshi.features.settings.SettingsGroup
+import moe.antimony.hoshi.features.settings.SettingsItem
+import androidx.compose.ui.draw.clip
 
 @Composable
 internal fun ProfilesView(
@@ -215,20 +214,15 @@ private fun ActiveProfileSection(
 ) {
     Column {
         SectionTitle(stringResource(R.string.profiles_active_global))
-        GroupCard {
+        SettingsGroup(Modifier.selectableGroup()) {
             if (state.profiles.size > 1) {
-                Column(modifier = Modifier.selectableGroup()) {
-                    state.profiles.forEachIndexed { index, profile ->
-                        ProfileSelectionRow(
-                            profile = profile,
-                            supportingText = profile.languageDisplayName(),
-                            selected = state.globalActiveProfileId == profile.id,
-                            onSelected = { onActivateGlobal(profile.id) },
-                        )
-                        if (index != state.profiles.lastIndex) {
-                            GroupDivider()
-                        }
-                    }
+                state.profiles.forEach { profile ->
+                    ProfileSelectionRow(
+                        profile = profile,
+                        supportingText = profile.languageDisplayName(),
+                        selected = state.globalActiveProfileId == profile.id,
+                        onSelected = { onActivateGlobal(profile.id) },
+                    )
                 }
             } else {
                 ProfileReadOnlyRow(
@@ -239,9 +233,7 @@ private fun ActiveProfileSection(
                 )
             }
             state.loadedProfileId?.let {
-                GroupDivider()
-                ListItem(
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                SettingsItem(
                     headlineContent = { Text(stringResource(R.string.profiles_loaded_reader)) },
                     supportingContent = { Text(state.effectiveProfile.name) },
                 )
@@ -260,22 +252,17 @@ private fun LanguageProfileSection(
     val languageName = stringResource(group.language.displayNameRes)
     Column {
         SectionTitle(stringResource(R.string.profiles_default_for_language_format, languageName))
-        GroupCard {
+        SettingsGroup(Modifier.selectableGroup()) {
             if (group.canChooseDefault) {
-                Column(modifier = Modifier.selectableGroup()) {
-                    group.profiles.forEachIndexed { index, profile ->
-                        ProfileSelectionRow(
-                            profile = profile,
-                            supportingText = null,
-                            selected = group.defaultProfileId == profile.id,
-                            onSelected = { onSetPrimary(profile) },
-                            onEdit = { onEdit(profile) },
-                            onDelete = { onDelete(profile) },
-                        )
-                        if (index != group.profiles.lastIndex) {
-                            GroupDivider()
-                        }
-                    }
+                group.profiles.forEach { profile ->
+                    ProfileSelectionRow(
+                        profile = profile,
+                        supportingText = null,
+                        selected = group.defaultProfileId == profile.id,
+                        onSelected = { onSetPrimary(profile) },
+                        onEdit = { onEdit(profile) },
+                        onDelete = { onDelete(profile) },
+                    )
                 }
             } else {
                 val profile = group.profiles.first()
@@ -299,8 +286,7 @@ private fun ProfileSelectionRow(
     onEdit: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
 ) {
-    ListItem(
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    SettingsItem(
         headlineContent = { Text(profile.name) },
         supportingContent = supportingText?.let { text -> { Text(text) } },
         leadingContent = {
@@ -310,8 +296,7 @@ private fun ProfileSelectionRow(
             )
         },
         trailingContent = profileActions(onEdit, onDelete),
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = Modifier.clip(ListItemDefaults.shapes().shape)
             .selectable(
                 selected = selected,
                 onClick = onSelected,
@@ -327,8 +312,7 @@ private fun ProfileReadOnlyRow(
     onEdit: (() -> Unit)?,
     onDelete: (() -> Unit)?,
 ) {
-    ListItem(
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    SettingsItem(
         headlineContent = { Text(profile.name) },
         supportingContent = supportingText?.let { text -> { Text(text) } },
         trailingContent = profileActions(onEdit, onDelete),

@@ -1,31 +1,28 @@
 package moe.antimony.hoshi.features.tts
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.reader.ReaderSheetErrorMessage
-import moe.antimony.hoshi.features.reader.ReaderSheetCard
 import moe.antimony.hoshi.features.reader.ReaderSheetSliderRow
-import moe.antimony.hoshi.features.reader.ReaderSheetSwitchRow
+import moe.antimony.hoshi.features.reader.ReaderAudioSettingsGroup
 import moe.antimony.hoshi.ui.HoshiButton
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
+import moe.antimony.hoshi.features.settings.SettingsSwitchRow
+import moe.antimony.hoshi.features.settings.SettingsItem
 
 @Composable
 internal fun TtsVoiceSettings(
@@ -62,18 +59,11 @@ internal fun TtsVoiceSettings(
     val dialogueConnection = dialogueVoice?.let { stringResource(if (it.network) R.string.tts_online else R.string.tts_offline) }
     Column(modifier.fillMaxWidth()) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
-            ReaderSheetCard(verticalPadding = 4.dp, horizontalPadding = 0.dp) {
-                Text(
-                    stringResource(R.string.tts_profile_language, stringResource(
-                        (moe.antimony.hoshi.content.ContentLanguageProfile.fromDictionaryLanguageId(settings.languageId)
-                            ?: moe.antimony.hoshi.content.ContentLanguageProfile.Default).displayNameRes)),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
-                )
+            val language = moe.antimony.hoshi.content.ContentLanguageProfile.fromDictionaryLanguageId(settings.languageId)
+                ?: moe.antimony.hoshi.content.ContentLanguageProfile.Default
+            ReaderAudioSettingsGroup(stringResource(R.string.tts_profile_language, stringResource(language.displayNameRes))) {
                 TtsCurrentVoiceRow(stringResource(R.string.tts_source), sourceTitle, null, Icons.Rounded.GraphicEq) { sourcePicker = true }
-                HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = hoshiSurfaces.divider)
-                ReaderSheetSwitchRow(stringResource(R.string.tts_dialogue_routing), routing.enabled, onCheckedChange = { enabled ->
+                SettingsSwitchRow(stringResource(R.string.tts_dialogue_routing), routing.enabled, onCheckedChange = { enabled ->
                     onSettings { it.withRouting(it.routing().copy(enabled = enabled)) }
                 })
                 TtsCurrentVoiceRow(stringResource(if (routing.enabled) R.string.tts_narration_voice else R.string.tts_voice), voiceTitle, connection) {
@@ -95,29 +85,31 @@ internal fun TtsVoiceSettings(
                     }
                 }
             }
-            var rate by remember(settings.engine, settings.rate) { mutableFloatStateOf(settings.rate) }
-            if (source == TtsOnlineSource.GoogleTranslate) ReaderSheetCard(verticalPadding = 4.dp) {
-                TtsChoice(stringResource(R.string.tts_rate_label), stringResource(if (rate < 1f) R.string.tts_rate_slow else R.string.tts_rate_normal),
-                    if (rate < 1f) "slow" else "normal",
-                    listOf(TtsChoiceOption("normal", stringResource(R.string.tts_rate_normal)), TtsChoiceOption("slow", stringResource(R.string.tts_rate_slow))),
-                ) { value -> onSettings { it.withRate(if (value == "slow") .5f else 1f) } }
-            } else if (settings.supportsSharedRate(voices)) {
-                val range = custom?.rateRange ?: (if (source == TtsOnlineSource.GoogleCloud) .25f else .5f)..(if (source == TtsOnlineSource.GoogleCloud || source?.usesAzureRest == true) 2f else 3f)
-                ReaderSheetSliderRow(stringResource(R.string.tts_rate_label), stringResource(R.string.tts_rate_value, rate), rate, range,
-                    steps = if (custom != null) ((range.endInclusive - range.start) * 20).toInt() - 1 else when (source) { TtsOnlineSource.GoogleCloud -> 34; TtsOnlineSource.Azure, TtsOnlineSource.MicrosoftTranslator -> 29; else -> 49 },
-                    onValueChange = { rate = it }, onValueChangeFinished = { val value = rate; onSettings { it.withRate(value) } }, showTicks = false)
+            ReaderAudioSettingsGroup {
+                var rate by remember(settings.engine, settings.rate) { mutableFloatStateOf(settings.rate) }
+                if (source == TtsOnlineSource.GoogleTranslate) {
+                    TtsChoice(stringResource(R.string.tts_rate_label), stringResource(if (rate < 1f) R.string.tts_rate_slow else R.string.tts_rate_normal),
+                        if (rate < 1f) "slow" else "normal",
+                        listOf(TtsChoiceOption("normal", stringResource(R.string.tts_rate_normal)), TtsChoiceOption("slow", stringResource(R.string.tts_rate_slow))),
+                    ) { value -> onSettings { it.withRate(if (value == "slow") .5f else 1f) } }
+                } else if (settings.supportsSharedRate(voices)) {
+                    val range = custom?.rateRange ?: (if (source == TtsOnlineSource.GoogleCloud) .25f else .5f)..(if (source == TtsOnlineSource.GoogleCloud || source?.usesAzureRest == true) 2f else 3f)
+                    ReaderSheetSliderRow(stringResource(R.string.tts_rate_label), stringResource(R.string.tts_rate_value, rate), rate, range,
+                        steps = if (custom != null) ((range.endInclusive - range.start) * 20).toInt() - 1 else when (source) { TtsOnlineSource.GoogleCloud -> 34; TtsOnlineSource.Azure, TtsOnlineSource.MicrosoftTranslator -> 29; else -> 49 },
+                        onValueChange = { rate = it }, onValueChangeFinished = { val value = rate; onSettings { it.withRate(value) } }, showTicks = false)
+                }
+                var playbackRate by remember(settings.playbackRate) { mutableFloatStateOf(settings.playbackRate) }
+                ReaderSheetSliderRow(stringResource(R.string.tts_playback_rate), stringResource(R.string.tts_rate_value, playbackRate),
+                    playbackRate, ttsPlaybackRateRange, steps = 49, onValueChange = { playbackRate = it },
+                    onValueChangeFinished = { val value = playbackRate; onSettings { it.copy(playbackRate = value) } }, showTicks = false)
+                settings.sharedPitchRange(voices)?.let { range ->
+                    var pitch by remember(settings.engine, settings.pitch) { mutableFloatStateOf(settings.pitch) }
+                    ReaderSheetSliderRow(stringResource(R.string.tts_pitch), pitchLabel(source, pitch.toInt()), pitch, range,
+                        steps = (range.endInclusive - range.start).toInt() - 1, onValueChange = { pitch = it },
+                        onValueChangeFinished = { val value = pitch; onSettings { it.copy(pitch = value) } }, showTicks = false)
+                }
             }
-            var playbackRate by remember(settings.playbackRate) { mutableFloatStateOf(settings.playbackRate) }
-            ReaderSheetSliderRow(stringResource(R.string.tts_playback_rate), stringResource(R.string.tts_rate_value, playbackRate),
-                playbackRate, ttsPlaybackRateRange, steps = 49, onValueChange = { playbackRate = it },
-                onValueChangeFinished = { val value = playbackRate; onSettings { it.copy(playbackRate = value) } }, showTicks = false)
-            settings.sharedPitchRange(voices)?.let { range ->
-                var pitch by remember(settings.engine, settings.pitch) { mutableFloatStateOf(settings.pitch) }
-                ReaderSheetSliderRow(stringResource(R.string.tts_pitch), pitchLabel(source, pitch.toInt()), pitch, range,
-                    steps = (range.endInclusive - range.start).toInt() - 1, onValueChange = { pitch = it },
-                    onValueChangeFinished = { val value = pitch; onSettings { it.copy(pitch = value) } }, showTicks = false)
-            }
-            TtsSynthesisControls(settings, settings.sharedVoice(voices), onSettings)
+            ReaderAudioSettingsGroup { TtsSynthesisControls(settings, settings.sharedVoice(voices), onSettings) }
             source?.let {
                 Text(stringResource(if (it.needsKey) R.string.tts_cloud_source_hint else R.string.tts_unofficial_hint),
                     style = MaterialTheme.typography.bodySmall, color = hoshiSurfaces.muted, modifier = Modifier.padding(horizontal = 20.dp))
@@ -160,16 +152,12 @@ private fun TtsCurrentVoiceRow(
     icon: ImageVector = Icons.Rounded.RecordVoiceOver,
     onClick: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 58.dp).padding(horizontal = 20.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(if (status == null) label else stringResource(R.string.tts_voice_status, label, status),
-                style = MaterialTheme.typography.bodyMedium, color = hoshiSurfaces.muted)
-            Text(value, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        Icon(Icons.Rounded.ChevronRight, null, Modifier.size(20.dp), tint = hoshiSurfaces.muted)
-    }
+    SettingsItem(
+        headlineContent = { Text(if (status == null) label else stringResource(R.string.tts_voice_status, label, status)) },
+        supportingContent = { Text(value) },
+        leadingContent = { Icon(icon, null) },
+        onClick = onClick,
+    )
 }
 
 @Composable

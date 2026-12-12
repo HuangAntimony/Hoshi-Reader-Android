@@ -1,7 +1,6 @@
 package moe.antimony.hoshi.features.update
 
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import moe.antimony.hoshi.features.settings.GroupDivider
 import android.content.res.Resources
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -44,6 +43,9 @@ import moe.antimony.hoshi.features.storage.StorageCleanupCategoryId
 import moe.antimony.hoshi.features.storage.StorageCleanupReport
 import java.io.File
 import java.util.Locale
+import moe.antimony.hoshi.features.settings.settingsSegment
+import moe.antimony.hoshi.features.settings.SettingsSection
+import moe.antimony.hoshi.features.settings.SettingsNavigationRow
 
 private const val GitHubRepositoryUrl = "https://github.com/HuangAntimony/Hoshi-Reader-Android"
 
@@ -175,15 +177,14 @@ internal fun AboutScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
-                AboutSection {
+                SettingsSection {
                     AboutRow(stringResource(R.string.diagnostics_version_name), value = stringResource(R.string.about_version_value, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE))
-                    GroupDivider()
                     AboutRow(stringResource(R.string.build_commit), value = BuildCommit.current?.shortSha
                         ?: stringResource(R.string.diagnostics_unavailable))
                 }
             }
             item {
-                AboutSection(stringResource(R.string.about_updates)) {
+                SettingsSection(title = stringResource(R.string.about_updates)) {
                     AboutRow(
                         title = stringResource(R.string.about_check_updates),
                         detail = if (checkState == AboutUpdateCheckState.Idle && actionableRecord == null) null
@@ -214,7 +215,7 @@ internal fun AboutScreen(
                         },
                     )
                     if (checkState.hasError(actionableRecord)) {
-                        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Column(Modifier.settingsSegment().padding(horizontal = 16.dp, vertical = 8.dp)) {
                             AboutStatusText(updateStatusText(resources, checkState, actionableRecord), true)
                         }
                     }
@@ -254,26 +255,28 @@ internal fun AboutScreen(
                             }
                         })
                     }
-                    GroupDivider()
                     PreviewUpdateControls(previewModel)
                 }
             }
             item {
-                AboutSection(stringResource(R.string.about_project)) {
-                    AboutRow(stringResource(R.string.about_android_project),
-                        detail = stringResource(R.string.about_star_project), onClick = { openLink(GitHubRepositoryUrl) })
+                SettingsSection(title = stringResource(R.string.about_project)) {
+                    AboutLinkRow(
+                        label = stringResource(R.string.about_android_project),
+                        url = GitHubRepositoryUrl,
+                        openLink = openLink,
+                        supportingText = stringResource(R.string.about_star_project),
+                    )
                 }
             }
             item {
-                AboutSection(stringResource(R.string.about_related_projects)) {
-                    AboutRow(stringResource(R.string.about_ios_project), onClick = { openLink("https://github.com/Manhhao/Hoshi-Reader") })
-                    GroupDivider()
-                    AboutRow(stringResource(R.string.about_desktop_project), onClick = { openLink("https://github.com/Manhhao/Hoshi-Reader-Desktop") })
+                SettingsSection(title = stringResource(R.string.about_related_projects)) {
+                    AboutLinkRow(stringResource(R.string.about_ios_project), "https://github.com/Manhhao/Hoshi-Reader", openLink)
+                    AboutLinkRow(stringResource(R.string.about_desktop_project), "https://github.com/Manhhao/Hoshi-Reader-Desktop", openLink)
                 }
             }
             item { AboutSupportSection(actionsModel, openLink) }
             item {
-                AboutSection(stringResource(R.string.about_storage_cleanup)) {
+                SettingsSection(title = stringResource(R.string.about_storage_cleanup)) {
                     AboutRow(stringResource(R.string.about_scan_storage),
                         detail = if (cleanupState == StorageCleanupUiState.Idle || cleanupState is StorageCleanupUiState.Error) null
                             else storageCleanupStatusText(resources, cleanupState),
@@ -296,7 +299,7 @@ internal fun AboutScreen(
                             }
                         })
                     if (cleanupState is StorageCleanupUiState.Error) {
-                        Column(Modifier.padding(16.dp)) { AboutStatusText(storageCleanupStatusText(resources, cleanupState), true) }
+                        Column(Modifier.settingsSegment().padding(16.dp)) { AboutStatusText(storageCleanupStatusText(resources, cleanupState), true) }
                     }
                     val report = cleanupState.reportOrNull()
                     if (report != null && report.categories.isNotEmpty()) {
@@ -306,17 +309,15 @@ internal fun AboutScreen(
                         }
                     }
                     if (report?.hasCleanableItems == true) {
-                        GroupDivider()
                         AboutRow(stringResource(R.string.about_clean_up), enabled = !cleanupState.isBusy,
                             onClick = { pendingCleanupConfirmation = report })
                     }
                 }
             }
             item {
-                AboutSection {
-                    AboutRow(stringResource(R.string.about_dependencies), showChevron = true, onClick = onOpenDependencies)
-                    GroupDivider()
-                    AboutRow(stringResource(R.string.about_attribution), showChevron = true, onClick = onOpenAcknowledgements)
+                SettingsSection {
+                    SettingsNavigationRow(stringResource(R.string.about_dependencies), onClick = onOpenDependencies)
+                    SettingsNavigationRow(stringResource(R.string.about_attribution), onClick = onOpenAcknowledgements)
                 }
             }
         }

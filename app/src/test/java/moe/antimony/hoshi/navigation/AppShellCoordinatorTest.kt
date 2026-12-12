@@ -13,14 +13,14 @@ import org.junit.Test
 
 class AppShellCoordinatorTest {
     @Test
-    fun mainShellIncludesNestedSettingsButExcludesReaderAndStatisticsDetails() {
+    fun mainShellIncludesSettingsAndStatisticsDetailsButExcludesReader() {
         assertTrue(appRouteUsesMainShell(AppRoute.MainRoute))
         assertTrue(appRouteUsesMainShell(AppRoute.BooksRoute))
         assertTrue(appRouteUsesMainShell(AppRoute.DictionaryRoute))
         assertTrue(appRouteUsesMainShell(AppRoute.StatisticsRoute))
         assertTrue(appRouteUsesMainShell(AppRoute.SettingsRoute))
-        assertFalse(appRouteUsesMainShell(AppRoute.StatisticsSettingsRoute))
-        assertFalse(appRouteUsesMainShell(AppRoute.StatisticsBookRoute("book-folder")))
+        assertTrue(appRouteUsesMainShell(AppRoute.StatisticsSettingsRoute))
+        assertTrue(appRouteUsesMainShell(AppRoute.StatisticsBookRoute("book-folder")))
         assertFalse(appRouteUsesMainShell(AppRoute.ReaderRoute("book-a")))
         SettingsDetailSection.entries.forEach { assertTrue(appRouteUsesMainShell(AppRoute.SettingsDetailRoute(it))) }
         assertTrue(appRouteUsesMainShell(AppRoute.AnkiCardFormatRoute("format")))

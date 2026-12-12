@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.features.settings.SettingsGroup
 import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.HoshiButton
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
@@ -53,17 +54,19 @@ internal fun TtsCustomSourceEditor(
     var confirmDelete by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val update: (TtsCustomSource) -> Unit = { source = it; verified = false; failure = null }
-    TtsSelectionSheet(stringResource(if (editing) R.string.tts_edit_service else R.string.tts_add_service), onDismiss) {
+    TtsSelectionSheet(stringResource(if (editing) R.string.tts_edit_service else R.string.tts_add_service), onDismiss, allowHalfHeight = false) {
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             TtsServiceField(R.string.tts_service_name, source.name, !busy) { update(source.copy(name = it)) }
-            TtsChoice(stringResource(R.string.tts_service_protocol), stringResource(source.protocol.labelRes), source.protocol.name,
-                TtsCustomProtocol.entries.map { TtsChoiceOption(it.name, stringResource(it.labelRes)) }, enabled = !busy) {
-                if (!busy) {
-                    val protocol = TtsCustomProtocol.valueOf(it)
-                    if (protocol != source.protocol) {
-                        update(source.copy(protocol = protocol, model = "", rate = 1f, preset = "", encryptedKey = "", voiceIds = emptyList()))
-                        key = ""; removeKey = false; models = emptyList(); modelsLoaded = false; voiceIds = ""
+            SettingsGroup {
+                TtsChoice(stringResource(R.string.tts_service_protocol), stringResource(source.protocol.labelRes), source.protocol.name,
+                    TtsCustomProtocol.entries.map { TtsChoiceOption(it.name, stringResource(it.labelRes)) }, enabled = !busy) {
+                    if (!busy) {
+                        val protocol = TtsCustomProtocol.valueOf(it)
+                        if (protocol != source.protocol) {
+                            update(source.copy(protocol = protocol, model = "", rate = 1f, preset = "", encryptedKey = "", voiceIds = emptyList()))
+                            key = ""; removeKey = false; models = emptyList(); modelsLoaded = false; voiceIds = ""
+                        }
                     }
                 }
             }

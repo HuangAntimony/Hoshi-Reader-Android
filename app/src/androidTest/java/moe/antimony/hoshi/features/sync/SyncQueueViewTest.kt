@@ -32,6 +32,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import android.graphics.Bitmap
 import java.io.File
 import moe.antimony.hoshi.R
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -132,26 +136,94 @@ class SyncQueueViewTest {
         compose.onNodeWithText(allSynced).assertIsDisplayed()
     }
 
+    @Test fun accountActionsFollowStatusAndPreserveRecovery() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val auth = mutableStateOf<DriveAuthStatus>(DriveAuthStatus.Connected)
+        val actions = mutableListOf<String>()
+        compose.setContent {
+            HoshiReaderTheme {
+                SyncConnectionGroup(
+                    authStatus = auth.value,
+                    choiceNeeded = false,
+                    showClearCache = auth.value.isLinked,
+                    isAuthorizing = false,
+                    browserAuthorization = false,
+                    onConnect = { actions += "connect" },
+                    onClearCache = { actions += "clear" },
+                    onSignOut = { actions += "signOut" },
+                )
+            }
+        }
+        val status = compose.onNodeWithText(context.getString(R.string.sync_status_connected))
+        val clear = compose.onNodeWithText(context.getString(R.string.sync_clear_cache))
+        val signOut = compose.onNodeWithText(context.getString(R.string.action_sign_out))
+        val connect = compose.onNodeWithText(context.getString(R.string.sync_connect_google_drive))
+        connect.assertDoesNotExist()
+        assertTrue(status.fetchSemanticsNode().boundsInRoot.bottom < clear.fetchSemanticsNode().boundsInRoot.top)
+        assertTrue(clear.fetchSemanticsNode().boundsInRoot.bottom < signOut.fetchSemanticsNode().boundsInRoot.top)
+        clear.performClick()
+        signOut.performClick()
+        compose.runOnIdle { auth.value = DriveAuthStatus.RecoveryRequired }
+        compose.onNodeWithText(context.getString(R.string.sync_restore_google_drive_authorization)).performClick()
+        signOut.assertIsEnabled()
+        compose.runOnIdle { auth.value = DriveAuthStatus.NotConnected }
+        clear.assertDoesNotExist()
+        signOut.assertDoesNotExist()
+        connect.performClick()
+        compose.runOnIdle { assertEquals(listOf("clear", "signOut", "connect", "connect"), actions) }
+    }
+
+    @Test fun downloadAllUsesTheWholeRowOnlyWhileBooksAreMissing() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val state = mutableStateOf(GoogleDriveSyncState(lastSync = 1L, missingBooks = 1))
+        var requests = 0
+        compose.setContent {
+            HoshiReaderTheme {
+                Box(Modifier.testTag("syncActions")) {
+                    SyncActionsGroup(state.value, onOpenQueue = {}, onSyncNow = {}, onDownloadAll = { requests++ }, onError = {})
+                }
+            }
+        }
+        val label = context.getString(R.string.sync_download_all_books)
+        val row = compose.onNodeWithText(label)
+        val group = compose.onNodeWithTag("syncActions").fetchSemanticsNode().boundsInRoot
+        val bounds = row.fetchSemanticsNode().boundsInRoot
+        assertEquals(group.right, bounds.right, 1f)
+        assertEquals(group.left, bounds.left, 1f)
+        val text = compose.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue(text.right < bounds.left + bounds.width * .95f)
+        row.assertIsEnabled().performTouchInput { click(percentOffset(.95f, .5f)) }
+        compose.runOnIdle {
+            assertEquals(1, requests)
+            state.value = state.value.copy(missingBooks = 0)
+        }
+        row.assertIsNotEnabled().performTouchInput { click(percentOffset(.95f, .5f)) }
+        compose.runOnIdle { assertEquals(1, requests) }
+    }
+
     @Test fun queueSettingsShowActivityUntilFileProgressIsAvailable() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val state = mutableStateOf(GoogleDriveSyncState(isSyncing = true, isCheckingForChanges = true))
         var opened = 0
         var started = 0
+        var details = 0
         compose.setContent {
             HoshiReaderTheme {
-                SyncQueueSettingsControls(state.value, { opened++ }, { started++ })
+                SyncActionsGroup(state.value, { opened++ }, { started++ }, onDownloadAll = {}, onError = { details++ })
             }
         }
         val checking = context.getString(R.string.sync_queue_checking_short)
         val syncNow = compose.onNodeWithText(context.getString(R.string.sync_now))
         compose.onNodeWithText(checking).assertIsDisplayed()
-        compose.onNodeWithText(context.getString(R.string.sync_queue)).performClick()
-        compose.runOnIdle { assertEquals(1, opened) }
+        val entry = compose.onNodeWithText(context.getString(R.string.sync_queue))
+        entry.assertDoesNotExist()
         compose.onNode(indeterminateProgress).assertIsDisplayed()
         syncNow.assertIsNotEnabled()
         compose.runOnIdle { state.value = state.value.copy(isCheckingForChanges = false) }
         compose.onNodeWithText(context.getString(R.string.sync_queue_syncing_section)).assertIsDisplayed()
+        entry.assertDoesNotExist()
         compose.runOnIdle { state.value = state.value.copy(isCheckingForChanges = true, progress = SyncProgress(1, 3)) }
+        entry.assertDoesNotExist()
         compose.onNodeWithText(context.getString(R.string.sync_queue_progress, 1, 3)).assertIsDisplayed()
         compose.onNodeWithText(checking).assertDoesNotExist()
         compose.runOnIdle {
@@ -161,10 +233,25 @@ class SyncQueueViewTest {
         }
         compose.onNodeWithText(context.resources.getQuantityString(R.plurals.sync_queue_failed, 1, 1)).assertIsDisplayed()
         compose.onNodeWithText(checking).assertDoesNotExist()
-        compose.runOnIdle { state.value = GoogleDriveSyncState() }
+        entry.assertIsDisplayed().performClick()
+        compose.runOnIdle { state.value = queue(listOf(1, 2), setOf(1)) }
+        entry.assertIsDisplayed().performClick()
+        compose.runOnIdle { state.value = queue(listOf(2), emptySet()) }
+        entry.assertIsDisplayed().performClick()
+        compose.runOnIdle {
+            assertEquals(3, opened)
+            state.value = GoogleDriveSyncState()
+        }
+        entry.assertDoesNotExist()
         compose.onNode(indeterminateProgress).assertDoesNotExist()
-        syncNow.assertIsEnabled().performClick()
-        compose.runOnIdle { assertEquals(1, started) }
+        syncNow.assertIsEnabled().performTouchInput { click(percentOffset(.95f, .5f)) }
+        compose.runOnIdle {
+            assertEquals(1, started)
+            state.value = GoogleDriveSyncState(errorMessage = moe.antimony.hoshi.ui.UiText.Literal("Failure"))
+        }
+        entry.assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.sync_error_details)).performTouchInput { click(percentOffset(.95f, .5f)) }
+        compose.runOnIdle { assertEquals(1, details) }
     }
 
     @Test fun shrinkingEInkQueueStaysFullScreenWithoutBackdrop() {

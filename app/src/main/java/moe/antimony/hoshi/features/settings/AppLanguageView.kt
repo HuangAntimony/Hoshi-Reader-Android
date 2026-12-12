@@ -1,23 +1,11 @@
 package moe.antimony.hoshi.features.settings
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import moe.antimony.hoshi.ui.HoshiMenuChoices
-import moe.antimony.hoshi.ui.HoshiVerticalMenu
 import moe.antimony.hoshi.R
 
 @Composable
@@ -25,31 +13,14 @@ internal fun AppLanguageListItem(
     selected: AppLanguageMode,
     onSelected: (AppLanguageMode) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    ListItem(
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        leadingContent = { Icon(Icons.Rounded.Language, contentDescription = null) },
-        headlineContent = { Text(stringResource(R.string.settings_language)) },
-        trailingContent = {
-            Box {
-                TextButton(onClick = { expanded = true }) {
-                    Text(stringResource(selected.labelRes))
-                }
-                HoshiVerticalMenu(
-                    expanded = expanded,
-                    onDismissRequest = { expanded = false },
-                ) {
-                    HoshiMenuChoices(
-                        options = AppLanguageMode.entries,
-                        selected = { it == selected },
-                        label = { stringResource(it.labelRes) },
-                    ) { mode ->
-                        expanded = false
-                        onSelected(mode)
-                    }
-                }
-            }
-        },
+    SettingsMenuRow(
+        label = stringResource(R.string.settings_language),
+        leadingContent = { Icon(Icons.Rounded.Language, null) },
+        value = stringResource(selected.labelRes),
+        options = AppLanguageMode.entries,
+        isSelected = { it == selected },
+        itemLabel = { stringResource(it.labelRes) },
+        onSelect = onSelected,
     )
 }
 

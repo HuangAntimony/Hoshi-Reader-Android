@@ -42,32 +42,14 @@ internal const val AppShellRouteMetadataKey = "moe.antimony.hoshi.navigation.App
 internal fun appShellNavEntryMetadata(route: AppRoute): Map<String, Any> =
     mapOf(AppShellRouteMetadataKey to route)
 
-internal fun appRouteUsesMainShell(route: AppRoute): Boolean = when (route) {
-    AppRoute.MainRoute,
-    AppRoute.BooksRoute,
-    AppRoute.DictionaryRoute,
-    AppRoute.StatisticsRoute,
-    AppRoute.SettingsRoute,
-    is AppRoute.SettingsDetailRoute,
-    is AppRoute.DiagnosticsRecordsRoute,
-    AppRoute.SyncSettingsRoute, AppRoute.SyncQueueRoute,
-    is AppRoute.AnkiCardFormatRoute,
-    AppRoute.TtsSettingsRoute, AppRoute.TtsVoiceSettingsRoute, AppRoute.TtsReplacementsSettingsRoute,
-    AppRoute.TtsReadingSettingsRoute, AppRoute.AnkiAdvancedRoute, AppRoute.AnkiConnectRoute, AppRoute.AnkiQueueRoute,
-    -> true
-    is AppRoute.ReaderRoute,
-    AppRoute.StatisticsSettingsRoute,
-    is AppRoute.StatisticsBookRoute,
-    -> false
-}
+internal fun appRouteUsesMainShell(route: AppRoute): Boolean = route !is AppRoute.ReaderRoute
 
 internal fun appShellMainShellRoute(entries: List<NavEntry<NavKey>>): AppRoute? =
     (entries.lastOrNull()?.metadata?.get(AppShellRouteMetadataKey) as? AppRoute)
         ?.takeIf(::appRouteUsesMainShell)
 
-internal val LocalMainShellLayoutSpec = staticCompositionLocalOf<MainShellLayoutSpec> {
-    error("Main shell layout spec is only available inside AppShell.")
-}
+// Standalone settings hosts have no navigation rail or shell width constraints.
+internal val LocalMainShellLayoutSpec = staticCompositionLocalOf<MainShellLayoutSpec?> { null }
 
 @Composable
 internal fun HoshiMainShell(

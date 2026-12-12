@@ -1,19 +1,27 @@
 package moe.antimony.hoshi.features.reader
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -24,58 +32,54 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlin.math.round
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.features.settings.SettingsItem
+import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
+import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 
 @Composable
 internal fun ReaderColorSettingRow(
     label: String,
     color: Long,
+    enabled: Boolean = true,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    horizontalPadding: Dp = 14.dp,
 ) {
-    val metrics = readerSheetDensityMetrics()
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = horizontalPadding, vertical = metrics.appearanceRowVerticalPaddingDp.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Surface(
-                modifier = Modifier.size(28.dp),
-                shape = RoundedCornerShape(14.dp),
-                color = Color(color),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                tonalElevation = 0.dp,
-            ) {}
-            Text(
-                text = color.toReaderColorHexInput(includeAlpha = color.readerColorAlpha() != 0xFF),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-        }
-    }
+    SettingsItem(
+        headlineContent = { Text(label) },
+        supportingContent = { Text(color.toReaderColorHexInput(includeAlpha = color.readerColorAlpha() != 0xFF)) },
+        trailingContent = { ReaderColorSwatch(Color(color)) },
+        enabled = enabled,
+        onClick = onClick,
+    )
+}
+
+private val colorPickerRing = Brush.sweepGradient(
+    listOf(
+        Color(0xFFFF5252), Color(0xFFDA42CD), Color(0xFF6558FF), Color(0xFF37C8FF),
+        Color(0xFF36D88C), Color(0xFFA6E443), Color(0xFFFFD444), Color(0xFFFF5252),
+    ),
+)
+
+@Composable
+private fun ReaderColorSwatch(color: Color) {
+    val ringWidth = 2.5.dp
+    val ring = if (LocalHoshiEInkMode.current) SolidColor(MaterialTheme.colorScheme.outline) else colorPickerRing
+    Box(
+        Modifier.size(28.dp)
+            .border(ringWidth, ring, CircleShape)
+            .padding(ringWidth + 1.dp)
+            .background(color, CircleShape),
+    )
 }
 
 @Composable
@@ -100,16 +104,7 @@ internal fun ReaderColorPickerDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    color = draftColor.toOpaqueReaderColor(),
-                    border = BorderStroke(1.dp, previewBorderColor ?: colorScheme.outlineVariant),
-                    tonalElevation = 0.dp,
-                ) {}
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
                     value = hexInput,
                     onValueChange = { value ->
@@ -117,6 +112,14 @@ internal fun ReaderColorPickerDialog(
                         readerColorFromHexInput(value)?.let { draftColor = it }
                     },
                     label = { Text(stringResource(R.string.reader_appearance_color_hex)) },
+                    trailingIcon = {
+                        Surface(
+                            modifier = Modifier.size(32.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(draftColor),
+                            border = BorderStroke(1.dp, previewBorderColor ?: colorScheme.outlineVariant),
+                        ) {}
+                    },
                     singleLine = true,
                     isError = inputError,
                     supportingText = if (inputError) {
@@ -127,6 +130,7 @@ internal fun ReaderColorPickerDialog(
                     colors = hoshiOutlinedTextFieldColors(cursorColor = cursorColor ?: colorScheme.onSurface),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                Spacer(Modifier.height(8.dp))
                 ReaderColorChannelSlider(
                     label = stringResource(R.string.reader_appearance_color_alpha),
                     value = draftColor.readerColorAlpha(),
@@ -188,30 +192,44 @@ internal fun ReaderColorPickerDialog(
 }
 
 @Composable
-private fun ReaderColorChannelSlider(
+internal fun ReaderColorChannelSlider(
     label: String,
     value: Int,
+    enabled: Boolean = true,
     onValueChange: (Int) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(
-                text = label,
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(value.toString(), style = MaterialTheme.typography.bodyMedium)
-        }
+    val style = MaterialTheme.typography.bodyMedium
+    val labelWidth = with(LocalDensity.current) { 48.sp.toDp() }
+    val valueWidth = with(LocalDensity.current) { 30.sp.toDp() }
+    val state = remember { SliderState(value.toFloat(), 254, 0f..255f) }
+    state.value = value.toFloat()
+    val slider: @Composable (Modifier) -> Unit = { modifier ->
         Slider(
-            value = value.toFloat(),
+            modifier = modifier,
+            state = state,
             onValueChange = { onValueChange(round(it).toInt()) },
-            valueRange = 0f..255f,
-            steps = 254,
+            enabled = enabled,
+            colors = readerSliderColorsWithoutTicks(),
         )
     }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth >= labelWidth + valueWidth + 112.dp) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(label, modifier = Modifier.width(labelWidth), style = style)
+                slider(Modifier.weight(1f))
+                Text(value.toString(), modifier = Modifier.width(valueWidth), style = style, textAlign = TextAlign.End)
+            }
+        } else {
+            Column {
+                Row(Modifier.fillMaxWidth()) {
+                    Text(label, modifier = Modifier.weight(1f), style = style)
+                    Text(value.toString(), style = style)
+                }
+                slider(Modifier.fillMaxWidth())
+            }
+        }
+    }
 }
-
-private fun Long.toOpaqueReaderColor(): Color =
-    Color(withReaderColorAlpha(0xFF))

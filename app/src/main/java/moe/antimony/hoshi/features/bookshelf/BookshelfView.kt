@@ -6,7 +6,6 @@ import moe.antimony.hoshi.ui.HoshiMenuPopup
 import moe.antimony.hoshi.ui.HoshiSubmenu
 import moe.antimony.hoshi.features.sync.syncKey
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
-import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import androidx.compose.runtime.produceState
 import android.content.Intent
 import android.net.Uri
@@ -73,7 +72,6 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FormatSize
@@ -81,7 +79,6 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.CollectionsBookmark
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
@@ -97,8 +94,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
@@ -106,7 +101,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -165,7 +159,6 @@ import moe.antimony.hoshi.ui.HoshiInkMotion
 import moe.antimony.hoshi.content.ContentLanguageProfile
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookEpubFile
-import moe.antimony.hoshi.epub.BookRepository
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.BookReadingState
 import moe.antimony.hoshi.features.reader.ReaderSettings
@@ -186,12 +179,13 @@ import moe.antimony.hoshi.ui.ReorderHoldMenuPhase
 import moe.antimony.hoshi.ui.ReorderableGroup
 import moe.antimony.hoshi.ui.ReorderableLazyGrid
 import moe.antimony.hoshi.ui.ReorderableListGeometry
-import moe.antimony.hoshi.ui.UiText
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
 import moe.antimony.hoshi.ui.hoshiSingleLineTextFieldLineLimits
 import moe.antimony.hoshi.ui.replaceTextAndSelectStart
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
+import moe.antimony.hoshi.features.settings.SettingsGroup
+import moe.antimony.hoshi.features.settings.SettingsNavigationRow
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -2270,69 +2264,21 @@ internal fun SettingsTab(
             ) {
                 settingsGroups().forEach { group ->
                     item {
-                        SettingsGroupCard(rows = group, onDestination = onDestination)
+                        SettingsGroup {
+                            group.forEach { row ->
+                                SettingsNavigationRow(
+                                    label = stringResource(row.labelRes),
+                                    external = row.destination == SettingsDestination.ReportIssue,
+                                    leadingContent = { SettingsGlyph(row.destination) },
+                                    onClick = { onDestination(row.destination) },
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
     }
-}
-
-@Composable
-private fun SettingsGroupCard(
-    rows: List<SettingsRowModel>,
-    onDestination: (SettingsDestination) -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = hoshiSurfaces.group,
-        border = hoshiContainerBorder(),
-        tonalElevation = 0.dp,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column {
-            rows.forEachIndexed { index, row ->
-                SettingsRow(row = row, onClick = { onDestination(row.destination) })
-                if (index != rows.lastIndex) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsRow(row: SettingsRowModel, onClick: () -> Unit) {
-    val tint = if (row.destination == SettingsDestination.ReportIssue) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
-    ListItem(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        leadingContent = {
-            SettingsGlyph(row.destination, tint, Modifier.size(24.dp))
-        },
-        headlineContent = {
-            Text(
-                text = stringResource(row.labelRes),
-                style = MaterialTheme.typography.bodyLarge,
-                color = tint,
-            )
-        },
-        trailingContent = {
-            ChevronRightGlyph(
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-        },
-    )
 }
 
 @Composable
@@ -2366,7 +2312,7 @@ private fun EmptyBooksView(
 }
 
 @Composable
-private fun SettingsGlyph(destination: SettingsDestination, color: Color, modifier: Modifier = Modifier) {
+private fun SettingsGlyph(destination: SettingsDestination) {
     val icon = when (destination) {
         SettingsDestination.Dictionaries -> Icons.AutoMirrored.Rounded.MenuBook
         SettingsDestination.Anki -> Icons.Rounded.Inventory2
@@ -2379,12 +2325,7 @@ private fun SettingsGlyph(destination: SettingsDestination, color: Color, modifi
         SettingsDestination.Diagnostics -> Icons.Rounded.BugReport
         SettingsDestination.About -> Icons.Rounded.Info
     }
-    Icon(
-        imageVector = icon,
-        contentDescription = null,
-        tint = color,
-        modifier = modifier,
-    )
+    Icon(icon, null)
 }
 
 @Composable

@@ -14,9 +14,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -41,8 +38,8 @@ import kotlinx.coroutines.launch
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
 import moe.antimony.hoshi.features.settings.SettingsLoadState
+import moe.antimony.hoshi.features.settings.SettingsRemoveButton
 import moe.antimony.hoshi.features.settings.settingsLoadStates
-import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.UiText
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.withErrorDetails
@@ -108,11 +105,21 @@ internal fun AnkiQueueView(onClose: () -> Unit) {
     val viewModel: AnkiQueueViewModel = hiltViewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val removalError by viewModel.removalError.collectAsStateWithLifecycle()
-    val profileId = (state as? SettingsLoadState.Loaded)?.value?.profileId
-    var toRemove by remember(profileId) { mutableStateOf<AnkiQueuedNote?>(null) }
+    AnkiQueueScreen(state, removalError, onClose, viewModel::retry, viewModel::sendNow, viewModel::remove)
+}
+
+@Composable
+internal fun AnkiQueueScreen(
+    state: SettingsLoadState<AnkiQueueUiState>,
+    removalError: UiText?,
+    onClose: () -> Unit,
+    onRetry: () -> Unit,
+    onSend: () -> Unit,
+    onRemove: (String, String) -> Unit,
+) {
     SettingsDetailScaffold(
         state = state,
-        onRetry = viewModel::retry,
+        onRetry = onRetry,
         onClose = onClose,
         title = stringResource(R.string.anki_queue_title),
     ) { innerPadding, queue ->
@@ -141,15 +148,19 @@ internal fun AnkiQueueView(onClose: () -> Unit) {
                             }
                         },
                         trailingContent = {
-                            TextButton(onClick = { toRemove = note }, enabled = !queue.isSending) {
-                                Text(stringResource(R.string.anki_queue_remove))
-                            }
+                            SettingsRemoveButton(
+                                targetKey = queue.profileId to note.id,
+                                label = stringResource(R.string.anki_queue_remove),
+                                confirmationTitle = stringResource(R.string.anki_queue_remove_title, note.word),
+                                enabled = !queue.isSending,
+                                onConfirm = { onRemove(queue.profileId, note.id) },
+                            )
                         },
                     )
                 }
                 item {
                     if (queue.isSending) CircularProgressIndicator()
-                    else TextButton(onClick = viewModel::sendNow, enabled = queue.canSend) {
+                    else TextButton(onClick = onSend, enabled = queue.canSend) {
                         Text(stringResource(R.string.anki_queue_send_now))
                     }
                 }
@@ -157,24 +168,6 @@ internal fun AnkiQueueView(onClose: () -> Unit) {
             removalError?.let { message ->
                 item { Text(message.asString(), color = MaterialTheme.colorScheme.error) }
             }
-        }
-        toRemove?.let { note ->
-            HoshiAlertDialog(
-                onDismissRequest = { toRemove = null },
-                title = { Text(stringResource(R.string.anki_queue_remove_title, note.word)) },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            viewModel.remove(queue.profileId, note.id)
-                            toRemove = null
-                        },
-                        enabled = !queue.isSending,
-                    ) { Text(stringResource(R.string.anki_queue_remove)) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { toRemove = null }) { Text(stringResource(R.string.action_cancel)) }
-                },
-            )
         }
     }
 }

@@ -2,7 +2,6 @@ package moe.antimony.hoshi.features.tts
 
 import android.content.Intent
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -20,15 +19,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.UUID
-import moe.antimony.hoshi.ui.HoshiMenuChoice
-import moe.antimony.hoshi.ui.HoshiVerticalMenu
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.reader.ReaderAudioPanelLayout
 import moe.antimony.hoshi.features.reader.ReaderAudioPlayerCard
@@ -36,8 +32,7 @@ import moe.antimony.hoshi.features.reader.ReaderAudioTransport
 import moe.antimony.hoshi.features.reader.ReaderBottomPanel
 import moe.antimony.hoshi.features.reader.ReaderColorPickerDialog
 import moe.antimony.hoshi.features.reader.ReaderSheetErrorMessage
-import moe.antimony.hoshi.features.reader.ReaderSheetCard
-import moe.antimony.hoshi.features.reader.ReaderSheetSwitchRow
+import moe.antimony.hoshi.features.reader.ReaderAudioSettingsGroup
 import moe.antimony.hoshi.features.reader.ReaderSheetTabPager
 import moe.antimony.hoshi.features.sasayaki.SasayakiColorRow
 import moe.antimony.hoshi.features.sasayaki.SharedReaderPlaybackSettings
@@ -48,7 +43,9 @@ import moe.antimony.hoshi.ui.HoshiButton
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
+import moe.antimony.hoshi.features.settings.SettingsMenuRow
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
+import moe.antimony.hoshi.features.settings.SettingsSwitchRow
 
 internal enum class TtsSettingsTab(@param:StringRes val titleRes: Int) {
     Voice(R.string.tts_tab_voice), Replacements(R.string.tts_tab_dictionary), Reading(R.string.settings_title),
@@ -114,10 +111,10 @@ internal fun TtsTabbedPanel(
         } else if (tab == TtsSettingsTab.Reading) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
                 SettingsContent(readingSettingsState, Modifier.fillMaxWidth().padding(20.dp), viewModel::retryReadingSettings) { settings ->
-                    ReaderSheetCard(verticalPadding = 8.dp, horizontalPadding = 0.dp) {
-                        ReaderSheetSwitchRow(stringResource(R.string.tts_use_ruby), preferences.settings.useRubyReadings,
+                    ReaderAudioSettingsGroup {
+                        SettingsSwitchRow(stringResource(R.string.tts_use_ruby), preferences.settings.useRubyReadings,
                             onCheckedChange = viewModel::useRubyReadings)
-                        ReaderSheetSwitchRow(
+                        SettingsSwitchRow(
                             label = stringResource(R.string.tts_split_clauses),
                             checked = preferences.settings.splitAtClausePunctuation,
                             supportingText = stringResource(R.string.tts_split_clauses_hint),
@@ -322,7 +319,6 @@ private fun TtsDictionaryList(words: List<TtsWord>, onAdd: () -> Unit, onEdit: (
                     }
                     Text(stringResource(if (word.bookId == null) R.string.tts_global else R.string.tts_book),
                         style = MaterialTheme.typography.labelMedium, color = hoshiSurfaces.muted)
-                    Icon(Icons.Rounded.ChevronRight, null, Modifier.size(18.dp), tint = hoshiSurfaces.muted)
                 }
             }
         }
@@ -331,45 +327,28 @@ private fun TtsDictionaryList(words: List<TtsWord>, onAdd: () -> Unit, onEdit: (
 
 @Composable
 internal fun TtsChoice(
-    label: String, value: String, selected: String, choices: List<TtsChoiceOption>,
-    supporting: String? = null, singleLine: Boolean = false, enabled: Boolean = true, compact: Boolean = false, onSelected: (String) -> Unit,
+    label: String,
+    value: String,
+    selected: String,
+    choices: List<TtsChoiceOption>,
+    enabled: Boolean = true,
+    compact: Boolean = false,
+    onSelected: (String) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val valueMaxWidth = (maxWidth * .65f - 32.dp).coerceAtLeast(0.dp)
-        Row(Modifier.fillMaxWidth().clickable(enabled = enabled) { expanded = true }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            Column(Modifier.widthIn(max = valueMaxWidth), verticalArrangement = Arrangement.spacedBy(3.dp), horizontalAlignment = Alignment.End) {
-                Text(value, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End,
-                    maxLines = if (singleLine) 1 else 2,
-                    overflow = if (singleLine) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
-                supporting?.let { Text(it, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End, color = hoshiSurfaces.muted) }
-            }
-            Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.ExpandMore, null, Modifier.size(20.dp), tint = hoshiSurfaces.muted)
-                HoshiVerticalMenu(expanded, onDismissRequest = { expanded = false }, modifier = Modifier.widthIn(max = 320.dp)
-                    .then(if (compact) Modifier.heightIn(max = 320.dp) else Modifier)) {
-                    choices.forEachIndexed { index, choice ->
-                        HoshiMenuChoice(
-                            label = choice.label,
-                            selected = choice.id == selected,
-                            index = index,
-                            count = choices.size,
-                            supportingText = choice.supporting?.let { { Text(it) } },
-                        ) {
-                            expanded = false
-                            onSelected(choice.id)
-                        }
-                    }
-                }
-            }
-        }
-    }
+    SettingsMenuRow(
+        label = label,
+        value = value,
+        options = choices,
+        isSelected = { it.id == selected },
+        itemLabel = { it.label },
+        enabled = enabled,
+        menuModifier = Modifier.widthIn(max = 320.dp)
+            .then(if (compact) Modifier.heightIn(max = 320.dp) else Modifier),
+        onSelect = { onSelected(it.id) },
+    )
 }
 
-internal data class TtsChoiceOption(val id: String, val label: String, val supporting: String? = null)
-
+internal data class TtsChoiceOption(val id: String, val label: String)
 
 internal fun TtsFailure.messageRes(): Int = when (this) {
     TtsFailure.PrivateHttp -> R.string.tts_private_http_error

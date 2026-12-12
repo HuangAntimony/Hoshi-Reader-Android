@@ -24,7 +24,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
+import moe.antimony.hoshi.features.settings.SettingsSection
+import moe.antimony.hoshi.features.settings.LocalSettingsMargin
 
 internal val ReaderAudioPlayButtonSize = 63.dp
 
@@ -131,14 +132,10 @@ internal fun ReaderAudioTransport(
 }
 
 @Composable
-internal fun ReaderAudioSettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
-    ReaderSheetCard(verticalPadding = 8.dp, horizontalPadding = 0.dp) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 8.dp),
-        )
-        content()
-    }
+internal fun ReaderAudioSettingsGroup(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    SettingsSection(
+        title = title,
+        modifier = Modifier.padding(horizontal = LocalSettingsMargin.current, vertical = 6.dp),
+        content = content,
+    )
 }

@@ -2,7 +2,6 @@ package moe.antimony.hoshi.features.dictionary
 
 import moe.antimony.hoshi.ui.HoshiChoiceButtonGroup
 import moe.antimony.hoshi.ui.HoshiMenuAction
-import moe.antimony.hoshi.ui.HoshiMenuChoices
 import moe.antimony.hoshi.ui.HoshiTabRow
 import moe.antimony.hoshi.ui.HoshiVerticalMenu
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
@@ -16,13 +15,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
@@ -35,7 +32,6 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
 import androidx.compose.material3.FloatingActionButtonDefaults
@@ -49,17 +45,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Settings
@@ -81,7 +73,6 @@ import moe.antimony.hoshi.navigation.SettingsNavDisplay
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -100,7 +91,6 @@ import moe.antimony.hoshi.dictionary.DictionaryInfo
 import moe.antimony.hoshi.dictionary.DictionaryType
 import moe.antimony.hoshi.dictionary.recommendedDictionariesForLanguage
 import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
-import moe.antimony.hoshi.features.settings.SettingsRow
 import moe.antimony.hoshi.features.settings.SettingsLoadState
 import moe.antimony.hoshi.features.reader.ReaderFontManager
 import moe.antimony.hoshi.importing.ImportFileType
@@ -110,6 +100,16 @@ import moe.antimony.hoshi.ui.HoshiBlockingProgressOverlay
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.hoshiTextFieldCursorBrush
 import moe.antimony.hoshi.ui.rememberSyncedTextFieldState
+import moe.antimony.hoshi.features.settings.SettingsGroup
+import moe.antimony.hoshi.features.settings.SettingsItem
+import moe.antimony.hoshi.features.settings.SettingsNavigationRow
+import moe.antimony.hoshi.features.settings.SettingsSwitchRow
+import moe.antimony.hoshi.features.settings.SectionTitle
+import androidx.compose.foundation.lazy.itemsIndexed
+import moe.antimony.hoshi.features.settings.SettingsListTheme
+import moe.antimony.hoshi.features.settings.SettingsMenuRow
+import moe.antimony.hoshi.features.settings.SettingsSection
+import moe.antimony.hoshi.features.settings.SettingsActionRow
 
 
 @androidx.annotation.StringRes
@@ -241,7 +241,6 @@ private fun DictionaryPage(
     var showUpdateConfirmation by remember { mutableStateOf(false) }
     var showDownloadConfirmation by remember { mutableStateOf(false) }
     var showStrokeOrderFontConfirmation by remember { mutableStateOf(false) }
-    var intervalMenuExpanded by remember { mutableStateOf(false) }
     val recommendedDictionaries = remember(profileState.effectiveContentLanguageProfile.dictionaryLanguageId) {
         recommendedDictionariesForLanguage(profileState.effectiveContentLanguageProfile.dictionaryLanguageId)
     }
@@ -329,179 +328,75 @@ private fun DictionaryPage(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
                     ) {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(24.dp),
-                            color = hoshiSurfaces.group,
-                            border = hoshiContainerBorder(),
-                            tonalElevation = 0.dp,
-                        ) {
-                            Column {
-                                SettingsRow(
-                                    label = stringResource(R.string.dictionary_download_recommended),
-                                    color = colorScheme.primary,
-                                    modifier = Modifier.clickable(enabled = !isBusy) {
-                                        showDownloadConfirmation = true
-                                    },
+                        SettingsSection(footer = stringResource(R.string.dictionary_supported_archive_types)) {
+                            SettingsActionRow(
+                                label = stringResource(R.string.dictionary_download_recommended),
+                                enabled = !isBusy,
+                                onClick = { showDownloadConfirmation = true },
+                            )
+                            if (uiState.showStrokeOrderFontDownload) {
+                                SettingsActionRow(
+                                    label = stringResource(R.string.dictionary_download_stroke_order_font),
+                                    enabled = uiState.canDownloadStrokeOrderFont,
+                                    onClick = { showStrokeOrderFontConfirmation = true },
                                 )
                             }
                         }
-                        Text(
-                            text = stringResource(R.string.dictionary_supported_archive_types),
-                            color = colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                        )
-                        Spacer(modifier = Modifier.height(18.dp))
-                        if (uiState.showStrokeOrderFontDownload) {
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(24.dp),
-                                color = hoshiSurfaces.group,
-                                border = hoshiContainerBorder(),
-                                tonalElevation = 0.dp,
-                            ) {
-                                SettingsRow(
-                                    label = stringResource(R.string.dictionary_download_stroke_order_font),
-                                    color = if (uiState.canDownloadStrokeOrderFont) {
-                                        colorScheme.primary
-                                    } else {
-                                        colorScheme.onSurface.copy(alpha = 0.38f)
-                                    },
-                                    modifier = Modifier.clickable(enabled = uiState.canDownloadStrokeOrderFont) {
-                                        showStrokeOrderFontConfirmation = true
-                                    },
-                                )
+                        SettingsGroup {
+                            SettingsSwitchRow(
+                                label = stringResource(R.string.dictionary_default_tab),
+                                checked = uiState.settings.dictionaryTabDefault,
+                                onCheckedChange = { checked ->
+                                    dictionaryViewModel.updateSettings { it.copy(dictionaryTabDefault = checked) }
+                                },
+                                enabled = !isBusy,
+                            )
+                            DictionaryNavigationRow(R.string.dictionary_custom_css, Icons.Rounded.DataObject, enabled = !isBusy) {
+                                onOpen(DictionaryDestination.CustomCss)
                             }
-                            Spacer(modifier = Modifier.height(18.dp))
+                            DictionaryNavigationRow(R.string.settings_title, Icons.Rounded.Settings, enabled = !isBusy) {
+                                onOpen(DictionaryDestination.Settings)
+                            }
                         }
                         if (uiState.updatableDictionaries.isNotEmpty()) {
-                            Text(
-                                text = stringResource(R.string.dictionary_updates_section),
-                                color = colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
-                            )
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(24.dp),
-                                color = hoshiSurfaces.group,
-                                border = hoshiContainerBorder(),
-                                tonalElevation = 0.dp,
-                            ) {
-                                Column {
-                                    SettingsRow(
-                                        label = stringResource(R.string.dictionary_update_automatically),
-                                        trailingContent = {
-                                            HoshiSwitch(
-                                                checked = settings.autoUpdateDictionaries,
-                                                onCheckedChange = { checked ->
-                                                    dictionaryViewModel.updateSettings {
-                                                        it.copy(autoUpdateDictionaries = checked)
-                                                    }
-                                                },
-                                                enabled = !isBusy,
-                                            )
-                                        },
-                                    )
-                                    if (settings.autoUpdateDictionaries) {
-                                        HorizontalDivider(
-                                            modifier = Modifier.padding(horizontal = 16.dp),
-                                            color = colorScheme.outlineVariant,
-                                        )
-                                        SettingsRow(
-                                            label = stringResource(R.string.dictionary_update_interval),
-                                            trailingContent = {
-                                                Box {
-                                                    TextButton(
-                                                        onClick = { intervalMenuExpanded = true },
-                                                        enabled = !isBusy,
-                                                    ) {
-                                                        Text(stringResource(settings.dictionaryUpdateInterval.labelRes))
-                                                    }
-                                                    HoshiVerticalMenu(
-                                                        expanded = intervalMenuExpanded,
-                                                        onDismissRequest = { intervalMenuExpanded = false },
-                                                    ) {
-                                                        HoshiMenuChoices(
-                                                            options = DictionaryUpdateInterval.entries,
-                                                            selected = { it == settings.dictionaryUpdateInterval },
-                                                            label = { stringResource(it.labelRes) },
-                                                        ) { interval ->
-                                                            intervalMenuExpanded = false
-                                                            dictionaryViewModel.updateSettings { it.copy(dictionaryUpdateInterval = interval) }
-                                                        }
-                                                    }
-                                                }
-                                            },
-                                        )
+                            SettingsSection(title = stringResource(R.string.dictionary_updates_section)) {
+                                SettingsSwitchRow(
+                                    label = stringResource(R.string.dictionary_update_automatically),
+                                    checked = settings.autoUpdateDictionaries,
+                                    onCheckedChange = { checked ->
+                                        dictionaryViewModel.updateSettings {
+                                            it.copy(autoUpdateDictionaries = checked)
+                                        }
+                                    },
+                                    enabled = !isBusy,
+                                )
+                                if (settings.autoUpdateDictionaries) {
+                                    SettingsMenuRow(
+                                        label = stringResource(R.string.dictionary_update_interval),
+                                        value = stringResource(settings.dictionaryUpdateInterval.labelRes),
+                                        options = DictionaryUpdateInterval.entries,
+                                        isSelected = { it == settings.dictionaryUpdateInterval },
+                                        itemLabel = { stringResource(it.labelRes) },
+                                        enabled = !isBusy,
+                                    ) { interval ->
+                                        dictionaryViewModel.updateSettings { it.copy(dictionaryUpdateInterval = interval) }
                                     }
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(horizontal = 16.dp),
-                                        color = colorScheme.outlineVariant,
-                                    )
-                                    SettingsRow(
-                                        label = stringResource(R.string.dictionary_last_update),
-                                        trailingContent = {
-                                            Text(
-                                                text = lastDictionaryUpdateText,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = colorScheme.onSurfaceVariant,
-                                            )
-                                        },
-                                    )
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(horizontal = 16.dp),
-                                        color = colorScheme.outlineVariant,
-                                    )
-                                    SettingsRow(
-                                        label = stringResource(R.string.action_update),
-                                        color = colorScheme.primary,
-                                        modifier = Modifier.clickable(enabled = !isBusy) {
-                                            showUpdateConfirmation = true
-                                        },
-                                    )
                                 }
-                            }
-                            Spacer(modifier = Modifier.height(18.dp))
-                        }
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(24.dp),
-                            color = hoshiSurfaces.group,
-                            border = hoshiContainerBorder(),
-                            tonalElevation = 0.dp,
-                        ) {
-                            Column {
-                                SettingsRow(
-                                    label = stringResource(R.string.dictionary_default_tab),
-                                    trailingContent = {
-                                        Switch(
-                                            checked = uiState.settings.dictionaryTabDefault,
-                                            onCheckedChange = { checked ->
-                                                dictionaryViewModel.updateSettings { it.copy(dictionaryTabDefault = checked) }
-                                            },
-                                            enabled = !isBusy,
-                                            colors = hoshiSwitchColors(),
-                                        )
+                                SettingsItem(
+                                    headlineContent = { Text(stringResource(R.string.dictionary_last_update)) },
+                                    supportingContent = { Text(lastDictionaryUpdateText) },
+                                )
+                                SettingsActionRow(
+                                    label = stringResource(R.string.action_update),
+                                    enabled = !isBusy,
+                                    onClick = {
+                                        showUpdateConfirmation = true
                                     },
                                 )
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                    color = colorScheme.outlineVariant,
-                                )
-                                DictionaryNavigationRow(R.string.dictionary_custom_css, Icons.Rounded.DataObject, enabled = !isBusy) {
-                                    onOpen(DictionaryDestination.CustomCss)
-                                }
-                                GroupDivider()
-                                DictionaryNavigationRow(R.string.settings_title, Icons.Rounded.Settings, enabled = !isBusy) {
-                                    onOpen(DictionaryDestination.Settings)
-                                }
                             }
                         }
-                        Spacer(modifier = Modifier.height(18.dp))
                         HoshiTabRow(
                             labels = DictionaryType.entries.map { stringResource(it.displayNameRes) },
                             selectedIndex = selectedType.ordinal,
@@ -707,39 +602,11 @@ private fun DictionaryNavigationRow(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick)
-            .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
-    }
-}
-
-@Composable
-private fun HoshiSwitch(
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    enabled: Boolean = true,
-) {
-    Switch(
-        checked = checked,
-        onCheckedChange = onCheckedChange,
+    SettingsNavigationRow(
+        label = stringResource(label),
+        leadingContent = { Icon(icon, null) },
         enabled = enabled,
-        colors = hoshiSwitchColors(),
-    )
-}
-
-@Composable
-private fun hoshiSwitchColors() = SwitchDefaults.colors()
-
-@Composable
-private fun GroupDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 16.dp),
-        color = MaterialTheme.colorScheme.outlineVariant,
+        onClick = onClick,
     )
 }
 
@@ -775,13 +642,12 @@ private fun DictionarySettingsView(
                 SectionLabel(stringResource(R.string.dictionary_settings_lookup))
                 SettingsGroup {
                     if (scanOtherLanguageTextLabelRes != null) {
-                        ToggleRow(
+                        SettingsSwitchRow(
                             stringResource(scanOtherLanguageTextLabelRes),
                             settings.scanNonJapaneseText,
                         ) {
                             onSettingsChange { current -> current.copy(scanNonJapaneseText = it) }
                         }
-                        GroupDivider()
                     }
                     StepperRow(
                         title = stringResource(R.string.dictionary_max_results),
@@ -795,7 +661,6 @@ private fun DictionarySettingsView(
                         canDecrease = settings.maxResults > DictionarySettings.MIN_MAX_RESULTS,
                         canIncrease = settings.maxResults < DictionarySettings.MAX_MAX_RESULTS,
                     )
-                    GroupDivider()
                     StepperRow(
                         title = stringResource(R.string.dictionary_scan_length),
                         value = settings.scanLength,
@@ -808,54 +673,26 @@ private fun DictionarySettingsView(
                         canDecrease = settings.scanLength > DictionarySettings.MIN_SCAN_LENGTH,
                         canIncrease = settings.scanLength < DictionarySettings.MAX_SCAN_LENGTH,
                     )
-                    GroupDivider()
-                    var orderMenuExpanded by remember { mutableStateOf(false) }
                     val enabledTitles = frequencyDictionaries.filter { it.isEnabled }.map { it.index.title }
-                    ListItem(
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        headlineContent = { Text(stringResource(R.string.dictionary_frequency_sort_order)) },
-                        trailingContent = {
-                            Box {
-                                TextButton(onClick = { orderMenuExpanded = true }) {
-                                    Text(stringResource(settings.frequencySortOrder.labelRes))
-                                }
-                                HoshiVerticalMenu(expanded = orderMenuExpanded, onDismissRequest = { orderMenuExpanded = false }) {
-                                    HoshiMenuChoices(
-                                        options = FrequencySortOrder.entries,
-                                        selected = { it == settings.frequencySortOrder },
-                                        label = { stringResource(it.labelRes) },
-                                    ) { order ->
-                                        orderMenuExpanded = false
-                                        onSettingsChange { it.withFrequencySortOrder(order, enabledTitles) }
-                                    }
-                                }
-                            }
-                        },
-                    )
+                    SettingsMenuRow(
+                        label = stringResource(R.string.dictionary_frequency_sort_order),
+                        value = stringResource(settings.frequencySortOrder.labelRes),
+                        options = FrequencySortOrder.entries,
+                        isSelected = { it == settings.frequencySortOrder },
+                        itemLabel = { stringResource(it.labelRes) },
+                    ) { order ->
+                        onSettingsChange { it.withFrequencySortOrder(order, enabledTitles) }
+                    }
                     if (settings.frequencySortOrder.usesDictionary && enabledTitles.isNotEmpty()) {
-                        GroupDivider()
-                        var dictionaryMenuExpanded by remember { mutableStateOf(false) }
-                        ListItem(
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            headlineContent = { Text(stringResource(R.string.dictionary_frequency_dictionary)) },
-                            trailingContent = {
-                                Box {
-                                    TextButton(onClick = { dictionaryMenuExpanded = true }) {
-                                        Text(settings.frequencySortDictionary)
-                                    }
-                                    HoshiVerticalMenu(expanded = dictionaryMenuExpanded, onDismissRequest = { dictionaryMenuExpanded = false }) {
-                                        HoshiMenuChoices(
-                                            options = enabledTitles,
-                                            selected = { it == settings.frequencySortDictionary },
-                                            label = { it },
-                                        ) { title ->
-                                            dictionaryMenuExpanded = false
-                                            onSettingsChange { it.copy(frequencySortDictionary = title) }
-                                        }
-                                    }
-                                }
-                            },
-                        )
+                        SettingsMenuRow(
+                            label = stringResource(R.string.dictionary_frequency_dictionary),
+                            value = settings.frequencySortDictionary,
+                            options = enabledTitles,
+                            isSelected = { it == settings.frequencySortDictionary },
+                            itemLabel = { it },
+                        ) { title ->
+                            onSettingsChange { it.copy(frequencySortDictionary = title) }
+                        }
                     }
                 }
                 SectionLabel(stringResource(R.string.dictionary_settings_search_text))
@@ -875,8 +712,8 @@ private fun DictionarySettingsView(
                 }
                 SectionLabel(stringResource(R.string.dictionary_settings_import))
                 SettingsGroup {
-                    ToggleRow(
-                        title = stringResource(R.string.dictionary_low_ram_import),
+                    SettingsSwitchRow(
+                        label = stringResource(R.string.dictionary_low_ram_import),
                         checked = settings.lowRamDictionaryImport,
                         supportingText = stringResource(R.string.dictionary_low_ram_import_description),
                     ) {
@@ -885,8 +722,7 @@ private fun DictionarySettingsView(
                 }
                 SectionLabel(stringResource(R.string.dictionary_collapse_dictionaries))
                 SettingsGroup {
-                    ListItem(
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    SettingsItem(
                         headlineContent = { Text(stringResource(R.string.dictionary_mode)) },
                         supportingContent = {
                             HoshiChoiceButtonGroup(
@@ -899,45 +735,29 @@ private fun DictionarySettingsView(
                         },
                     )
                     if (settings.collapseMode != DictionaryCollapseMode.ExpandAll) {
-                        GroupDivider()
-                        ToggleRow(stringResource(R.string.dictionary_expand_first), settings.expandFirstDictionary) {
+                        SettingsSwitchRow(stringResource(R.string.dictionary_expand_first), settings.expandFirstDictionary) {
                             onSettingsChange { current -> current.copy(expandFirstDictionary = it) }
                         }
                     }
                     if (settings.collapseMode == DictionaryCollapseMode.Custom) {
-                        GroupDivider()
-                        ListItem(
-                            modifier = Modifier.clickable(onClick = onOpenCollapsed),
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            headlineContent = { Text(stringResource(R.string.action_configure)) },
-                            trailingContent = {
-                                Icon(
-                                    imageVector = Icons.Rounded.ChevronRight,
-                                    contentDescription = null,
-                                )
-                            },
-                        )
+                        SettingsNavigationRow(stringResource(R.string.action_configure), onClick = onOpenCollapsed)
                     }
                 }
                 SectionLabel(stringResource(R.string.dictionary_settings_behaviour))
                 SettingsGroup {
-                    ToggleRow(stringResource(R.string.dictionary_compact_glossaries), settings.compactGlossaries) {
+                    SettingsSwitchRow(stringResource(R.string.dictionary_compact_glossaries), settings.compactGlossaries) {
                         onSettingsChange { current -> current.copy(compactGlossaries = it) }
                     }
-                    GroupDivider()
-                    ToggleRow(stringResource(R.string.dictionary_show_expression_tags), settings.showExpressionTags) {
+                    SettingsSwitchRow(stringResource(R.string.dictionary_show_expression_tags), settings.showExpressionTags) {
                         onSettingsChange { current -> current.copy(showExpressionTags = it) }
                     }
-                    GroupDivider()
-                    ToggleRow(stringResource(R.string.dictionary_harmonic_frequency), settings.harmonicFrequency) {
+                    SettingsSwitchRow(stringResource(R.string.dictionary_harmonic_frequency), settings.harmonicFrequency) {
                         onSettingsChange { current -> current.copy(harmonicFrequency = it) }
                     }
-                    GroupDivider()
-                    ToggleRow(stringResource(R.string.dictionary_deduplicate_pitch), settings.deduplicatePitchAccents) {
+                    SettingsSwitchRow(stringResource(R.string.dictionary_deduplicate_pitch), settings.deduplicatePitchAccents) {
                         onSettingsChange { current -> current.copy(deduplicatePitchAccents = it) }
                     }
-                    GroupDivider()
-                    ToggleRow(stringResource(R.string.dictionary_compact_pitch), settings.compactPitchAccents) {
+                    SettingsSwitchRow(stringResource(R.string.dictionary_compact_pitch), settings.compactPitchAccents) {
                         onSettingsChange { current -> current.copy(compactPitchAccents = it) }
                     }
                 }
@@ -964,47 +784,49 @@ private fun CollapsedDictionariesView(
         containerColor = hoshiSurfaces.page,
         contentColor = colorScheme.onBackground,
     ) { innerPadding, (dictionaries, collapsedDictionaries) ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 16.dp),
-        ) {
-            if (dictionaries.isEmpty()) {
-                item {
-                    Text(
-                        text = stringResource(R.string.dictionary_no_term_dictionaries),
-                        color = colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(16.dp),
-                    )
-                }
-            } else {
-                items(dictionaries, key = { it.path.name }) { dictionary ->
-                    val title = dictionary.index.title
-                    ListItem(
-                        modifier = Modifier.clickable { onToggleDictionary(title) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        headlineContent = {
-                            Text(
-                                text = title,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        trailingContent = {
-                            Text(
-                                text = if (collapsedDictionaries.contains(title)) {
-                                    stringResource(R.string.dictionary_collapsed)
-                                } else {
-                                    stringResource(R.string.dictionary_expanded)
-                                },
-                                color = colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        },
-                    )
-                    GroupDivider()
+        SettingsListTheme {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+            ) {
+                if (dictionaries.isEmpty()) {
+                    item {
+                        Text(
+                            text = stringResource(R.string.dictionary_no_term_dictionaries),
+                            color = colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.padding(16.dp),
+                        )
+                    }
+                } else {
+                    itemsIndexed(dictionaries, key = { _, dictionary -> dictionary.path.name }) { index, dictionary ->
+                        val title = dictionary.index.title
+                        SettingsItem(
+                            shapes = ListItemDefaults.segmentedShapes(index, dictionaries.size),
+                            onClick = { onToggleDictionary(title) },
+                            headlineContent = {
+                                Text(
+                                    text = title,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            trailingContent = {
+                                Text(
+                                    text = if (collapsedDictionaries.contains(title)) {
+                                        stringResource(R.string.dictionary_collapsed)
+                                    } else {
+                                        stringResource(R.string.dictionary_expanded)
+                                    },
+                                    color = colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -1200,25 +1022,7 @@ private fun String.cssDoubleQuotedContent(): String =
 
 @Composable
 private fun SectionLabel(text: String) {
-    Text(
-        text = text,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.titleLarge,
-        modifier = Modifier.padding(start = 8.dp, top = 24.dp, bottom = 8.dp),
-    )
-}
-
-@Composable
-private fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        color = hoshiSurfaces.group,
-        border = hoshiContainerBorder(),
-        tonalElevation = 0.dp,
-    ) {
-        Column(content = content)
-    }
+    SectionTitle(text, Modifier.padding(top = 24.dp))
 }
 
 @Composable
@@ -1231,8 +1035,7 @@ private fun StepperRow(
     canIncrease: Boolean,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    ListItem(
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    SettingsItem(
         headlineContent = { Text(title) },
         trailingContent = {
             Row(
@@ -1280,26 +1083,6 @@ private fun StepperRow(
                     }
                 }
             }
-        },
-    )
-}
-
-@Composable
-private fun ToggleRow(
-    title: String,
-    checked: Boolean,
-    supportingText: String? = null,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    ListItem(
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        headlineContent = { Text(title) },
-        supportingContent = supportingText?.let { text -> { Text(text) } },
-        trailingContent = {
-            HoshiSwitch(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-            )
         },
     )
 }
