@@ -40,6 +40,7 @@ data class NonfatalDiagnosticRecord(
     val exceptionType: String,
     val message: String,
     val stackTrace: String,
+    val environment: DiagnosticEnvironment? = null,
 )
 
 @Singleton
@@ -104,13 +105,15 @@ internal class NonfatalDiagnosticsLogger internal constructor(
     private val store: NonfatalDiagnosticsStore,
     private val applicationScope: CoroutineScope,
     private val events: ErrorDiagnosticBuffer,
+    internal val environment: () -> DiagnosticEnvironment? = { null },
     private val resolveOperation: (UiText) -> String,
 ) {
     @Inject constructor(
         store: NonfatalDiagnosticsStore,
         @ApplicationScope applicationScope: CoroutineScope,
         @ApplicationContext context: Context,
-    ) : this(store, applicationScope, ErrorDiagnosticEvents.buffer, { it.resolve(context) })
+        environment: ProcessDiagnosticEnvironment,
+    ) : this(store, applicationScope, ErrorDiagnosticEvents.buffer, environment::current, { it.resolve(context) })
 
     private val mutex = Mutex()
     private var collector: Job? = null
@@ -137,6 +140,7 @@ internal class NonfatalDiagnosticsLogger internal constructor(
         error.toNonfatalDiagnosticRecord(
             resolveOperation(UiText.Resource(R.string.diagnostics_load_failed)),
             System.currentTimeMillis(),
+            environment(),
         )
 
     // Once drained, a batch belongs to application history even if the requesting screen closes.
@@ -144,13 +148,15 @@ internal class NonfatalDiagnosticsLogger internal constructor(
         events.drain().forEach { event ->
             try {
                 val operation = resolveOperation(event.operation)
-                val record = event.error?.toNonfatalDiagnosticRecord(operation, event.timestampMillis)
+                val snapshot = environment()
+                val record = event.error?.toNonfatalDiagnosticRecord(operation, event.timestampMillis, snapshot)
                     ?: NonfatalDiagnosticRecord(
                         timestampMillis = event.timestampMillis,
                         operation = operation.boundedDiagnosticText(2_000),
                         exceptionType = "",
                         message = event.serviceDetails.orEmpty().boundedDiagnosticText(12_000),
                         stackTrace = "",
+                        environment = snapshot,
                     )
                 store.append(record, ::corruptHistoryDiagnostic)
             } catch (cancelled: CancellationException) {
@@ -162,7 +168,11 @@ internal class NonfatalDiagnosticsLogger internal constructor(
     }
 }
 
-private fun Throwable.toNonfatalDiagnosticRecord(operation: String, timestampMillis: Long): NonfatalDiagnosticRecord {
+private fun Throwable.toNonfatalDiagnosticRecord(
+    operation: String,
+    timestampMillis: Long,
+    environment: DiagnosticEnvironment?,
+): NonfatalDiagnosticRecord {
     val stackTrace = StringWriter().use { writer ->
         PrintWriter(writer).use { printStackTrace(it) }
         writer.toString()
@@ -173,6 +183,7 @@ private fun Throwable.toNonfatalDiagnosticRecord(operation: String, timestampMil
         exceptionType = javaClass.name,
         message = diagnosticMessage().boundedDiagnosticText(12_000),
         stackTrace = stackTrace.boundedDiagnosticText(24_000),
+        environment = environment,
     )
 }
 
@@ -202,7 +213,7 @@ internal suspend fun loadDiagnosticsReport(
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Exception) {
-        listOf(error.toNonfatalDiagnosticRecord(readErrorOperation, System.currentTimeMillis()))
+        listOf(error.toNonfatalDiagnosticRecord(readErrorOperation, System.currentTimeMillis(), nonfatalLogger.environment()))
     }
     return loadProcessReport().copy(nonfatalErrors = errors)
 }

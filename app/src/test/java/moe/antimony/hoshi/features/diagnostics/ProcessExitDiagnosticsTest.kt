@@ -195,6 +195,26 @@ class ProcessExitDiagnosticsTest {
     }
 
     @Test
+    fun copyIncludesTheWholeSelectedTraceWhilePreviewAndExportStayBounded() {
+        val trace = "first\n" + "x".repeat(7_000) + "MIDDLE_FRAME" + "y".repeat(7_000) + "\nlast"
+        for (reason in listOf(ProcessExitReason.NativeCrash, ProcessExitReason.Anr)) {
+            val selected = exit(30_000, reason, "selected").copy(trace = trace)
+            val report = report(
+                captured = listOf(CapturedCrashRecord(10_000, "unrelated local crash")),
+                exits = listOf(selected, exit(20_000, reason, "unrelated exit")),
+            )
+            val details = report.detailsFor(selected, "Current environment\n")
+            assertFalse(details.preview.contains("MIDDLE_FRAME"))
+            assertFalse(report.toShareText().contains("MIDDLE_FRAME"))
+            val copied = details.copyText()
+            assertTrue(copied.contains("Description: selected"))
+            assertTrue(copied.contains(trace))
+            assertFalse(copied.contains("[trace truncated"))
+            assertFalse(copied.contains("unrelated"))
+        }
+    }
+
+    @Test
     fun shareTextOmitsUnreadableBinaryTracePayloads() {
         val report = ProcessExitDiagnosticsReport(
             packageName = "moe.antimony.hoshi.debug",
@@ -224,6 +244,24 @@ class ProcessExitDiagnosticsTest {
     }
 
     @Test
+    fun processSummaryKeepsTheBuildWhenOptionalFieldsExceedAndroidsByteLimit() {
+        val original = DiagnosticEnvironment(
+            "moe.antimony.hoshi", "1.5.0", 10500, 33, "a".repeat(40), "13",
+            "samsung SM-G9860", "com.google.android.webview 158.0.8127.92",
+        )
+        fun restored(environment: DiagnosticEnvironment): DiagnosticEnvironment? {
+            val bytes = requireNotNull(environment.processSummary())
+            assertTrue(bytes.size <= 128)
+            return DiagnosticEnvironment.fromProcessSummary(original.packageName, bytes)
+        }
+        assertEquals(original, restored(original))
+        assertEquals(original.copy(device = null), restored(original.copy(device = "设备".repeat(50))))
+        assertEquals(original.copy(device = null, webView = null), restored(original.copy(webView = "w".repeat(200))))
+        assertEquals(null, DiagnosticEnvironment.fromProcessSummary(original.packageName, null))
+        assertEquals(null, DiagnosticEnvironment.fromProcessSummary(original.packageName, "unrelated".encodeToByteArray()))
+    }
+
+    @Test
     fun capturedCrashWriterPersistsConcreteStackTraceBeforeAndroidHandlesTheCrash() {
         val dir = Files.createTempDirectory("hoshi-crash-diagnostics").toFile()
         val throwable = IllegalStateException(
@@ -236,15 +274,17 @@ class ProcessExitDiagnosticsTest {
             thread = Thread("main"),
             throwable = throwable,
             timestampMillis = 1_700_000_000_000,
-            packageName = "moe.antimony.hoshi.debug",
-            versionName = "0.3.4",
-            versionCode = 304,
-            sdkInt = 35,
+            environment = DiagnosticEnvironment(
+                "moe.antimony.hoshi.debug", "0.3.4", 304, 35, "c".repeat(40), "15", "old device", "old.webview 100",
+            ),
         )
 
         val crashes = loadCapturedCrashDiagnostics(dir)
 
         assertEquals(1, crashes.size)
+        assertTrue(crashes.first().text.contains("Version: 0.3.4 (304)"))
+        assertTrue(crashes.first().text.contains("Build commit: " + "c".repeat(40)))
+        assertTrue(crashes.first().text.contains("WebView: old.webview 100"))
         assertTrue(crashes.first().text.contains("Thread: main"))
         assertTrue(crashes.first().text.contains("java.lang.IllegalStateException: outer"))
         assertTrue(crashes.first().text.contains("java.util.regex.PatternSyntaxException"))

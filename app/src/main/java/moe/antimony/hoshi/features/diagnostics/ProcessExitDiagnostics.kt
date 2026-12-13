@@ -38,11 +38,17 @@ data class ProcessExitRecord(
     val rssKb: Long,
     val description: String?,
     val trace: String?,
+    val environment: DiagnosticEnvironment? = null,
 )
 
 data class CapturedCrashRecord(
     val timestampMillis: Long,
     val text: String,
+)
+
+internal class DiagnosticRecordDetails(
+    val preview: String,
+    val copyText: () -> String = { preview },
 )
 
 data class NonfatalDiagnosticsLabels(
@@ -67,11 +73,32 @@ data class ProcessExitDiagnosticsReport(
     val buildCommitSha: String? = null,
 ) {
     internal val buildCommit: BuildCommit? get() = BuildCommit.fromSha(buildCommitSha)
+    internal val currentEnvironment: DiagnosticEnvironment
+        get() = DiagnosticEnvironment(
+            packageName, versionName, versionCode, sdkInt, buildCommit?.sha,
+            androidRelease = Build.VERSION.RELEASE,
+            device = "${Build.MANUFACTURER} ${Build.MODEL}",
+            webView = webViewPackageName?.takeIf { it.isNotBlank() }?.let {
+                "$it ${webViewVersionName?.takeIf { name -> name.isNotBlank() } ?: "unknown"}"
+            },
+        )
     internal val crashes: List<CrashDiagnosticRecord> get() = buildList {
         capturedCrashes.forEach { add(CrashDiagnosticRecord.Captured(it)) }
         records.filter { it.reason.isCrash }.forEach { add(CrashDiagnosticRecord.SystemExit(it)) }
     }.sortedByDescending { it.timestampMillis }
     internal val processExits: List<ProcessExitRecord> get() = records.filterNot { it.reason.isCrash }
+
+    internal fun detailsFor(record: ProcessExitRecord, header: String): DiagnosticRecordDetails {
+        val trace = record.trace?.readableDiagnosticTextOrNull()
+        val summary = buildString {
+            append(header)
+            appendLine("Time: ${Instant.ofEpochMilli(record.timestampMillis)}")
+            appendExitDetails(record)
+            if (trace != null) appendLine("Trace:")
+        }
+        if (trace == null) return DiagnosticRecordDetails(summary)
+        return DiagnosticRecordDetails(summary + trace.takeBoundedTrace()) { summary + trace }
+    }
 
     fun toShareText(
         nonfatalLabels: NonfatalDiagnosticsLabels? = null,
@@ -221,29 +248,26 @@ fun loadProcessExitDiagnosticsReport(
 fun diagnosticsExportFileName(nowMillis: Long = System.currentTimeMillis()): String =
     "hoshi-diagnostics-${DiagnosticsFileNameFormatter.format(Instant.ofEpochMilli(nowMillis))}.txt"
 
-fun installCrashDiagnostics(context: Context) {
+internal fun installCrashDiagnostics(context: Context, environment: ProcessDiagnosticEnvironment) {
     val appContext = context.applicationContext
     val previous = Thread.getDefaultUncaughtExceptionHandler()
     if (previous is HoshiCrashDiagnosticsHandler) return
-    Thread.setDefaultUncaughtExceptionHandler(HoshiCrashDiagnosticsHandler(appContext, previous))
+    Thread.setDefaultUncaughtExceptionHandler(HoshiCrashDiagnosticsHandler(appContext, environment, previous))
 }
 
 private class HoshiCrashDiagnosticsHandler(
     private val context: Context,
+    private val environment: ProcessDiagnosticEnvironment,
     private val previous: Thread.UncaughtExceptionHandler?,
 ) : Thread.UncaughtExceptionHandler {
     override fun uncaughtException(thread: Thread, throwable: Throwable) {
         runCatching {
-            val packageInfo = context.packageManager.getHoshiPackageInfo(context.packageName)
             saveCapturedCrashDiagnostic(
                 diagnosticsDir = context.crashDiagnosticsDir(),
                 thread = thread,
                 throwable = throwable,
                 timestampMillis = System.currentTimeMillis(),
-                packageName = context.packageName,
-                versionName = packageInfo.versionName ?: "unknown",
-                versionCode = packageInfo.hoshiLongVersionCode(),
-                sdkInt = Build.VERSION.SDK_INT,
+                environment = environment.current,
             )
         }
         previous?.uncaughtException(thread, throwable) ?: run {
@@ -258,20 +282,16 @@ internal fun saveCapturedCrashDiagnostic(
     thread: Thread,
     throwable: Throwable,
     timestampMillis: Long,
-    packageName: String,
-    versionName: String,
-    versionCode: Long,
-    sdkInt: Int,
+    environment: DiagnosticEnvironment,
 ): File {
     diagnosticsDir.mkdirs()
     val file = File(diagnosticsDir, "crash-$timestampMillis.txt")
     file.writeText(
         buildString {
             appendLine("Captured Hoshi crash")
+            appendLine(environment.reportText())
+            appendLine()
             appendLine("Time: ${Instant.ofEpochMilli(timestampMillis)}")
-            appendLine("Package: $packageName")
-            appendLine("Version: $versionName ($versionCode)")
-            appendLine("Android SDK: $sdkInt")
             appendLine("Thread: ${thread.name}")
             appendLine()
             appendLine(throwable.stackTraceText())
@@ -319,24 +339,26 @@ private fun loadProcessExitRecords(context: Context, maxRecords: Int): List<Proc
     val activityManager = context.getSystemService(ActivityManager::class.java)
     return activityManager
         .getHistoricalProcessExitReasons(context.packageName, 0, maxRecords)
-        .map { it.toProcessExitRecord() }
+        .map { it.toProcessExitRecord(context.packageName) }
 }
 
 @RequiresApi(Build.VERSION_CODES.R)
-private fun ApplicationExitInfo.toProcessExitRecord(): ProcessExitRecord = ProcessExitRecord(
-    timestampMillis = timestamp,
-    reason = reason.toProcessExitReason(),
-    status = status,
-    importance = importance,
-    pssKb = pss,
-    rssKb = rss,
-    description = description,
-    trace = readTraceText(),
-)
-
-@RequiresApi(Build.VERSION_CODES.R)
-private fun ApplicationExitInfo.readTraceText(): String? =
-    readProcessExitTrace(reason.toProcessExitReason()) { traceInputStream }
+private fun ApplicationExitInfo.toProcessExitRecord(packageName: String): ProcessExitRecord {
+    val exitReason = reason.toProcessExitReason()
+    return ProcessExitRecord(
+        timestampMillis = timestamp,
+        reason = exitReason,
+        status = status,
+        importance = importance,
+        pssKb = pss,
+        rssKb = rss,
+        description = description,
+        trace = readProcessExitTrace(exitReason) { traceInputStream },
+        environment = if (exitReason.isCrash) {
+            DiagnosticEnvironment.fromProcessSummary(packageName, processStateSummary)
+        } else null,
+    )
+}
 
 internal fun String.readableDiagnosticTextOrNull(): String? {
     if (isBlank()) return null

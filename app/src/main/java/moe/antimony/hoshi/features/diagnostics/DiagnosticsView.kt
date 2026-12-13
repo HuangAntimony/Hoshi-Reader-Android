@@ -4,6 +4,10 @@ import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import android.content.Intent
 import android.net.Uri
 import android.content.ClipData
+import android.content.ClipDescription
+import android.os.Build
+import android.os.PersistableBundle
+import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,6 +45,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -93,7 +99,7 @@ internal fun DiagnosticsScreen(
     val report = state.report
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.reload() }
     var operationError by remember { mutableStateOf<String?>(null) }
-    var selectedDetails by remember { mutableStateOf<String?>(null) }
+    var selectedDetails by remember { mutableStateOf<DiagnosticRecordDetails?>(null) }
     val pageTitle = stringResource(when (records) {
         null -> R.string.settings_diagnostics
         DiagnosticsRecordKind.Crashes -> R.string.diagnostics_crash_records
@@ -135,18 +141,41 @@ internal fun DiagnosticsScreen(
         details = stringResource(R.string.diagnostics_runtime_details),
         trace = stringResource(R.string.diagnostics_runtime_trace),
     )
+    val recordedTitle = stringResource(R.string.diagnostics_recorded_environment, pageTitle)
+    val currentTitle = stringResource(R.string.diagnostics_current_environment, pageTitle)
+    val missingEnvironment = stringResource(R.string.diagnostics_missing_environment)
+    fun recordedHeader(environment: DiagnosticEnvironment?): String =
+        "$recordedTitle\n${environment?.reportText() ?: missingEnvironment}\n\n"
+
     val locale = resources.configuration.locales.toLanguageTags()
     selectedDetails?.let { details ->
+        val clipboard = LocalClipboard.current
         HoshiAlertDialog(
             onDismissRequest = { selectedDetails = null },
             title = { Text(pageTitle) },
             text = {
                 ProvideTextStyle(MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)) {
-                    ErrorDetailsText(details)
+                    ErrorDetailsText(details.preview)
                 }
             },
             confirmButton = {
                 TextButton(onClick = { selectedDetails = null }) { Text(stringResource(R.string.action_close)) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        try {
+                            clipboard.setClipEntry(details.clipEntry(pageTitle))
+                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                                Toast.makeText(context, R.string.diagnostics_copied, Toast.LENGTH_SHORT).show()
+                            }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            operationError = resources.getString(R.string.diagnostics_copy_failed).withErrorDetails(error)
+                        }
+                    }
+                }) { Text(stringResource(R.string.diagnostics_copy_all)) }
             },
         )
     }
@@ -265,7 +294,9 @@ internal fun DiagnosticsScreen(
                         }
                         settingsItems(report.nonfatalErrors) { error, shapes ->
                             DiagnosticsRecordRow(shapes, error.operation, error.timestampMillis, error.message) {
-                                selectedDetails = error.toReportText(nonfatalLabels)
+                                selectedDetails = DiagnosticRecordDetails(
+                                    recordedHeader(error.environment) + error.toReportText(nonfatalLabels),
+                                )
                             }
                         }
                     }
@@ -283,10 +314,12 @@ internal fun DiagnosticsScreen(
                                 DiagnosticsRecordRow(shapes, stringResource(title), crash.timestampMillis,
                                     crash.summary) {
                                     selectedDetails = when (crash) {
-                                        is CrashDiagnosticRecord.Captured -> crash.record.text
-                                        is CrashDiagnosticRecord.SystemExit -> report.copy(
-                                            capturedCrashes = emptyList(), nonfatalErrors = emptyList(), records = listOf(crash.record),
-                                        ).toShareText()
+                                        is CrashDiagnosticRecord.Captured -> DiagnosticRecordDetails(
+                                            "$recordedTitle\n${crash.record.text}",
+                                        )
+                                        is CrashDiagnosticRecord.SystemExit -> report.detailsFor(
+                                            crash.record, recordedHeader(crash.record.environment),
+                                        )
                                     }
                                 }
                             }
@@ -300,8 +333,9 @@ internal fun DiagnosticsScreen(
                         settingsItems(exits) { exit, shapes ->
                             DiagnosticsRecordRow(shapes, stringResource(exit.reason.messageRes()), exit.timestampMillis,
                                 exit.description.orEmpty()) {
-                                selectedDetails = report.copy(capturedCrashes = emptyList(), nonfatalErrors = emptyList(),
-                                    records = listOf(exit)).toShareText()
+                                selectedDetails = report.detailsFor(
+                                    exit, "$currentTitle\n${report.currentEnvironment.reportText()}\n\n",
+                                )
                             }
                         }
                     }
@@ -309,6 +343,16 @@ internal fun DiagnosticsScreen(
             }
         }
     }
+}
+
+private fun DiagnosticRecordDetails.clipEntry(label: String): ClipEntry {
+    val clip = ClipData.newPlainText(label, copyText())
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        clip.description.extras = PersistableBundle().apply {
+            putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+        }
+    }
+    return ClipEntry(clip)
 }
 
 @Composable

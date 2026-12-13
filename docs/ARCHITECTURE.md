@@ -317,8 +317,14 @@ Typed categories select recovery alongside the original failure.
   crash entries belong to crash history, preserving each original source record;
   all other exit reasons stay in process-exit history. `NativeCrashTrace` decodes
   API 31+ tombstone protobuf into the original signal, abort message, causes and
-  crashing-thread frames. Trace reads
-  are bounded; missing or malformed traces never remove the crash event.
+  crashing-thread frames. Trace reads are bounded; missing or malformed traces
+  never remove the crash event. Single-record copy uses the full retained text
+  independently of preview and export limits.
+- `ProcessDiagnosticEnvironment` supplies the running build and platform to
+  local crash files and handled-error history. It registers a bounded, non-user
+  process summary on Android 11+ for system crash records. Missing snapshots
+  must never be attributed to a later build. Other process exits explicitly
+  show the environment at review time.
 
 - `WebViewDebuggingSettings` owns the app-local Diagnostics toggle and applies
   `WebView.setWebContentsDebuggingEnabled` on the main thread, including to existing

@@ -7,6 +7,8 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Added
 
+- In **Diagnostics**, tap **Copy all** to copy one record and its full saved stack trace, even when the preview is shortened.
+- Crash and runtime error details show the app and device information recorded at the time, when available, while process exits show the current environment.
 - Hold and drag the reader’s progress bar to preview destinations and chapter titles, including illustrated chapter openers, or hide it under **Appearance → Progress**.
 - In Anki card formats, search and insert handlebars into fields and tags, replace selected text, and tap an info icon to see what a handlebar adds to the card.
 - Use `{furigana}` to show readings above kanji on Anki cards, or keep `{furigana-plain}` for readings in brackets.

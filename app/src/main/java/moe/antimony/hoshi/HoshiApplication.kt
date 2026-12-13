@@ -26,6 +26,7 @@ import moe.antimony.hoshi.features.sync.GoogleDriveSyncLifecycle
 import moe.antimony.hoshi.features.anki.AnkiQueueLifecycle
 import moe.antimony.hoshi.features.diagnostics.installCrashDiagnostics
 import moe.antimony.hoshi.features.diagnostics.NonfatalDiagnosticsLogger
+import moe.antimony.hoshi.features.diagnostics.ProcessDiagnosticEnvironment
 import moe.antimony.hoshi.features.diagnostics.WebViewDebuggingSettings
 import moe.antimony.hoshi.features.dictionary.DictionaryAutoUpdateScheduler
 import moe.antimony.hoshi.features.update.UpdateScheduler
@@ -35,6 +36,7 @@ class HoshiApplication : Application(), Configuration.Provider, SingletonImageLo
     @Inject @ApplicationScope internal lateinit var applicationScope: CoroutineScope
     @Inject internal lateinit var legacySasayakiResourceCleanup: LegacySasayakiResourceCleanup
     @Inject internal lateinit var nonfatalDiagnosticsLogger: NonfatalDiagnosticsLogger
+    @Inject internal lateinit var diagnosticEnvironment: ProcessDiagnosticEnvironment
     @Inject internal lateinit var webViewDebuggingSettings: WebViewDebuggingSettings
     @Inject internal lateinit var dictionaryAutoUpdateScheduler: Lazy<DictionaryAutoUpdateScheduler>
     @Inject internal lateinit var updateScheduler: Lazy<UpdateScheduler>
@@ -52,7 +54,8 @@ class HoshiApplication : Application(), Configuration.Provider, SingletonImageLo
 
     override fun onCreate() {
         super.onCreate()
-        installCrashDiagnostics(this)
+        installCrashDiagnostics(this, diagnosticEnvironment)
+        applicationScope.launch(ioDispatcher) { diagnosticEnvironment.initialize() }
         nonfatalDiagnosticsLogger.start()
         applicationScope.launch { webViewDebuggingSettings.initialize() }
         applicationScope.launch { legacySasayakiResourceCleanup.clean() }

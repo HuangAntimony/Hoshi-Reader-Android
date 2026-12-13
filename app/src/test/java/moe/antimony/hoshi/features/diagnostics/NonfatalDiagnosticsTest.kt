@@ -41,6 +41,23 @@ class NonfatalDiagnosticsTest {
     }
 
     @Test
+    fun runtimeErrorsKeepTheirProcessEnvironmentAfterUpgradeAndOldRecordsStayUnattributed() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val directory = temporaryFolder.newFolder()
+        val store = NonfatalDiagnosticsStore(directory, dispatcher)
+        store.append(record(1, "Legacy entry"))
+        val events = ErrorDiagnosticBuffer()
+        val original = DiagnosticEnvironment("hoshi", "1.5.1", 10501, 33, webView = "webview 123")
+        val logger = NonfatalDiagnosticsLogger(store, backgroundScope, events, { original }) { (it as UiText.Literal).value }
+        events.record(UiText.Literal("Open"), IOException("Bad file"), 2)
+        events.recordServiceFailure(UiText.Literal("Download"), "Service unavailable", 3)
+        logger.snapshot()
+
+        val restored = NonfatalDiagnosticsStore(directory, dispatcher).snapshot()
+        assertEquals(listOf(original, original, null), restored.map { it.environment })
+    }
+
+    @Test
     fun storageKeepsTheNewestBoundedHistoryAcrossRestart() = runTest {
         val directory = temporaryFolder.newFolder()
         val dispatcher = StandardTestDispatcher(testScheduler)

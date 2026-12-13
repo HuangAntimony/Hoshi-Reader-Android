@@ -789,6 +789,12 @@
     <string name="anki_fetch_no_ankiconnect_note_types">No AnkiConnect note types were found.</string>
     <string name="anki_connect_invalid_url">Invalid AnkiConnect URL.</string>
     <string name="diagnostics_saved">Diagnostics saved.</string>
+    <string name="diagnostics_copy_all">Copy all</string>
+    <string name="diagnostics_recorded_environment">Hoshi Diagnostics · %1$s\nEnvironment at time of event</string>
+    <string name="diagnostics_current_environment">Hoshi Diagnostics · %1$s\nCurrent environment</string>
+    <string name="diagnostics_missing_environment">No environment was recorded.</string>
+    <string name="diagnostics_copied">Record copied.</string>
+    <string name="diagnostics_copy_failed">Unable to copy the record.</string>
     <string name="diagnostics_save_failed">Unable to save diagnostics.</string>
     <string name="diagnostics_save">Save Diagnostics</string>
     <string name="diagnostics_share">Share Diagnostics</string>

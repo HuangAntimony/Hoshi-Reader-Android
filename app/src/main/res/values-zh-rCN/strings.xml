@@ -786,6 +786,12 @@
     <string name="anki_fetch_no_ankiconnect_note_types">未找到 AnkiConnect 笔记类型。</string>
     <string name="anki_connect_invalid_url">AnkiConnect URL 无效。</string>
     <string name="diagnostics_saved">诊断信息已保存。</string>
+    <string name="diagnostics_copy_all">全部复制</string>
+    <string name="diagnostics_recorded_environment">Hoshi 诊断信息 · %1$s\n事发时环境</string>
+    <string name="diagnostics_current_environment">Hoshi 诊断信息 · %1$s\n当前环境</string>
+    <string name="diagnostics_missing_environment">未记录事发时的环境。</string>
+    <string name="diagnostics_copied">已复制记录。</string>
+    <string name="diagnostics_copy_failed">无法复制记录。</string>
     <string name="diagnostics_save_failed">无法保存诊断信息。</string>
     <string name="diagnostics_save">保存诊断信息</string>
     <string name="diagnostics_share">分享诊断信息</string>
