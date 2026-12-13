@@ -1576,11 +1576,11 @@ class BookshelfHomeTest {
         val grid = compose.onNodeWithTag(BookshelfHomeGridTag)
         val last = compose.onNodeWithText("Shelf 40")
         val add = compose.onNodeWithContentDescription(text(R.string.bookshelf_add_to_library))
-        for (windowWidth in listOf(360, 1200)) {
+        for (windowWidth in listOf(360, 704, 720, 768, 1200)) {
             compose.runOnIdle { width = windowWidth }
             // The shelves heading precedes the 40 shelf cards.
             grid.performScrollToIndex(40)
-            val edge = if (windowWidth == 360) add.fetchSemanticsNode().boundsInRoot.top
+            val edge = if (windowWidth < 768) add.fetchSemanticsNode().boundsInRoot.top
                 else grid.fetchSemanticsNode().boundsInRoot.bottom
             assertEquals("last row at ${width}dp", edge - 16f, last.fetchSemanticsNode().boundsInRoot.bottom, 1f)
         }
@@ -2566,6 +2566,30 @@ class BookshelfHomeTest {
         header.performClick()
         compose.onNodeWithTag(BookshelfHomeGridTag).performScrollToNode(hasContentDescription(books.last().displayTitle))
         last.assertIsDisplayed()
+    }
+
+    @Test
+    fun driveSectionPrecedesUnshelvedBooks() {
+        val remote = RemoteBookEntry("remote", "folder", "folder", "Remote book",
+            moe.antimony.hoshi.features.sync.DriveSyncFiles(progress = null, statistics = null, audioBook = null))
+        val books = listOf(testBook("local", "Local book"), testBook("shelved", "Shelved book"))
+        val shelves = listOf(BookShelf("Manga", listOf("shelved")))
+        val state = BookshelfUiState(
+            hasLoadedBooks = true, bookEntries = books, shelves = shelves, sections = bookshelfSections(books, shelves),
+            remoteBookEntries = listOf(remote),
+        )
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                Box(Modifier.requiredWidth(360.dp).height(780.dp)) {
+                    HoshiReaderTheme { BookshelfFixture(state) }
+                }
+            }
+        }
+        val shelf = compose.onNodeWithText("Manga").assertIsDisplayed()
+        val drive = compose.onNodeWithText(text(R.string.bookshelf_section_google_drive)).assertIsDisplayed()
+        val unshelved = compose.onNodeWithText(text(R.string.bookshelf_section_unshelved)).assertIsDisplayed()
+        assertTrue(shelf.fetchSemanticsNode().boundsInRoot.bottom <= drive.fetchSemanticsNode().boundsInRoot.top)
+        assertTrue(drive.fetchSemanticsNode().boundsInRoot.bottom <= unshelved.fetchSemanticsNode().boundsInRoot.top)
     }
 
     @Test

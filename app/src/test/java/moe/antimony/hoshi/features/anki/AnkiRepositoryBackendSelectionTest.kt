@@ -35,7 +35,6 @@ import moe.antimony.hoshi.dictionary.DictionaryCategory
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.UiText
 import moe.antimony.hoshi.ui.resolve
-import moe.antimony.hoshi.ui.ErrorDiagnosticEvents
 import moe.antimony.hoshi.features.audio.LocalAudioRepository
 import moe.antimony.hoshi.features.settings.SettingsLoadState
 import okhttp3.mockwebserver.MockResponse
@@ -1331,6 +1330,49 @@ class AnkiRepositoryBackendSelectionTest {
             ),
             addedFields,
         )
+    }
+
+    @Test
+    fun selectedDictionaryAndPopupTextIndependentlySuppressMediaFallbackExports() = runBlocking {
+        val deck = AnkiDeck(10L, "Mining")
+        val type = AnkiNoteType(20L, "Basic", listOf("Front", "Media"))
+        val backend = RecordingBackend(decks = listOf(deck), noteTypes = listOf(type))
+        val settings = AnkiSettings(
+            cardFormats = listOf(AnkiCardFormat(
+                id = "word", name = "Word", selectedDeckId = deck.id, selectedNoteTypeId = type.id,
+                fieldMappings = mapOf("Front" to "{expression}", "Media" to "{selected-glossary-no-dictionary} {popup-selection-text}"),
+            )),
+            popupSelectionTextFallback = "{audio}",
+            selectedGlossaryFallback = "{sentence-audio}",
+            backendKind = AnkiBackendKind.AnkiConnect,
+            ankiConnectUrl = "https://anki.example.com",
+            availableDecks = listOf(deck),
+            availableNoteTypes = listOf(type),
+        )
+        val repository = repository(
+            settingsRepository = InMemoryAnkiSettingsRepository(settings),
+            ankiConnectBackendFactory = { _, _ -> backend },
+        )
+        val word = Files.createTempFile("hoshi-word", ".mp3").also { Files.write(it, byteArrayOf(3)) }
+        val clip = Files.createTempFile("hoshi-sasayaki", ".aac").also { Files.write(it, byteArrayOf(2)) }
+        try {
+            val selected = """{"expression":"猫","audio":"${word.toUri()}","selectedDictionary":"Dict","singleGlossaries":"{\"Dict\":\"cat\"}","popupSelectionText":"selected"}"""
+            val empty = """{"expression":"犬","audio":"${word.toUri()}"}"""
+            val context = AnkiMiningContext(sentence = "猫です。")
+            assertTrue(repository.mineEntry(selected, context, emptyList(), emptyList(), "word"))
+            repository.sendQueuedNotes()
+            assertEquals("cat selected", backend.lastFields["Media"])
+            assertEquals(0, backend.addMediaFromBytesCalls)
+            assertFalse(repository.mineEntry(empty, context, emptyList(), emptyList(), "word"))
+            assertTrue(repository.mineEntry(empty, context.copy(sentenceAudioPath = clip.toString()), emptyList(), emptyList(), "word"))
+            repository.sendQueuedNotes()
+            assertEquals(2, backend.addMediaFromBytesCalls)
+            assertTrue(backend.lastFields.getValue("Media").contains("hoshi_audio_"))
+            assertTrue(backend.lastFields.getValue("Media").contains("hoshi_sasayaki_"))
+        } finally {
+            Files.deleteIfExists(word)
+            Files.deleteIfExists(clip)
+        }
     }
 
     @Test

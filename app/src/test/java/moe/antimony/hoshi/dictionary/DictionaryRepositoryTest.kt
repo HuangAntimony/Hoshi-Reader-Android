@@ -409,6 +409,38 @@ class DictionaryRepositoryTest {
     }
 
     @Test
+    fun partialUpdateInvalidatesTheOldSessionBeforeCancellationAndRebuildsOnceOnDemand() {
+        val filesDir = temporaryFolder.newFolder()
+        val storage = DictionaryStorageDataSource(filesDir, ProfileRepository(filesDir))
+        val bridge = ImportingDictionaryNativeBridge()
+        val installed = updatableTestDictionaryIndex()
+        val updated = installed.copy(title = "Updated", revision = "2")
+        val cancelled = installed.copy(title = "Frequency", indexUrl = "https://example.invalid/freq.json")
+        val repository = DictionaryRepository(
+            storage,
+            DictionaryImportDataSource(bridge),
+            DictionaryLookupQueryService(bridge),
+            FakeDictionaryRemoteDataSource(
+                indexes = mapOf(installed.indexUrl to updated),
+                archives = mapOf(updated.downloadUrl to dictionaryArchive(updated)),
+                cancelledIndexUrls = setOf(cancelled.indexUrl),
+            ),
+        )
+        writeDictionary(storage.typeDirectory(DictionaryType.Term), installed.title, installed)
+        writeDictionary(storage.typeDirectory(DictionaryType.Frequency), cancelled.title, cancelled)
+        storage.saveConfigFromStorage()
+        repository.ensureLookupQueryReady()
+        var changes = 0
+        assertThrows(CancellationException::class.java) {
+            repository.updateDictionaries(onDictionariesChanged = { changes++ })
+        }
+        assertEquals(1, changes)
+        repeat(2) { repository.ensureLookupQueryReady() }
+        assertEquals(2, bridge.rebuildCount)
+        assertEquals(updated.title, File(bridge.termPaths.single()).name)
+    }
+
+    @Test
     fun updateDictionariesRethrowsCancellation() {
         val filesDir = temporaryFolder.newFolder("cancelled-update-files")
         val storage = DictionaryStorageDataSource(filesDir, ProfileRepository(filesDir))

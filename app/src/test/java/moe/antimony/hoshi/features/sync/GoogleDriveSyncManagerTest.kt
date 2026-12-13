@@ -1202,6 +1202,7 @@ class GoogleDriveSyncManagerTest {
         storeDispatcher: CoroutineDispatcher = dispatcher,
         filesDir: File = temporary.root,
         remote: DriveService = DriveService(),
+        clearTtuCache: suspend () -> Unit = {},
         beforeRequest: suspend () -> Unit = {},
     ): Fixture {
         val books = BookRepository(filesDir, booksDispatcher)
@@ -1217,8 +1218,51 @@ class GoogleDriveSyncManagerTest {
         val client = GoogleDriveClient(token, { settings.settings.first().provider }, {}, dispatcher, remote::connection)
         val handler = GoogleDriveSyncHandler(client)
         val manager = GoogleDriveSyncManager(store, handler, client, settings, books, filesDir,
-            CoroutineScope(backgroundScope.coroutineContext + SupervisorJob(backgroundScope.coroutineContext[Job])), dispatcher, managerIo, { true }, {}, {}, transferFactory(client), { testScheduler.currentTime })
+            CoroutineScope(backgroundScope.coroutineContext + SupervisorJob(backgroundScope.coroutineContext[Job])), dispatcher, managerIo, { true }, {}, clearTtuCache, transferFactory(client), { testScheduler.currentTime })
         return Fixture(remote, books, store, manager, settings, client)
+    }
+
+    @Test fun reselectingCurrentProviderPreservesInFlightTransfersAndCaches() = runTest {
+        val release = CompletableDeferred<Unit>()
+        var resets = 0
+        var cacheClears = 0
+        val f = fixture(
+            transferFactory = { client ->
+                object : TestDriveFileTransfer(client) {
+                    override suspend fun upload(file: File, request: DriveUploadRequest, progress: (DriveTransferUpdate) -> Unit): GoogleDriveFile {
+                        progress(DriveTransferUpdate(2, file.length(), deltaBytes = 2))
+                        release.await()
+                        return super.upload(file, request, progress)
+                    }
+
+                    override suspend fun reset() { resets++ }
+                }
+            },
+            clearTtuCache = { cacheClears++ },
+        )
+        val root = f.books.createBookDirectory("book-a")
+        val book = BookMetadata("ID", "Local", folder = "book-a", epub = "book-a.epub", lastAccess = 0.0)
+        f.books.saveMetadata(root, book)
+        root.resolve("book-a.epub").writeText("epub-content")
+        f.store.handleBookImport(book, root)
+        f.manager.sync()
+        advanceTimeBy(501)
+        runCurrent()
+        val transfers = f.manager.state.value.activeTransfers
+        assertEquals(1, transfers.size)
+
+        f.manager.changeProvider(SyncProvider.Gdrive)
+        assertEquals(transfers, f.manager.state.value.activeTransfers)
+        assertEquals(0, resets)
+        assertEquals(0, cacheClears)
+        release.complete(Unit)
+        runCurrent()
+        assertNotNull(f.publishedEpub())
+
+        f.manager.changeProvider(SyncProvider.Ttu)
+        assertEquals(SyncProvider.Ttu, f.settings.settings.first().provider)
+        assertEquals(1, resets)
+        assertEquals(1, cacheClears)
     }
 
     @Test fun enabledTtuKeepsSharedTransportAvailableAcrossLifecycleTransitions() = runTest {
@@ -2326,7 +2370,7 @@ class GoogleDriveSyncManagerTest {
         f.manager.sync()
         runCurrent()
         val root = f.store.bookDirectory("book-a")
-        val loading = async(CoroutineName("paused-book-load")) { f.books.loadBookEntries() }
+        val loading = async(CoroutineName("paused-book-load")) { f.books.discoverBookEntries() }
         runCurrent()
         assertTrue(gate.isPaused)
         try {
@@ -2372,7 +2416,7 @@ class GoogleDriveSyncManagerTest {
         roots.forEachIndexed { index, root -> assertTrue(root.setLastModified(1_000_000L - index * 1000)) }
 
         val loading = async(CoroutineName("paused-book-load")) {
-            if (lookup) listOfNotNull(f.books.loadBookEntry(bookId)) else f.books.loadBookEntries()
+            if (lookup) listOfNotNull(f.books.loadBookEntry(bookId)) else f.books.discoverBookEntries()
         }
         runCurrent()
         assertTrue("The loader must pause after directory enumeration", gate.isPaused)

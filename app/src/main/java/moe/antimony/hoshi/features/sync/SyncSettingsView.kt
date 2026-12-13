@@ -6,7 +6,7 @@ import android.content.Context
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.IntentSender
-import android.net.Uri
+import androidx.core.net.toUri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -328,7 +328,7 @@ internal fun SyncSettingsView(
                         prompt.userCode,
                     )
                     runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(prompt.verificationUrl)))
+                        context.startActivity(Intent(Intent.ACTION_VIEW, prompt.verificationUrl.toUri()))
                     }.onFailure { error ->
                         if (error is CancellationException) throw error
                         operationError = UiText.Resource(R.string.sync_google_drive_authorization_failed).withErrorDetails(error)
@@ -455,9 +455,8 @@ internal fun SyncSettingsView(
                         itemLabel = { stringResource(it.labelRes) },
                         enabled = !isAuthorizing,
                     ) { provider ->
-                        scope.launch {
-                            runCatching { hoshiSync.changeProvider(provider) }
-                                .onFailure { message = resources.getString(R.string.bookshelf_sync_failed) }
+                        launchOperation(UiText.Resource(R.string.bookshelf_sync_failed)) {
+                            hoshiSync.changeProvider(provider)
                         }
                     }
                 }
@@ -857,7 +856,7 @@ private fun SettingsLinkText(
 ) {
     val context = LocalContext.current
     Row(
-        modifier = modifier.clickable { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) },
+        modifier = modifier.clickable { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

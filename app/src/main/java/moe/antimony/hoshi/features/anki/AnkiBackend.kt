@@ -116,7 +116,7 @@ class AnkiDroidBackendAdapter(
                     if (error is AnkiFetchException && error.failure == AnkiFetchFailure.ModelFieldsUnavailable) {
                         unreadableModels += name
                         if (error.message != error.failure.userMessage) unreadableCauses += error
-                        else if (error.cause != null) unreadableCauses += error.cause!!
+                        else error.cause?.let { unreadableCauses += it }
                         return@mapNotNull null
                     }
                     throw error

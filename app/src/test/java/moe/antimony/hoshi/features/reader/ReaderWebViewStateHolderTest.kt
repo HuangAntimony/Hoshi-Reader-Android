@@ -14,7 +14,6 @@ import moe.antimony.hoshi.content.ContentLanguageProfile
 import moe.antimony.hoshi.epub.BookInfo
 import moe.antimony.hoshi.epub.EpubBook
 import moe.antimony.hoshi.epub.EpubChapter
-import moe.antimony.hoshi.epub.ReadingStatistics
 import moe.antimony.hoshi.epub.SasayakiMatch
 import moe.antimony.hoshi.features.dictionary.LookupPopupItem
 import moe.antimony.hoshi.features.dictionary.LookupPopupState
@@ -453,30 +452,13 @@ class ReaderWebViewStateHolderTest {
     }
 
     @Test
-    fun restoreLoadingUsesBehindChromeIndicatorImmediatelyWhileRestoring() {
+    fun restorationStartsOnOpenAndRestartsWhenChangingChapters() {
         val holder = stateHolder(initialIndex = 2)
-
-        assertEquals(
-            ReaderRestoreLoadingPresentation.BehindChromeIndicator,
-            readerRestoreLoadingPresentation(
-                isWebViewRestoring = holder.isWebViewRestoring,
-            ),
-        )
-
+        assertTrue(holder.isWebViewRestoring)
         holder.markWebViewRestored()
-        assertNull(
-            readerRestoreLoadingPresentation(
-                isWebViewRestoring = holder.isWebViewRestoring,
-            ),
-        )
-
+        assertFalse(holder.isWebViewRestoring)
         holder.goToNextChapter(lastIndex = 3)
-        assertEquals(
-            ReaderRestoreLoadingPresentation.BehindChromeIndicator,
-            readerRestoreLoadingPresentation(
-                isWebViewRestoring = holder.isWebViewRestoring,
-            ),
-        )
+        assertTrue(holder.isWebViewRestoring)
     }
 
     @Test

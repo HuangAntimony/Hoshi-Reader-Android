@@ -92,6 +92,7 @@ import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
 import moe.antimony.hoshi.features.settings.SettingsGroupSpacing
 import moe.antimony.hoshi.features.settings.SettingsLoadState
 import moe.antimony.hoshi.features.reader.ReaderFontManager
+import moe.antimony.hoshi.features.reader.cssDoubleQuotedString
 import moe.antimony.hoshi.importing.ImportFileType
 import moe.antimony.hoshi.importing.MultipleFileImportContent
 import moe.antimony.hoshi.importing.importDisplayName
@@ -193,7 +194,6 @@ private fun DictionaryPage(
         DictionaryDestination.Settings -> {
             DictionarySettingsView(
                 settings = uiState.settings,
-                termDictionaries = uiState.dictionaries[DictionaryType.Term].orEmpty(),
                 frequencyDictionaries = uiState.dictionaries[DictionaryType.Frequency].orEmpty(),
                 onOpenCollapsed = { onOpen(DictionaryDestination.Collapsed) },
                 scanOtherLanguageTextLabelRes = scanOtherLanguageTextLabel(
@@ -649,7 +649,6 @@ private fun DictionaryNavigationRow(
 internal fun DictionarySettingsView(
     onOpenCollapsed: () -> Unit,
     settings: DictionarySettings,
-    termDictionaries: List<DictionaryInfo>,
     frequencyDictionaries: List<DictionaryInfo>,
     @androidx.annotation.StringRes scanOtherLanguageTextLabelRes: Int?,
     onSettingsChange: ((DictionarySettings) -> DictionarySettings) -> Unit,
@@ -1002,23 +1001,10 @@ internal fun DictionaryCustomCssView(
 }
 
 internal fun dictionarySelectorCssSnippet(dictionaryTitle: String): String =
-    "[data-dictionary=\"${dictionaryTitle.cssDoubleQuotedContent()}\"] {\n    \n}\n"
+    "[data-dictionary=${dictionaryTitle.cssDoubleQuotedString()}] {\n    \n}\n"
 
 internal fun fontFamilyCssDeclaration(fontFamily: String): String =
-    """font-family: "${fontFamily.cssDoubleQuotedContent()}" !important;"""
-
-private fun String.cssDoubleQuotedContent(): String =
-    buildString(length) {
-        this@cssDoubleQuotedContent.forEach { ch ->
-            when (ch) {
-                '\\' -> append("\\\\")
-                '"' -> append("\\\"")
-                '\n' -> append("\\a ")
-                '\r' -> Unit
-                else -> append(ch)
-            }
-        }
-    }
+    "font-family: ${fontFamily.cssDoubleQuotedString()} !important;"
 
 @Composable
 private fun SectionLabel(text: String) {

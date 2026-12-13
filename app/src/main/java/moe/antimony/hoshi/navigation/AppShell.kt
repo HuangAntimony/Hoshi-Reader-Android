@@ -292,6 +292,9 @@ fun AppShell(
                     }
                     BookshelfView(
                         booksViewModel = books,
+                        readerSettings = currentReaderSettings,
+                        playback = currentSasayakiSettingsLoader.state,
+                        profileState = profileState,
                         homeRequests = booksHomeRequests,
                         pendingImportUri = currentPendingImportUri,
                         onPendingImportConsumed = currentOnPendingImportConsumed,
@@ -632,18 +635,6 @@ private fun SettingsDetailDestination(
             modifier = Modifier.fillMaxSize(),
         )
     }
-}
-
-private fun AppRoute.toMainTab(): MainTab = when (this) {
-    AppRoute.MainRoute, AppRoute.BooksRoute -> MainTab.Books
-    AppRoute.DictionaryRoute -> MainTab.Dictionary
-    AppRoute.StatisticsRoute, is AppRoute.StatisticsBookRoute -> MainTab.Statistics
-    AppRoute.SettingsRoute, AppRoute.StatisticsSettingsRoute -> MainTab.Settings
-    is AppRoute.ReaderRoute -> MainTab.Books
-    is AppRoute.SettingsDetailRoute, is AppRoute.DiagnosticsRecordsRoute,
-    AppRoute.SyncSettingsRoute, AppRoute.SyncQueueRoute -> MainTab.Settings
-    AppRoute.AnkiConnectRoute, AppRoute.AnkiQueueRoute -> MainTab.Settings
-    is AppRoute.AnkiCardFormatRoute, AppRoute.AnkiAdvancedRoute, AppRoute.TtsSettingsRoute, AppRoute.TtsVoiceSettingsRoute, AppRoute.TtsReplacementsSettingsRoute, AppRoute.TtsReadingSettingsRoute -> MainTab.Settings
 }
 
 internal fun AdvancedDestination.route(): AppRoute = when (this) {

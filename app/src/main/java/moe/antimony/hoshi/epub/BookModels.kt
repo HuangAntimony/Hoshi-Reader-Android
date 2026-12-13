@@ -130,3 +130,11 @@ enum class BookSortOption {
     Recent,
     Title,
 }
+
+internal fun List<BookEntry>.sortedBooks(sortOption: BookSortOption, sortReversed: Boolean): List<BookEntry> {
+    val order: Comparator<BookEntry> = when (sortOption) {
+        BookSortOption.Recent -> compareByDescending { it.metadata.lastAccess }
+        BookSortOption.Title -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.displayTitle }
+    }
+    return sortedWith(if (sortReversed) order.reversed() else order)
+}

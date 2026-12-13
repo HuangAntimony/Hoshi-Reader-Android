@@ -105,6 +105,7 @@ data class ProcessExitDiagnosticsReport(
         buildCommitLabel: String? = null,
     ): String = buildString {
         appendLine("Hoshi Diagnostics")
+        appendLine("Current environment")
         appendLine("Package: $packageName")
         appendLine("Version: $versionName ($versionCode)")
         buildCommit?.let { commit ->
@@ -125,6 +126,7 @@ data class ProcessExitDiagnosticsReport(
         if (nonfatalErrors.isNotEmpty()) {
             nonfatalLabels?.let { appendLine(it.title) }
             nonfatalErrors.forEach { error ->
+                append(error.environment.recordedHeader())
                 appendLine(error.toReportText(nonfatalLabels))
             }
         }
@@ -134,20 +136,16 @@ data class ProcessExitDiagnosticsReport(
             appendLine("Crashes")
             crashHistory.forEachIndexed { index, crash ->
                 appendLine("Crash ${index + 1}")
-                appendLine("Time: ${Instant.ofEpochMilli(crash.timestampMillis)}")
-                val trace = when (crash) {
+                when (crash) {
                     is CrashDiagnosticRecord.Captured -> {
+                        appendLine("Time: ${Instant.ofEpochMilli(crash.timestampMillis)}")
                         appendLine("Reason: ${crash.reason.label}")
-                        crash.record.text
+                        appendLine("Trace:")
+                        appendLine(crash.record.text.takeBoundedTrace())
                     }
                     is CrashDiagnosticRecord.SystemExit -> {
-                        appendExitDetails(crash.record)
-                        crash.record.trace?.readableDiagnosticTextOrNull()
+                        appendLine(detailsFor(crash.record, crash.record.environment.recordedHeader()).preview.trimEnd())
                     }
-                }
-                if (trace != null) {
-                    appendLine("Trace:")
-                    appendLine(trace.takeBoundedTrace())
                 }
                 if (index != crashHistory.lastIndex) appendLine()
             }
@@ -166,12 +164,7 @@ data class ProcessExitDiagnosticsReport(
 
         exits.forEachIndexed { index, record ->
             appendLine("Exit ${index + 1}")
-            appendLine("Time: ${Instant.ofEpochMilli(record.timestampMillis)}")
-            appendExitDetails(record)
-            record.trace?.readableDiagnosticTextOrNull()?.let {
-                appendLine("Trace:")
-                appendLine(it.takeBoundedTrace())
-            }
+            appendLine(detailsFor(record, header = "").preview.trimEnd())
             if (index != exits.lastIndex) appendLine()
         }
     }
@@ -205,6 +198,11 @@ data class ProcessExitDiagnosticsReport(
         const val MAX_TRACE_BYTES = 64_000
     }
 }
+
+internal fun DiagnosticEnvironment?.recordedHeader(
+    title: String = "Environment at time of event",
+    missing: String = "No environment was recorded.",
+): String = "$title\n${this?.reportText() ?: missing}\n\n"
 
 internal fun NonfatalDiagnosticRecord.toReportText(labels: NonfatalDiagnosticsLabels?): String = buildString {
     val time = Instant.ofEpochMilli(timestampMillis).toString()

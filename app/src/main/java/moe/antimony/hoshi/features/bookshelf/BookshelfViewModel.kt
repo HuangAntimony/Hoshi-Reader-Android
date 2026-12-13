@@ -33,10 +33,10 @@ import kotlinx.coroutines.sync.withLock
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.SeriesLibrary
 import moe.antimony.hoshi.epub.BookEntry
+import moe.antimony.hoshi.epub.sortedBooks
 import moe.antimony.hoshi.epub.SavedShelfEdit
 import moe.antimony.hoshi.epub.BookEpubFile
 import moe.antimony.hoshi.epub.BookShelf
-import moe.antimony.hoshi.epub.BookSortOption
 import moe.antimony.hoshi.features.sync.isTransientDriveNetworkFailure
 import moe.antimony.hoshi.features.sync.StatisticsSyncMode
 import moe.antimony.hoshi.features.sync.SyncDirection
@@ -93,8 +93,15 @@ internal class BookshelfViewModel private constructor(
         viewModelScope.launch {
             syncStorage.downloadedBooks.collect { entry ->
                 if (entry.metadata.id !in downloads && (_uiState.value.hasLoadedBooks || libraryReloadRequired)) {
-                    refreshDownloadedBook(entry)
+                    refreshChangedBook(entry)
                 }
+            }
+        }
+        viewModelScope.launch {
+            syncStorage.deletedSessionFolders.collect { folder ->
+                val entry = _uiState.value.bookEntries.firstOrNull { it.root.name.syncKey() == folder }
+                if (entry != null) refreshChangedBook(entry)
+                else if (activeDiscovery != null) requireLibraryRefresh()
             }
         }
         viewModelScope.launch {
@@ -271,10 +278,6 @@ internal class BookshelfViewModel private constructor(
         }
     }
 
-    fun reloadBookEntries() {
-        reloadBookEntries(_uiState.value.sortOption)
-    }
-
     fun refreshRemoteBooks() {
         if (!_uiState.value.hasLoadedBooks) return
         remoteLoadGeneration += 1
@@ -365,8 +368,8 @@ internal class BookshelfViewModel private constructor(
                 }
                 if (result.exceptionOrNull() !is CancellationException) {
                     // A download that is ready to open need not wait for another edit's refresh.
-                    if (editRefreshMutex.isLocked) workScope.launch { refreshDownloadedBook(entry) }
-                    else refreshDownloadedBook(entry)
+                    if (editRefreshMutex.isLocked) workScope.launch { refreshChangedBook(entry) }
+                    else refreshChangedBook(entry)
                 }
                 result
             } finally {
@@ -579,7 +582,9 @@ internal class BookshelfViewModel private constructor(
                 }
                 removeRemoteBook(entry.id)
                 reloadBookEntriesSync()
-            } catch (error: Throwable) {
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
                 _uiState.update {
                     it.copy(
                         errorMessage = UiText.Resource(R.string.bookshelf_remote_book_import_failed).withErrorDetails(error),
@@ -1160,17 +1165,17 @@ internal class BookshelfViewModel private constructor(
         _uiState.update { it.copy(errorMessage = null) }
     }
 
-    private fun reloadBookEntries(sortOption: BookSortOption) {
+    fun reloadBookEntries() {
         if (importInProgress) {
             reloadAfterImport = true
             return
         }
         requestedDiscovery = launchBookshelfOperation {
-            reloadBookEntriesSync(sortOption)
+            reloadBookEntriesSync()
         }
     }
 
-    private suspend fun reloadBookEntriesSync(sortOption: BookSortOption = _uiState.value.sortOption) {
+    private suspend fun reloadBookEntriesSync() {
         // Sorting/sync can request a full load while Reader exit is still saving.
         // Do not invalidate the single-book refresh and then publish pre-save progress.
         while (true) {
@@ -1188,7 +1193,7 @@ internal class BookshelfViewModel private constructor(
         val volumesAtStart = volumeEdits
         val seriesAtStart = lastSeriesWrite
         val loaded = try {
-            loadBookEntries(sortOption, generation)
+            loadBookEntries(generation)
         } catch (error: Exception) {
             if (generation == reloadGeneration && error !is CancellationException) firstDiscovery.complete(Unit)
             throw error
@@ -1246,11 +1251,11 @@ internal class BookshelfViewModel private constructor(
         if (bookshelfVisible && libraryReloadRequired && !importInProgress && !_uiState.value.isMarkingBooks) syncReload?.schedule()
     }
 
-    private suspend fun loadBookEntries(sortOption: BookSortOption, generation: Int): BookshelfLoadResult {
+    private suspend fun loadBookEntries(generation: Int): BookshelfLoadResult {
         activeDiscovery = generation
         _uiState.update { it.copy(isLoading = !it.hasLoadedBooks) }
         try {
-            return repository.loadBooks(sortOption, _uiState.value::seriesForReload)
+            return repository.loadBooks(_uiState.value::seriesForReload)
         } finally {
             if (activeDiscovery == generation) {
                 activeDiscovery = null
@@ -1320,7 +1325,7 @@ internal class BookshelfViewModel private constructor(
         else if (bookshelfVisible && _uiState.value.hasLoadedBooks && !_uiState.value.isMarkingBooks) syncReload?.schedule()
     }
 
-    private suspend fun refreshDownloadedBook(entry: BookEntry) {
+    private suspend fun refreshChangedBook(entry: BookEntry) {
         try {
             refreshEditedBooks(listOf(entry), deferFullReload = true)
         } catch (error: CancellationException) {

@@ -31,7 +31,6 @@
     <string name="action_clear">Clear</string>
     <string name="action_reorder">Reorder</string>
     <string name="action_save">Save</string>
-    <string name="action_edit">Edit</string>
     <string name="action_open">Open</string>
     <string name="action_more" comment="Generic action to reveal additional choices, distinct from the heatmap intensity endpoint.">More</string>
     <string name="action_connect">Connect</string>
@@ -78,7 +77,6 @@
     <string name="statistics_target_met">Goal met</string>
     <string name="statistics_target_not_met">Goal not met</string>
     <string name="statistics_trend_legend_format" comment="Statistics legend values; distinct translation context from transferred / total file bytes.">%1$s / %2$s</string>
-    <string name="statistics_character_target_format" comment="Daily character target value, intentionally matching generic statistics character value format.">%1$s chars</string>
     <string name="statistics_duration_target_format">%1$s</string>
     <string name="statistics_characters_value_format" comment="Generic character metric value, intentionally matching daily character target value.">%1$s chars</string>
     <string name="statistics_speed_value_format">%1$s/h</string>
@@ -99,13 +97,6 @@
     <string name="statistics_weekday_friday_short">F</string>
     <string name="statistics_weekday_saturday_short" comment="Single-letter Saturday label, intentionally matching Sunday in English.">S</string>
     <string name="statistics_weekday_sunday_short" comment="Single-letter Sunday label, intentionally matching Saturday in English.">S</string>
-    <string name="statistics_weekday_monday">Mon</string>
-    <string name="statistics_weekday_tuesday">Tue</string>
-    <string name="statistics_weekday_wednesday">Wed</string>
-    <string name="statistics_weekday_thursday">Thu</string>
-    <string name="statistics_weekday_friday">Fri</string>
-    <string name="statistics_weekday_saturday">Sat</string>
-    <string name="statistics_weekday_sunday">Sun</string>
     <plurals name="statistics_days_value">
         <item quantity="one">%1$d day</item>
         <item quantity="other">%1$d days</item>

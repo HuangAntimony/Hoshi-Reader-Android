@@ -556,9 +556,6 @@ class HoshiBackupRepository @Inject constructor(
         val destination: File,
         val backupName: String,
     )
-
-    private companion object {
-    }
 }
 
 private fun uniqueTtuBackupFolderName(

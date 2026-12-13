@@ -325,6 +325,7 @@ class GoogleDriveSyncManager internal constructor(
     }
 
     suspend fun changeProvider(provider: SyncProvider): Unit = withContext(mainDispatcher) {
+        if (settings.settings.first().provider == provider) return@withContext
         stop()
         fileTransfer.reset()
         withContext(ioDispatcher) { clearTtuCache() }

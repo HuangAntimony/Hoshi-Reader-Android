@@ -10,8 +10,6 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlin.math.roundToInt
@@ -168,8 +166,5 @@ class SasayakiSettingsRepository(
         private val KEY_DARK_BACKGROUND_COLOR = longPreferencesKey("sasayakiDarkBackgroundColor")
     }
 }
-
-internal fun Color.toSasayakiColorLong(): Long =
-    toArgb().toLong() and 0xFFFFFFFF
 
 internal typealias SasayakiSettingsUpdate = (SasayakiSettings) -> SasayakiSettings

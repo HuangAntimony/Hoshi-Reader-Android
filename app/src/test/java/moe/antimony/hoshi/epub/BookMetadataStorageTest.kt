@@ -238,25 +238,6 @@ class BookMetadataStorageTest {
     }
 
     @Test
-    fun loadBookEntriesCanSortByTitleLikeIos() = runBlocking {
-        val storage = BookRepository(Files.createTempDirectory("hoshi-metadata-title").toFile())
-        val zRoot = storage.createBookDirectory("z")
-        val aRoot = storage.createBookDirectory("a")
-        storage.saveMetadata(
-            zRoot,
-            BookMetadata(id = UUID.randomUUID().toString(), title = "Zeta", cover = null, folder = "z", lastAccess = 20.0),
-        )
-        storage.saveMetadata(
-            aRoot,
-            BookMetadata(id = UUID.randomUUID().toString(), title = "Alpha", cover = null, folder = "a", lastAccess = 10.0),
-        )
-
-        val entries = storage.loadBookEntries(BookSortOption.Title)
-
-        assertEquals(listOf("Alpha", "Zeta"), entries.map { it.metadata.title })
-    }
-
-    @Test
     fun loadBookEntryFindsBooksByStableMetadataId() = runBlocking {
         val storage = BookRepository(Files.createTempDirectory("hoshi-metadata-id").toFile())
         val root = storage.createBookDirectory("folder-a")

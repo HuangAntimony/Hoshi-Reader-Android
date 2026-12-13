@@ -37,12 +37,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.PopupProperties
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
-private val LocalVibrantMenu = compositionLocalOf { false }
 private val LocalMenuExpanded = compositionLocalOf { true }
 
 // Leave the surrounding page visible, even in landscape. Short lists still wrap their content.
@@ -51,12 +49,12 @@ internal fun Modifier.hoshiPickerHeight(): Modifier =
     heightIn(max = minOf(360.dp, LocalWindowInfo.current.containerDpSize.height * 0.6f))
 
 @Composable
-internal fun HoshiMenuPopup(
+internal fun HoshiVerticalMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     anchor: MenuAnchorPosition = MenuAnchorPosition.Below,
-    properties: PopupProperties = MenuDefaults.DefaultMenuProperties,
+    header: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // Ink menus must leave composition before a changed selection can redraw the closing popup.
@@ -72,52 +70,30 @@ internal fun HoshiMenuPopup(
         onDismissRequest = onDismissRequest,
         modifier = modifier.hoshiPickerHeight(),
         popupPositionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(anchor),
-        properties = properties,
+        properties = MenuDefaults.DefaultMenuProperties,
     ) {
-        CompositionLocalProvider(LocalMenuExpanded provides expanded) { content() }
-    }
-}
-
-@Composable
-internal fun HoshiVerticalMenu(
-    expanded: Boolean,
-    onDismissRequest: () -> Unit,
-    modifier: Modifier = Modifier,
-    vibrant: Boolean = false,
-    anchor: MenuAnchorPosition = MenuAnchorPosition.Below,
-    header: (@Composable () -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    HoshiMenuPopup(expanded, onDismissRequest, modifier, anchor) {
-        HoshiMenuGroup(vibrant = vibrant, header = header, content = content)
+        CompositionLocalProvider(LocalMenuExpanded provides expanded) {
+            HoshiMenuGroup(header = header, content = content)
+        }
     }
 }
 
 @Composable
 internal fun HoshiMenuGroup(
-    vibrant: Boolean = false,
     header: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val ink = LocalHoshiEInkMode.current
-    val useVibrant = vibrant && !ink
-    val background = when {
-        ink -> MaterialTheme.colorScheme.surface
-        useVibrant -> MenuDefaults.groupVibrantContainerColor
-        else -> MenuDefaults.groupStandardContainerColor
-    }
-    CompositionLocalProvider(LocalVibrantMenu provides useVibrant) {
-        DropdownMenuGroup(
-            shapes = MenuDefaults.groupShape(index = 0, count = 1),
-            containerColor = background,
-            shadowElevation = if (ink) 0.dp else MenuDefaults.ShadowElevation,
-            tonalElevation = if (ink) 0.dp else MenuDefaults.TonalElevation,
-            border = hoshiContainerBorder(),
-        ) {
-            header?.invoke()
-            // Keep the rounded surface outside the scroll viewport. Separate sections with dividers.
-            Column(Modifier.verticalScroll(rememberScrollState()), content = content)
-        }
+    DropdownMenuGroup(
+        shapes = MenuDefaults.groupShape(index = 0, count = 1),
+        containerColor = if (ink) MaterialTheme.colorScheme.surface else MenuDefaults.groupStandardContainerColor,
+        shadowElevation = if (ink) 0.dp else MenuDefaults.ShadowElevation,
+        tonalElevation = if (ink) 0.dp else MenuDefaults.TonalElevation,
+        border = hoshiContainerBorder(),
+    ) {
+        header?.invoke()
+        // Keep the rounded surface outside the scroll viewport. Separate sections with dividers.
+        Column(Modifier.verticalScroll(rememberScrollState()), content = content)
     }
 }
 
@@ -138,12 +114,11 @@ internal fun HoshiMenuAction(
     onClick: () -> Unit,
 ) {
     val foreground = if (LocalHoshiEInkMode.current) MaterialTheme.colorScheme.onSurface else contentColor
-    val colors = if (LocalVibrantMenu.current) MenuDefaults.itemVibrantColors() else MenuDefaults.itemColors()
     DropdownMenuItem(
         text = text,
         onClick = onClick,
         shape = MenuDefaults.itemShape(index, count).shape,
-        colors = colors.copy(textColor = foreground, leadingIconColor = foreground, trailingIconColor = foreground),
+        colors = MenuDefaults.itemColors().copy(textColor = foreground, leadingIconColor = foreground, trailingIconColor = foreground),
         leadingIcon = leadingIcon,
         trailingContent = trailingContent,
         enabled = enabled,
@@ -152,20 +127,17 @@ internal fun HoshiMenuAction(
 
 @Composable
 private fun menuChoiceColors(): SelectableMenuItemColors {
+    if (!LocalHoshiEInkMode.current) return MenuDefaults.selectableItemColors()
     val scheme = MaterialTheme.colorScheme
-    return when {
-        LocalHoshiEInkMode.current -> MenuDefaults.selectableItemColors(
-            textColor = scheme.onSurface,
-            leadingIconColor = scheme.onSurface,
-            trailingContentColor = scheme.onSurface,
-            selectedContainerColor = scheme.onSurface,
-            selectedTextColor = scheme.surface,
-            selectedLeadingIconColor = scheme.surface,
-            selectedTrailingContentColor = scheme.surface,
-        )
-        LocalVibrantMenu.current -> MenuDefaults.selectableItemVibrantColors()
-        else -> MenuDefaults.selectableItemColors()
-    }
+    return MenuDefaults.selectableItemColors(
+        textColor = scheme.onSurface,
+        leadingIconColor = scheme.onSurface,
+        trailingContentColor = scheme.onSurface,
+        selectedContainerColor = scheme.onSurface,
+        selectedTextColor = scheme.surface,
+        selectedLeadingIconColor = scheme.surface,
+        selectedTrailingContentColor = scheme.surface,
+    )
 }
 
 @Composable

@@ -32,7 +32,6 @@ class DictionarySettingsNavigationTest {
                 DictionarySettingsView(
                     onOpenCollapsed = { opens++ },
                     settings = settings.value,
-                    termDictionaries = emptyList(),
                     frequencyDictionaries = emptyList(),
                     scanOtherLanguageTextLabelRes = null,
                     onSettingsChange = { settings.value = it(settings.value) },

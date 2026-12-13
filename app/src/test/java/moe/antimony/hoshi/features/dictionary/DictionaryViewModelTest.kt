@@ -18,7 +18,6 @@ import moe.antimony.hoshi.dictionary.DictionaryIndex
 import moe.antimony.hoshi.dictionary.DictionaryInfo
 import moe.antimony.hoshi.dictionary.DictionaryManager
 import moe.antimony.hoshi.dictionary.DictionaryCategory
-import moe.antimony.hoshi.dictionary.DictionaryRename
 import moe.antimony.hoshi.dictionary.RecommendedDictionary
 import moe.antimony.hoshi.dictionary.DictionaryType
 import moe.antimony.hoshi.dictionary.DictionaryUpdateCandidate
@@ -235,7 +234,6 @@ class DictionaryViewModelTest {
         assertNull(viewModel.uiState.value.errorMessage.testString())
         viewModel.reload()
         assertEquals(2, repository.loadDictionariesCount)
-        assertEquals(0, repository.rebuildCount)
     }
 
     @Test
@@ -423,7 +421,7 @@ class DictionaryViewModelTest {
         assertNull(viewModel.uiState.value.currentImportMessage.testString())
         assertNull(viewModel.uiState.value.errorMessage.testString())
         assertEquals(listOf(imported), viewModel.uiState.value.dictionaries[DictionaryType.Pitch])
-        assertEquals(1, repository.rebuildCount)
+        assertEquals(1, repository.loadDictionariesCount)
     }
 
     @Test
@@ -557,7 +555,7 @@ class DictionaryViewModelTest {
         )
         assertFalse(viewModel.uiState.value.isImporting)
         assertNull(viewModel.uiState.value.currentImportMessage.testString())
-        assertEquals(1, repository.rebuildCount)
+        assertEquals(1, repository.loadDictionariesCount)
     }
 
     @Test
@@ -672,7 +670,6 @@ class DictionaryViewModelTest {
             DictionaryUpdateSummary(
                 checkedCount = 1,
                 updatedCount = 1,
-                renamedDictionaries = listOf(DictionaryRename(old.index.title, updated.index.title)),
             )
         }
         val viewModel = DictionaryViewModel(
@@ -765,7 +762,6 @@ class DictionaryViewModelTest {
 
         assertEquals(listOf(updated), viewModel.uiState.value.currentDictionaries)
         assertEquals(loadCountAfterInitialReload + 1, repository.loadDictionariesCount)
-        assertEquals(1, repository.rebuildCount)
     }
 
     @Test
@@ -959,7 +955,6 @@ private class FakeDictionaryRepository(
     override val settings: Flow<DictionarySettings> = settingsSource ?: settingsFlow
     private val mutationStateFlow = MutableStateFlow(DictionaryMutationState())
     override val mutationState: StateFlow<DictionaryMutationState> = mutationStateFlow
-    var rebuildCount = 0
     var loadDictionariesCount = 0
     var onLoadDictionaries: (suspend () -> Unit)? = null
     var onImport: (() -> Unit)? = null
@@ -1066,8 +1061,10 @@ private class FakeDictionaryRepository(
 
     override suspend fun deleteDictionary(type: DictionaryType, fileName: String, title: String): Boolean {
         deleteCalls += fileName
-        updateSettings { current ->
-            current.copy(collapsedDictionaries = current.collapsedDictionaries - title)
+        if (type == DictionaryType.Term) {
+            updateSettings { current ->
+                current.copy(collapsedDictionaries = current.collapsedDictionaries - title)
+            }
         }
         publishCompletedChange()
         return true
@@ -1078,10 +1075,6 @@ private class FakeDictionaryRepository(
         onMove?.invoke()
         publishCompletedChange()
         return true
-    }
-
-    override suspend fun rebuildLookupQuery() {
-        rebuildCount += 1
     }
 
     override suspend fun updateSettings(transform: (DictionarySettings) -> DictionarySettings) {

@@ -8,7 +8,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 ### Added
 
 - In **Diagnostics**, tap **Copy all** to copy one record and its full saved stack trace, even when the preview is shortened.
-- Crash and runtime error details show the app and device information recorded at the time, when available, while process exits show the current environment.
+- Diagnostic details and exports show the recorded app and device versions for crashes and runtime errors when available, and the current versions for other process exits.
 - Hold and drag the reader’s progress bar to preview destinations and chapter titles, including illustrated chapter openers, or hide it under **Appearance → Progress**.
 - In Anki card formats, search and insert handlebars into fields and tags, replace selected text, and tap an info icon to see what a handlebar adds to the card.
 - Use `{furigana}` to show readings above kanji on Anki cards, or keep `{furigana-plain}` for readings in brackets.
@@ -64,7 +64,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - In **Settings → Dictionaries**, the floating **+** imports dictionaries, hides as you scroll down and returns as you scroll up.
 - In **Dictionaries**, find **Custom CSS** directly above **Settings**, between downloads and updates.
 - The last dictionary update date and time appear below **Last Update**.
-- During imports in Books and Settings, the progress overlay blocks tab changes and dims the whole screen except in E-ink mode.
+- During imports in Books and Settings, the progress overlay blocks tab switches and back navigation and dims the screen except in E-ink mode.
 - Long-press a book for a scrollable menu with dividers between tasks, a submenu for manual sync and **Unread** marked as a reset action.
 - Choose the top or bottom of the reader for progress that stays visible in focus mode.
 - With progress set to the bottom, the reader shows book and chapter progress on separate lines below the bar.
@@ -135,6 +135,10 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Fixed
 
+- You can retry a failed EPUB import without the app reporting success while the book file is still missing.
+- Selecting the current sync provider again keeps transfers running and preserves upload progress.
+- Anki tags and fallback choices keep working when a dictionary changes its name during an update.
+- When you haven’t selected a definition, Anki cards can use audio or the book cover as the fallback for `{selected-glossary}`.
 - In wide or landscape windows, all four main tabs keep content and controls clear of system buttons and camera cutouts.
 - Switching tabs or opening a book or lookup during startup keeps your choice even when **Open last read book on launch** is enabled.
 - Opening the library or another book no longer replaces a book’s unreadable metadata with a new identity.

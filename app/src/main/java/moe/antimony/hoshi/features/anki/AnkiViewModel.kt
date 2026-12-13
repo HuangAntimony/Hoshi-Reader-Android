@@ -55,20 +55,16 @@ internal data class AnkiUiState(
     val availableNoteTypes: List<AnkiNoteType>
         get() = noteTypes.ifEmpty { settings.availableNoteTypes }
 
-    val isConfigured: Boolean
-        get() = settings.cardFormats.any { isConfigured(it) }
-
-    private fun isConfigured(format: AnkiCardFormat): Boolean {
-        if (format.deckIn(availableDecks) == null) return false
-        val first = format.noteTypeIn(availableNoteTypes)?.fields?.firstOrNull() ?: return false
-        return !format.fieldMappings[first].isNullOrBlank()
-    }
-
-    fun usesHandlebar(formatId: String, handlebar: String, hasPopupSelection: Boolean = false): Boolean {
+    fun usesHandlebar(
+        formatId: String,
+        handlebar: String,
+        hasPopupSelection: Boolean = false,
+        hasSelectedGlossary: Boolean = false,
+    ): Boolean {
         val format = settings.cardFormat(formatId) ?: return false
         val noteType = format.noteTypeIn(availableNoteTypes)
         val mappings = noteType?.let(format.fieldMappings::activeAnkiFieldMappings) ?: format.fieldMappings
-        return mappings.values.referencesAnkiHandlebar(handlebar, if (hasPopupSelection) "" else settings.popupSelectionTextFallback)
+        return mappings.values.handlebarUsage(handlebar, settings).needed(hasPopupSelection, hasSelectedGlossary)
     }
 
     val popupSettings: AnkiPopupSettings
@@ -77,33 +73,31 @@ internal data class AnkiUiState(
                 AnkiBackendKind.AnkiDroid -> isAnkiDroidAvailable
                 AnkiBackendKind.AnkiConnect -> settings.ankiConnectEndpoint() != null
             }
+            var usesSelection = false
+            var usesSelectedGlossary = false
             val formats = settings.cardFormats.map { format ->
-                AnkiPopupFormat(format.id, format.icon, isValid = backendAvailable && isConfigured(format))
-            }
-            val activeMappings = settings.cardFormats.flatMap { format ->
                 val noteType = format.noteTypeIn(availableNoteTypes)
-                (noteType?.let(format.fieldMappings::activeAnkiFieldMappings) ?: format.fieldMappings).values
+                val first = noteType?.fields?.firstOrNull()?.let(format.fieldMappings::get).orEmpty()
+                usesSelection = usesSelection || PopupSelectionToken in first
+                usesSelectedGlossary = usesSelectedGlossary || first.referencesSelectedGlossary()
+                val mappings = noteType?.let(format.fieldMappings::activeAnkiFieldMappings) ?: format.fieldMappings
+                val audio = mappings.values.handlebarUsage("{audio}", settings)
+                AnkiPopupFormat(
+                    id = format.id,
+                    icon = format.icon,
+                    isValid = backendAvailable && first.isNotBlank() && format.deckIn(availableDecks) != null,
+                    needsAudio = audio.direct,
+                    selectionFallbackNeedsAudio = audio.selectionFallback,
+                    glossaryFallbackNeedsAudio = audio.glossaryFallback,
+                )
             }
-            val fallback = settings.popupSelectionTextFallback
-            val previewFallback = fallback.takeIf {
-                AnkiHandlebarRenderer.isFallback(it) && settings.cardFormats.any { format ->
-                    val first = format.noteTypeIn(availableNoteTypes)?.fields?.firstOrNull()
-                    first != null && PopupSelectionToken in format.fieldMappings[first].orEmpty()
-                }
-            }.orEmpty()
             return AnkiPopupSettings(
-                isConfigured = isConfigured,
                 formats = formats,
                 isBackendAvailable = backendAvailable,
                 useAnkiConnect = settings.backendKind == AnkiBackendKind.AnkiConnect,
-                needsAudio = activeMappings.any { "{audio}" in it },
-                selectionFallbackNeedsAudio = fallback == "{audio}" && activeMappings.any { PopupSelectionToken in it },
-                needsSelectionGlossaries = previewFallback.startsWith("{glossary") || previewFallback.startsWith("{single-glossary-") ||
-                    previewFallback.startsWith("{monolingual-definition") || previewFallback.startsWith("{bilingual-definition"),
-                needsSelectionTermDetails = previewFallback.startsWith("{pitch-accent-") || previewFallback == "{frequencies}" ||
-                    previewFallback == "{frequency-harmonic-rank}" || previewFallback == "{phonetic-transcriptions}",
-                needsSasayakiAudio = activeMappings.referencesAnkiHandlebar("{sasayaki-audio}", fallback),
-                needsSentenceAudio = activeMappings.referencesAnkiHandlebar("{sentence-audio}", fallback),
+                selectionPreview = if (usesSelection) settings.popupSelectionTextFallback.previewInput() else AnkiPreviewInput.None,
+                glossaryPreview = if (usesSelectedGlossary) settings.selectedGlossaryFallback.previewInput() else AnkiPreviewInput.None,
+                usesSelectedGlossary = usesSelectedGlossary,
                 allowDupes = settings.allowDupes,
                 preventAccidentalDuplicates = settings.allowDupes && settings.preventAccidentalDuplicates,
                 compactGlossaries = settings.compactGlossaries,

@@ -56,6 +56,7 @@ class BookRepository private constructor(
     private val clock: BookClock,
     internal val statisticsStore: BookStatisticsStore,
     internal val workRegistry: BookWorkRegistry,
+    parser: EpubBookParser,
 ) : ReaderRouteBookRepository, SasayakiSidecarRepository {
     @Inject
     constructor(
@@ -63,6 +64,7 @@ class BookRepository private constructor(
         @IoDispatcher ioDispatcher: CoroutineDispatcher,
         statisticsStore: BookStatisticsStore,
         workRegistry: BookWorkRegistry,
+        parser: EpubBookParser = EpubBookParser(),
     ) : this(
         filesDir = filesDir,
         ioDispatcher = ioDispatcher,
@@ -71,6 +73,7 @@ class BookRepository private constructor(
         clock = SystemBookClock,
         statisticsStore = statisticsStore,
         workRegistry = workRegistry,
+        parser = parser,
     )
 
     constructor(
@@ -79,7 +82,7 @@ class BookRepository private constructor(
         workRegistry: BookWorkRegistry = BookWorkRegistry(),
     ) : this(filesDir, ioDispatcher, BookStatisticsStore(filesDir, ioDispatcher), workRegistry)
 
-    private val importDataSource = BookImportDataSource(filesDir, fileDataSource, ioDispatcher = ioDispatcher, sidecarDataSource = sidecarDataSource)
+    private val importDataSource = BookImportDataSource(filesDir, fileDataSource, parser, ioDispatcher = ioDispatcher, sidecarDataSource = sidecarDataSource)
     private val pendingReaderSaves = mutableMapOf<File, MutableSet<Job>>()
     // Only discovered or imported roots, never metadata. A restore or sync can reuse the same path.
     // Protected by storageLock and rebuilt on every full discovery.
@@ -105,7 +108,13 @@ class BookRepository private constructor(
 
     suspend fun loadAllBooks(): List<File> = fileDataSource.loadAllBooks()
 
-    suspend fun loadBookEntries(sortOption: BookSortOption = BookSortOption.Recent): List<BookEntry> {
+    suspend fun loadBookEntries(): List<BookEntry> {
+        val entries = discoverBookEntries()
+        return withContext(ioDispatcher) { entries.sortedBooks(BookSortOption.Recent, sortReversed = false) }
+    }
+
+    // The shelf applies its confirmed sort and direction once, when it publishes this snapshot.
+    internal suspend fun discoverBookEntries(): List<BookEntry> {
         val roots = discoverRoots()
         return withContext(ioDispatcher) {
             val entries = roots.mapNotNull { root -> discoverEntry(root) }
@@ -113,10 +122,7 @@ class BookRepository private constructor(
                 knownBookRoots.clear()
                 entries.forEach { knownBookRoots.putIfAbsent(it.metadata.id, it.root) }
             }
-            when (sortOption) {
-                BookSortOption.Recent -> entries.sortedByDescending { it.metadata.lastAccess }
-                BookSortOption.Title -> entries.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.displayTitle })
-            }
+            entries
         }
     }
 
@@ -387,7 +393,12 @@ class BookRepository private constructor(
         }
 
     /** A missing destination leaves a valid import in the library and is reported by the caller. */
-    internal suspend fun saveImportedMetadata(root: File, metadata: BookMetadata, targetShelf: String?): Boolean = storageLock.withLock {
+    internal suspend fun saveImportedMetadata(
+        root: File,
+        metadata: BookMetadata,
+        targetShelf: String?,
+        finishImport: suspend (BookMetadata) -> Unit = {},
+    ): Boolean = storageLock.withLock {
         val target = targetShelf?.syncKey()
         val storedName = target?.let { key ->
             loadShelfList().entries.firstOrNull { it.value.value != null && it.key.syncKey() == key }?.key
@@ -402,8 +413,10 @@ class BookRepository private constructor(
             if (result[name]?.value != true) result[name] = Timestamped(now, true)
             result
         } ?: memberships
-        saveMetadata(root, metadata.copy(shelves = updated))
-        // An incremental import can be opened before the next discovery.
+        val saved = metadata.copy(shelves = updated)
+        saveMetadata(root, saved)
+        finishImport(saved)
+        // Only publish a hint once book info and sync registration have succeeded.
         knownBookRoots[metadata.id] = root
         targetShelf == null || storedName != null
     }
@@ -639,13 +652,6 @@ class BookRepository private constructor(
     suspend fun applySasayakiPlayback(bookRoot: File, playback: SasayakiPlaybackData) =
         sidecarDataSource.saveSasayakiPlayback(bookRoot, playback)
 
-    suspend fun loadReadingProgress(bookRoot: File): Double {
-        val total = loadBookInfo(bookRoot)?.characterCount ?: loadMetadata(bookRoot)?.characterCount ?: return 0.0
-        if (total <= 0) return 0.0
-        val current = loadBookmark(bookRoot)?.characterCount ?: return 0.0
-        return current.toDouble().div(total.toDouble()).coerceIn(0.0, 1.0)
-    }
-
     suspend fun loadReadingState(bookRoot: File): BookReadingState = loadReadingState(bookRoot, null)
 
     internal suspend fun loadReadingState(bookRoot: File, counts: BookInfoCountCache?): BookReadingState = withContext(ioDispatcher) {
@@ -756,7 +762,7 @@ class BookRepository private constructor(
 
     override fun currentAppleReferenceDateSeconds(): Double = clock.currentAppleReferenceDateSeconds()
 
-    suspend fun importBook(contentResolver: ContentResolver, uri: Uri, onImported: suspend (File, File) -> Unit = { _, _ -> }): File =
+    suspend fun importBook(contentResolver: ContentResolver, uri: Uri, onImported: suspend (File, File, EpubBook) -> Unit): File =
         importDataSource.importBook(contentResolver, uri, onImported)
 
     private suspend fun resolveMissingAuthor(root: File, metadata: BookMetadata): BookMetadata {
@@ -862,8 +868,7 @@ class BookFileDataSource(
         val coverHref = parsedBook.coverHref?.takeIf { it.isNotBlank() } ?: return@withContext null
         val bytes = parsedBook.readResource(coverHref) ?: return@withContext null
         val root = bookRoot.canonicalFile
-        val rawName = destinationName ?: File(coverHref).name.takeIf { it.isNotBlank() } ?: "cover.${parsedBook.mediaType(coverHref).coverExtension()}"
-        val fileName = rawName.sanitizeRootFileName().ifBlank { "cover.${parsedBook.mediaType(coverHref).coverExtension()}" }
+        val fileName = parsedBook.coverFileName(destinationName) ?: return@withContext null
         val destination = root.resolve(fileName).canonicalFile
         if (destination.path != root.path && !destination.path.startsWith(root.path + File.separator)) {
             return@withContext null
@@ -898,11 +903,10 @@ class BookImportDataSource(
     private val filesDir: File,
     private val fileDataSource: BookFileDataSource,
     private val parser: EpubBookParser = EpubBookParser(),
-    private val archiveExtractor: EpubArchiveExtractor = EpubArchiveExtractor(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val sidecarDataSource: BookSidecarDataSource = BookSidecarDataSource(ioDispatcher),
 ) {
-    suspend fun importBook(contentResolver: ContentResolver, uri: Uri, onImported: suspend (File, File) -> Unit = { _, _ -> }): File = withContext(ioDispatcher) {
+    suspend fun importBook(contentResolver: ContentResolver, uri: Uri, onImported: suspend (File, File, EpubBook) -> Unit): File = withContext(ioDispatcher) {
         val displayName = contentResolver.validateImportFile(uri, ImportFileType.Epub)
         contentResolver.openInputStream(uri).use { input ->
             importBook(
@@ -913,33 +917,59 @@ class BookImportDataSource(
         }
     }
 
-    internal suspend fun importBook(displayName: String, input: InputStream, onImported: suspend (File, File) -> Unit = { _, _ -> }): File = withContext(ioDispatcher) {
+    internal suspend fun importBook(displayName: String, input: InputStream, onImported: suspend (File, File, EpubBook) -> Unit): File = withContext(ioDispatcher) {
         val fallbackTitle = displayName
             .substringBeforeLast('.', missingDelimiterValue = displayName)
             .takeIf { it.isNotBlank() }
         val importRoot = File(filesDir, "ImportTemp/${UUID.randomUUID()}").canonicalFile
         val archiveFile = importRoot.resolve("source.epub").canonicalFile
-        val extractedRoot = importRoot.resolve("extracted").canonicalFile
         try {
             importRoot.mkdirs()
             archiveFile.outputStream().use { output -> input.copyTo(output) }
-            archiveExtractor.extract(archiveFile, extractedRoot)
-            val parsedBook = parser.parseExtracted(extractedRoot, fallbackTitle = fallbackTitle)
+            val parsedBook = parser.parsePacked(archiveFile, cacheRoot = importRoot, fallbackTitle = fallbackTitle)
             sidecarDataSource.storageLock.withLock {
                 val targetRoot = fileDataSource.createBookDirectoryForImportedTitle(parsedBook.title)
                 val previous = sidecarDataSource.loadMetadata(targetRoot)
-                if (previous?.epub != null) return@withLock targetRoot
+                if (resolveBookEpub(targetRoot, previous) != null) return@withLock targetRoot
                 val packedEpub = targetRoot.resolve(File(displayName).name)
+                // Publication can rewrite the cloud placeholder's bookmark and cover before
+                // sync registration. Keep byte-for-byte copies of just the files we replace.
+                val destinations = listOfNotNull(
+                    packedEpub,
+                    parsedBook.coverFileName()?.let(targetRoot::resolve),
+                    targetRoot.resolve(BOOKINFO_FILE_NAME),
+                    targetRoot.resolve(BOOKMARK_FILE_NAME),
+                    targetRoot.resolve(METADATA_FILE_NAME),
+                ).distinct()
+                val backups = destinations.mapIndexed { index, file ->
+                    require(file.canonicalFile.parentFile == targetRoot && !Files.isSymbolicLink(file.toPath()))
+                    val backup = importRoot.resolve("previous-$index")
+                    if (file.exists()) {
+                        require(file.isFile)
+                        Files.copy(file.toPath(), backup.toPath())
+                    }
+                    file to backup
+                }
                 Files.move(archiveFile.toPath(), packedEpub.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
                 try {
-                    onImported(targetRoot, packedEpub)
+                    onImported(targetRoot, packedEpub, parsedBook)
                 } catch (error: Exception) {
-                    withContext(NonCancellable) {
-                        if (previous != null) sidecarDataSource.saveMetadata(targetRoot, previous)
-                        packedEpub.delete()
+                    // File operations are synchronous and must also run on cancellation.
+                    for ((file, backup) in backups) {
+                        try {
+                            if (backup.exists()) {
+                                Files.move(backup.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                            } else {
+                                Files.deleteIfExists(file.toPath())
+                            }
+                        } catch (rollbackError: Exception) {
+                            error.addSuppressed(rollbackError)
+                        }
                     }
                     throw error
                 }
+                // File-backed resources must stay in staging until the cover and book info are saved.
+                parser.cacheImportedExtraction(packedEpub, parsedBook)
                 if (previous?.epubRemoved == true) {
                     val old = fileDataSource.coverFile(BookEntry(targetRoot, previous))
                     val current = sidecarDataSource.loadMetadata(targetRoot)
@@ -1210,6 +1240,13 @@ private const val SHELF_ORDERS_FILE_NAME = "shelf_orders.json"
 private const val SASAYAKI_MATCH_FILE_NAME = "sasayaki_match.json"
 private const val SASAYAKI_PLAYBACK_FILE_NAME = "sasayaki_playback.json"
 private const val APPLE_REFERENCE_EPOCH_SECONDS = 978_307_200.0
+
+private fun EpubBook.coverFileName(destinationName: String? = null): String? {
+    val href = coverHref?.takeIf { it.isNotBlank() } ?: return null
+    val name = (destinationName ?: File(href).name).sanitizeRootFileName()
+    return name.takeUnless { it.isBlank() || it == "." || it == ".." }
+        ?: "cover.${mediaType(href).coverExtension()}"
+}
 
 private fun String.sanitizeRootFileName(): String =
     split(Regex("[\\\\/:*?\"<>|\\n\\r\\u0000-\\u001F]"))

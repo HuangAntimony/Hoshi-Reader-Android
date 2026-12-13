@@ -25,22 +25,22 @@ class ReaderFontManagerTest {
     }
 
     @Test
-    fun deleteFontRemovesImportedFontAndLeavesDefaultsUntouched() {
+    fun deleteFamilyRemovesImportedFontAndLeavesDefaultsUntouched() {
         val root = createTempDirectory().toFile()
         val source = File(root, "KleeOne-SemiBold.woff").apply { writeBytes(byteArrayOf(1)) }
         val manager = ReaderFontManager(root)
 
+        val defaults = manager.fontFamilies()
+        assertEquals(
+            listOf("Noto Serif CJK JP", "Noto Sans CJK JP"),
+            defaults.filter { it.source == ReaderFontSource.SYSTEM }.map { it.displayName },
+        )
         manager.importFont(source)
-        manager.deleteFont("KleeOne-SemiBold")
+        val family = manager.fontFamilies().single { it.source == ReaderFontSource.USER }
+        manager.deleteFamily(family.id)
 
         assertTrue(manager.storedFonts().isEmpty())
-        assertTrue(manager.isDefaultFont("Noto Serif CJK JP"))
-        assertFalse(manager.isDefaultFont("KleeOne-SemiBold"))
-    }
-
-    @Test
-    fun legacySystemFontNamesRemainStableForSettingsCompatibility() {
-        assertEquals(listOf("Noto Serif CJK JP", "Noto Sans CJK JP"), ReaderFontManager.defaultFonts)
+        assertEquals(defaults.map { it.id }, manager.fontFamilies().map { it.id })
     }
 
     @Test

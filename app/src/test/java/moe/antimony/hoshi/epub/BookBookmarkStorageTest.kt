@@ -75,6 +75,7 @@ class BookBookmarkStorageTest {
         val root = Files.createTempDirectory("hoshi-book-progress").toFile()
         val storage = BookRepository(root)
         val bookRoot = storage.createBookDirectory("test-book")
+        storage.saveMetadata(bookRoot, BookMetadata("id", lastAccess = 0.0, characterCount = 300))
         storage.saveBookmark(
             bookRoot,
             Bookmark(
@@ -92,6 +93,6 @@ class BookBookmarkStorageTest {
             ),
         )
 
-        assertEquals(0.2, storage.loadReadingProgress(bookRoot), 0.0)
+        assertEquals(0.2, storage.loadReadingState(bookRoot).progress, 0.0)
     }
 }

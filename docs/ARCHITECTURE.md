@@ -262,7 +262,7 @@ Names without an extension are searchable types, not necessarily filenames.
 - For blocking operations, compose `HoshiBlockingProgressOverlay` while the operation
   is active. It registers with the nearest `BlockingProgressHost`. Use `delayFeedback`
   to intercept input immediately and defer both the scrim and dialog for 200 ms.
-  The main shell blocks tab changes. Each sheet hosts progress above its own window,
+  The main shell blocks tab changes and system back. Each sheet hosts progress above its own window,
   replaces the sheet backdrop and locks dismissal until completion. Standalone content uses a
   full-window progress dialog. All three paths leave the background undimmed in
   E-ink mode.
@@ -278,8 +278,10 @@ Names without an extension are searchable types, not necessarily filenames.
   state before invoking the operation. Use `HoshiDestructiveDialog` when the
   operation must handle its own pending state. Bookshelf distinguishes
   local-copy removal from deletion everywhere when both actions are available.
+  Single and batch deletion wait for confirmed sync settings to decide scope.
+  A failed read offers retry or cancel, including after state restoration.
 - `ui/HoshiVerticalMenu.kt` owns anchored vertical menus, group and item shapes,
-  cascading submenus, and the E-ink palette and immediate dismissal. Keep `HoshiMenuPopup`
+  cascading submenus, and the E-ink palette and immediate dismissal. Keep `HoshiVerticalMenu`
   at its anchor even when closed. It defers Material setup until the first
   opening and preserves the exit transition outside E-ink mode. `hoshiPickerHeight`
   limits anchored menus and the series picker list to the smaller of 360 dp and
@@ -289,9 +291,8 @@ Names without an extension are searchable types, not necessarily filenames.
   enabled actions, grouping and callbacks. Build picker-only lists inside
   the menu or sheet. Appearance uses `ReaderFontManager.resolveFont`
   for the selected family and variant. Only rendering needs `resolveRenderSpec`
-  and its local file URLs. Use standard groups for commands and reserve vibrant
-  groups for persistent choices. Book and shelf previews embed the same
-  menu group in their gesture-owned popup.
+  and its local file URLs. Book and shelf previews embed the same menu group
+  in their gesture-owned popup. The selection toolbar uses its own vibrant palette.
 - New/replacement icons use Material Icons, Material vector assets or established
   brand assets. `ui/HoshiIcons.kt` shares icons for destinations and actions
   used across screens. `MainTab.icon(selected)` supplies both navigation layouts.
@@ -348,8 +349,9 @@ Typed categories select recovery alongside the original failure.
 - `ProcessDiagnosticEnvironment` supplies the running build and platform to
   local crash files and handled-error history. It registers a bounded, non-user
   process summary on Android 11+ for system crash records. Missing snapshots
-  must never be attributed to a later build. Other process exits explicitly
-  show the environment at review time.
+  must never be attributed to a later build. Details and exported reports use
+  the saved environment for each crash or handled error. Other process exits
+  use the current environment identified at review time.
 
 - `WebViewDebuggingSettings` owns the app-local Diagnostics toggle and applies
   `WebView.setWebContentsDebuggingEnabled` on the main thread, including to existing
@@ -368,6 +370,11 @@ Validation guidance and failure injection methods are in
   SAF supplies imports. `BookRepository` owns import/extraction/I/O; parsing
   extracts only into controlled cache/temp locations. Metadata keeps the full
   title independently of its byte-bounded physical filename.
+  Import validates the packed EPUB in staging and reuses the parsed book for
+  cover and book info. Only a resolved local EPUB counts as a duplicate.
+  If publication fails, restore or remove the EPUB, cover, book info, bookmark
+  and metadata according to their prior presence. Publish the directory hint only after
+  sync registration. Moving the extraction into the reader cache is optional.
 - App startup calls `BookRepository.migrateCacheGroups` on IO independently
   of sync configuration. The scan shares the book storage and reserved-name
   migration locks. It repairs the group of app-owned regular files under
@@ -423,7 +430,9 @@ Validation guidance and failure injection methods are in
   This local check survives same-generation sync and does not advance the shared title timestamp.
   Directory ordering snapshots modification times before sorting; comparators
   must not reread timestamps that concurrent sidecar writes can change.
-- Shelf loading reuses the `BookEntry` snapshot. Conversion of array-format
+- The bookshelf sorts discovered entries when publishing the snapshot with
+  confirmed view settings. Backup uses the same comparator in recent order.
+  Shelf loading reuses the `BookEntry` snapshot. Conversion of array-format
   shelves copies memberships before discovery and publishes the index only
   after all metadata reads succeed. Discovery may show a partial library.
   Edits and sync require the complete index. `SyncStorage.prepareLibrary` prepares
@@ -551,7 +560,9 @@ Validation guidance and failure injection methods are in
   initial metadata. Duplicate local files keep their existing membership.
   A local import returns the book identity and directory. `SyncStorage.handleBookImport`
   keeps statistics notifications, pending records and sync scheduling, leaving
-  only the bookshelf update to the importing command. Backup restore invalidates
+  only the bookshelf update to the importing command. A single TTU import
+  refreshes after sidecars finish. A failure after publication still invalidates
+  the shelf so the installed book remains discoverable. Backup restore invalidates
   the shelf at folder replacement. TTU backup batches invalidate it once after
   installing any books, including partial failure. The ViewModel reads one saved snapshot
   per distinct imported book and publishes the batch together. Partial writes,
@@ -585,7 +596,9 @@ Validation guidance and failure injection methods are in
   after storage verifies their identities and archives them. Local copy removal and
   EPUB archival refresh the affected entries. Statistics still receive file
   invalidations, and uncertain deletions, partial writes and external changes keep
-  full discovery. Trashing a TTU listing updates the remote list only.
+  full discovery. Deleting a session in Statistics refreshes the affected book's
+  reading actions without invalidating the library for ordinary reading ticks.
+  Trashing a TTU listing updates the remote list only.
   Opening updates cached recency immediately. `BookshelfView` handles the open
   event before displaying the reordered covers. Returning refreshes only that
   book's metadata, reading state and cover after joining registered Reader saves;
@@ -1130,9 +1143,9 @@ and copying an asset snapshot creates independent template caches.
   and duplicate previews. Anki settings use `uiState` without starting this scan.
   `popup.js` derives escaped HTML ruby and bracketed readings from the same
   segments. Duplicate checks and Show Notes share the first-field preview and
-  mining context. Only a first field using an empty popup selection can request
-  extra definition or pronunciation data for its fallback. `AnkiHandlebarRenderer`
-  applies the same fallback rules to previews, mined fields and tags.
+  mining context. First-field previews and card creation resolve both selected
+  glossary and popup text fallbacks from the current selection. Prepare extra
+  definition and media inputs only for templates and fallbacks in use.
 - Anki word audio is loaded before the repository's write lock. HTTP downloads
   have four-second connection and read timeouts, a 15-second total timeout,
   and follow the caller's cancellation. The direct Android client lock covers
@@ -1156,7 +1169,11 @@ and copying an asset snapshot creates independent template caches.
   keyboard and reveals the stored lookup history. Dictionary and external
   lookup retain tappable source text even when a successful query has no matches.
 - Ordinary Dictionary/Process Text queries ensure the existing native session is
-  ready; dictionary mutations rebuild it and profile identity changes invalidate it.
+  ready. The repository manages rebuilds for query-affecting mutations.
+  UI observers refresh lists only. Anki category edits leave the session intact.
+  The update service collects completed replacements, migrates references in
+  every profile even if a subsequent check is cancelled, and restricts glossary
+  template changes to term dictionaries. Profile changes invalidate readiness.
   `DictionaryRepository` captures one profile and its dictionary configuration for
   each rebuild, publishes that same identity with the ready session, and retries if
   the active profile changes during initialization. Committed manual and recommended
@@ -1181,7 +1198,7 @@ and copying an asset snapshot creates independent template caches.
 | Area | Contract to preserve |
 | --- | --- |
 | Anki | All mining/media/duplicates go through `AnkiRepository` and its backend. `AnkiDroidBackendFactory` binds each operation to the profile-selected AnkiDroid or kuma3 client; its package, provider authority, database permission, media grants and intents must agree. Provider-returned note URIs contribute only their ID; rebuild subsequent URIs for the bound client. Changing clients invalidates deck/model bindings and cached lists; fetch writes and permission callbacks reject stale profile/connection identities (including client revisions). Stable format IDs cross popup bridges. Render active note fields before reading their dictionary media. AnkiConnect uses the repository's content-hashed cover names to check the remote collection and falls back to upload if lookup cannot confirm a match. `{sasayaki-audio}` is audiobook-only; `{sentence-audio}` uses an associated audiobook cue or, without an audiobook, enabled TTS. A missing audiobook cue must not silently fall back to TTS. |
-| Sync | Hoshi and TTU retain distinct provider protocols behind the shared transport/settings. `SyncStorage` applies atomic sidecar merges; Android-only profile/language/audio URI fields stay local. |
+| Sync | Hoshi and TTU retain distinct provider protocols behind the shared transport/settings. Reselecting the current provider preserves active transfers, upload sessions and caches. `SyncStorage` applies atomic sidecar merges; Android-only profile/language/audio URI fields stay local. |
 | Hoshi Drive state | State documents reference immutable generation files. Deletion wins within a generation; session deletions survive generations. Unknown versions block cursor advancement. Background work completes only after uploaded references are published. |
 | Hoshi metadata failures | `GoogleDriveClient` retries replay-safe Hoshi metadata requests after I/O failures with at most four exponential backoffs (1/2/4/8 seconds plus jitter), releasing the HTTP slot before waiting. Ambiguous POST creates are reconciled by the next sync pass, never blindly replayed. Exhausted metadata and payload network failures stay on the affected book/pass and preserve pending state/cursors without cancelling healthy payloads; authentication failures stop the transfer run, as do explicit stop/reset and format failures. TTU and payload retry policies are separate. |
 | Hoshi automatic retries | `GoogleDriveSyncManager.requestSync` gates new automatic requests through `DriveSyncRetry`; the first fresh network or native authorization-recovery failure per admitted request advances a monotonic deadline from 30 seconds exponentially to one hour. State checks, in-flight transfers and publication continue without consulting that deadline, so healthy uploaded references publish immediately. Failed book checks rejoin later state passes; failed payloads are not replayed within the same file pass. Manual requests and recovered network capabilities release the deadline immediately; successful idle completion resets outage history. Automatic diagnostics retain the first network failure and first authorization-recovery transition separately per outage. WorkManager owns persistent background retries and shares diagnostic suppression. |

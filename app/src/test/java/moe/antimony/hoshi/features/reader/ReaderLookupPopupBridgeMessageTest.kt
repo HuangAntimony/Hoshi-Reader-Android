@@ -11,9 +11,10 @@ class ReaderLookupPopupBridgeMessageTest {
     fun popupSelectionMediaFallbackDependsOnEmptyTextRatherThanWhitespace() {
         for (selection in listOf("", " ", "猫")) {
             val message = ReaderLookupPopupBridgeMessage.fromJson(
-                """{"name":"mineEntry","id":"1","popupId":"child","body":{"formatId":"word","payload":{"popupSelectionText":"$selection"}}}""",
+                """{"name":"mineEntry","id":"1","popupId":"child","body":{"formatId":"word","payload":{"popupSelectionText":"$selection","selectedDictionary":"$selection"}}}""",
             ) as ReaderLookupPopupBridgeMessage.MineEntry
             assertEquals(selection.isNotEmpty(), message.hasPopupSelection)
+            assertEquals(selection.isNotBlank(), message.hasSelectedGlossary)
         }
     }
 

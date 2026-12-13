@@ -3,6 +3,7 @@ package moe.antimony.hoshi.features.bookshelf
 import androidx.annotation.StringRes
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.BookEntry
+import moe.antimony.hoshi.epub.sortedBooks
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.BookSortOption
 import moe.antimony.hoshi.features.sync.syncKey
@@ -33,14 +34,6 @@ data class BookshelfSectionModel(
             isCollapsible -> layoutKey
             else -> null
         }
-}
-
-internal fun List<BookEntry>.sortedBooks(sortOption: BookSortOption, sortReversed: Boolean): List<BookEntry> {
-    val order: Comparator<BookEntry> = when (sortOption) {
-        BookSortOption.Recent -> compareByDescending { it.metadata.lastAccess }
-        BookSortOption.Title -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.displayTitle }
-    }
-    return sortedWith(if (sortReversed) order.reversed() else order)
 }
 
 internal fun List<BookEntry>.inShelfBookOrder(folders: List<String>?): List<BookEntry> {
@@ -98,11 +91,6 @@ fun bookshelfSections(
         sections += BookshelfSectionModel("Unshelved", unshelved, titleRes = R.string.bookshelf_section_unshelved)
     }
     return sections
-}
-
-internal fun googleDriveSectionInsertionIndex(sections: List<BookshelfSectionModel>): Int {
-    val unshelvedIndex = sections.indexOfFirst { it.titleRes == R.string.bookshelf_section_unshelved }
-    return if (unshelvedIndex >= 0) unshelvedIndex else sections.size
 }
 
 internal data class GoogleDriveSectionPresentation(

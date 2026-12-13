@@ -3,7 +3,7 @@ package moe.antimony.hoshi.features.diagnostics
 import moe.antimony.hoshi.ui.HoshiIcons
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import android.content.ClipData
 import android.content.ClipDescription
 import android.os.Build
@@ -144,8 +144,6 @@ internal fun DiagnosticsScreen(
     val recordedTitle = stringResource(R.string.diagnostics_recorded_environment, pageTitle)
     val currentTitle = stringResource(R.string.diagnostics_current_environment, pageTitle)
     val missingEnvironment = stringResource(R.string.diagnostics_missing_environment)
-    fun recordedHeader(environment: DiagnosticEnvironment?): String =
-        "$recordedTitle\n${environment?.reportText() ?: missingEnvironment}\n\n"
 
     val locale = resources.configuration.locales.toLanguageTags()
     selectedDetails?.let { details ->
@@ -257,7 +255,7 @@ internal fun DiagnosticsScreen(
                                 if (commit != null) {
                                     SettingsNavigationRow(commitLabel, external = true, supportingText = commit.shortSha) {
                                         viewModel.openBuildCommit { url ->
-                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
                                         }
                                     }
                                 } else {
@@ -295,7 +293,7 @@ internal fun DiagnosticsScreen(
                         settingsItems(report.nonfatalErrors) { error, shapes ->
                             DiagnosticsRecordRow(shapes, error.operation, error.timestampMillis, error.message) {
                                 selectedDetails = DiagnosticRecordDetails(
-                                    recordedHeader(error.environment) + error.toReportText(nonfatalLabels),
+                                    error.environment.recordedHeader(recordedTitle, missingEnvironment) + error.toReportText(nonfatalLabels),
                                 )
                             }
                         }
@@ -318,7 +316,7 @@ internal fun DiagnosticsScreen(
                                             "$recordedTitle\n${crash.record.text}",
                                         )
                                         is CrashDiagnosticRecord.SystemExit -> report.detailsFor(
-                                            crash.record, recordedHeader(crash.record.environment),
+                                            crash.record, crash.record.environment.recordedHeader(recordedTitle, missingEnvironment),
                                         )
                                     }
                                 }

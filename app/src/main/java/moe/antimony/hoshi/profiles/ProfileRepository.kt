@@ -45,9 +45,6 @@ class ProfileRepository internal constructor(
     val currentEffectiveProfileId: String
         get() = state.value.effectiveProfile.id
 
-    val currentEffectiveContentLanguageProfile: ContentLanguageProfile
-        get() = state.value.effectiveContentLanguageProfile
-
     val profilesDirectory: File
         get() = profilesDir
 

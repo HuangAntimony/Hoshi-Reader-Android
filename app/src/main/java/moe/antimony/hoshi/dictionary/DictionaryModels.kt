@@ -59,7 +59,7 @@ data class DictionaryUpdateProgress(
 data class DictionaryRename(
     val oldTitle: String,
     val newTitle: String,
-    val type: DictionaryType? = null,
+    val type: DictionaryType,
 )
 
 data class DictionaryUpdateFailure(
@@ -71,7 +71,6 @@ data class DictionaryUpdateSummary(
     val checkedCount: Int,
     val successfulCount: Int = 0,
     val updatedCount: Int,
-    val renamedDictionaries: List<DictionaryRename> = emptyList(),
     val failures: List<DictionaryUpdateFailure> = emptyList(),
 )
 

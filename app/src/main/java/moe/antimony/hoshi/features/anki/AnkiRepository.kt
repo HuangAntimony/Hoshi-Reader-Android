@@ -426,8 +426,9 @@ internal class AnkiRepository(
         val fieldMappings = format.fieldMappings.activeAnkiFieldMappings(noteType)
         val payload = runCatching { AnkiMiningPayload.fromJson(rawPayload) }.getOrNull()
             ?: return@withContext false
-        val selectionFallback = if (payload.popupSelectionText.isEmpty()) settings.popupSelectionTextFallback else ""
-        fun needs(token: String) = fieldMappings.values.referencesAnkiHandlebar(token, selectionFallback)
+        val hasSelectedGlossary = AnkiHandlebarRenderer.hasSelectedGlossary(payload)
+        fun needs(token: String) = fieldMappings.values.handlebarUsage(token, settings)
+            .needed(payload.popupSelectionText.isNotEmpty(), hasSelectedGlossary)
         val needsCover = needs("{book-cover}")
         val needsSasayakiAudio = needs("{sasayaki-audio}")
         val needsSentenceAudio = !context.sentenceAudioSuppressed && needs("{sentence-audio}")
@@ -564,7 +565,9 @@ internal class AnkiRepository(
             availableNoteTypes = noteTypes.ifEmpty { activeBackend.fetchNoteTypes() }
         }
         val pending = if (isConnect) queue.notes.value else emptyList()
-        val preview = AnkiHandlebarRenderer.previewValues(valuesByHandlebar, settings.popupSelectionTextFallback) {
+        val preview = AnkiHandlebarRenderer.previewValues(
+            valuesByHandlebar, settings.popupSelectionTextFallback, settings.selectedGlossaryFallback,
+        ) {
             termDictionaries ?: loadTermDictionaries()
         }
         settings.cardFormats.associate { format ->
@@ -615,7 +618,9 @@ internal class AnkiRepository(
             ?: return@withContext false
         val firstField = noteType.fields.firstOrNull() ?: return@withContext false
         val template = format.fieldMappings[firstField] ?: return@withContext false
-        val preview = AnkiHandlebarRenderer.previewValues(valuesByHandlebar, settings.popupSelectionTextFallback) {
+        val preview = AnkiHandlebarRenderer.previewValues(
+            valuesByHandlebar, settings.popupSelectionTextFallback, settings.selectedGlossaryFallback,
+        ) {
             termDictionaries ?: loadTermDictionaries()
         }
         val key = AnkiHandlebarRenderer.previewKey(template, preview)

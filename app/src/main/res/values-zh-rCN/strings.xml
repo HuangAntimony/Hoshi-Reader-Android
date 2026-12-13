@@ -31,7 +31,6 @@
     <string name="action_clear">清除</string>
     <string name="action_reorder">调整顺序</string>
     <string name="action_save">保存</string>
-    <string name="action_edit">编辑</string>
     <string name="action_open">打开</string>
     <string name="action_more">更多</string>
     <string name="action_connect">连接</string>
@@ -78,7 +77,6 @@
     <string name="statistics_target_met">已达标</string>
     <string name="statistics_target_not_met">未达标</string>
     <string name="statistics_trend_legend_format">%1$s / %2$s</string>
-    <string name="statistics_character_target_format" comment="Daily character target value, intentionally matching generic statistics character value format.">%1$s 字</string>
     <string name="statistics_duration_target_format">%1$s</string>
     <string name="statistics_characters_value_format" comment="Generic character metric value, intentionally matching daily character target value.">%1$s 字</string>
     <string name="statistics_speed_value_format">%1$s/h</string>
@@ -99,13 +97,6 @@
     <string name="statistics_weekday_friday_short">五</string>
     <string name="statistics_weekday_saturday_short" comment="Single-character Saturday label.">六</string>
     <string name="statistics_weekday_sunday_short" comment="Single-character Sunday label.">日</string>
-    <string name="statistics_weekday_monday">星期一</string>
-    <string name="statistics_weekday_tuesday">星期二</string>
-    <string name="statistics_weekday_wednesday">星期三</string>
-    <string name="statistics_weekday_thursday">星期四</string>
-    <string name="statistics_weekday_friday">星期五</string>
-    <string name="statistics_weekday_saturday">星期六</string>
-    <string name="statistics_weekday_sunday">星期日</string>
     <plurals name="statistics_days_value">
         <item quantity="one">%1$d 天</item>
         <item quantity="other">%1$d 天</item>

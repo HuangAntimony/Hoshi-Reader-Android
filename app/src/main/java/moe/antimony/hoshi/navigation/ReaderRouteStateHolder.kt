@@ -7,7 +7,6 @@ import kotlinx.coroutines.withContext
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.Bookmark
 import moe.antimony.hoshi.epub.BookInfo
-import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.EpubBook
 import moe.antimony.hoshi.epub.ReadingSessions
 import moe.antimony.hoshi.epub.ReaderRouteBookRepository
@@ -97,15 +96,4 @@ internal sealed interface ReaderRouteLoadState {
     ) : ReaderRouteLoadState
 
     data class Error(val cause: Throwable) : ReaderRouteLoadState
-}
-
-internal fun ReaderRouteLoadState.publishProfileActivation(
-    activateForBook: (BookMetadata) -> Unit,
-    clearLoadedProfile: () -> Unit,
-) {
-    when (this) {
-        is ReaderRouteLoadState.Ready -> activateForBook(entry.metadata)
-        is ReaderRouteLoadState.Error -> clearLoadedProfile()
-        ReaderRouteLoadState.Loading -> Unit
-    }
 }

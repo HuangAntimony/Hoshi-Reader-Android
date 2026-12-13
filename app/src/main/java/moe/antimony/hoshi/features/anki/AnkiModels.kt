@@ -199,22 +199,21 @@ data class AnkiPopupFormat(
     val id: String,
     val icon: AnkiFormatIcon,
     val isValid: Boolean,
+    val needsAudio: Boolean = false,
+    val selectionFallbackNeedsAudio: Boolean = false,
+    val glossaryFallbackNeedsAudio: Boolean = false,
 )
 
 @Serializable
 internal data class AnkiDuplicateState(val isDuplicate: Boolean, val hasRemoteNote: Boolean)
 
 data class AnkiPopupSettings(
-    val isConfigured: Boolean = false,
     val formats: List<AnkiPopupFormat> = emptyList(),
     val isBackendAvailable: Boolean = false,
     val useAnkiConnect: Boolean = false,
-    val needsAudio: Boolean = false,
-    val selectionFallbackNeedsAudio: Boolean = false,
-    val needsSelectionGlossaries: Boolean = false,
-    val needsSelectionTermDetails: Boolean = false,
-    val needsSasayakiAudio: Boolean = false,
-    val needsSentenceAudio: Boolean = false,
+    val selectionPreview: AnkiPreviewInput = AnkiPreviewInput.None,
+    val glossaryPreview: AnkiPreviewInput = AnkiPreviewInput.None,
+    val usesSelectedGlossary: Boolean = false,
     val allowDupes: Boolean = false,
     val preventAccidentalDuplicates: Boolean = false,
     val compactGlossaries: Boolean = false,
@@ -225,8 +224,35 @@ data class AnkiPopupSettings(
 internal val singleHandlebar = Regex("""\{[^{}]+\}""")
 internal const val PopupSelectionToken = "{popup-selection-text}"
 
-internal fun Collection<String>.referencesAnkiHandlebar(handlebar: String, selectionFallback: String): Boolean =
-    any { template -> handlebar in template || (selectionFallback == handlebar && PopupSelectionToken in template) }
+enum class AnkiPreviewInput { None, Glossaries, TermDetails }
+
+internal fun String.previewInput(): AnkiPreviewInput = when {
+    !AnkiHandlebarRenderer.isFallback(this) -> AnkiPreviewInput.None
+    startsWith("{glossary") || startsWith("{single-glossary-") ||
+        startsWith("{monolingual-definition") || startsWith("{bilingual-definition") -> AnkiPreviewInput.Glossaries
+    startsWith("{pitch-accent-") || this == "{frequencies}" ||
+        this == "{frequency-harmonic-rank}" || this == "{phonetic-transcriptions}" -> AnkiPreviewInput.TermDetails
+    else -> AnkiPreviewInput.None
+}
+
+private val selectedGlossaryTokens = setOf("{selected-glossary}", "{selected-glossary-brief}", "{selected-glossary-no-dictionary}")
+
+internal fun String.referencesSelectedGlossary(): Boolean = selectedGlossaryTokens.any { it in this }
+
+internal data class AnkiHandlebarUsage(
+    val direct: Boolean,
+    val selectionFallback: Boolean,
+    val glossaryFallback: Boolean,
+) {
+    fun needed(hasPopupSelection: Boolean, hasSelectedGlossary: Boolean): Boolean =
+        direct || (!hasPopupSelection && selectionFallback) || (!hasSelectedGlossary && glossaryFallback)
+}
+
+internal fun Collection<String>.handlebarUsage(handlebar: String, settings: AnkiSettings) = AnkiHandlebarUsage(
+    direct = any { handlebar in it },
+    selectionFallback = settings.popupSelectionTextFallback == handlebar && any { PopupSelectionToken in it },
+    glossaryFallback = settings.selectedGlossaryFallback == handlebar && any { it.referencesSelectedGlossary() },
+)
 
 internal fun Map<String, String>.activeAnkiFieldMappings(noteType: AnkiNoteType): Map<String, String> =
     noteType.fields.mapNotNull { field ->
@@ -339,21 +365,50 @@ internal object AnkiHandlebarRenderer {
         )
     }
 
-    // The popup supplies already rendered lightweight values. Only the optional rich
-    // fallback needs the full renderer, and only glossary lookups need dictionary order.
+    // Resolve both selections from the same rich payload. Never synthesize an empty
+    // media value in a duplicate key when the actual export only happens at mining.
     fun previewValues(
         values: Map<String, String>,
         fallback: String,
+        selectedGlossaryFallback: String = "",
         loadTermDictionaries: () -> List<AnkiTermDictionary>,
     ): Map<String, String> {
-        if (!values[PopupSelectionToken].isNullOrEmpty() || !isFallback(fallback)) return values
-        val resolved = values[fallback] ?: run {
-            val raw = values["selectionDetails"] ?: return values
-            val payload = runCatching { AnkiMiningPayload.fromJson(raw) }.getOrNull() ?: return values
-            val dictionaries = if (payload.singleGlossaries.isEmpty()) emptyList() else loadTermDictionaries()
-            directValue(fallback, payload, AnkiMiningContext(""), dictionaries)
+        val previewGlossary = "{selected-glossary}" in values
+        if (!previewGlossary && (!values[PopupSelectionToken].isNullOrEmpty() || !isFallback(fallback))) return values
+        val payload = values["selectionDetails"]?.let { runCatching { AnkiMiningPayload.fromJson(it) }.getOrNull() }
+        val dictionaries by lazy { loadTermDictionaries() }
+        fun resolve(token: String): String? {
+            if (!isFallback(token)) return ""
+            values[token]?.let { return it }
+            if (payload == null || token.previewInput() == AnkiPreviewInput.None) return null
+            val order = if (payload.singleGlossaries.isEmpty() || !token.needsDictionaryOrder()) emptyList() else dictionaries
+            return directValue(token, payload, AnkiMiningContext(""), order)
         }
-        return values + (PopupSelectionToken to resolved)
+        return values.toMutableMap().apply {
+            if (values[PopupSelectionToken].isNullOrEmpty() && isFallback(fallback)) {
+                val value = resolve(fallback)
+                if (value == null) remove(PopupSelectionToken) else put(PopupSelectionToken, value)
+            }
+            if (previewGlossary) {
+                val html = payload?.selectedGlossary() ?: resolve(selectedGlossaryFallback)
+                for (token in selectedGlossaryTokens) {
+                    if (html == null) remove(token) else put(token, formatSelectedGlossary(token, html))
+                }
+            }
+        }
+    }
+
+    private fun String.needsDictionaryOrder(): Boolean =
+        startsWith("{glossary-first") || startsWith("{monolingual-definition") || startsWith("{bilingual-definition")
+
+    private fun AnkiMiningPayload.selectedGlossary(): String? = singleGlossaryForDictionaryOrNull(selectedDictionary)
+
+    fun hasSelectedGlossary(payload: AnkiMiningPayload): Boolean = payload.selectedGlossary() != null
+
+    private fun formatSelectedGlossary(token: String, html: String): String = when (token) {
+        "{selected-glossary-brief}" -> stripGlossaryHeaders(html)
+        "{selected-glossary-no-dictionary}" -> stripDictionaryName(html)
+        else -> html
     }
 
     fun previewKey(template: String, values: Map<String, String>): String {
@@ -407,15 +462,10 @@ internal object AnkiHandlebarRenderer {
 
         return when (handlebar) {
             PopupSelectionToken -> payload.popupSelectionText.ifEmpty { fallback(popupSelectionTextFallback) }
-            "{selected-glossary}", "{selected-glossary-brief}", "{selected-glossary-no-dictionary}" -> {
-                val html = payload.singleGlossaryForDictionaryOrNull(payload.selectedDictionary)
-                    ?: fallback(selectedGlossaryFallback)
-                when (handlebar) {
-                    "{selected-glossary-brief}" -> stripGlossaryHeaders(html)
-                    "{selected-glossary-no-dictionary}" -> stripDictionaryName(html)
-                    else -> html
-                }
-            }
+            in selectedGlossaryTokens -> formatSelectedGlossary(
+                handlebar,
+                payload.selectedGlossary() ?: fallback(selectedGlossaryFallback),
+            )
             else -> directValue(handlebar, payload, context, termDictionaries)
         }
     }
@@ -629,11 +679,8 @@ internal object AnkiHandlebarRenderer {
         val sentence: String get() = if (body.isEmpty()) prefix else "${prefix}<b>${body}</b>${suffix}"
     }
 
-    private val NonFallbackHandlebars = setOf(
+    private val NonFallbackHandlebars = selectedGlossaryTokens + setOf(
         PopupSelectionToken,
-        "{selected-glossary}",
-        "{selected-glossary-brief}",
-        "{selected-glossary-no-dictionary}",
         "{selected-glossary-fallback}",
         "{selected-glossary-brief-fallback}",
         "{selected-glossary-no-dictionary-fallback}",

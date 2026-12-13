@@ -58,7 +58,6 @@ class AnkiConnectSettingsTest {
                 }
             }
         }
-        row(R.string.action_edit).assertDoesNotExist()
         row(R.string.action_connect).assertDoesNotExist()
         row(R.string.anki_connect_address_help).assertDoesNotExist()
         row(R.string.anki_connect_api_key_configured).assertIsDisplayed()

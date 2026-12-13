@@ -8,6 +8,7 @@ import java.io.InputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -25,6 +26,7 @@ import moe.antimony.hoshi.dictionary.DictionaryRemoteDataSource
 import moe.antimony.hoshi.dictionary.DictionaryRepository
 import moe.antimony.hoshi.dictionary.DictionaryStorageDataSource
 import moe.antimony.hoshi.dictionary.DictionaryType
+import moe.antimony.hoshi.dictionary.DictionaryUpdateStage
 import moe.antimony.hoshi.dictionary.NativeDictionaryImportResult
 import moe.antimony.hoshi.features.anki.AnkiSettings
 import moe.antimony.hoshi.features.anki.AnkiCardFormat
@@ -164,6 +166,51 @@ class DictionaryUpdateServiceTest {
     }
 
     @Test
+    fun cancellationDuringNextCheckStillMigratesCompletedRenames() = runBlocking {
+        settingsRepository().use { handle ->
+            val dir = temporaryFolder.newFolder("cancelled-batch")
+            val storage = DictionaryStorageDataSource(dir, ProfileRepository(dir))
+            val first = updatableIndex("Before", "old")
+            val next = updatableIndex("Later", "later")
+            val replacement = updatableIndex("After", "new")
+            writeDictionary(storage.typeDirectory(DictionaryType.Term), first.title, first)
+            writeDictionary(storage.typeDirectory(DictionaryType.Frequency), next.title, next)
+            storage.saveConfigFromStorage()
+            handle.repository.update { it.copy(collapsedDictionaries = setOf(first.title)) }
+            val anki = InMemoryAnkiSettingsRepository(
+                AnkiSettings(selectedGlossaryFallback = "{single-glossary-Before}"),
+            )
+            val service = DictionaryUpdateService(
+                DictionaryRepository(
+                    storage,
+                    DictionaryImportDataSource(ImportingDictionaryNativeBridge()),
+                    DictionaryLookupQueryService(NoOpDictionaryNativeBridge),
+                    FakeDictionaryRemoteDataSource(
+                        indexes = mapOf(first.indexUrl to replacement),
+                        archives = mapOf(replacement.downloadUrl to dictionaryArchive(replacement)),
+                    ),
+                ),
+                handle.repository, anki, Dispatchers.Unconfined, FakeDictionaryUpdateClock(98765),
+                DictionaryMutationCoordinator(),
+            )
+
+            val failure = runCatching {
+                service.updateDictionaries(onProgress = {
+                    if (it.stage == DictionaryUpdateStage.Checking && it.title == next.title) {
+                        throw CancellationException("cancel after first replacement")
+                    }
+                })
+            }.exceptionOrNull()
+
+            assertTrue(failure is CancellationException)
+            val saved = handle.repository.settings.first()
+            assertEquals(setOf("After"), saved.collapsedDictionaries)
+            assertTrue(saved.lastDictionaryUpdateEpochMillis != 98765L)
+            assertEquals("{single-glossary-After}", anki.settings.first().selectedGlossaryFallback)
+        }
+    }
+
+    @Test
     fun successfulProfileUpdateMigratesDictionaryTitleReferencesForEveryProfile() = runBlocking {
         profileSettingsRepositories().use { settingsHandle ->
             val filesDir = settingsHandle.filesDir
@@ -181,7 +228,17 @@ class DictionaryUpdateServiceTest {
                 it.copy(collapsedDictionaries = setOf(installed.title, "Japanese only"))
             }
             settingsHandle.ankiRepository.update {
-                it.copy(cardFormats = listOf(AnkiCardFormat("one", "One", fieldMappings = mapOf("MainDefinition" to "{single-glossary-${installed.title}}"))))
+                it.copy(
+                    selectedGlossaryFallback = "{single-glossary-${installed.title}-brief}",
+                    popupSelectionTextFallback = "{single-glossary-${installed.title}-no-dictionary}",
+                    cardFormats = listOf(
+                        AnkiCardFormat(
+                            "one", "One",
+                            fieldMappings = mapOf("MainDefinition" to "{single-glossary-${installed.title}}"),
+                            tags = "tag {single-glossary-${installed.title}}",
+                        ),
+                    ),
+                )
             }
             val englishProfile = profileRepository.createProfile("English", "en")
             profileRepository.activateGlobal(englishProfile.id)
@@ -189,7 +246,17 @@ class DictionaryUpdateServiceTest {
                 it.copy(collapsedDictionaries = setOf(installed.title, "English only"))
             }
             settingsHandle.ankiRepository.update {
-                it.copy(cardFormats = listOf(AnkiCardFormat("one", "One", fieldMappings = mapOf("BriefDefinition" to "{single-glossary-${installed.title}-brief}"))))
+                it.copy(
+                    selectedGlossaryFallback = "{single-glossary-${installed.title}-brief}",
+                    popupSelectionTextFallback = "{single-glossary-${installed.title}-no-dictionary}",
+                    cardFormats = listOf(
+                        AnkiCardFormat(
+                            "one", "One",
+                            fieldMappings = mapOf("BriefDefinition" to "{single-glossary-${installed.title}-brief}"),
+                            tags = "tag {single-glossary-${installed.title}}",
+                        ),
+                    ),
+                )
             }
             profileRepository.activateGlobal(ProfileRepository.DefaultProfileId)
             val service = DictionaryUpdateService(
@@ -219,6 +286,11 @@ class DictionaryUpdateServiceTest {
                 "{single-glossary-${remoteIndex.title}}",
                 settingsHandle.ankiRepository.settings.first().cardFormats.single().fieldMappings["MainDefinition"],
             )
+            with(settingsHandle.ankiRepository.settings.first()) {
+                assertEquals("{single-glossary-${remoteIndex.title}-brief}", selectedGlossaryFallback)
+                assertEquals("{single-glossary-${remoteIndex.title}-no-dictionary}", popupSelectionTextFallback)
+                assertEquals("tag {single-glossary-${remoteIndex.title}}", cardFormats.single().tags)
+            }
             profileRepository.activateGlobal(englishProfile.id)
             assertEquals(
                 setOf(remoteIndex.title, "English only"),
@@ -228,6 +300,11 @@ class DictionaryUpdateServiceTest {
                 "{single-glossary-${remoteIndex.title}-brief}",
                 settingsHandle.ankiRepository.settings.first().cardFormats.single().fieldMappings["BriefDefinition"],
             )
+            with(settingsHandle.ankiRepository.settings.first()) {
+                assertEquals("{single-glossary-${remoteIndex.title}-brief}", selectedGlossaryFallback)
+                assertEquals("{single-glossary-${remoteIndex.title}-no-dictionary}", popupSelectionTextFallback)
+                assertEquals("tag {single-glossary-${remoteIndex.title}}", cardFormats.single().tags)
+            }
         }
     }
 
@@ -244,6 +321,7 @@ class DictionaryUpdateServiceTest {
                 downloadUrl = "https://example.invalid/jmdict-2099.zip",
             )
             writeDictionary(storage.typeDirectory(DictionaryType.Frequency), installed.title, installed)
+            writeDictionary(storage.typeDirectory(DictionaryType.Term), installed.title, installed.copy(isUpdatable = false))
             storage.saveConfigFromStorage()
             settingsHandle.dictionaryRepository.update {
                 it.copy(collapsedDictionaries = setOf(installed.title, "Japanese only"), frequencySortDictionary = installed.title)
@@ -281,21 +359,21 @@ class DictionaryUpdateServiceTest {
 
             assertEquals(remoteIndex.title, settingsHandle.dictionaryRepository.settings.first().frequencySortDictionary)
             assertEquals(
-                setOf(remoteIndex.title, "Japanese only"),
+                setOf(installed.title, "Japanese only"),
                 settingsHandle.dictionaryRepository.settings.first().collapsedDictionaries,
             )
             assertEquals(
-                "{single-glossary-${remoteIndex.title}}",
+                "{single-glossary-${installed.title}}",
                 settingsHandle.ankiRepository.settings.first().cardFormats.single().fieldMappings["MainDefinition"],
             )
             profileRepository.activateGlobal(englishProfile.id)
             assertEquals(remoteIndex.title, settingsHandle.dictionaryRepository.settings.first().frequencySortDictionary)
             assertEquals(
-                setOf(remoteIndex.title, "English only"),
+                setOf(installed.title, "English only"),
                 settingsHandle.dictionaryRepository.settings.first().collapsedDictionaries,
             )
             assertEquals(
-                "{single-glossary-${remoteIndex.title}-brief}",
+                "{single-glossary-${installed.title}-brief}",
                 settingsHandle.ankiRepository.settings.first().cardFormats.single().fieldMappings["BriefDefinition"],
             )
         }

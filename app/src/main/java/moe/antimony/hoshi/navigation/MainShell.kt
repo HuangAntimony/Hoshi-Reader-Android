@@ -1,5 +1,6 @@
 package moe.antimony.hoshi.navigation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -98,7 +99,6 @@ internal fun HoshiMainShell(
     onSelectedTabChange: (MainTab) -> Unit,
     modifier: Modifier = Modifier,
     showNavigation: Boolean = true,
-    visibleTabs: List<MainTab> = MainTab.entries,
     content: @Composable () -> Unit,
 ) {
     val blockingProgress = remember { BlockingProgressHost() }
@@ -146,7 +146,7 @@ internal fun HoshiMainShell(
                 val ink = LocalHoshiEInkMode.current
                 // The press ripple and the selected indicator occupy the same pill.
                 CompositionLocalProvider(LocalRippleConfiguration provides null) {
-                    visibleTabs.forEach { tab ->
+                    MainTab.entries.forEach { tab ->
                         val selected = tab == selectedTab
                         // Only E-ink recreates the indicator to avoid a one-frame delay with snap().
                         key(tab, ink && selected) {
@@ -171,6 +171,10 @@ internal fun HoshiMainShell(
                 Box(Modifier.fillMaxSize()) { content() }
             }
         }
-        blockingProgress.current?.let { BlockingProgressScrim(it.value) }
+        blockingProgress.current?.let { progress ->
+            // The shell draws in the activity window, so the scrim alone cannot consume Back.
+            BackHandler { }
+            BlockingProgressScrim(progress.value)
+        }
     }
 }

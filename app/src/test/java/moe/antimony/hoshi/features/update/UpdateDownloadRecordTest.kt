@@ -2,6 +2,7 @@ package moe.antimony.hoshi.features.update
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlinx.coroutines.test.runTest
@@ -111,7 +112,7 @@ class UpdateDownloadRecordTest {
     }
 
     @Test
-    fun skippedRecordsCanStillBecomeManualUpdatePrompts() {
+    fun aboutOffersManualDownloadsForSkippedAndFailedRecordsButNotInProgressOrDownloadedOnes() {
         val record = UpdateDownloadRecord(
             versionName = "0.3.5",
             releaseUrl = "https://example.com/releases/tag/v0.3.5",
@@ -125,7 +126,13 @@ class UpdateDownloadRecordTest {
         )
 
         assertFalse(record.shouldPromptForAvailable(currentVersionName = "0.3.4"))
-        assertTrue(record.shouldPromptForManualAvailable(currentVersionName = "0.3.4"))
+        val expected = requireNotNull(record.toAvailableUpdate())
+        assertEquals(expected, record.manualDownload())
+        assertEquals(expected, record.copy(status = UpdateDownloadRecordStatus.Available).manualDownload())
+        assertEquals(expected, record.copy(status = UpdateDownloadRecordStatus.Failed).manualDownload())
+        assertNull(record.copy(status = UpdateDownloadRecordStatus.Downloading).manualDownload())
+        assertNull(record.copy(status = UpdateDownloadRecordStatus.Downloaded).manualDownload())
+        assertNull(record.copy(downloadUrl = null).manualDownload())
     }
 
     @Test

@@ -17,11 +17,11 @@ class AnkiUiStateTest {
             availableNoteTypes = listOf(AnkiNoteType(2L, "Basic", listOf("Front", "Back"))),
             popupSelectionTextFallback = fallback,
         ))
-        assertTrue(state("{bilingual-definition}").popupSettings.needsSelectionGlossaries)
-        assertFalse(state("{glossary-first}", "{expression}").popupSettings.needsSelectionGlossaries)
-        assertFalse(state("{furigana}").popupSettings.needsSelectionGlossaries)
-        assertTrue(state("{pitch-accent-graphs}").popupSettings.needsSelectionTermDetails)
-        assertTrue(state("{audio}").popupSettings.selectionFallbackNeedsAudio)
+        assertEquals(AnkiPreviewInput.Glossaries, state("{bilingual-definition}").popupSettings.selectionPreview)
+        assertEquals(AnkiPreviewInput.None, state("{glossary-first}", "{expression}").popupSettings.selectionPreview)
+        assertEquals(AnkiPreviewInput.None, state("{furigana}").popupSettings.selectionPreview)
+        assertEquals(AnkiPreviewInput.TermDetails, state("{pitch-accent-graphs}").popupSettings.selectionPreview)
+        assertTrue(state("{audio}").popupSettings.formats.single().selectionFallbackNeedsAudio)
         val sentence = state("{sentence-audio}")
         assertTrue(sentence.usesHandlebar("word", "{sentence-audio}", hasPopupSelection = false))
         assertFalse(sentence.usesHandlebar("word", "{sentence-audio}", hasPopupSelection = true))
@@ -61,11 +61,12 @@ class AnkiUiStateTest {
             ),
             decks = emptyList(),
             noteTypes = emptyList(),
+            isAnkiDroidAvailable = true,
         )
 
         assertEquals(lapis, state.settings.cardFormats.single().noteTypeIn(state.availableNoteTypes))
         assertEquals(listOf(lapis), state.availableNoteTypes)
-        assertTrue(state.isConfigured)
+        assertTrue(state.popupSettings.formats.single().isValid)
     }
 
     @Test
@@ -79,6 +80,26 @@ class AnkiUiStateTest {
         assertEquals("", settings.ankiConnectApiKey)
         assertFalse(settings.ankiConnectForceSync)
         assertFalse(settings.ankiDroidForceSync)
+    }
+
+    @Test
+    fun selectedGlossaryFallbackOnlyRequestsMediaWhenTheSelectionIsMissing() {
+        val format = AnkiCardFormat("word", "Word", selectedNoteTypeId = 2L,
+            fieldMappings = mapOf("Front" to "{selected-glossary-brief}", "Back" to PopupSelectionToken))
+        val settings = AnkiSettings(
+            cardFormats = listOf(format),
+            availableNoteTypes = listOf(AnkiNoteType(2L, "Basic", listOf("Front", "Back"))),
+            selectedGlossaryFallback = "{audio}",
+            popupSelectionTextFallback = "{sentence-audio}",
+        )
+        val state = AnkiUiState(settings = settings)
+        assertTrue(state.popupSettings.formats.single().glossaryFallbackNeedsAudio)
+        assertTrue(state.usesHandlebar("word", "{audio}", hasPopupSelection = true))
+        assertFalse(state.usesHandlebar("word", "{audio}", hasSelectedGlossary = true))
+        assertTrue(state.usesHandlebar("word", "{sentence-audio}", hasSelectedGlossary = true))
+        val glossary = state.copy(settings = settings.copy(selectedGlossaryFallback = "{bilingual-definition}"))
+        assertEquals(AnkiPreviewInput.Glossaries, glossary.popupSettings.glossaryPreview)
+        assertTrue(glossary.popupSettings.usesSelectedGlossary)
     }
 
     @Test
@@ -97,8 +118,8 @@ class AnkiUiStateTest {
             ),
         )
 
-        assertTrue(state.popupSettings.needsAudio)
-        assertTrue(state.popupSettings.needsSasayakiAudio)
+        assertTrue(state.popupSettings.formats.single().needsAudio)
+        assertTrue(state.usesHandlebar("fixture", "{sasayaki-audio}"))
     }
 
     @Test
@@ -127,8 +148,8 @@ class AnkiUiStateTest {
             ),
         )
 
-        assertFalse(state.popupSettings.needsAudio)
-        assertFalse(state.popupSettings.needsSasayakiAudio)
+        assertFalse(state.popupSettings.formats.single().needsAudio)
+        assertFalse(state.usesHandlebar("fixture", "{sasayaki-audio}"))
     }
 
     @Test
@@ -144,8 +165,8 @@ class AnkiUiStateTest {
             ),
         )
 
-        assertFalse(state.popupSettings.needsAudio)
-        assertFalse(state.popupSettings.needsSasayakiAudio)
+        assertFalse(state.popupSettings.formats.single().needsAudio)
+        assertFalse(state.usesHandlebar("fixture", "{sasayaki-audio}"))
     }
 
     @Test
@@ -188,7 +209,7 @@ class AnkiUiStateTest {
     }
 
     @Test
-    fun popupMediaNeedsAggregateOnlyActiveMappingsAcrossFormats() {
+    fun popupMediaNeedsFollowOnlyActiveMappingsForEachFormat() {
         val basic = AnkiNoteType(5L, "Basic", listOf("Front", "Media"))
         val state = AnkiUiState(
             settings = AnkiSettings(
@@ -218,8 +239,8 @@ class AnkiUiStateTest {
             isAnkiDroidAvailable = true,
         )
 
-        assertTrue(state.popupSettings.needsAudio)
-        assertTrue(state.popupSettings.needsSasayakiAudio)
+        assertEquals(listOf(true, false), state.popupSettings.formats.map { it.needsAudio })
+        assertTrue(state.usesHandlebar("sasayaki", "{sasayaki-audio}"))
     }
 
     @Test

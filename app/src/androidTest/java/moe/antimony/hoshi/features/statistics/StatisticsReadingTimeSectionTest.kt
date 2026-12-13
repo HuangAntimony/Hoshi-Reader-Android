@@ -64,6 +64,29 @@ class StatisticsReadingTimeSectionTest {
 
     @After fun close() = runBlocking { job.cancelAndJoin() }
 
+    @Test fun narrowHistoryShowsBestDayAndReadingDaysWithLongValues() {
+        val resources = InstrumentationRegistry.getInstrumentation().targetContext.resources
+        val history = StatisticsHistoryUi(
+            metDays = 212,
+            readingDays = 365,
+            bestDay = StatisticsDayAggregate(today, 1_234_567, 123.0, 1, emptyList()),
+        )
+        compose.setContent {
+            HoshiReaderTheme(darkTheme = false, dynamicColor = false) {
+                Box(Modifier.width(300.dp)) {
+                    StatisticsHistoryGrid(history, StatisticsTargetSettings(), today)
+                }
+            }
+        }
+
+        compose.onNodeWithText(resources.getString(R.string.statistics_best_day)).assertIsDisplayed()
+        compose.onNodeWithText(formatStatisticsGroupedCount(1_234_567)).assertIsDisplayed()
+        compose.onNodeWithText(resources.getQuantityString(R.plurals.statistics_days_value, 212, 212))
+            .assertIsDisplayed()
+        compose.onNodeWithText(resources.getQuantityString(R.plurals.statistics_history_reading_days, 365, 365))
+            .assertIsDisplayed()
+    }
+
     @Test fun buttonsAndSwipesKeepChartSummaryAndSelectionTogether() {
         show()
         next().assertIsNotEnabled()

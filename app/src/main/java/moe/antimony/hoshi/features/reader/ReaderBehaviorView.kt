@@ -42,117 +42,113 @@ internal fun ReaderBehaviorScreen(
         onClose = onClose,
         modifier = modifier,
     ) { innerPadding, (settings, loadedUpdateSettings) ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = SettingsPagePadding,
-            verticalArrangement = Arrangement.spacedBy(SettingsGroupSpacing),
-        ) {
-            item {
-                SettingsSection(title = stringResource(R.string.reader_behavior_volume_keys)) {
-                    SettingsSwitchRow(
-                        label = stringResource(ReaderBehaviorRow.VolumeKeysTurnPages.labelRes),
-                        checked = settings.volumeKeysTurnPages,
-                        onCheckedChange = {
-                            onSettingsChange { current -> current.copy(volumeKeysTurnPages = it) }
-                        },
-                    )
-                    SettingsSwitchRow(
-                        label = stringResource(ReaderBehaviorRow.VolumeKeysNavigatePopupTerms.labelRes),
-                        checked = settings.volumeKeysNavigatePopupTerms,
-                        onCheckedChange = {
-                            onSettingsChange { current -> current.copy(volumeKeysNavigatePopupTerms = it) }
-                        },
-                    )
-                    readerBehaviorSasayakiRows().forEach { labelRes ->
-                        SettingsSwitchRow(
-                            label = stringResource(labelRes),
-                            checked = settings.volumeKeysSeekSasayaki,
-                            onCheckedChange = {
-                                onSettingsChange { current -> current.copy(volumeKeysSeekSasayaki = it) }
-                            },
-                        )
+        ReaderBehaviorContent(
+            settings = settings,
+            autoCheckUpdates = loadedUpdateSettings.autoCheckUpdates,
+            onSettingsChange = onSettingsChange,
+            onAutoCheckUpdatesChange = { enabled ->
+                scope.launch {
+                    appContainer.updateSettingsRepository.update {
+                        it.copy(autoCheckUpdates = enabled)
                     }
-                    SettingsSwitchRow(
-                        label = stringResource(ReaderBehaviorRow.ReverseVolumeKeyDirection.labelRes),
-                        checked = settings.reverseVolumeKeyDirection,
-                        onCheckedChange = {
-                            onSettingsChange { current -> current.copy(reverseVolumeKeyDirection = it) }
-                        },
-                    )
+                    if (enabled) {
+                        appContainer.updateScheduler.schedule()
+                        appContainer.updateScheduler.scheduleImmediateCheck()
+                    } else {
+                        appContainer.updateScheduler.cancel()
+                    }
                 }
-            }
-            item {
-                SettingsSection(title = stringResource(R.string.reader_behavior_reading)) {
-                    SettingsSwitchRow(
-                        label = stringResource(ReaderBehaviorRow.ExitReaderOnFirstBack.labelRes),
-                        checked = settings.exitReaderOnFirstBack,
-                        onCheckedChange = {
-                            onSettingsChange { current -> current.copy(exitReaderOnFirstBack = it) }
-                        },
-                    )
-                    SettingsSwitchRow(
-                        label = stringResource(ReaderBehaviorRow.KeepScreenOn.labelRes),
-                        checked = settings.keepScreenOnWhileReading,
-                        onCheckedChange = {
-                            onSettingsChange { current -> current.copy(keepScreenOnWhileReading = it) }
-                        },
-                    )
-                    SettingsSwitchRow(
-                        label = stringResource(ReaderBehaviorRow.LockCurrentOrientation.labelRes),
-                        checked = settings.lockCurrentOrientation,
-                        onCheckedChange = {
-                            onSettingsChange { current -> current.copy(lockCurrentOrientation = it) }
-                        },
-                    )
-                }
-            }
-            item {
-                SettingsSection(title = stringResource(R.string.reader_behavior_app)) {
-                    SettingsSwitchRow(
-                        label = stringResource(ReaderBehaviorRow.OpenLastReadBookOnLaunch.labelRes),
-                        checked = settings.openLastReadBookOnLaunch,
-                        onCheckedChange = {
-                            onSettingsChange { current -> current.copy(openLastReadBookOnLaunch = it) }
-                        },
-                    )
-                    SettingsSwitchRow(
-                        label = stringResource(ReaderBehaviorRow.AutomaticallyCheckForUpdates.labelRes),
-                        checked = loadedUpdateSettings.autoCheckUpdates,
-                        onCheckedChange = { enabled ->
-                            scope.launch {
-                                appContainer.updateSettingsRepository.update {
-                                    it.copy(autoCheckUpdates = enabled)
-                                }
-                                if (enabled) {
-                                    appContainer.updateScheduler.schedule()
-                                    appContainer.updateScheduler.scheduleImmediateCheck()
-                                } else {
-                                    appContainer.updateScheduler.cancel()
-                                }
-                            }
-                        },
-                    )
-                }
-            }
-        }
+            },
+            modifier = Modifier.fillMaxSize().padding(innerPadding),
+        )
     }
 }
 
-internal fun readerBehaviorSasayakiRows(): List<Int> =
-    listOf(ReaderBehaviorRow.VolumeKeysSeekSasayaki.labelRes)
-
-internal fun readerBehaviorRows(): List<Int> = ReaderBehaviorRow.entries.map { it.labelRes }
-
-private enum class ReaderBehaviorRow(val labelRes: Int) {
-    VolumeKeysTurnPages(R.string.reader_behavior_volume_keys_turn_pages),
-    VolumeKeysNavigatePopupTerms(R.string.reader_behavior_volume_keys_navigate_popup_terms),
-    VolumeKeysSeekSasayaki(R.string.reader_behavior_volume_keys_seek_sasayaki),
-    ReverseVolumeKeyDirection(R.string.reader_behavior_reverse_volume_key_direction),
-    ExitReaderOnFirstBack(R.string.reader_behavior_exit_reader_on_first_back),
-    KeepScreenOn(R.string.reader_behavior_keep_screen_on),
-    LockCurrentOrientation(R.string.reader_behavior_lock_current_orientation),
-    OpenLastReadBookOnLaunch(R.string.reader_behavior_open_last_read_book_on_launch),
-    AutomaticallyCheckForUpdates(R.string.reader_behavior_auto_check_updates),
+@Composable
+internal fun ReaderBehaviorContent(
+    settings: ReaderSettings,
+    autoCheckUpdates: Boolean,
+    onSettingsChange: ((ReaderSettings) -> ReaderSettings) -> Unit,
+    onAutoCheckUpdatesChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = SettingsPagePadding,
+        verticalArrangement = Arrangement.spacedBy(SettingsGroupSpacing),
+    ) {
+        item {
+            SettingsSection(title = stringResource(R.string.reader_behavior_volume_keys)) {
+                SettingsSwitchRow(
+                    label = stringResource(R.string.reader_behavior_volume_keys_turn_pages),
+                    checked = settings.volumeKeysTurnPages,
+                    onCheckedChange = {
+                        onSettingsChange { current -> current.copy(volumeKeysTurnPages = it) }
+                    },
+                )
+                SettingsSwitchRow(
+                    label = stringResource(R.string.reader_behavior_volume_keys_navigate_popup_terms),
+                    checked = settings.volumeKeysNavigatePopupTerms,
+                    onCheckedChange = {
+                        onSettingsChange { current -> current.copy(volumeKeysNavigatePopupTerms = it) }
+                    },
+                )
+                SettingsSwitchRow(
+                    label = stringResource(R.string.reader_behavior_volume_keys_seek_sasayaki),
+                    checked = settings.volumeKeysSeekSasayaki,
+                    onCheckedChange = {
+                        onSettingsChange { current -> current.copy(volumeKeysSeekSasayaki = it) }
+                    },
+                )
+                SettingsSwitchRow(
+                    label = stringResource(R.string.reader_behavior_reverse_volume_key_direction),
+                    checked = settings.reverseVolumeKeyDirection,
+                    onCheckedChange = {
+                        onSettingsChange { current -> current.copy(reverseVolumeKeyDirection = it) }
+                    },
+                )
+            }
+        }
+        item {
+            SettingsSection(title = stringResource(R.string.reader_behavior_reading)) {
+                SettingsSwitchRow(
+                    label = stringResource(R.string.reader_behavior_exit_reader_on_first_back),
+                    checked = settings.exitReaderOnFirstBack,
+                    onCheckedChange = {
+                        onSettingsChange { current -> current.copy(exitReaderOnFirstBack = it) }
+                    },
+                )
+                SettingsSwitchRow(
+                    label = stringResource(R.string.reader_behavior_keep_screen_on),
+                    checked = settings.keepScreenOnWhileReading,
+                    onCheckedChange = {
+                        onSettingsChange { current -> current.copy(keepScreenOnWhileReading = it) }
+                    },
+                )
+                SettingsSwitchRow(
+                    label = stringResource(R.string.reader_behavior_lock_current_orientation),
+                    checked = settings.lockCurrentOrientation,
+                    onCheckedChange = {
+                        onSettingsChange { current -> current.copy(lockCurrentOrientation = it) }
+                    },
+                )
+            }
+        }
+        item {
+            SettingsSection(title = stringResource(R.string.reader_behavior_app)) {
+                SettingsSwitchRow(
+                    label = stringResource(R.string.reader_behavior_open_last_read_book_on_launch),
+                    checked = settings.openLastReadBookOnLaunch,
+                    onCheckedChange = {
+                        onSettingsChange { current -> current.copy(openLastReadBookOnLaunch = it) }
+                    },
+                )
+                SettingsSwitchRow(
+                    label = stringResource(R.string.reader_behavior_auto_check_updates),
+                    checked = autoCheckUpdates,
+                    onCheckedChange = onAutoCheckUpdatesChange,
+                )
+            }
+        }
+    }
 }

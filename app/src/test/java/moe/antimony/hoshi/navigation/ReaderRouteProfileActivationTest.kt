@@ -49,13 +49,17 @@ class ReaderRouteProfileActivationTest {
     }
 
     @Test
-    fun readyReaderLoadActivatesBookProfile() {
+    fun readyReaderLoadActivatesBookProfile() = runBlocking {
         var activatedMetadata: BookMetadata? = null
         var clearCount = 0
 
-        readerReadyState(profileId = "profile-en").publishProfileActivation(
-            activateForBook = { metadata -> activatedMetadata = metadata },
+        readerReadyState(profileId = "profile-en").activateProfileAndPrepareRender(
+            activateForBook = { metadata ->
+                activatedMetadata = metadata
+                ContentLanguageProfile.English
+            },
             clearLoadedProfile = { clearCount += 1 },
+            loadReaderSettings = { ReaderSettings() },
         )
 
         assertEquals("profile-en", activatedMetadata?.profileId)
@@ -63,15 +67,21 @@ class ReaderRouteProfileActivationTest {
     }
 
     @Test
-    fun readerLoadErrorClearsLoadedProfile() {
+    fun readerLoadErrorClearsLoadedProfile() = runBlocking {
         var activatedMetadata: BookMetadata? = null
         var clearCount = 0
 
-        ReaderRouteLoadState.Error(IllegalStateException("Book unavailable")).publishProfileActivation(
-            activateForBook = { metadata -> activatedMetadata = metadata },
+        val failure = IllegalStateException("Book unavailable")
+        val result = ReaderRouteLoadState.Error(failure).activateProfileAndPrepareRender(
+            activateForBook = { metadata ->
+                activatedMetadata = metadata
+                ContentLanguageProfile.English
+            },
             clearLoadedProfile = { clearCount += 1 },
+            loadReaderSettings = { error("Book settings must not be read") },
         )
 
+        assertEquals(failure, (result as ReaderRouteRenderState.Error).cause)
         assertNull(activatedMetadata)
         assertEquals(1, clearCount)
     }

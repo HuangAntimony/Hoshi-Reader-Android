@@ -117,6 +117,27 @@ class ProcessExitDiagnosticsTest {
     }
 
     @Test
+    fun sharedReportKeepsEachRecordedEnvironmentSeparateFromTheCurrentVersion() {
+        val previous = DiagnosticEnvironment("moe.antimony.hoshi.debug", "1.3.0", 10300, 33)
+        val report = report(
+            exits = listOf(
+                exit(30, ProcessExitReason.NativeCrash, "native").copy(environment = previous),
+                exit(20, ProcessExitReason.JavaCrash, "old"),
+                exit(10, ProcessExitReason.LowMemory, "exit").copy(environment = previous),
+            ),
+        ).copy(
+            nonfatalErrors = listOf(NonfatalDiagnosticRecord(40, "Import", "IOException", "Failed", "", previous)),
+        )
+
+        val text = report.toShareText()
+        assertTrue(text.substringBefore("Environment at time of event").contains("Version: 1.4.0 (10400)"))
+        assertTrue(text.substringBefore("Import").contains(previous.reportText()))
+        assertTrue(text.substringAfter("Crash 1").substringBefore("Crash 2").contains(previous.reportText()))
+        assertTrue(text.substringAfter("Crash 2").contains("No environment was recorded."))
+        assertFalse(text.substringAfter("Exit 1").contains(previous.reportText()))
+    }
+
+    @Test
     fun unknownBuildDoesNotProduceASnapshotLink() {
         for (sha in listOf(null, "", "unknown", "abcdef0", "../main")) {
             val report = ProcessExitDiagnosticsReport(

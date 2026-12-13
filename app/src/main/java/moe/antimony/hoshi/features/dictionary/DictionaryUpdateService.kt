@@ -3,11 +3,13 @@ package moe.antimony.hoshi.features.dictionary
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import moe.antimony.hoshi.di.IoDispatcher
 import moe.antimony.hoshi.dictionary.DictionaryRename
 import moe.antimony.hoshi.dictionary.DictionaryRepository
+import moe.antimony.hoshi.dictionary.DictionaryType
 import moe.antimony.hoshi.dictionary.DictionaryUpdateProgress
 import moe.antimony.hoshi.dictionary.DictionaryUpdateSummary
 import moe.antimony.hoshi.features.anki.AnkiSettingsRepository
@@ -56,18 +58,26 @@ internal class DictionaryUpdateService(
             val session = this
             withContext(ioDispatcher) {
                 val settings = dictionarySettingsRepository.settings.first()
-                val summary = dictionaryRepository.updateDictionaries(
-                    lowRamImport = operation == DictionaryMutationOperation.AutoUpdate || settings.lowRamDictionaryImport,
-                    onProgress = { progress ->
-                        session.report(progress)
-                        onProgress(progress)
-                    },
-                )
-                persistUpdateEffects(summary)
-                if (summary.updatedCount > 0) {
-                    session.markDictionariesChanged()
+                val renames = mutableListOf<DictionaryRename>()
+                var checkedSuccessfully = false
+                try {
+                    dictionaryRepository.updateDictionaries(
+                        lowRamImport = operation == DictionaryMutationOperation.AutoUpdate || settings.lowRamDictionaryImport,
+                        onDictionariesChanged = { rename ->
+                            session.markDictionariesChanged()
+                            if (rename != null) renames += rename
+                        },
+                        onProgress = { progress ->
+                            session.report(progress)
+                            onProgress(progress)
+                        },
+                    ).also { checkedSuccessfully = it.successfulCount > 0 }
+                } finally {
+                    // A later cancellation cannot undo replacements already committed on disk.
+                    if (renames.isNotEmpty() || checkedSuccessfully) {
+                        withContext(NonCancellable) { persistUpdateEffects(renames, checkedSuccessfully) }
+                    }
                 }
-                summary
             }
         } ?: DictionaryUpdateSummary(
             checkedCount = 0,
@@ -76,39 +86,44 @@ internal class DictionaryUpdateService(
         )
     }
 
-    private suspend fun persistUpdateEffects(summary: DictionaryUpdateSummary) {
-        if (summary.renamedDictionaries.isEmpty() && summary.successfulCount <= 0) return
+    private suspend fun persistUpdateEffects(renames: List<DictionaryRename>, checkedSuccessfully: Boolean) {
+        val termRenames = renames.filter { it.type == DictionaryType.Term }
         val updateDictionarySettings: suspend ((DictionarySettings) -> DictionarySettings) -> Unit =
-            if (summary.renamedDictionaries.isEmpty()) {
+            if (renames.isEmpty()) {
                 dictionarySettingsRepository::update
             } else {
                 dictionarySettingsRepository::updateAllProfiles
             }
         updateDictionarySettings { current ->
-            val renamed = if (summary.renamedDictionaries.isEmpty()) {
+            val renamed = if (termRenames.isEmpty()) {
                 current.collapsedDictionaries
             } else {
-                current.collapsedDictionaries.renamedBy(summary.renamedDictionaries)
+                current.collapsedDictionaries.renamedBy(termRenames)
             }
             current.copy(
                 collapsedDictionaries = renamed,
-                frequencySortDictionary = summary.renamedDictionaries.firstOrNull {
-                    it.type == moe.antimony.hoshi.dictionary.DictionaryType.Frequency && it.oldTitle == current.frequencySortDictionary
+                frequencySortDictionary = renames.firstOrNull {
+                    it.type == DictionaryType.Frequency && it.oldTitle == current.frequencySortDictionary
                 }?.newTitle ?: current.frequencySortDictionary,
-                lastDictionaryUpdateEpochMillis = if (summary.successfulCount > 0) {
+                lastDictionaryUpdateEpochMillis = if (checkedSuccessfully) {
                     clock.currentTimeMillis()
                 } else {
                     current.lastDictionaryUpdateEpochMillis
                 },
             )
         }
-        if (summary.renamedDictionaries.isNotEmpty()) {
+        if (termRenames.isNotEmpty()) {
             ankiSettingsRepository.updateAllProfiles { current ->
                 current.copy(
+                    selectedGlossaryFallback = current.selectedGlossaryFallback.renamedSingleGlossaryHandlebars(termRenames),
+                    popupSelectionTextFallback = current.popupSelectionTextFallback.renamedSingleGlossaryHandlebars(termRenames),
                     cardFormats = current.cardFormats.map { format ->
-                        format.copy(fieldMappings = format.fieldMappings.mapValues { (_, template) ->
-                            template.renamedSingleGlossaryHandlebars(summary.renamedDictionaries)
-                        })
+                        format.copy(
+                            tags = format.tags.renamedSingleGlossaryHandlebars(termRenames),
+                            fieldMappings = format.fieldMappings.mapValues { (_, template) ->
+                                template.renamedSingleGlossaryHandlebars(termRenames)
+                            },
+                        )
                     },
                 )
             }

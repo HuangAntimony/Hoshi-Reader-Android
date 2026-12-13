@@ -121,12 +121,12 @@ internal class DictionaryRepository @Inject constructor(
 
     fun updateDictionaries(
         lowRamImport: Boolean = false,
+        onDictionariesChanged: (DictionaryRename?) -> Unit = {},
         onProgress: (DictionaryUpdateProgress) -> Unit = {},
     ): DictionaryUpdateSummary {
         val candidates = updatableDictionaries()
         var successfulCount = 0
         var updatedCount = 0
-        val renames = mutableListOf<DictionaryRename>()
         val failures = mutableListOf<DictionaryUpdateFailure>()
         candidates.forEach { candidate ->
             val installed = candidate.dictionary
@@ -153,20 +153,26 @@ internal class DictionaryRepository @Inject constructor(
                     failures += DictionaryUpdateFailure(installedIndex.title, "Import failed")
                     return@forEach
                 }
-                if (replacement.fileName != installed.path.name) {
-                    storage.deleteDictionary(candidate.type, installed.path.name)
-                }
-                storage.saveConfigsWithUpdatedDictionaryReplacement(
-                    type = candidate.type,
-                    oldFileName = installed.path.name,
-                    replacementFileName = replacement.fileName,
-                )
-                if (replacement.index.title != installedIndex.title) {
-                    renames += DictionaryRename(
-                        oldTitle = installedIndex.title,
-                        newTitle = replacement.index.title,
-                        type = candidate.type,
-                    )
+                var rename: DictionaryRename? = null
+                // The import has committed files. A later config write or cancelled
+                // download must not leave an apparently current native session.
+                try {
+                    synchronized(lookupQueryLock) {
+                        lookupQueryProfile = null
+                        if (replacement.fileName != installed.path.name) {
+                            storage.deleteDictionary(candidate.type, installed.path.name)
+                        }
+                        storage.saveConfigsWithUpdatedDictionaryReplacement(
+                            type = candidate.type,
+                            oldFileName = installed.path.name,
+                            replacementFileName = replacement.fileName,
+                        )
+                        if (replacement.index.title != installedIndex.title) {
+                            rename = DictionaryRename(installedIndex.title, replacement.index.title, candidate.type)
+                        }
+                    }
+                } finally {
+                    onDictionariesChanged(rename)
                 }
                 successfulCount += 1
                 updatedCount += 1
@@ -179,14 +185,11 @@ internal class DictionaryRepository @Inject constructor(
                 )
             }
         }
-        if (updatedCount > 0) {
-            rebuildLookupQuery()
-        }
+        if (updatedCount > 0) ensureLookupQueryReady()
         return DictionaryUpdateSummary(
             checkedCount = candidates.size,
             successfulCount = successfulCount,
             updatedCount = updatedCount,
-            renamedDictionaries = renames,
             failures = failures,
         )
     }
@@ -233,9 +236,7 @@ internal class DictionaryRepository @Inject constructor(
                 }
             }
         }
-        if (importedCount > 0) {
-            rebuildLookupQuery()
-        }
+        if (importedCount > 0) ensureLookupQueryReady()
         return importedCount
     }
 

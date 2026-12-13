@@ -1022,8 +1022,11 @@ fun ReaderWebView(
                 val popup = popupById(message.popupId) ?: return
                 val messageId = message.messageId ?: return
                 val miningTarget = ankiViewModel.currentMiningTarget()
-                val needsSentence = ankiUiState.usesHandlebar(message.formatId, "{sentence-audio}", message.hasPopupSelection)
-                val needsSasayaki = ankiUiState.usesHandlebar(message.formatId, "{sasayaki-audio}", message.hasPopupSelection)
+                fun needs(token: String) = ankiUiState.usesHandlebar(
+                    message.formatId, token, message.hasPopupSelection, message.hasSelectedGlossary,
+                )
+                val needsSentence = needs("{sentence-audio}")
+                val needsSasayaki = needs("{sasayaki-audio}")
                 val linkedAudio = ttsAssociated
                 val audioPlayer = sasayakiPlayer
                 val selectionChapter = popup.readerChapterIndex ?: readerPosition.displayedPosition.index
@@ -2170,7 +2173,6 @@ fun ReaderWebView(
     SideEffect {
         backdropView?.syncChromeBackdrop(readerBackdrop, restoring = stateHolder.isWebViewRestoring)
     }
-    val restoreLoadingPresentation = readerRestoreLoadingPresentation(stateHolder.isWebViewRestoring)
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -2370,7 +2372,7 @@ fun ReaderWebView(
                 )
             }
         }
-        if (restoreLoadingPresentation == ReaderRestoreLoadingPresentation.BehindChromeIndicator) {
+        if (stateHolder.isWebViewRestoring) {
             loadingPage(Color(effectiveSettings.backgroundColor(systemDarkTheme)), Modifier.fillMaxSize())
         }
         ReaderTopInfo(
@@ -2660,18 +2662,8 @@ fun ReaderWebView(
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        webView?.let { _ -> Unit }
     }
 }
-
-internal enum class ReaderRestoreLoadingPresentation {
-    BehindChromeIndicator,
-}
-
-internal fun readerRestoreLoadingPresentation(
-    isWebViewRestoring: Boolean,
-): ReaderRestoreLoadingPresentation? =
-    if (isWebViewRestoring) ReaderRestoreLoadingPresentation.BehindChromeIndicator else null
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this

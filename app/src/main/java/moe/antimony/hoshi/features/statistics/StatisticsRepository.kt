@@ -53,12 +53,13 @@ internal class AndroidStatisticsRepository(
     private val statisticsStore: BookStatisticsStore,
     private val ioDispatcher: CoroutineDispatcher,
     bookChanges: StateFlow<Int>,
+    private val onSessionsDeleted: (String) -> Unit = {},
 ) : StatisticsRepository {
     @Inject constructor(
         statisticsStore: BookStatisticsStore,
         @IoDispatcher ioDispatcher: CoroutineDispatcher,
         syncStorage: SyncStorage,
-    ) : this(statisticsStore, ioDispatcher, syncStorage.booksChanged)
+    ) : this(statisticsStore, ioDispatcher, syncStorage.booksChanged, syncStorage::notifySessionsDeleted)
 
     override val changes = StatisticsChanges(statisticsStore.changes, bookChanges)
 
@@ -102,7 +103,16 @@ internal class AndroidStatisticsRepository(
     override suspend fun editSession(folder: String, id: String, characters: Int?, readingTime: Double?) =
         statisticsStore.edit(id, folder, characters, readingTime)
 
-    override suspend fun deleteSessions(folder: String, ids: Collection<String>) = statisticsStore.delete(ids, folder)
+    override suspend fun deleteSessions(folder: String, ids: Collection<String>) {
+        try {
+            statisticsStore.delete(ids, folder)
+        } finally {
+            // The last live session can be the only reason the shelf offers Mark unread.
+            // The write can also succeed before sync bookkeeping reports an error.
+            onSessionsDeleted(folder)
+        }
+    }
+
     override suspend fun loadArchiveSummary(): StatisticsArchiveSummary = statisticsStore.loadArchiveSummary()
     override suspend fun clearArchive() = statisticsStore.clearArchive()
 }

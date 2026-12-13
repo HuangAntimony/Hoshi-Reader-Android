@@ -27,7 +27,6 @@ import moe.antimony.hoshi.epub.BookSortOption
 import moe.antimony.hoshi.epub.BookReadingState
 import moe.antimony.hoshi.epub.Bookmark
 import moe.antimony.hoshi.epub.EpubBook
-import moe.antimony.hoshi.epub.EpubBookParser
 import moe.antimony.hoshi.features.sync.GoogleDriveSyncManager
 import moe.antimony.hoshi.features.sync.syncKey
 import moe.antimony.hoshi.features.sync.StatisticsSyncMode
@@ -40,6 +39,7 @@ import moe.antimony.hoshi.features.sync.TtuSyncManager
 import moe.antimony.hoshi.features.sync.SyncShelves
 import moe.antimony.hoshi.features.sync.SyncResult
 import moe.antimony.hoshi.features.sync.SyncProvider
+import moe.antimony.hoshi.features.sync.SyncStorage
 import moe.antimony.hoshi.features.sync.SyncSettingsRepository
 import moe.antimony.hoshi.features.sync.TtuBookDataConverter
 import moe.antimony.hoshi.features.sync.TtuProgress
@@ -63,7 +63,6 @@ internal interface BookshelfRepository {
     val remoteBooksRevision: StateFlow<Long>
 
     suspend fun loadBooks(
-        sortOption: BookSortOption,
         resolveSeries: (List<BookEntry>, SeriesLibrary) -> BookSeriesCatalog,
     ): BookshelfLoadResult
     suspend fun loadBook(entry: BookEntry): BookshelfBookSnapshot?
@@ -79,7 +78,7 @@ internal interface BookshelfRepository {
         syncStats: Boolean,
         syncAudioBook: Boolean,
         onProgress: (Double) -> Unit,
-    ): String
+    )
     suspend fun deleteRemoteBook(entry: RemoteBookEntry)
     suspend fun deleteBook(entry: BookEntry)
     suspend fun deleteLocalBook(entry: BookEntry)
@@ -122,7 +121,6 @@ internal class AndroidBookshelfRepository @Inject constructor(
     private val drive: DriveSyncDataSource,
     private val driveAuthorizer: DriveAuthorizer,
     private val ttuBookDataConverter: TtuBookDataConverter,
-    private val bookParser: EpubBookParser,
     private val bookCoverThumbnailStore: BookCoverThumbnailStore,
     @param:CacheDir private val cacheDir: File,
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -131,12 +129,11 @@ internal class AndroidBookshelfRepository @Inject constructor(
     override val remoteBooksRevision get() = syncSettingsRepository.remoteBooksRevision
 
     override suspend fun loadBooks(
-        sortOption: BookSortOption,
         resolveSeries: (List<BookEntry>, SeriesLibrary) -> BookSeriesCatalog,
     ): BookshelfLoadResult = withContext(ioDispatcher) {
         // A restored route or media intent can open Reader before any shelf snapshot exists.
         bookRepository.awaitReaderSaves()
-        val entries = hoshiSync.store.reconcileEpubRemovals(bookRepository.loadBookEntries(sortOption))
+        val entries = hoshiSync.store.reconcileEpubRemovals(bookRepository.discoverBookEntries())
         val library = bookRepository.loadSeriesLibrary()
         val catalog = async(calculationDispatcher) { resolveSeries(entries, library) }
         val shelves = bookRepository.loadShelves(entries)
@@ -223,15 +220,13 @@ internal class AndroidBookshelfRepository @Inject constructor(
     override suspend fun importBook(uri: Uri, targetShelf: String?): BookEntry = withContext(ioDispatcher) {
         var shelfAvailable = true
         var imported: BookEntry? = null
-        val root = bookRepository.importBook(contentResolver, uri) { root, epub ->
-            val parsedBook = bookParser.parsePacked(epub)
+        val root = bookRepository.importBook(contentResolver, uri) { root, epub, parsedBook ->
             val metadata = importedMetadata(root, parsedBook, bookRepository.loadMetadata(root), epub.name)
-            shelfAvailable = bookRepository.saveImportedMetadata(root, metadata, targetShelf)
-            bookRepository.saveProcessedBookInfo(BookEntry(root, metadata), parsedBook.bookInfo)
-            hoshiSync.store.transaction {
-                val saved = checkNotNull(bookRepository.loadMetadata(root))
+            shelfAvailable = bookRepository.saveImportedMetadata(root, metadata, targetShelf) { saved ->
+                val entry = BookEntry(root, saved)
+                bookRepository.saveProcessedBookInfo(entry, parsedBook.bookInfo)
                 hoshiSync.store.handleBookImport(saved, root, publishToBookshelf = false)
-                imported = BookEntry(root, saved)
+                imported = entry
             }
         }
         if (imported != null) prewarmBookCover(root)
@@ -252,7 +247,7 @@ internal class AndroidBookshelfRepository @Inject constructor(
         syncStats: Boolean,
         syncAudioBook: Boolean,
         onProgress: (Double) -> Unit,
-    ): String = withContext(ioDispatcher) {
+    ): Unit = withContext(ioDispatcher) {
         val bookDataFile = entry.syncFiles.bookData ?: error("Remote bookdata is missing.")
         val tempRoot = File.createTempFile("remote-bookdata-", ".zip", cacheDir)
         try {
@@ -263,10 +258,10 @@ internal class AndroidBookshelfRepository @Inject constructor(
                 }
             }
             val imported = ttuBookDataConverter.importBookData(tempRoot)
-            hoshiSync.store.handleBookImport(imported.metadata, imported.root)
-            importRemoteSidecars(imported, entry, syncStats, syncAudioBook)
-            prewarmBookCover(imported.root)
-            imported.metadata.id
+            hoshiSync.store.finishRemoteImport(imported) {
+                importRemoteSidecars(imported, entry, syncStats, syncAudioBook)
+                prewarmBookCover(imported.root)
+            }
         } finally {
             tempRoot.delete()
         }
@@ -475,6 +470,18 @@ internal class AndroidBookshelfRepository @Inject constructor(
             Uri.parse(uriString),
             Intent.FLAG_GRANT_READ_URI_PERMISSION,
         )
+    }
+}
+
+internal suspend fun SyncStorage.finishRemoteImport(book: BookEntry, loadSidecars: suspend () -> Unit) {
+    try {
+        // The shelf reloads immediately on success, after all sidecars are ready.
+        handleBookImport(book.metadata, book.root, publishToBookshelf = false)
+        loadSidecars()
+    } catch (error: Exception) {
+        // The converter has already published the book even if a later fetch fails.
+        notifyBooksChanged()
+        throw error
     }
 }
 

@@ -56,6 +56,8 @@ class SyncStorage @Inject constructor(
     internal val bookshelfChanged = libraryRevision.asStateFlow()
     private val downloadedBookChanges = MutableSharedFlow<BookEntry>(extraBufferCapacity = 32)
     internal val downloadedBooks = downloadedBookChanges.asSharedFlow()
+    private val deletedSessions = MutableSharedFlow<String>(extraBufferCapacity = 32)
+    internal val deletedSessionFolders = deletedSessions.asSharedFlow()
     private val localOrderChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     internal val shelfOrderChanged = localOrderChanges.asSharedFlow()
     var onChange: (() -> Unit)? = null
@@ -102,6 +104,10 @@ class SyncStorage @Inject constructor(
     fun notifyBooksChanged() {
         revision.update { it + 1 }
         libraryRevision.update { it + 1 }
+    }
+
+    internal fun notifySessionsDeleted(folder: String) {
+        if (!deletedSessions.tryEmit(folder.syncKey())) libraryRevision.update { it + 1 }
     }
 
     internal fun notifyBookDownloaded(entry: BookEntry) {

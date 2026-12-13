@@ -203,10 +203,7 @@ internal fun AboutScreen(
                     }
                     val downloadedFile = actionableRecord?.takeIf { it.status == UpdateDownloadRecordStatus.Downloaded }
                         ?.let { appContainer.updateDownloadManager.updateFile(it.fileName) }?.takeIf(File::isFile)
-                    val availableUpdate = actionableRecord?.takeIf {
-                        it.status == UpdateDownloadRecordStatus.Available || it.status == UpdateDownloadRecordStatus.Skipped ||
-                            it.status == UpdateDownloadRecordStatus.Failed
-                    }?.toAvailableUpdate()
+                    val availableUpdate = actionableRecord?.manualDownload()
                     if (availableUpdate != null) {
                         AboutRow(stringResource(R.string.about_download_stable),
                             enabled = checkState !is AboutUpdateCheckState.Checking, onClick = {

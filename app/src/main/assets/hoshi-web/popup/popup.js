@@ -677,7 +677,7 @@ const COMPACT_GLOSSARIES_ANKI = `.yomitan-glossary ul[data-sc-content="glossary"
 // 25.01.2026: fixed jmdict
 // 19.02.2026: fixed jmdict legacy
 // 24.03.2026: fixed compact glossaries for jmdict legacy
-function constructSingleGlossaryHtml(entryIndex) {
+function constructSingleGlossaryHtml(entryIndex, onlyDictionary = null) {
     if (!window.lookupEntries || entryIndex >= window.lookupEntries.length) {
         return {};
     }
@@ -716,6 +716,7 @@ function constructSingleGlossaryHtml(entryIndex) {
 
     entry.glossaries.forEach(g => {
         const dictName = g.dictionary;
+        if (onlyDictionary && dictName !== onlyDictionary) return;
         const dictChanged = lastDict !== dictName;
         if (dictChanged) {
             flush();
@@ -1177,11 +1178,11 @@ function getFrequencyHarmonicRank(frequencies) {
     return String(Math.floor(values.length / sumOfReciprocals));
 }
 
-function ankiGlossaries(idx) {
+function ankiGlossaries(idx, onlyDictionary = null) {
     currentDictionaryMedia = new Map();
     try {
-        const glossary = constructGlossaryHtml(idx);
-        const singleGlossaries = constructSingleGlossaryHtml(idx);
+        const glossary = onlyDictionary ? '' : constructGlossaryHtml(idx);
+        const singleGlossaries = constructSingleGlossaryHtml(idx, onlyDictionary);
         return {
             glossary,
             glossaryFirst: Object.values(singleGlossaries)[0] || '',
@@ -1207,7 +1208,11 @@ function ankiTermDetails(expression, reading, frequencies, pitches, rules) {
 async function mineEntry(expression, reading, frequencies, pitches, rules, matched, entryIndex, popupSelectionText, formatId = null) {
     const idx = entryIndex || 0;
     const glossaries = ankiGlossaries(idx);
-    const needsAudio = window.needsAudio || (!popupSelectionText && window.selectionFallbackNeedsAudio);
+    const format = window.ankiFormats?.find(item => item.id === formatId);
+    const selectedDictionary = selectedDictionaries[idx]?.name || '';
+    const needsAudio = format?.needsAudio ||
+        (!popupSelectionText && format?.selectionFallbackNeedsAudio) ||
+        (!selectedDictionary && format?.glossaryFallbackNeedsAudio);
     if (!audioUrls[idx] && window.audioSources?.length && needsAudio) {
         const selection = audioUrls;
         const defaultUrl = (await fetchAudioList(idx, true))[0]?.url || null;
@@ -1227,7 +1232,7 @@ async function mineEntry(expression, reading, frequencies, pitches, rules, match
         ...glossaries,
         popupSelectionText,
         audio,
-        selectedDictionary: selectedDictionaries[idx]?.name || '',
+        selectedDictionary,
     };
     return await webkit.messageHandlers.mineEntry.postMessage({ formatId, payload });
 }
@@ -2016,16 +2021,26 @@ function duplicateValuesForEntry(entry, entryIndex) {
         '{popup-selection-text}': selection,
         '{sentence}': entry?.matched || ''
     };
-    // Only export larger inputs for first fields that use them as a selection fallback.
-    if (!selection && entry) {
-        if (window.needsSelectionGlossaries && window.lookupEntries?.[entryIndex] === entry) {
+    // The two independent selections may require different inputs for the same first field.
+    const selectedDictionary = window.usesSelectedGlossary ? selectedDictionaries[entryIndex]?.name || '' : '';
+    if (window.usesSelectedGlossary) values['{selected-glossary}'] = '';
+    const needs = input => (!selection && window.selectionPreview === input) ||
+        (!selectedDictionary && window.glossaryPreview === input);
+    const details = {};
+    if (entry && window.lookupEntries?.[entryIndex] === entry) {
+        if (needs('Glossaries')) {
             const { glossary, glossaryFirst, singleGlossaries } = ankiGlossaries(entryIndex);
-            values.selectionDetails = JSON.stringify({ glossary, glossaryFirst, singleGlossaries });
-        } else if (window.needsSelectionTermDetails) {
-            const { expression, reading, frequencies, pitches, rules } = entry;
-            values.selectionDetails = JSON.stringify(ankiTermDetails(expression, reading, frequencies, pitches, rules));
+            Object.assign(details, { glossary, glossaryFirst, singleGlossaries, selectedDictionary });
+        } else if (selectedDictionary) {
+            details.selectedDictionary = selectedDictionary;
+            details.singleGlossaries = ankiGlossaries(entryIndex, selectedDictionary).singleGlossaries;
         }
     }
+    if (entry && needs('TermDetails')) {
+        const { expression, reading, frequencies, pitches, rules } = entry;
+        Object.assign(details, ankiTermDetails(expression, reading, frequencies, pitches, rules));
+    }
+    if (Object.keys(details).length) values.selectionDetails = JSON.stringify(details);
     return values;
 }
 
@@ -2244,6 +2259,10 @@ function createGlossarySection(dictName, contents, isFirst, entryIdx) {
         } else {
             selectedDictionaries[entryIdx] = { name: dictName, label: summary };
             summary.classList.add('selected');
+        }
+        if (window.usesSelectedGlossary) {
+            const buttons = details.parentElement?.querySelector('.header-buttons');
+            if (buttons) refreshAnkiDuplicateStates(entryIdx, buttons);
         }
     };
     summary.addEventListener('pointerdown', () => {

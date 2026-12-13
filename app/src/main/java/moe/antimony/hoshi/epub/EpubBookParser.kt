@@ -5,8 +5,10 @@ import uniffi.hoshiepub.TocNode as NativeTocNode
 import uniffi.hoshiepub.ManifestItem
 import uniffi.hoshiepub.parseExtractedEpub
 import java.io.File
+import java.io.IOException
 import java.net.URI
 import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import javax.inject.Inject
 import javax.xml.parsers.DocumentBuilder
 import javax.xml.parsers.DocumentBuilderFactory
@@ -99,6 +101,17 @@ class EpubBookParser internal constructor(
     internal fun removePackedExtraction(epub: File) {
         val extracted = cacheDir.resolve("epub-open").resolve(epub.stableExtractionDirectoryName())
         check(extracted.deleteRecursively()) { "Unable to remove cached EPUB." }
+    }
+
+    internal fun cacheImportedExtraction(epub: File, parsed: EpubBook) {
+        val staged = parsed.rootDirectory ?: return
+        try {
+            val destination = cacheDir.resolve("epub-open").resolve(epub.stableExtractionDirectoryName())
+            destination.parentFile?.mkdirs()
+            Files.move(staged.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: IOException) {
+            // An unavailable cache must not fail a published import. Reader can extract on demand.
+        }
     }
 
     fun parse(entry: BookEntry, cachedBookInfo: BookInfo? = null): EpubBook =

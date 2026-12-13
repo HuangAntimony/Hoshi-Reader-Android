@@ -60,7 +60,6 @@ internal interface DictionaryViewModelRepository {
     suspend fun setDictionaryCategory(fileName: String, category: DictionaryCategory): Boolean
     suspend fun deleteDictionary(type: DictionaryType, fileName: String, title: String): Boolean
     suspend fun moveDictionary(type: DictionaryType, fromIndex: Int, toIndex: Int): Boolean
-    suspend fun rebuildLookupQuery()
     val settings: Flow<DictionarySettings>
     val profileIds: Flow<String> get() = flowOf("default")
     val mutationState: StateFlow<DictionaryMutationState>
@@ -158,8 +157,10 @@ internal class AndroidDictionaryViewModelRepository @Inject constructor(
     override suspend fun deleteDictionary(type: DictionaryType, fileName: String, title: String): Boolean =
         mutationCoordinator.runExclusive(DictionaryMutationOperation.Edit) {
             dictionaryRepository.deleteDictionary(type, fileName)
-            settingsRepository.update { current ->
-                current.copy(collapsedDictionaries = current.collapsedDictionaries - title)
+            if (type == DictionaryType.Term) {
+                settingsRepository.update { current ->
+                    current.copy(collapsedDictionaries = current.collapsedDictionaries - title)
+                }
             }
             markDictionariesChanged()
             true
@@ -171,10 +172,6 @@ internal class AndroidDictionaryViewModelRepository @Inject constructor(
             markDictionariesChanged()
             true
         } ?: false
-
-    override suspend fun rebuildLookupQuery() {
-        dictionaryRepository.rebuildLookupQuery()
-    }
 
     override suspend fun updateSettings(transform: (DictionarySettings) -> DictionarySettings) {
         settingsRepository.update(transform)
@@ -290,7 +287,7 @@ internal class DictionaryViewModel : ViewModel {
                 }
                 if (mutationState.completedChangeVersion != lastCompletedChangeVersion) {
                     lastCompletedChangeVersion = mutationState.completedChangeVersion
-                    reloadDictionaries(clearError = false)
+                    reloadDictionaryLists(clearError = false)
                 }
             }
         }
@@ -303,7 +300,6 @@ internal class DictionaryViewModel : ViewModel {
                 _uiState.update { it.copy(dictionariesLoadState = SettingsLoadState.Loading) }
             }
             try {
-                // Opening a settings page only needs the lists. Mutation completion refreshes lookup.
                 reloadDictionaryLists(clearError = true)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -568,7 +564,7 @@ internal class DictionaryViewModel : ViewModel {
                 repository.moveDictionary(type, fromIndex, toIndex)
             }
             if (!changed) {
-                reloadDictionaries(clearError = false)
+                reloadDictionaryLists(clearError = false)
             }
         }
     }
@@ -585,11 +581,8 @@ internal class DictionaryViewModel : ViewModel {
         _uiState.update { it.copy(errorMessage = null) }
     }
 
-    private suspend fun reloadDictionaries(clearError: Boolean) {
-        withContext(ioDispatcher) { repository.rebuildLookupQuery() }
-        reloadDictionaryLists(clearError)
-    }
-
+    // Mutations own the lookup session. Every observer can reload the lists without
+    // rebuilding a native query (including edits that only change Anki categories).
     private suspend fun reloadDictionaryLists(clearError: Boolean) {
         val generation = profileGeneration
         val (dictionaries, updatableDictionaries, strokeOrderFontInstalled) = withContext(ioDispatcher) {

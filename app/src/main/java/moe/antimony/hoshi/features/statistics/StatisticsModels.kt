@@ -28,12 +28,6 @@ internal data class StatisticsDateRange(
         get() = ChronoUnit.DAYS.between(start, end).toInt() + 1
 
     fun contains(date: LocalDate): Boolean = !date.isBefore(start) && !date.isAfter(end)
-
-    fun coerce(date: LocalDate): LocalDate = when {
-        date.isBefore(start) -> start
-        date.isAfter(end) -> end
-        else -> date
-    }
 }
 
 internal data class StatisticsTargetSettings(

@@ -11,7 +11,6 @@ import moe.antimony.hoshi.ui.HoshiEditDialog
 import moe.antimony.hoshi.ui.HoshiMenuChoice
 import moe.antimony.hoshi.ui.HoshiMenuDivider
 import moe.antimony.hoshi.ui.HoshiMenuGroup
-import moe.antimony.hoshi.ui.HoshiMenuPopup
 import moe.antimony.hoshi.ui.HoshiRemovalDialog
 import moe.antimony.hoshi.ui.HoshiSubmenu
 import moe.antimony.hoshi.features.sync.syncKey
@@ -69,7 +68,6 @@ import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.TaskAlt
-import androidx.compose.ui.window.PopupProperties
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -159,6 +157,10 @@ import moe.antimony.hoshi.epub.BookEpubFile
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.BookReadingState
 import moe.antimony.hoshi.features.reader.ReaderSettings
+import moe.antimony.hoshi.features.sasayaki.SasayakiSettings
+import moe.antimony.hoshi.features.settings.SettingsLoadState
+import moe.antimony.hoshi.features.settings.SettingsLoader
+import moe.antimony.hoshi.features.settings.rememberSettingsLoader
 import moe.antimony.hoshi.features.sync.DriveAuthStatus
 import moe.antimony.hoshi.features.sync.SyncDirection
 import moe.antimony.hoshi.features.sync.SyncMode
@@ -205,6 +207,9 @@ internal fun BookshelfViewModel.collectBookshelfState(
 @Composable
 internal fun BookshelfView(
     booksViewModel: BookshelfViewModel,
+    readerSettings: ReaderSettings,
+    playback: SettingsLoadState<SasayakiSettings>,
+    profileState: ProfileState,
     homeRequests: Flow<Unit>,
     pendingImportUri: Uri? = null,
     onPendingImportConsumed: () -> Unit = {},
@@ -214,19 +219,12 @@ internal fun BookshelfView(
 ) {
     val context = LocalContext.current
     val appContainer = LocalHoshiUiDependencies.current
-    val syncSettings by appContainer.syncSettingsRepository.settings.collectAsStateWithLifecycle(
-        initialValue = SyncSettings(),
-    )
+    val sync = appContainer.syncSettingsRepository.settings.rememberSettingsLoader()
+    val syncSettings = (sync.state as? SettingsLoadState.Loaded)?.value
+    val syncAudio = (playback as? SettingsLoadState.Loaded)?.value?.let { it.enabled && it.syncEnabled }
     var driveAuthStatus by remember { mutableStateOf<DriveAuthStatus?>(null) }
-    val readerSettings by appContainer.readerSettingsRepository.settings.collectAsStateWithLifecycle(
-        initialValue = ReaderSettings(),
-    )
-    val sasayakiSettings by appContainer.sasayakiSettingsRepository.settings.collectAsStateWithLifecycle(
-        initialValue = moe.antimony.hoshi.features.sasayaki.SasayakiSettings(),
-    )
     val uiState by booksViewModel.collectBookshelfState(onOpenReader)
     BooksSelectionMode { uiState.isSelecting }
-    val profileState by appContainer.profileRepository.state.collectAsStateWithLifecycle()
     val contentLanguageProfile = profileState.effectiveContentLanguageProfile
     var contextMenuTarget by remember { mutableStateOf<BookContextMenuTarget?>(null) }
     var remoteContextMenuTarget by remember { mutableStateOf<RemoteBookContextMenuTarget?>(null) }
@@ -300,8 +298,8 @@ internal fun BookshelfView(
         folderImporter.launch(Unit)
     }
 
-    LaunchedEffect(syncSettings.enabled, syncSettings.provider) {
-        driveAuthStatus = if (syncSettings.enabled) {
+    LaunchedEffect(syncSettings?.enabled, syncSettings?.provider) {
+        driveAuthStatus = if (syncSettings?.enabled == true) {
             appContainer.googleDriveAuth.status()
         } else {
             null
@@ -369,10 +367,10 @@ internal fun BookshelfView(
         onOpenBook = booksViewModel::openBook,
         onRefreshRemoteBooks = booksViewModel::refreshRemoteBooks,
         onImportRemoteBook = { entry ->
-            booksViewModel.importRemoteBook(
+            if (syncSettings != null && syncAudio != null) booksViewModel.importRemoteBook(
                 entry = entry,
                 syncStats = syncSettings.enabled && readerSettings.statisticsSyncEnabled,
-                syncAudioBook = sasayakiSettings.enabled && sasayakiSettings.syncEnabled,
+                syncAudioBook = syncAudio,
             )
         },
         onDeleteRemoteCandidate = { remoteDeleteCandidate = it },
@@ -399,15 +397,15 @@ internal fun BookshelfView(
         onCreateShelfForBook = booksViewModel::beginShelfCreationMoveForBook,
         profileState = profileState,
         onSetBookProfile = booksViewModel::setBookProfile,
-        syncSettings = syncSettings,
+        syncSettings = syncSettings?.takeIf { it.provider != SyncProvider.Ttu || syncAudio != null },
         driveAuthStatus = driveAuthStatus,
         onSyncBook = { entry, direction ->
-            booksViewModel.syncBook(
+            if (syncAudio != null) booksViewModel.syncBook(
                 entry = entry,
                 direction = direction,
                 syncStats = readerSettings.statisticsSyncEnabled,
                 statsSyncMode = readerSettings.statisticsSyncMode,
-                syncAudioBook = sasayakiSettings.enabled && sasayakiSettings.syncEnabled,
+                syncAudioBook = syncAudio,
             )
         },
         onDownloadBook = { booksViewModel.downloadBooks(listOf(it)) },
@@ -438,11 +436,10 @@ internal fun BookshelfView(
         )
     }
 
-    val driveSync = syncSettings.enabled && syncSettings.provider == SyncProvider.Gdrive
     deleteCandidate?.let { candidate ->
         BookDeletionDialog(
             title = stringResource(R.string.bookshelf_delete_book_title_format, candidate.displayTitle),
-            driveSync = driveSync,
+            sync = sync,
             localCount = if (candidate.metadata.id in uiState.canDeleteLocalBookIds) 1 else 0,
             totalCount = 1,
             onDeleteLocal = { booksViewModel.deleteLocalBook(candidate) },
@@ -541,7 +538,7 @@ internal fun BookshelfView(
         }
         BookDeletionDialog(
             title = pluralStringResource(R.plurals.bookshelf_bulk_delete_title, confirmedIds.size, confirmedIds.size),
-            driveSync = driveSync,
+            sync = sync,
             localCount = localIds.size,
             totalCount = confirmedIds.size,
             onDeleteLocal = { booksViewModel.deleteSelectedLocalBooks(localIds) },
@@ -603,13 +600,24 @@ internal fun BookshelfView(
 @Composable
 internal fun BookDeletionDialog(
     title: String,
-    driveSync: Boolean,
+    sync: SettingsLoader<SyncSettings>,
     localCount: Int,
     totalCount: Int,
     onDeleteLocal: () -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    // Do not present a local-only confirmation until we know whether deletion propagates to Drive.
+    val driveSync = when (val state = sync.state) {
+        SettingsLoadState.Loading -> return HoshiBlockingProgressOverlay(stringResource(R.string.loading), delayFeedback = true)
+        is SettingsLoadState.Failed -> return AlertDialog(
+            onDismissRequest = onDismiss,
+            text = { ErrorDetailsText(state.message.asString()) },
+            confirmButton = { TextButton(onClick = sync.retry) { Text(stringResource(R.string.settings_retry)) } },
+            dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        )
+        is SettingsLoadState.Loaded -> state.value.enabled && state.value.provider == SyncProvider.Gdrive
+    }
     val deleteLabel = stringResource(if (driveSync) R.string.sync_delete_everywhere else R.string.action_delete)
     if (!driveSync || localCount == 0) {
         HoshiRemovalDialog(title = title, label = deleteLabel, onDismiss = onDismiss, onConfirm = onDelete)
@@ -874,7 +882,7 @@ internal fun BooksTab(
     onCreateShelfForBook: (BookEntry) -> Unit,
     profileState: ProfileState,
     onSetBookProfile: (BookEntry, String?) -> Unit,
-    syncSettings: SyncSettings,
+    syncSettings: SyncSettings?,
     driveAuthStatus: DriveAuthStatus?,
     onSyncBook: (BookEntry, SyncDirection?) -> Unit,
     onDownloadBook: (BookEntry) -> Unit,
@@ -1063,7 +1071,7 @@ internal fun BooksTab(
                         }
                         val visibleShelfCards = searchResults?.shelfMatches ?: home.shelves
                         val pullRefreshState = rememberPullToRefreshState()
-                        val pullRefreshEnabled = detail == null && !searchVisible && shouldEnableBookshelfPullRefresh(
+                        val pullRefreshEnabled = detail == null && !searchVisible && syncSettings != null && shouldEnableBookshelfPullRefresh(
                             syncSettings = syncSettings,
                             authStatus = driveAuthStatus,
                             hasLoadedBooks = state.hasLoadedBooks,
@@ -1313,8 +1321,10 @@ internal fun BooksTab(
                             }
                         }
 
+                        val extraWidth = maxWidth - contentWidthDp.dp
+                        val endGutter = if (libraryAlignment == Alignment.TopCenter) extraWidth / 2 else extraWidth
                         val gridBottomPadding = if (showSelectionToolbar && !inRail) BookshelfToolbarClearance else bookshelfGridBottomPadding(
-                            trailingSpace = maxWidth - contentWidthDp.dp + layoutSpec.pageHorizontalPaddingDp.dp,
+                            trailingSpace = endGutter + layoutSpec.pageHorizontalPaddingDp.dp,
                             hasFloatingButton = !inRail && !state.isSelecting && !searchVisible,
                         )
                         Box(libraryWidth.align(libraryAlignment).fillMaxHeight().then(searchImePadding)) {
@@ -1405,7 +1415,7 @@ internal fun BooksTab(
                                         coverMode = state.coverMode,
                                         layoutSpec = layoutSpec,
                                         contentWidthDp = contentWidthDp,
-                                        fileTaskBlocked = fileTaskBlocked,
+                                        fileTaskBlocked = fileTaskBlocked || syncSettings == null,
                                         isSelecting = state.isSelecting,
                                         shelfExpansionState = state.shelfExpansionState,
                                         onShelfExpandedChange = onShelfExpandedChange,
@@ -2021,22 +2031,22 @@ internal fun BookContextMenu(
     onExportCandidate: (BookEntry) -> Unit,
     profileState: ProfileState,
     onSetBookProfile: (BookEntry, String?) -> Unit,
-    syncSettings: SyncSettings,
+    syncSettings: SyncSettings?,
     onSyncBook: (BookEntry, SyncDirection?) -> Unit,
     onDownloadBook: (BookEntry) -> Unit,
-    preview: FocusedBookPreview? = null,
+    preview: FocusedBookPreview,
 ) {
     var submenu by remember(entry.metadata.id, expanded, hideMove) { mutableStateOf<BookSubmenu?>(null) }
     fun dismiss() {
         submenu = null
         onDismiss()
     }
-    val menu: @Composable () -> Unit = {
-        val showSync = syncSettings.enabled && syncSettings.provider == SyncProvider.Ttu
-        val showDownload = syncSettings.enabled && syncSettings.provider == SyncProvider.Gdrive &&
+    BookFocusPopup(preview, expanded, focusable, onDismiss) {
+        val ttuMode = syncSettings?.takeIf { it.enabled && it.provider == SyncProvider.Ttu }?.mode
+        val showDownload = syncSettings?.enabled == true && syncSettings.provider == SyncProvider.Gdrive &&
             entry.metadata.epub == null && !entry.metadata.epubRemoved
         val organizationCount = if (hideMove) 4 else 5
-        val transferCount = if (showSync || showDownload) 2 else 1
+        val transferCount = if (ttuMode != null || showDownload) 2 else 1
         val itemCount = organizationCount + transferCount + 1
         Box(Modifier.padding(BookMenuShadowGutter)) {
             HoshiMenuGroup {
@@ -2077,7 +2087,7 @@ internal fun BookContextMenu(
                 BookActionItem(R.string.action_rename, Icons.Rounded.Edit, index = organizationCount - 1, count = itemCount) { onRenameCandidate(entry); onDismiss() }
 
                 HoshiMenuDivider()
-                if (showSync && syncSettings.mode == SyncMode.Manual) {
+                if (ttuMode == SyncMode.Manual) {
                     HoshiSubmenu(
                         stringResource(R.string.bookshelf_sync), Icons.Rounded.Sync, submenu == BookSubmenu.Sync,
                         index = organizationCount, count = itemCount,
@@ -2092,7 +2102,7 @@ internal fun BookContextMenu(
                             dismiss()
                         }
                     }
-                } else if (showSync) {
+                } else if (ttuMode != null) {
                     BookActionItem(R.string.bookshelf_sync, Icons.Rounded.Sync, index = organizationCount, count = itemCount) {
                         onSyncBook(entry, null)
                         dismiss()
@@ -2117,11 +2127,6 @@ internal fun BookContextMenu(
                 }
             }
         }
-    }
-    if (preview != null) {
-        BookFocusPopup(preview, expanded, focusable, onDismiss, menu)
-    } else {
-        HoshiMenuPopup(expanded, onDismissRequest = onDismiss, properties = PopupProperties(focusable = focusable)) { menu() }
     }
 }
 
@@ -2171,8 +2176,6 @@ internal fun selectedBookProfileId(
     bookProfileId: String?,
     profileState: ProfileState,
 ): String? = bookProfileId?.takeIf { profileState.profileById(it) != null }
-
-private data class ShelfManagementMenu(val shelfName: String, val held: Boolean = false)
 
 @Composable
 private fun EmptyBooksView(

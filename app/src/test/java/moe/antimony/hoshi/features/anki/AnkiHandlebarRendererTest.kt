@@ -6,6 +6,33 @@ import org.junit.Test
 
 class AnkiHandlebarRendererTest {
     @Test
+    fun duplicatePreviewResolvesBothFallbacksAndSkipsUnavailableMediaKeys() {
+        val raw = """{"phoneticTranscriptions":"neko","singleGlossaries":"{\"Dict\":\"cat\"}"}"""
+        val values = mapOf(
+            "{expression}" to "猫",
+            PopupSelectionToken to "",
+            "{selected-glossary}" to "",
+            "selectionDetails" to raw,
+        )
+        val template = "{popup-selection-text} {selected-glossary-brief}"
+        val preview = AnkiHandlebarRenderer.previewValues(values, "{phonetic-transcriptions}", "{bilingual-definition}") {
+            listOf(AnkiTermDictionary("Dict", DictionaryCategory.Bilingual))
+        }
+        assertEquals("neko cat", AnkiHandlebarRenderer.previewKey(template, preview))
+        for (token in listOf(PopupSelectionToken, "{selected-glossary}", "{selected-glossary-no-dictionary}")) {
+            val unavailable = AnkiHandlebarRenderer.previewValues(values, "{audio}", "{book-cover}") {
+                error("media does not need dictionary order")
+            }
+            assertEquals("", AnkiHandlebarRenderer.previewKey("{expression} $token", unavailable))
+        }
+        val chosen = values + ("selectionDetails" to """{"selectedDictionary":"Dict","singleGlossaries":"{\"Dict\":\"cat\"}"}""")
+        val selected = AnkiHandlebarRenderer.previewValues(chosen, "{expression}", "{glossary-first}") {
+            error("a selected dictionary overrides the configured fallback")
+        }
+        assertEquals("猫 cat", AnkiHandlebarRenderer.previewKey(template, selected))
+    }
+
+    @Test
     fun rubyPlainAndSelectionAreIndependentAndOnlyEmptySelectionsUseTheFallback() {
         val ruby = "<ruby>食<rt>た</rt></ruby>べる"
         val payload = AnkiMiningPayload.fromJson(

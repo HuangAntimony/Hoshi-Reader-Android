@@ -1,6 +1,7 @@
 package moe.antimony.hoshi.features.bookshelf
 
 import moe.antimony.hoshi.epub.BookEntry
+import moe.antimony.hoshi.epub.sortedBooks
 import moe.antimony.hoshi.epub.BookReadingState
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.SeriesLibrary

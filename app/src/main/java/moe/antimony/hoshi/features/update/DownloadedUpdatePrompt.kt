@@ -175,9 +175,10 @@ internal fun UpdateDownloadRecord.shouldPromptForAvailable(currentVersionName: S
     return shouldSurfaceInAbout(currentVersionName)
 }
 
-internal fun UpdateDownloadRecord.shouldPromptForManualAvailable(currentVersionName: String): Boolean {
-    if (status != UpdateDownloadRecordStatus.Available && status != UpdateDownloadRecordStatus.Skipped) return false
-    return shouldSurfaceInAbout(currentVersionName)
+internal fun UpdateDownloadRecord.manualDownload(): AvailableUpdate? = when (status) {
+    UpdateDownloadRecordStatus.Available, UpdateDownloadRecordStatus.Skipped, UpdateDownloadRecordStatus.Failed ->
+        toAvailableUpdate()
+    UpdateDownloadRecordStatus.Downloading, UpdateDownloadRecordStatus.Downloaded -> null
 }
 
 internal fun UpdateDownloadRecord.shouldPromptForInstall(currentVersionName: String): Boolean {
@@ -192,7 +193,10 @@ internal fun UpdateDownloadRecord.shouldSurfaceInAbout(currentVersionName: Strin
 }
 
 internal fun UpdateDownloadRecord.promptKey(): String =
-    listOf(versionName, assetName, sha256.orEmpty()).joinToString(separator = "|")
+    updatePromptKey(versionName, assetName, sha256)
 
 internal fun AvailableUpdate.promptKey(): String =
-    listOf(versionName, assetName, sha256.orEmpty()).joinToString(separator = "|")
+    updatePromptKey(versionName, assetName, sha256)
+
+private fun updatePromptKey(versionName: String, assetName: String, digest: String?): String =
+    "$versionName|$assetName|${digest.orEmpty()}"

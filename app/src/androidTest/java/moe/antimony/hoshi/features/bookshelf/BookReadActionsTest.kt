@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -40,7 +41,10 @@ import moe.antimony.hoshi.epub.BookEpubFile
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookReadingState
 import moe.antimony.hoshi.epub.SeriesLibrary
+import moe.antimony.hoshi.ui.UiText
 import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
+import moe.antimony.hoshi.features.settings.SettingsLoadState
+import moe.antimony.hoshi.features.settings.SettingsLoader
 import moe.antimony.hoshi.features.sync.SyncDirection
 import moe.antimony.hoshi.features.sync.SyncMode
 import moe.antimony.hoshi.features.sync.SyncProvider
@@ -76,7 +80,8 @@ class BookReadActionsTest {
                 BookDeletionDialog(
                     title = if (count == 1) context.getString(R.string.bookshelf_delete_book_title_format, "Fixture")
                         else context.resources.getQuantityString(R.plurals.bookshelf_bulk_delete_title, count, count),
-                    driveSync = false, localCount = count, totalCount = count,
+                    sync = SettingsLoader(SettingsLoadState.Loaded(SyncSettings(enabled = false))) {},
+                    localCount = count, totalCount = count,
                     onDeleteLocal = { error("Unexpected local deletion") },
                     onDelete = { error("Unexpected deletion") },
                     onDismiss = { dismissed++ },
@@ -93,13 +98,49 @@ class BookReadActionsTest {
         compose.runOnIdle { assertEquals(2, dismissed) }
     }
 
+    @Test fun deletionWaitsForConfirmedSyncSettingsAndAllowsRetry() {
+        var state by mutableStateOf<SettingsLoadState<SyncSettings>>(SettingsLoadState.Loading)
+        compose.setContent {
+            HoshiReaderTheme {
+                BookDeletionDialog(
+                    title = "Fixture",
+                    sync = SettingsLoader(state) { state = SettingsLoadState.Loading },
+                    localCount = 1, totalCount = 1,
+                    onDeleteLocal = { error("Unexpected local deletion") },
+                    onDelete = { error("Unexpected deletion") },
+                    onDismiss = {},
+                )
+            }
+        }
+        val delete = compose.onNodeWithText(context.getString(R.string.action_delete))
+        val all = compose.onNodeWithText(context.getString(R.string.sync_delete_everywhere))
+        val local = compose.onNodeWithText(context.getString(R.string.sync_delete_local))
+        delete.assertDoesNotExist()
+        all.assertDoesNotExist()
+        local.assertDoesNotExist()
+        compose.runOnIdle { state = SettingsLoadState.Failed(UiText.Literal("Unavailable")) }
+        delete.assertDoesNotExist()
+        all.assertDoesNotExist()
+        local.assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.settings_retry)).performClick()
+        compose.runOnIdle {
+            assertEquals(SettingsLoadState.Loading, state)
+            state = SettingsLoadState.Loaded(SyncSettings(enabled = true, provider = SyncProvider.Gdrive))
+        }
+        delete.assertDoesNotExist()
+        all.assertIsDisplayed()
+        local.assertIsDisplayed()
+    }
+
     @Test fun synchronizedDeletionKeepsLocalAndEverywhereActionsSeparate() {
         var localCount by mutableStateOf(1)
         val actions = mutableListOf<String>()
         compose.setContent {
             HoshiReaderTheme(eInkMode = true) {
                 BookDeletionDialog(
-                    title = "Fixture", driveSync = true, localCount = localCount, totalCount = 2,
+                    title = "Fixture",
+                    sync = SettingsLoader(SettingsLoadState.Loaded(SyncSettings(enabled = true, provider = SyncProvider.Gdrive))) {},
+                    localCount = localCount, totalCount = 2,
                     onDeleteLocal = { actions += "local" }, onDelete = { actions += "all" }, onDismiss = {},
                 )
             }
@@ -372,8 +413,8 @@ class BookReadActionsTest {
         compose.onNodeWithText("Shelf 1").assertIsNotEnabled()
         compose.onNodeWithText("Shelf 25").performScrollTo().assertIsDisplayed()
         androidx.test.espresso.Espresso.pressBack()
-        export.assertIsDisplayed()
-        move.performClick()
+        export.performScrollTo().assertIsDisplayed()
+        move.performScrollTo().performClick()
         compose.onNodeWithText("Shelf 25").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(listOf("Shelf 25"), moved); expanded = true }
         profile.performClick()
@@ -388,7 +429,7 @@ class BookReadActionsTest {
         compose.onNodeWithText("Study English").assertIsSelected()
         compose.onNodeWithText(context.getString(R.string.bookshelf_profile_automatic)).performClick()
         compose.runOnIdle { assertEquals(listOf("en", null), assigned); expanded = true }
-        export.performClick()
+        export.performScrollTo().performClick()
         compose.runOnIdle { assertEquals(1, exported) }
     }
 
@@ -429,6 +470,7 @@ class BookReadActionsTest {
         compose.setContent {
             HoshiReaderTheme(eInkMode = eInk) {
                 BookContextMenu(
+                    preview = FocusedBookPreview(Rect(48f, 48f, 176f, 216f)) {},
                     entry = entry, readingState = readingState, shelves = (1..25).map { BookShelf("Shelf $it", emptyList()) }, currentShelfName = "Shelf 1",
                     hideMove = false, expanded = expanded, onDismiss = { expanded = false },
                     onMoveBook = { _, name -> moved += name }, onCreateShelfForBook = {}, onMarkReadCandidate = { markedRead++ },

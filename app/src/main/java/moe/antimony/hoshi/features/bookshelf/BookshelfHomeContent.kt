@@ -2,6 +2,7 @@ package moe.antimony.hoshi.features.bookshelf
 
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.BookEntry
+import moe.antimony.hoshi.epub.sortedBooks
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.BookSortOption
 import moe.antimony.hoshi.features.sync.syncKey

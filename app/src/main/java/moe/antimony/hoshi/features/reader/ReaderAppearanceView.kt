@@ -770,11 +770,6 @@ private fun ReaderAppearanceContent(
 internal fun readerAppearancePlaybackRows(): List<Int> =
     listOf(R.string.reader_appearance_show_sasayaki_toggle)
 
-internal fun readerAppearanceFontOptions(importedFontNames: List<String>, selectedFont: String): List<String> =
-    (listOf(ReaderFontManager.publisherFont) + ReaderFontManager.defaultFonts + importedFontNames + selectedFont)
-        .filter { it.isNotBlank() }
-        .distinct()
-
 internal fun readerAppearanceShowsAlwaysShowProgress(settings: ReaderSettings): Boolean =
     settings.showProgress || settings.showChapterProgress
 

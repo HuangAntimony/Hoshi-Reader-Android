@@ -62,36 +62,23 @@ class MainShellTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun cachedTopLevelEntriesUseLatestVisibleTabs() {
-        val statisticsLabel = InstrumentationRegistry
-            .getInstrumentation()
-            .targetContext
-            .getString(R.string.main_tab_statistics)
-
-        composeRule.setContent {
-            MaterialTheme {
-                Box(
-                    modifier = Modifier
-                        .requiredSize(width = 360.dp, height = 780.dp),
-                ) {
-                    DynamicStatisticsTabHarness()
-                }
-            }
+    fun allFourTabsAreAvailableAtLaunch() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        composeRule.setContent { MaterialTheme { MainTabHarness() } }
+        MainTab.entries.forEach { tab ->
+            composeRule.onNodeWithText(context.getString(tab.labelRes)).assertIsDisplayed()
         }
-
-        composeRule.onNodeWithText("Enable statistics").performClick()
-
+        composeRule.onNodeWithText(context.getString(R.string.main_tab_statistics)).performClick().assertIsSelected()
         composeRule.onNodeWithText("Statistics content").assertIsDisplayed()
-        composeRule.onNodeWithText(statisticsLabel).assertIsDisplayed().assertIsSelected()
     }
 
     @Test
     fun statisticsDashboardIsCreatedOnDemandAndResumedInPlace() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val owners = mutableListOf<LifecycleOwner>()
-        composeRule.setContent { MaterialTheme { DynamicStatisticsTabHarness { owners.add(it) } } }
+        composeRule.setContent { MaterialTheme { MainTabHarness { owners.add(it) } } }
         composeRule.runOnIdle { assertTrue(owners.isEmpty()) }
-        composeRule.onNodeWithText("Enable statistics").performClick()
+        composeRule.onNodeWithText(context.getString(R.string.main_tab_statistics)).performClick()
         composeRule.onNodeWithText("Statistics content").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.main_tab_settings)).performClick()
         composeRule.runOnIdle { assertEquals(Lifecycle.State.CREATED, owners.single().lifecycle.currentState) }
@@ -103,7 +90,7 @@ class MainShellTest {
     @Test
     fun settingsQueueSurvivesTabSwitchAndBackReturnsToSync() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        composeRule.setContent { MaterialTheme { DynamicStatisticsTabHarness() } }
+        composeRule.setContent { MaterialTheme { MainTabHarness() } }
         composeRule.onNodeWithText("Open sync").performClick()
         composeRule.onNodeWithText("Open queue").performClick()
         val settings = composeRule.onNodeWithText(context.getString(R.string.main_tab_settings))
@@ -121,7 +108,7 @@ class MainShellTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val owners = mutableListOf<LifecycleOwner>()
         composeRule.setContent {
-            MaterialTheme { DynamicStatisticsTabHarness(onMenu = { owners.add(it) }) }
+            MaterialTheme { MainTabHarness(onMenu = { owners.add(it) }) }
         }
         val menu = composeRule.onNodeWithText("Open sync")
         menu.assertIsDisplayed().performClick()
@@ -155,7 +142,7 @@ class MainShellTest {
         composeRule.setContent {
             MaterialTheme {
                 CompositionLocalProvider(LocalDensity provides Density(1f)) {
-                    Box(Modifier.requiredSize(width.dp, 720.dp)) { DynamicStatisticsTabHarness() }
+                    Box(Modifier.requiredSize(width.dp, 720.dp)) { MainTabHarness() }
                 }
             }
         }
@@ -172,12 +159,35 @@ class MainShellTest {
 
     @Test fun statisticsReselectionLeavesBookRecords() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        composeRule.setContent { MaterialTheme { DynamicStatisticsTabHarness() } }
-        composeRule.onNodeWithText("Enable statistics").performClick()
+        composeRule.setContent { MaterialTheme { MainTabHarness() } }
+        composeRule.onNodeWithText(context.getString(R.string.main_tab_statistics)).performClick()
         composeRule.onNodeWithText("Open records").performClick()
         composeRule.onNodeWithText("Statistics book content").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.main_tab_statistics)).performClick()
         composeRule.onNodeWithText("Statistics content").assertIsDisplayed()
+    }
+
+    @Test fun blockingProgressConsumesSystemBackUntilFinished() {
+        var busy by mutableStateOf(false)
+        var backs = 0
+        composeRule.setContent {
+            MaterialTheme {
+                HoshiMainShell(selectedTab = MainTab.Settings, onSelectedTabChange = {}) {
+                    androidx.activity.compose.BackHandler { backs++ }
+                    if (busy) HoshiBlockingProgressOverlay("Importing")
+                }
+            }
+        }
+        composeRule.runOnIdle { busy = true }
+        composeRule.onNodeWithText("Importing").assertIsDisplayed()
+        androidx.test.espresso.Espresso.pressBack()
+        composeRule.runOnIdle {
+            assertEquals(0, backs)
+            busy = false
+        }
+        composeRule.onNodeWithText("Importing").assertDoesNotExist()
+        androidx.test.espresso.Espresso.pressBack()
+        composeRule.runOnIdle { assertEquals(1, backs) }
     }
 
     @Test fun progressCoversAppBarAndBottomBar() = checkBlockingProgress(360)
@@ -307,12 +317,12 @@ class MainShellTest {
             HoshiReaderTheme(eInkMode = ink, dynamicColor = false) {
                 CompositionLocalProvider(LocalDensity provides Density(1f)) {
                     Box(Modifier.requiredSize(width.dp, 600.dp)) {
-                        DynamicStatisticsTabHarness()
+                        MainTabHarness()
                     }
                 }
             }
         }
-        composeRule.onNodeWithText("Enable statistics").performClick()
+        composeRule.onNodeWithText(context.getString(R.string.main_tab_statistics)).performClick()
         composeRule.onNodeWithText("Statistics content").assertIsDisplayed()
         composeRule.mainClock.autoAdvance = false
         for (tab in listOf(MainTab.Books, MainTab.Statistics, MainTab.Dictionary, MainTab.Books)) {
@@ -342,14 +352,11 @@ class MainShellTest {
     }
 
     @Composable
-    private fun DynamicStatisticsTabHarness(
+    private fun MainTabHarness(
         onMenu: (LifecycleOwner) -> Unit = {},
         onDashboard: (LifecycleOwner) -> Unit = {},
     ) {
         var selectedTab by remember { mutableStateOf(MainTab.Settings) }
-        var visibleTabs by remember {
-            mutableStateOf(listOf(MainTab.Books, MainTab.Dictionary, MainTab.Settings))
-        }
         val booksBackStack = rememberNavBackStack(AppRoute.BooksRoute)
         val dictionaryBackStack = rememberNavBackStack(AppRoute.DictionaryRoute)
         val statisticsBackStack = rememberNavBackStack(AppRoute.StatisticsRoute)
@@ -383,14 +390,6 @@ class MainShellTest {
                         }
                         Button(onClick = { settingsBackStack.add(AppRoute.SyncSettingsRoute) }) {
                             Text("Open sync")
-                        }
-                        Button(
-                            onClick = {
-                                visibleTabs = MainTab.entries
-                                selectedTab = MainTab.Statistics
-                            },
-                        ) {
-                            Text("Enable statistics")
                         }
                     }
                     AppRoute.MainRoute -> Text("Main content")
@@ -441,7 +440,6 @@ class MainShellTest {
 
         HoshiMainShell(
             selectedTab = selectedTab,
-            visibleTabs = visibleTabs,
             onSelectedTabChange = { requested ->
                 val stack = when (selectedTab) {
                     MainTab.Books -> booksBackStack
