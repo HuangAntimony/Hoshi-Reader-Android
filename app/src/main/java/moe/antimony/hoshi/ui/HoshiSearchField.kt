@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material.icons.Icons
@@ -50,12 +51,12 @@ private fun CompactSearchIcon(modifier: Modifier = Modifier) {
 @Composable
 internal fun HoshiSearchField(
     state: TextFieldState,
-    contentLanguageProfile: ContentLanguageProfile,
     placeholder: String,
     onSubmit: () -> Unit,
     onClear: () -> Unit,
-    onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    contentLanguageProfile: ContentLanguageProfile? = null,
+    onClose: (() -> Unit)? = null,
     inputModifier: Modifier = Modifier,
     enabled: Boolean = true,
     compact: Boolean = false,
@@ -75,7 +76,8 @@ internal fun HoshiSearchField(
             onKeyboardAction = { onSubmit() },
             enabled = enabled,
             textStyle = textStyle,
-            keyboardOptions = hoshiContentKeyboardOptions(contentLanguageProfile, imeAction = ImeAction.Search),
+            keyboardOptions = contentLanguageProfile?.let { hoshiContentKeyboardOptions(it, imeAction = ImeAction.Search) }
+                ?: KeyboardOptions(imeAction = ImeAction.Search),
             scrollState = scrollState,
             lineLimits = TextFieldLineLimits.SingleLine,
             shape = SearchBarDefaults.inputFieldShape,
@@ -102,7 +104,7 @@ internal fun HoshiSearchField(
                 }
             }),
         )
-        FilledTonalIconButton(
+        if (onClose != null) FilledTonalIconButton(
             onClick = onClose,
             colors = IconButtonDefaults.filledTonalIconButtonColors(
                 containerColor = containerColor,

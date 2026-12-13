@@ -176,19 +176,17 @@ private fun ReaderAppearanceContent(
         }
         viewModel.importFont(context.contentResolver, uri)
     }
-    val selectedFontSpec = remember(settings, fontUiState.library.revision) {
-        fontManager.resolveRenderSpec(
+    val (selectedFontFamily, selectedFontVariant) = remember(
+        fontManager, fontUiState.library.revision,
+        settings.selectedFont, settings.selectedFontFamilyId, settings.selectedFontVariantId,
+    ) {
+        fontManager.resolveFont(
             selectedFont = settings.selectedFont,
             familyId = settings.selectedFontFamilyId,
             variantId = settings.selectedFontVariantId,
         )
     }
-    val selectedFontDisplayLabel = readerFontLabel(selectedFontSpec.familyId, selectedFontSpec.displayName)
-    val selectedFontFamily = fontUiState.library.families.firstOrNull { it.id == selectedFontSpec.familyId }
-    val selectedFontVariant = selectedFontFamily?.variants?.firstOrNull { it.id == selectedFontSpec.variantId }
-    val fontPickerEntries = remember(fontUiState.library.families) {
-        buildReaderFontPickerEntries(fontUiState.library.families)
-    }
+    val publisherFont = selectedFontFamily.source == ReaderFontSource.PUBLISHER
     val downloadingFamily = fontUiState.download?.let { activeDownload ->
         fontUiState.library.families.firstOrNull { it.id == activeDownload.familyId }
     }
@@ -243,7 +241,7 @@ private fun ReaderAppearanceContent(
                     appearanceControls {
                         ReaderFontRow(
                             label = stringResource(R.string.reader_appearance_font),
-                            selectedLabel = selectedFontDisplayLabel,
+                            selectedLabel = readerFontLabel(selectedFontFamily.id, selectedFontFamily.displayName),
                             menuExpanded = fontMenuExpanded,
                             onMenuExpandedChange = { fontMenuExpanded = it },
                             enabled = fontUiState.download == null,
@@ -256,18 +254,12 @@ private fun ReaderAppearanceContent(
                             onCancelDownload = {
                                 viewModel.cancelDownload()
                             },
-                            canDeleteFont = fontManager.fontFamilies().any {
-                                it.id == selectedFontSpec.familyId && it.source == ReaderFontSource.USER
-                            },
-                            onDeleteFont = {
-                                fontToDelete = fontManager.fontFamilies().firstOrNull {
-                                    it.id == selectedFontSpec.familyId && it.source == ReaderFontSource.USER
-                                }
-                            },
+                            canDeleteFont = selectedFontFamily.source == ReaderFontSource.USER,
+                            onDeleteFont = { fontToDelete = selectedFontFamily },
                         ) {
                             ReaderFontFamilyDropdownContent(
-                                entries = fontPickerEntries,
-                                activeFamilyId = selectedFontSpec.familyId,
+                                families = fontUiState.library.families,
+                                activeFamilyId = selectedFontFamily.id,
                                 rememberedVariants = settings.fontVariantSelections,
                                 onFamilySelected = { family ->
                                     fontMenuExpanded = false
@@ -282,20 +274,19 @@ private fun ReaderAppearanceContent(
                         }
                         ReaderFontRow(
                             label = stringResource(R.string.reader_appearance_font_variant),
-                            selectedLabel = if (selectedFontSpec.publisherFont) {
+                            selectedLabel = if (publisherFont) {
                                 stringResource(R.string.reader_appearance_font_variant_publisher)
                             } else {
-                                readerFontVariantLabel(selectedFontVariant, selectedFontSpec.weight)
+                                readerFontVariantLabel(selectedFontVariant)
                             },
                             menuExpanded = fontVariantMenuExpanded,
                             onMenuExpandedChange = { fontVariantMenuExpanded = it },
-                            enabled = fontUiState.download == null &&
-                                !selectedFontSpec.publisherFont && selectedFontFamily != null,
+                            enabled = fontUiState.download == null && !publisherFont,
                             download = fontUiState.download?.takeIf {
                                 it.origin == ReaderFontDownloadOrigin.VARIANT
                             },
                             downloadLabel = downloadingVariant?.let {
-                                readerFontVariantLabel(it, it.weight)
+                                readerFontVariantLabel(it)
                             },
                             onCancelDownload = {
                                 viewModel.cancelDownload()
@@ -303,20 +294,18 @@ private fun ReaderAppearanceContent(
                             canDeleteFont = false,
                             onDeleteFont = {},
                         ) {
-                            selectedFontFamily?.let { family ->
-                                ReaderFontVariantDropdownContent(
-                                    family = family,
-                                    activeVariantId = selectedFontSpec.variantId,
-                                    onVariantSelected = { variant ->
-                                        fontVariantMenuExpanded = false
-                                        viewModel.selectVariant(
-                                            family.id,
-                                            variant.id,
-                                            ReaderFontDownloadOrigin.VARIANT,
-                                        )
-                                    },
-                                )
-                            }
+                            ReaderFontVariantDropdownContent(
+                                family = selectedFontFamily,
+                                activeVariantId = selectedFontVariant.id,
+                                onVariantSelected = { variant ->
+                                    fontVariantMenuExpanded = false
+                                    viewModel.selectVariant(
+                                        selectedFontFamily.id,
+                                        variant.id,
+                                        ReaderFontDownloadOrigin.VARIANT,
+                                    )
+                                },
+                            )
                         }
                         SettingsActionRow(
                             label = stringResource(
@@ -732,7 +721,7 @@ private fun ReaderAppearanceContent(
             onDismiss = { fontToDelete = null },
         ) {
             viewModel.deleteFamily(family.id)
-            if (selectedFontSpec.familyId == family.id) {
+            if (selectedFontFamily.id == family.id) {
                 onSettingsChange { current -> current.withDefaultFont() }
             }
         }
@@ -942,11 +931,12 @@ private fun ReaderFontRow(
 
 @Composable
 private fun ReaderFontFamilyDropdownContent(
-    entries: List<ReaderFontPickerEntry>,
+    families: List<ReaderFontFamily>,
     activeFamilyId: String,
     rememberedVariants: Map<String, String>,
     onFamilySelected: (ReaderFontFamily) -> Unit,
 ) {
+    val entries = remember(families) { buildReaderFontPickerEntries(families) }
     entries.forEachIndexed { index, entry ->
         when (entry) {
             is ReaderFontPickerEntry.Family -> {
@@ -979,7 +969,7 @@ private fun ReaderFontVariantDropdownContent(
         ReaderFontDropdownItem(
             index = index,
             count = family.variants.size,
-            label = readerFontVariantLabel(variant, variant.weight),
+            label = readerFontVariantLabel(variant),
             selected = variant.id == activeVariantId,
             downloadable = !variant.isInstalled,
             supportingLabel = if (!variant.isInstalled) {
@@ -1070,8 +1060,5 @@ private fun readerFontLabel(familyId: String, fontName: String): String = when (
 }
 
 @Composable
-private fun readerFontVariantLabel(variant: ReaderFontVariant?, fallbackWeight: Int): String {
-    val name = variant?.displayName ?: standardFontWeightName(fallbackWeight)
-    val weight = variant?.weight ?: fallbackWeight
-    return stringResource(R.string.reader_appearance_font_variant_format, name, weight)
-}
+private fun readerFontVariantLabel(variant: ReaderFontVariant): String =
+    stringResource(R.string.reader_appearance_font_variant_format, variant.displayName, variant.weight)

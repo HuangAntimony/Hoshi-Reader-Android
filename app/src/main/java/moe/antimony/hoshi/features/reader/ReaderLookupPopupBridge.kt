@@ -253,6 +253,7 @@ internal sealed class ReaderLookupPopupBridgeMessage {
         override val messageId: String?,
         val formatId: String,
         val payloadJson: String,
+        val hasPopupSelection: Boolean = false,
     ) : ReaderLookupPopupBridgeMessage()
 
     data class DuplicateCheck(
@@ -387,6 +388,7 @@ internal sealed class ReaderLookupPopupBridgeMessage {
                         messageId = messageId ?: return null,
                         formatId = body.string("formatId") ?: return null,
                         payloadJson = body["payload"]?.takeIf { it !is JsonNull }?.toString() ?: return null,
+                        hasPopupSelection = !(body.obj("payload")?.get("popupSelectionText") as? JsonPrimitive)?.contentOrNull.isNullOrEmpty(),
                     )
                 }
                 "duplicateCheck" -> DuplicateCheck(

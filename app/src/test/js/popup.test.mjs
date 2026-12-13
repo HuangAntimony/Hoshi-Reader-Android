@@ -351,6 +351,17 @@ test('Anki aggregate glossary excludes categorized dictionaries while explicit g
     assert.match(single['Excluded [2026]'], /hidden from aggregate/);
     assert.match(single.Included, /included definition/);
 
+    const entry = context.window.lookupEntries[0];
+    assert.equal(context.duplicateValuesForEntry(entry, 0).selectionDetails, undefined);
+    context.window.needsSelectionGlossaries = true;
+    const details = JSON.parse(context.duplicateValuesForEntry(entry, 0).selectionDetails);
+    assert.equal(details.glossary, aggregate);
+    assert.deepEqual(JSON.parse(details.singleGlossaries), { ...single });
+    context.window.hoshiSelection = { selection: { text: 'chosen' } };
+    const selected = context.duplicateValuesForEntry(entry, 0);
+    assert.equal(selected['{popup-selection-text}'], 'chosen');
+    assert.equal(selected.selectionDetails, undefined);
+
     context.window.excludedDictionaries = ['Excluded [2026]', 'Included'];
     assert.doesNotMatch(context.constructGlossaryHtml(0), /<li|<style>/);
     context.window.excludedDictionaries = [];
@@ -1502,6 +1513,59 @@ test('popup builds Yomitan-compatible phonetic transcriptions Anki HTML', () => 
         html,
         '<ul><li class="pronunciation" data-pronunciation-type="phonetic-transcription">/riːd/</li><li class="pronunciation" data-pronunciation-type="phonetic-transcription">/rɛd/</li></ul>',
     );
+});
+
+test('mining, duplicate checks and show notes share escaped ruby and preserve plain furigana', async () => {
+    const { context, mineEntryMessages, showNotesMessages } = popupContext();
+    for (const [expression, reading, ruby, plain] of [
+        ['食べ物', 'たべもの', '<ruby>食<rt>た</rt></ruby>べ<ruby>物<rt>もの</rt></ruby>', '食[た]べ 物[もの]'],
+        ['食べる', 'たべる', '<ruby>食<rt>た</rt></ruby>べる', '食[た]べる '],
+        ['<猫&>', '', '&lt;猫&amp;&gt;', '<猫&> '],
+        ['<猫&>', '<ね&こ>', '<ruby>&lt;猫&amp;&gt;<rt>&lt;ね&amp;こ&gt;</rt></ruby>', '<猫&>[<ね&こ>]'],
+    ]) {
+        const entry = { expression, reading, glossaries: [] };
+        context.window.lookupEntries = [entry];
+        await context.mineEntry(expression, reading, [], [], [], expression, 0, '', 'word');
+        const payload = mineEntryMessages.at(-1).payload;
+        assert.equal(payload.furigana, ruby);
+        assert.equal(payload.furiganaPlain, plain);
+        await context.showNotesAtIndex(0, 'word');
+        for (const values of [context.duplicateValuesForEntry(entry, 0), showNotesMessages.at(-1).values]) {
+            assert.equal(values['{furigana}'], ruby);
+            assert.equal(values['{furigana-plain}'], plain);
+        }
+    }
+});
+
+test('a real selection skips fallback term details and audio resolution', async () => {
+    const requested = [];
+    const { context, mineEntryMessages } = popupContext({
+        fetchImpl: async (url) => {
+            requested.push(url);
+            return { json: async () => ({ type: 'audioSourceList', audioSources: [{ url: 'cat.mp3' }] }) };
+        },
+    });
+    const entry = {
+        expression: '猫', reading: 'ねこ', glossaries: [], frequencies: [], rules: [],
+        pitches: [{ dictionary: 'IPA', pitches: [], transcriptions: ['/neko/'] }],
+    };
+    context.window.lookupEntries = [entry];
+    context.window.needsSelectionTermDetails = true;
+    const preview = JSON.parse(context.duplicateValuesForEntry(entry, 0).selectionDetails);
+    assert.match(preview.phoneticTranscriptions, /neko/);
+    context.window.hoshiSelection = { selection: { text: 'chosen' } };
+    assert.equal(context.duplicateValuesForEntry(entry, 0).selectionDetails, undefined);
+
+    context.window.needsSelectionTermDetails = false;
+    context.window.audioSources = [{ name: 'Local', url: 'local://audio' }];
+    context.window.needsAudio = false;
+    context.window.selectionFallbackNeedsAudio = true;
+    await context.mineEntry('猫', 'ねこ', [], [], [], '猫', 0, 'chosen', 'word');
+    assert.equal(requested.length, 0);
+    assert.equal(mineEntryMessages.at(-1).payload.popupSelectionText, 'chosen');
+    await context.mineEntry('猫', 'ねこ', [], [], [], '猫', 0, '', 'word');
+    assert.equal(requested.length, 1);
+    assert.equal(mineEntryMessages.at(-1).payload.audio, 'cat.mp3');
 });
 
 test('mineEntry posts phonetic transcriptions for Anki handlebar rendering', async () => {

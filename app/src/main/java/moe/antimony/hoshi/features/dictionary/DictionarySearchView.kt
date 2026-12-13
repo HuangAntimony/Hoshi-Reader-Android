@@ -373,6 +373,10 @@ internal fun DictionarySearchView(
     fun popupById(popupId: String): LookupPopupItem? =
         uiState.popups.firstOrNull { it.id == popupId }
 
+    fun miningContextForPopup(popupId: String) =
+        if (popupId == DictionarySearchRootPopupId) searchViewModel.rootMiningContext()
+        else popupById(popupId)?.state?.ankiContext
+
     fun resultKeyForPopup(popupId: String): String? {
         val state = searchViewModel.uiState.value
         return if (popupId == DictionarySearchRootPopupId) state.rootContent?.contentKey
@@ -460,11 +464,7 @@ internal fun DictionarySearchView(
             }
             is ReaderLookupPopupBridgeMessage.MineEntry -> {
                 val messageId = message.messageId ?: return
-                val miningContext = if (message.popupId == DictionarySearchRootPopupId) {
-                    searchViewModel.rootMiningContext()
-                } else {
-                    popupById(message.popupId)?.state?.ankiContext ?: return
-                }
+                val miningContext = miningContextForPopup(message.popupId) ?: return
                 ankiViewModel.mineEntryAsync(message.formatId, message.payloadJson, miningContext,
                     onError = { ankiOperationError = it }, onWarning = { ankiSynchronizationWarning = it }) { mined ->
                     replyIframeMessage(message.popupId, messageId, mined.toString())
@@ -472,18 +472,18 @@ internal fun DictionarySearchView(
             }
             is ReaderLookupPopupBridgeMessage.DuplicateCheck -> {
                 val messageId = message.messageId ?: return
-                val miningContext = if (message.popupId == DictionarySearchRootPopupId) {
-                    searchViewModel.rootMiningContext()
-                } else {
-                    popupById(message.popupId)?.state?.ankiContext ?: return
-                }
+                val miningContext = miningContextForPopup(message.popupId) ?: return
                 ankiViewModel.duplicateStatesAsync(message.valuesByHandlebar.withAnkiMiningContext(miningContext)) { states ->
                     replyIframeMessage(message.popupId, messageId, readerPopupAnkiDuplicatesJson(states))
                 }
             }
             is ReaderLookupPopupBridgeMessage.ShowNotes -> {
                 val messageId = message.messageId ?: return
-                ankiViewModel.showNotesAsync(message.formatId, message.valuesByHandlebar, onError = { ankiOperationError = it }) { shown ->
+                val miningContext = miningContextForPopup(message.popupId) ?: return
+                ankiViewModel.showNotesAsync(
+                    message.formatId, message.valuesByHandlebar.withAnkiMiningContext(miningContext),
+                    onError = { ankiOperationError = it },
+                ) { shown ->
                     replyIframeMessage(message.popupId, messageId, shown.toString())
                 }
             }

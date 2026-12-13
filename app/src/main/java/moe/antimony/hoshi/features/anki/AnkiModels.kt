@@ -106,7 +106,7 @@ data class AnkiSettings(
     val compactGlossaries: Boolean = false,
     val disableShowNotes: Boolean = false,
     val selectedGlossaryFallback: String = "",
-    val showAllHandlebars: Boolean = false,
+    val popupSelectionTextFallback: String = "",
     val ankiDroidForceSync: Boolean = false,
     val ankiConnectUrl: String = "",
     val ankiConnectApiKey: String = "",
@@ -140,6 +140,28 @@ internal fun AnkiSettings.updateCardFormat(
     return copy(cardFormats = cardFormats.map { format ->
         if (format.id == formatId) transform(format).copy(id = format.id) else format
     })
+}
+
+// Tags use the same template syntax but are independent of a note type's fields.
+internal fun AnkiCardFormat.templateFor(field: String?): String =
+    if (field == null) tags else fieldMappings[field].orEmpty()
+
+internal fun AnkiSettings.withTemplate(
+    target: AnkiCardFormat,
+    field: String?,
+    value: String,
+): AnkiSettings {
+    val current = cardFormat(target.id) ?: return this
+    if (current.selectedNoteTypeId != target.selectedNoteTypeId ||
+        current.selectedNoteTypeName != target.selectedNoteTypeName
+    ) return this
+    return updateCardFormat(target.id) { format ->
+        when {
+            field == null -> format.copy(tags = value)
+            value.isBlank() -> format.copy(fieldMappings = format.fieldMappings - field)
+            else -> format.copy(fieldMappings = format.fieldMappings + (field to value))
+        }
+    }
 }
 
 internal fun AnkiSettings.removeCardFormat(formatId: String): AnkiSettings =
@@ -188,6 +210,9 @@ data class AnkiPopupSettings(
     val isBackendAvailable: Boolean = false,
     val useAnkiConnect: Boolean = false,
     val needsAudio: Boolean = false,
+    val selectionFallbackNeedsAudio: Boolean = false,
+    val needsSelectionGlossaries: Boolean = false,
+    val needsSelectionTermDetails: Boolean = false,
     val needsSasayakiAudio: Boolean = false,
     val needsSentenceAudio: Boolean = false,
     val allowDupes: Boolean = false,
@@ -197,8 +222,11 @@ data class AnkiPopupSettings(
     val excludedDictionaries: List<String> = emptyList(),
 )
 
-internal fun Map<String, String>.referencesAnkiHandlebar(handlebar: String): Boolean =
-    values.any { template -> handlebar in template }
+internal val singleHandlebar = Regex("""\{[^{}]+\}""")
+internal const val PopupSelectionToken = "{popup-selection-text}"
+
+internal fun Collection<String>.referencesAnkiHandlebar(handlebar: String, selectionFallback: String): Boolean =
+    any { template -> handlebar in template || (selectionFallback == handlebar && PopupSelectionToken in template) }
 
 internal fun Map<String, String>.activeAnkiFieldMappings(noteType: AnkiNoteType): Map<String, String> =
     noteType.fields.mapNotNull { field ->
@@ -217,6 +245,7 @@ data class AnkiMiningPayload(
     val expression: String,
     val reading: String = "",
     val matched: String = "",
+    val furigana: String = "",
     val furiganaPlain: String = "",
     val frequenciesHtml: String = "",
     val freqHarmonicRank: String = "",
@@ -249,6 +278,7 @@ data class AnkiMiningPayload(
                 expression = root.string("expression"),
                 reading = root.string("reading"),
                 matched = root.string("matched"),
+                furigana = root.string("furigana"),
                 furiganaPlain = root.string("furiganaPlain"),
                 frequenciesHtml = root.string("frequenciesHtml"),
                 freqHarmonicRank = root.string("freqHarmonicRank"),
@@ -282,14 +312,7 @@ data class AnkiMiningContext(
 )
 
 internal fun Map<String, String>.withAnkiMiningContext(context: AnkiMiningContext): Map<String, String> =
-    this + mapOf(
-        "{sentence}" to AnkiHandlebarRenderer.render(
-            "{sentence}",
-            AnkiMiningPayload(expression = get("{expression}").orEmpty(), matched = get("{sentence}").orEmpty()),
-            context,
-        ),
-        "{document-title}" to context.documentTitle.orEmpty(),
-    )
+    this + AnkiHandlebarRenderer.contextValues(get("{sentence}").orEmpty(), context)
 
 internal data class AnkiTermDictionary(
     val name: String,
@@ -305,14 +328,55 @@ internal object AnkiHandlebarRenderer {
     private const val BriefSuffix = "-brief"
     private const val NoDictionarySuffix = "-no-dictionary"
 
+    fun contextValues(matched: String, context: AnkiMiningContext): Map<String, String> {
+        val parts = clozeParts(matched, context)
+        return mapOf(
+            "{sentence}" to parts.sentence,
+            "{document-title}" to context.documentTitle.orEmpty(),
+            "{cloze-prefix}" to parts.prefix,
+            "{cloze-body}" to parts.body,
+            "{cloze-suffix}" to parts.suffix,
+        )
+    }
+
+    // The popup supplies already rendered lightweight values. Only the optional rich
+    // fallback needs the full renderer, and only glossary lookups need dictionary order.
+    fun previewValues(
+        values: Map<String, String>,
+        fallback: String,
+        loadTermDictionaries: () -> List<AnkiTermDictionary>,
+    ): Map<String, String> {
+        if (!values[PopupSelectionToken].isNullOrEmpty() || !isFallback(fallback)) return values
+        val resolved = values[fallback] ?: run {
+            val raw = values["selectionDetails"] ?: return values
+            val payload = runCatching { AnkiMiningPayload.fromJson(raw) }.getOrNull() ?: return values
+            val dictionaries = if (payload.singleGlossaries.isEmpty()) emptyList() else loadTermDictionaries()
+            directValue(fallback, payload, AnkiMiningContext(""), dictionaries)
+        }
+        return values + (PopupSelectionToken to resolved)
+    }
+
+    fun previewKey(template: String, values: Map<String, String>): String {
+        if ('{' !in template) return ""
+        values[template]?.let { return normalizeAnkiDictionaryHtml(it) }
+        // Never query a partial key when a field also references unavailable media.
+        val matches = handlebarRegex.findAll(template)
+        if (matches.none() || matches.any { it.value !in values }) return ""
+        return normalizeAnkiDictionaryHtml(handlebarRegex.replace(template) { match -> values.getValue(match.value) })
+    }
+
+    fun isFallback(token: String): Boolean =
+        token !in NonFallbackHandlebars && singleHandlebar.matches(token)
+
     fun render(
         template: String,
         payload: AnkiMiningPayload,
         context: AnkiMiningContext,
         selectedGlossaryFallback: String = "",
         termDictionaries: List<AnkiTermDictionary> = emptyList(),
+        popupSelectionTextFallback: String = "",
     ): String = handlebarRegex.replace(template) { match ->
-        handlebarToValue(match.value, payload, context, selectedGlossaryFallback, termDictionaries)
+        handlebarToValue(match.value, payload, context, selectedGlossaryFallback, popupSelectionTextFallback, termDictionaries)
     }
 
     fun renderTags(
@@ -321,8 +385,9 @@ internal object AnkiHandlebarRenderer {
         context: AnkiMiningContext,
         selectedGlossaryFallback: String = "",
         termDictionaries: List<AnkiTermDictionary> = emptyList(),
+        popupSelectionTextFallback: String = "",
     ): String = handlebarRegex.replace(template) { match ->
-        handlebarToValue(match.value, payload, context, selectedGlossaryFallback, termDictionaries)
+        handlebarToValue(match.value, payload, context, selectedGlossaryFallback, popupSelectionTextFallback, termDictionaries)
             .split(tagValueWhitespaceRegex)
             .filter { it.isNotEmpty() }
             .joinToString("_")
@@ -333,14 +398,41 @@ internal object AnkiHandlebarRenderer {
         payload: AnkiMiningPayload,
         context: AnkiMiningContext,
         selectedGlossaryFallback: String,
+        popupSelectionTextFallback: String,
         termDictionaries: List<AnkiTermDictionary>,
     ): String {
-        if (handlebar.startsWith(SingleGlossaryPrefix)) {
+        // Resolve exactly one fallback token. Neither selection can delegate to the other or itself.
+        fun fallback(token: String): String =
+            if (isFallback(token)) directValue(token, payload, context, termDictionaries) else ""
+
+        return when (handlebar) {
+            PopupSelectionToken -> payload.popupSelectionText.ifEmpty { fallback(popupSelectionTextFallback) }
+            "{selected-glossary}", "{selected-glossary-brief}", "{selected-glossary-no-dictionary}" -> {
+                val html = payload.singleGlossaryForDictionaryOrNull(payload.selectedDictionary)
+                    ?: fallback(selectedGlossaryFallback)
+                when (handlebar) {
+                    "{selected-glossary-brief}" -> stripGlossaryHeaders(html)
+                    "{selected-glossary-no-dictionary}" -> stripDictionaryName(html)
+                    else -> html
+                }
+            }
+            else -> directValue(handlebar, payload, context, termDictionaries)
+        }
+    }
+
+    private fun directValue(
+        handlebar: String,
+        payload: AnkiMiningPayload,
+        context: AnkiMiningContext,
+        termDictionaries: List<AnkiTermDictionary>,
+    ): String {
+        if (handlebar.startsWith(SingleGlossaryPrefix) && handlebar.endsWith('}')) {
             return payload.singleGlossaryHandlebarValue(handlebar)
         }
         return when (handlebar) {
             "{expression}" -> payload.expression
             "{reading}" -> payload.reading
+            "{furigana}" -> payload.furigana
             "{furigana-plain}" -> payload.furiganaPlain
             "{audio}" -> payload.audio
             "{glossary}" -> payload.glossary
@@ -407,33 +499,13 @@ internal object AnkiHandlebarRenderer {
                     DictionaryCategory.Monolingual,
                 ),
             )
-            "{selected-glossary}" -> payload.selectedGlossaryOrConfiguredFallback(
-                context,
-                selectedGlossaryFallback,
-                termDictionaries,
-            )
             "{selected-glossary-fallback}" -> payload.selectedGlossaryOrFallback()
-            "{selected-glossary-brief}" -> stripGlossaryHeaders(
-                payload.selectedGlossaryOrConfiguredFallback(
-                    context,
-                    selectedGlossaryFallback,
-                    termDictionaries,
-                ),
-            )
             "{selected-glossary-brief-fallback}" -> stripGlossaryHeaders(payload.selectedGlossaryOrFallback())
-            "{selected-glossary-no-dictionary}" -> stripDictionaryName(
-                payload.selectedGlossaryOrConfiguredFallback(
-                    context,
-                    selectedGlossaryFallback,
-                    termDictionaries,
-                ),
-            )
             "{selected-glossary-no-dictionary-fallback}" -> stripDictionaryName(payload.selectedGlossaryOrFallback())
-            "{popup-selection-text}" -> payload.popupSelectionText
-            "{sentence}" -> sentenceValue(payload, context)
-            "{cloze-prefix}" -> clozeParts(payload, context).prefix
-            "{cloze-body}" -> clozeParts(payload, context).body
-            "{cloze-suffix}" -> clozeParts(payload, context).suffix
+            "{sentence}" -> clozeParts(payload.matched, context).sentence
+            "{cloze-prefix}" -> clozeParts(payload.matched, context).prefix
+            "{cloze-body}" -> clozeParts(payload.matched, context).body
+            "{cloze-suffix}" -> clozeParts(payload.matched, context).suffix
             "{frequencies}" -> payload.frequenciesHtml
             "{frequency-harmonic-rank}" -> payload.freqHarmonicRank
             "{pitch-accent-positions}" -> payload.pitchPositions
@@ -466,22 +538,6 @@ internal object AnkiHandlebarRenderer {
 
     private fun AnkiMiningPayload.selectedGlossaryOrFallback(): String =
         singleGlossaryForDictionary(selectedDictionary).ifBlank { glossaryFirst }
-
-    private fun AnkiMiningPayload.selectedGlossaryOrConfiguredFallback(
-        context: AnkiMiningContext,
-        selectedGlossaryFallback: String,
-        termDictionaries: List<AnkiTermDictionary>,
-    ): String {
-        singleGlossaryForDictionaryOrNull(selectedDictionary)?.let { return it }
-        if (selectedGlossaryFallback in SelectedGlossaryHandlebars) return ""
-        return handlebarToValue(
-            handlebar = selectedGlossaryFallback,
-            payload = this,
-            context = context,
-            selectedGlossaryFallback = "",
-            termDictionaries = termDictionaries,
-        )
-    }
 
     private fun AnkiMiningPayload.firstGlossary(
         termDictionaries: List<AnkiTermDictionary>,
@@ -541,15 +597,8 @@ internal object AnkiHandlebarRenderer {
     private fun String.normalizedDictionaryName(): String =
         trim().replace(Regex("""\s*\[[^]]+]\s*$"""), "")
 
-    private fun sentenceValue(payload: AnkiMiningPayload, context: AnkiMiningContext): String {
-        val parts = clozeParts(payload, context)
-        if (parts.body.isEmpty()) return context.sentence
-        return "${parts.prefix}<b>${parts.body}</b>${parts.suffix}"
-    }
-
-    private fun clozeParts(payload: AnkiMiningPayload, context: AnkiMiningContext): ClozeParts {
-        val matched = payload.matched.takeIf { it.isNotBlank() }
-            ?: return ClozeParts(context.sentence, "", "")
+    private fun clozeParts(matched: String, context: AnkiMiningContext): ClozeParts {
+        if (matched.isBlank()) return ClozeParts(context.sentence, "", "")
         val offset = context.sentenceOffset
         val start = if (
             offset != null &&
@@ -576,9 +625,12 @@ internal object AnkiHandlebarRenderer {
         val prefix: String,
         val body: String,
         val suffix: String,
-    )
+    ) {
+        val sentence: String get() = if (body.isEmpty()) prefix else "${prefix}<b>${body}</b>${suffix}"
+    }
 
-    private val SelectedGlossaryHandlebars = setOf(
+    private val NonFallbackHandlebars = setOf(
+        PopupSelectionToken,
         "{selected-glossary}",
         "{selected-glossary-brief}",
         "{selected-glossary-no-dictionary}",

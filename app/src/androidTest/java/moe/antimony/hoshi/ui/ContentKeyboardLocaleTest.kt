@@ -31,6 +31,7 @@ import moe.antimony.hoshi.features.reader.ReaderChapterPosition
 import moe.antimony.hoshi.features.reader.ReaderGoToSheet
 import moe.antimony.hoshi.features.reader.ReaderGoToTab
 import moe.antimony.hoshi.features.reader.readerProgressDisplay
+import moe.antimony.hoshi.features.settings.SettingsLoadState
 import moe.antimony.hoshi.features.tts.TtsPreferences
 import moe.antimony.hoshi.features.tts.TtsSettings
 import moe.antimony.hoshi.features.tts.TtsWord
@@ -135,7 +136,7 @@ class ContentKeyboardLocaleTest {
         setContent {
             TtsWordEditorDialog(
                 initial = TtsWord("sample", "책", "책들"), bookId = null, sentence = null,
-                preferences = TtsPreferences(settings = TtsSettings(languageId = "ko")),
+                preferencesState = SettingsLoadState.Loaded(TtsPreferences(settings = TtsSettings(languageId = "ko"))),
                 busy = false, previewError = null, onPreview = {}, onSave = { null }, onDelete = { null }, onDismiss = {},
             )
         }

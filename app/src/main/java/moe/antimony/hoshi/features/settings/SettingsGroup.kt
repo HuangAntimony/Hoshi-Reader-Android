@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.HoshiInkMotion
@@ -258,12 +259,20 @@ internal fun SettingsEditRow(
     value: String,
     isError: Boolean = false,
     enabled: Boolean = true,
+    shapes: ListItemShapes = ListItemDefaults.shapes(),
+    maxValueLines: Int = Int.MAX_VALUE,
     onEdit: () -> Unit,
 ) {
     SettingsItem(
+        shapes = shapes,
         headlineContent = { Text(label) },
         supportingContent = {
-            Text(value, color = if (isError) MaterialTheme.colorScheme.error else Color.Unspecified)
+            Text(
+                value,
+                color = if (isError) MaterialTheme.colorScheme.error else Color.Unspecified,
+                maxLines = maxValueLines,
+                overflow = TextOverflow.Ellipsis,
+            )
         },
         trailingContent = {
             Icon(Icons.Rounded.Edit, null, tint = if (enabled) MaterialTheme.colorScheme.primary else LocalContentColor.current)
@@ -333,14 +342,15 @@ internal fun <T> SettingsMenuRow(
     leadingContent: (@Composable () -> Unit)? = null,
     supportingText: String? = null,
     itemIcon: (@Composable (T) -> Unit)? = null,
+    itemSupportingText: (@Composable (T) -> String)? = null,
     menuModifier: Modifier = Modifier,
+    shapes: ListItemShapes = ListItemDefaults.shapes(),
     onSelect: (T) -> Unit,
 ) {
-    // Before the first tap, skip the popup and its transition. Keep it composed
-    // after dismissal so Material can finish its exit animation.
-    var expanded by remember { mutableStateOf<Boolean?>(null) }
+    var expanded by remember { mutableStateOf(false) }
     SettingsItem(
         modifier = modifier,
+        shapes = shapes,
         headlineContent = { Text(label) },
         leadingContent = leadingContent,
         enabled = enabled,
@@ -354,13 +364,16 @@ internal fun <T> SettingsMenuRow(
         trailingContent = {
             Box {
                 Icon(Icons.Rounded.ExpandMore, null)
-                val open = expanded ?: return@Box
                 HoshiVerticalMenu(
-                    expanded = open && enabled,
+                    expanded = expanded && enabled,
                     onDismissRequest = { expanded = false },
                     modifier = menuModifier,
                 ) {
-                    HoshiMenuChoices(options, isSelected, itemLabel, leadingIcon = itemIcon) {
+                    HoshiMenuChoices(
+                        options, isSelected, itemLabel,
+                        leadingIcon = itemIcon,
+                        supportingText = itemSupportingText,
+                    ) {
                         expanded = false
                         onSelect(it)
                     }

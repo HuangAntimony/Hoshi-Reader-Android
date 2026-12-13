@@ -113,17 +113,20 @@ internal fun TtsSourceField(
         visualTransformation = if (type == KeyboardType.Password) PasswordVisualTransformation() else VisualTransformation.None,
         trailingIcon = trailingIcon,
         supportingText = supportingText?.let { { Text(it) } },
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
-            disabledContainerColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-            disabledIndicatorColor = Color.Transparent, cursorColor = hoshiSurfaces.content,
-            selectionColors = hoshiTextSelectionColors(),
-        ),
+        colors = ttsFormFieldColors(),
     )
 }
 
 @Composable
-internal fun TtsSourceDeleteRow(@StringRes label: Int, enabled: Boolean, onClick: () -> Unit) {
+internal fun ttsFormFieldColors(): TextFieldColors = TextFieldDefaults.colors(
+    focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+    disabledContainerColor = Color.Transparent, errorContainerColor = Color.Transparent,
+    unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
+    cursorColor = hoshiSurfaces.content, selectionColors = hoshiTextSelectionColors(),
+)
+
+@Composable
+internal fun TtsDeleteRow(@StringRes label: Int, enabled: Boolean, onClick: () -> Unit) {
     SettingsActionRow(
         label = stringResource(label), enabled = enabled, color = MaterialTheme.colorScheme.error,
         trailingIcon = Icons.Rounded.Delete, onClick = onClick,

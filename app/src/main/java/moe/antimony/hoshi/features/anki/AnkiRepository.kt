@@ -9,7 +9,6 @@ import javax.inject.Singleton
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.di.IoDispatcher
 import moe.antimony.hoshi.dictionary.DictionaryRepository
-import moe.antimony.hoshi.dictionary.DictionaryCategory
 import moe.antimony.hoshi.dictionary.DictionaryType
 import moe.antimony.hoshi.features.audio.LocalAudioFile
 import moe.antimony.hoshi.features.audio.LocalAudioRepository
@@ -249,12 +248,21 @@ internal class AnkiRepository(
     val profileSettings = settingsRepository.profileSettings
     val profileIds: Flow<String> = settingsRepository.profileIds
 
-    val excludedDictionaries: Flow<List<String>> = combine(settings, dictionaryChangeVersions) { _, _ ->
-        loadTermDictionaries().filter { it.category == DictionaryCategory.Exclude }.map { it.name }
+    val popupTermDictionaries: Flow<List<AnkiTermDictionary>> = combine(settings, dictionaryChangeVersions) { _, _ ->
+        loadTermDictionaries()
     }.flowOn(Dispatchers.IO).distinctUntilChanged()
 
     suspend fun updateSettings(transform: (AnkiSettings) -> AnkiSettings) {
         settingsRepository.update(transform)
+    }
+
+    suspend fun updateTemplate(
+        profileId: String,
+        format: AnkiCardFormat,
+        field: String?,
+        value: String,
+    ) {
+        settingsRepository.updateIfCurrent(profileId) { it.withTemplate(format, field, value) }
     }
 
     fun isAnkiDroidAvailable(client: AnkiDroidClient = AnkiDroidClient.AnkiDroid): Boolean =
@@ -418,11 +426,13 @@ internal class AnkiRepository(
         val fieldMappings = format.fieldMappings.activeAnkiFieldMappings(noteType)
         val payload = runCatching { AnkiMiningPayload.fromJson(rawPayload) }.getOrNull()
             ?: return@withContext false
-        val needsCover = fieldMappings.referencesAnkiHandlebar("{book-cover}")
-        val needsSasayakiAudio = fieldMappings.referencesAnkiHandlebar("{sasayaki-audio}")
-        val needsSentenceAudio = !context.sentenceAudioSuppressed && fieldMappings.referencesAnkiHandlebar("{sentence-audio}")
+        val selectionFallback = if (payload.popupSelectionText.isEmpty()) settings.popupSelectionTextFallback else ""
+        fun needs(token: String) = fieldMappings.values.referencesAnkiHandlebar(token, selectionFallback)
+        val needsCover = needs("{book-cover}")
+        val needsSasayakiAudio = needs("{sasayaki-audio}")
+        val needsSentenceAudio = !context.sentenceAudioSuppressed && needs("{sentence-audio}")
         if (needsSentenceAudio && context.sentenceAudioPath.isNullOrBlank()) return@withContext false
-        val needsAudio = fieldMappings.referencesAnkiHandlebar("{audio}")
+        val needsAudio = needs("{audio}")
         val wordAudio = payload.audio.takeIf { needsAudio && it.isNotBlank() }?.let { prepareWordAudio(it) }
 
         suspend fun renderNote(activeBackend: AnkiNoteMedia): RenderedAnkiNote? {
@@ -460,6 +470,7 @@ internal class AnkiRepository(
                     payload = mediaPayload,
                     context = mediaContext,
                     selectedGlossaryFallback = settings.selectedGlossaryFallback,
+                    popupSelectionTextFallback = settings.popupSelectionTextFallback,
                     termDictionaries = termDictionaries,
                 )
             }
@@ -478,6 +489,7 @@ internal class AnkiRepository(
                 payload = mediaPayload,
                 context = mediaContext,
                 selectedGlossaryFallback = settings.selectedGlossaryFallback,
+                popupSelectionTextFallback = settings.popupSelectionTextFallback,
                 termDictionaries = termDictionaries,
             ).split(Regex("\\s+")).filter { it.isNotBlank() }.toSet()
             return RenderedAnkiNote(fields, tags)
@@ -528,6 +540,7 @@ internal class AnkiRepository(
         noteTypes: List<AnkiNoteType>,
         expectedTarget: AnkiMiningTarget? = null,
         probeConnect: Boolean = false,
+        termDictionaries: List<AnkiTermDictionary>? = null,
     ): Map<String, AnkiDuplicateState> = withContext(io) {
         val snapshot = profileSettings.first()
         if (expectedTarget != null && snapshot.miningTarget != expectedTarget) return@withContext emptyMap()
@@ -551,11 +564,14 @@ internal class AnkiRepository(
             availableNoteTypes = noteTypes.ifEmpty { activeBackend.fetchNoteTypes() }
         }
         val pending = if (isConnect) queue.notes.value else emptyList()
+        val preview = AnkiHandlebarRenderer.previewValues(valuesByHandlebar, settings.popupSelectionTextFallback) {
+            termDictionaries ?: loadTermDictionaries()
+        }
         settings.cardFormats.associate { format ->
             val deck = format.deckIn(availableDecks)
             val noteType = format.noteTypeIn(availableNoteTypes)
-            val firstFieldHandlebar = noteType?.fields?.firstOrNull()?.let(format.fieldMappings::get)
-            val key = firstFieldHandlebar?.let(valuesByHandlebar::get).orEmpty()
+            val template = noteType?.fields?.firstOrNull()?.let(format.fieldMappings::get)
+            val key = template?.let { AnkiHandlebarRenderer.previewKey(it, preview) }.orEmpty()
             val state = if (deck == null || noteType == null || key.isBlank()) {
                 AnkiDuplicateState(false, false)
             } else {
@@ -585,6 +601,7 @@ internal class AnkiRepository(
         valuesByHandlebar: Map<String, String>,
         decks: List<AnkiDeck>,
         noteTypes: List<AnkiNoteType>,
+        termDictionaries: List<AnkiTermDictionary>? = null,
     ): Boolean = withContext(Dispatchers.IO) {
         val settings = settings.first()
         val format = settings.cardFormat(formatId) ?: return@withContext false
@@ -597,8 +614,11 @@ internal class AnkiRepository(
         val noteType = format.noteTypeIn(availableNoteTypes)
             ?: return@withContext false
         val firstField = noteType.fields.firstOrNull() ?: return@withContext false
-        val handlebar = format.fieldMappings[firstField] ?: return@withContext false
-        val key = valuesByHandlebar[handlebar].orEmpty()
+        val template = format.fieldMappings[firstField] ?: return@withContext false
+        val preview = AnkiHandlebarRenderer.previewValues(valuesByHandlebar, settings.popupSelectionTextFallback) {
+            termDictionaries ?: loadTermDictionaries()
+        }
+        val key = AnkiHandlebarRenderer.previewKey(template, preview)
         if (key.isBlank()) return@withContext false
         activeBackend.openNotes(
             deck = deck,

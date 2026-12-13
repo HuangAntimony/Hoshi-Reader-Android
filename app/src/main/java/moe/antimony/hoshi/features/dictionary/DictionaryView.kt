@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -75,7 +74,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -99,6 +97,7 @@ import moe.antimony.hoshi.importing.importDisplayName
 import moe.antimony.hoshi.ui.HoshiBlockingProgressOverlay
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.hoshiTextFieldCursorBrush
+import moe.antimony.hoshi.ui.insertAtSelection
 import moe.antimony.hoshi.ui.rememberSyncedTextFieldState
 import moe.antimony.hoshi.features.settings.SettingsGroup
 import moe.antimony.hoshi.features.settings.SettingsItem
@@ -870,8 +869,6 @@ internal fun DictionaryCustomCssView(
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val fontLibraryState by fontManager.libraryState.collectAsStateWithLifecycle()
-    val fontNames = remember(fontManager, fontLibraryState.revision) { fontManager.allFontNames() }
     var fontMenuExpanded by remember { mutableStateOf(false) }
     var selectorMenuExpanded by remember { mutableStateOf(false) }
     var customCssResetState by remember { mutableStateOf(DictionaryCustomCssResetState()) }
@@ -952,10 +949,12 @@ internal fun DictionaryCustomCssView(
                             expanded = fontMenuExpanded,
                             onDismissRequest = { fontMenuExpanded = false },
                         ) {
+                            val library by fontManager.libraryState.collectAsStateWithLifecycle()
+                            val fontNames = remember(fontManager, library.revision) { fontManager.allFontNames() }
                             fontNames.forEachIndexed { index, fontName ->
                                 HoshiMenuAction(text = { Text(fontName) }, index = index, count = fontNames.size) {
                                     fontMenuExpanded = false
-                                    cssFieldState.insertCustomCssText(fontFamilyCssDeclaration(fontManager.cssFontName(fontName)))
+                                    cssFieldState.insertAtSelection(fontFamilyCssDeclaration(fontManager.cssFontName(fontName)))
                                 }
                             }
                         }
@@ -980,7 +979,7 @@ internal fun DictionaryCustomCssView(
                             termDictionaries.forEachIndexed { index, dictionary ->
                                 HoshiMenuAction(text = { Text(dictionary.index.title) }, index = index, count = termDictionaries.size) {
                                     selectorMenuExpanded = false
-                                    cssFieldState.insertCustomCssText(dictionarySelectorCssSnippet(dictionary.index.title))
+                                    cssFieldState.insertAtSelection(dictionarySelectorCssSnippet(dictionary.index.title))
                                 }
                             }
                         }
@@ -998,14 +997,6 @@ internal fun DictionaryCustomCssView(
                 )
             }
         }
-    }
-}
-
-internal fun TextFieldState.insertCustomCssText(insertedText: String) {
-    edit {
-        val start = selection.min
-        replace(start, selection.max, insertedText)
-        selection = TextRange(start + insertedText.length)
     }
 }
 

@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.dictionary.DictionaryCategory
 import moe.antimony.hoshi.features.settings.SettingsLoadState
 import moe.antimony.hoshi.features.settings.map
 import moe.antimony.hoshi.features.settings.settingsLoadStates
@@ -27,7 +28,7 @@ import moe.antimony.hoshi.ui.UiText
 import moe.antimony.hoshi.ui.ErrorDiagnosticEvents
 import moe.antimony.hoshi.ui.withErrorDetails
 
-data class AnkiUiState(
+internal data class AnkiUiState(
     val profileId: String? = null,
     val settingsLoadState: SettingsLoadState<AnkiSettings> = SettingsLoadState.Loading,
     val settings: AnkiSettings = AnkiSettings(),
@@ -40,9 +41,12 @@ data class AnkiUiState(
     val ankiConnectMessage: UiText? = null,
     val errorMessage: UiText? = null,
     val errorAction: AnkiErrorAction? = null,
-    val excludedDictionaries: List<String> = emptyList(),
+    val termDictionaries: List<AnkiTermDictionary>? = null,
 ) {
-    internal val settingsPageState: SettingsLoadState<AnkiUiState>
+    val excludedDictionaries: List<String>
+        get() = termDictionaries.orEmpty().filter { it.category == DictionaryCategory.Exclude }.map { it.name }
+
+    val settingsPageState: SettingsLoadState<AnkiUiState>
         get() = settingsLoadState.map { this }
 
     val availableDecks: List<AnkiDeck>
@@ -60,11 +64,11 @@ data class AnkiUiState(
         return !format.fieldMappings[first].isNullOrBlank()
     }
 
-    fun usesHandlebar(formatId: String, handlebar: String): Boolean {
+    fun usesHandlebar(formatId: String, handlebar: String, hasPopupSelection: Boolean = false): Boolean {
         val format = settings.cardFormat(formatId) ?: return false
         val noteType = format.noteTypeIn(availableNoteTypes)
         val mappings = noteType?.let(format.fieldMappings::activeAnkiFieldMappings) ?: format.fieldMappings
-        return mappings.values.any { handlebar in it }
+        return mappings.values.referencesAnkiHandlebar(handlebar, if (hasPopupSelection) "" else settings.popupSelectionTextFallback)
     }
 
     val popupSettings: AnkiPopupSettings
@@ -80,14 +84,26 @@ data class AnkiUiState(
                 val noteType = format.noteTypeIn(availableNoteTypes)
                 (noteType?.let(format.fieldMappings::activeAnkiFieldMappings) ?: format.fieldMappings).values
             }
+            val fallback = settings.popupSelectionTextFallback
+            val previewFallback = fallback.takeIf {
+                AnkiHandlebarRenderer.isFallback(it) && settings.cardFormats.any { format ->
+                    val first = format.noteTypeIn(availableNoteTypes)?.fields?.firstOrNull()
+                    first != null && PopupSelectionToken in format.fieldMappings[first].orEmpty()
+                }
+            }.orEmpty()
             return AnkiPopupSettings(
                 isConfigured = isConfigured,
                 formats = formats,
                 isBackendAvailable = backendAvailable,
                 useAnkiConnect = settings.backendKind == AnkiBackendKind.AnkiConnect,
                 needsAudio = activeMappings.any { "{audio}" in it },
-                needsSasayakiAudio = activeMappings.any { "{sasayaki-audio}" in it },
-                needsSentenceAudio = activeMappings.any { "{sentence-audio}" in it },
+                selectionFallbackNeedsAudio = fallback == "{audio}" && activeMappings.any { PopupSelectionToken in it },
+                needsSelectionGlossaries = previewFallback.startsWith("{glossary") || previewFallback.startsWith("{single-glossary-") ||
+                    previewFallback.startsWith("{monolingual-definition") || previewFallback.startsWith("{bilingual-definition"),
+                needsSelectionTermDetails = previewFallback.startsWith("{pitch-accent-") || previewFallback == "{frequencies}" ||
+                    previewFallback == "{frequency-harmonic-rank}" || previewFallback == "{phonetic-transcriptions}",
+                needsSasayakiAudio = activeMappings.referencesAnkiHandlebar("{sasayaki-audio}", fallback),
+                needsSentenceAudio = activeMappings.referencesAnkiHandlebar("{sentence-audio}", fallback),
                 allowDupes = settings.allowDupes,
                 preventAccidentalDuplicates = settings.allowDupes && settings.preventAccidentalDuplicates,
                 compactGlossaries = settings.compactGlossaries,
@@ -119,26 +135,26 @@ internal class AnkiViewModel @Inject constructor(
     private var activeProfileId: String? = null
     private var configurationJob: Job? = null
     private var connectionJob: Job? = null
-    private var exclusionsJob: Job? = null
+    private var popupDictionariesJob: Job? = null
     private var popupRequested = false
     private var fetchRequestGeneration = 0L
 
-    // Only popup hosts need dictionary exclusions. Settings still observes the same profile
+    // Popup previews reuse the dictionary order, categories and exclusions. Settings still observes the same profile
     // and connection changes without scanning every term dictionary on entry.
     val popupUiState: StateFlow<AnkiUiState> by lazy {
         popupRequested = true
-        activeProfileId?.let(::observeExclusions)
+        activeProfileId?.let(::observePopupDictionaries)
         uiState
     }
 
-    private fun observeExclusions(profileId: String) {
-        exclusionsJob?.cancel()
-        exclusionsJob = viewModelScope.launch {
-            repository.excludedDictionaries.catch { error ->
+    private fun observePopupDictionaries(profileId: String) {
+        popupDictionariesJob?.cancel()
+        popupDictionariesJob = viewModelScope.launch {
+            repository.popupTermDictionaries.catch { error ->
                 if (error is CancellationException) throw error
             }.collect { dictionaries ->
                 if (activeProfileId == profileId) {
-                    _uiState.update { it.copy(excludedDictionaries = dictionaries) }
+                    _uiState.update { it.copy(termDictionaries = dictionaries) }
                 }
             }
         }
@@ -180,7 +196,7 @@ internal class AnkiViewModel @Inject constructor(
                 } else {
                     _uiState.update { it.copy(settingsLoadState = SettingsLoadState.Loading) }
                 }
-                if (popupRequested) observeExclusions(profileId)
+                if (popupRequested) observePopupDictionaries(profileId)
             }.collectLatest { profileId ->
                 repository.profileSettings.filter { it.profileId == profileId }.map { it.settings }
                     .settingsLoadStates().collectLatest settings@ { loadState ->
@@ -386,20 +402,11 @@ internal class AnkiViewModel @Inject constructor(
         }
     }
 
-    fun updateFieldMapping(formatId: String, field: String, value: String) {
+    fun updateTemplate(profileId: String, format: AnkiCardFormat, field: String?, value: String) {
         viewModelScope.launch {
-            repository.updateSettings { settings ->
-                settings.updateCardFormat(formatId) { format ->
-                    val trimmed = value.trim()
-                    val mappings = if (trimmed.isEmpty()) format.fieldMappings - field
-                    else format.fieldMappings + (field to value)
-                    format.copy(fieldMappings = mappings)
-                }
-            }
+            repository.updateTemplate(profileId, format, field, value)
         }
     }
-
-    fun updateTags(formatId: String, tags: String) = updateFormat(formatId) { it.copy(tags = tags) }
 
     private fun updateFormat(formatId: String, transform: (AnkiCardFormat) -> AnkiCardFormat) {
         viewModelScope.launch { repository.updateSettings { it.updateCardFormat(formatId, transform) } }
@@ -513,8 +520,8 @@ internal class AnkiViewModel @Inject constructor(
         viewModelScope.launch { repository.updateSettings { it.copy(selectedGlossaryFallback = value) } }
     }
 
-    fun updateShowAllHandlebars(value: Boolean) {
-        viewModelScope.launch { repository.updateSettings { it.copy(showAllHandlebars = value) } }
+    fun updatePopupSelectionTextFallback(value: String) {
+        viewModelScope.launch { repository.updateSettings { it.copy(popupSelectionTextFallback = value) } }
     }
 
     suspend fun minePreparedEntry(
@@ -559,6 +566,7 @@ internal class AnkiViewModel @Inject constructor(
             onResult(runCatching {
                 if (target == null) emptyMap() else repository.popupDuplicateStates(
                     valuesByHandlebar, state.availableDecks, state.availableNoteTypes, expectedTarget = target,
+                    termDictionaries = state.termDictionaries,
                 )
             }.getOrElse { error ->
                 if (error is CancellationException) throw error
@@ -571,7 +579,8 @@ internal class AnkiViewModel @Inject constructor(
     fun showNotesAsync(formatId: String, valuesByHandlebar: Map<String, String>, onError: (Throwable) -> Unit, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
             onResult(runCatching {
-                repository.showNotes(formatId, valuesByHandlebar, _uiState.value.availableDecks, _uiState.value.availableNoteTypes)
+                val state = _uiState.value
+                repository.showNotes(formatId, valuesByHandlebar, state.availableDecks, state.availableNoteTypes, state.termDictionaries)
             }.getOrElse { error -> reportPopupOperationFailure(error, onError) })
         }
     }

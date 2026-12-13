@@ -7,6 +7,26 @@ import org.junit.Test
 import kotlinx.serialization.json.Json
 
 class AnkiUiStateTest {
+    @Test fun fallbackInputsAreOnlyRequestedWhenTheSelectionAndFieldRequireThem() {
+        fun state(fallback: String, front: String = "{popup-selection-text}") = AnkiUiState(settings = AnkiSettings(
+            cardFormats = listOf(AnkiCardFormat(
+                id = "word", name = "Word", selectedDeckId = 1L, selectedNoteTypeId = 2L,
+                fieldMappings = mapOf("Front" to front, "Back" to "{popup-selection-text}"),
+            )),
+            availableDecks = listOf(AnkiDeck(1L, "Default")),
+            availableNoteTypes = listOf(AnkiNoteType(2L, "Basic", listOf("Front", "Back"))),
+            popupSelectionTextFallback = fallback,
+        ))
+        assertTrue(state("{bilingual-definition}").popupSettings.needsSelectionGlossaries)
+        assertFalse(state("{glossary-first}", "{expression}").popupSettings.needsSelectionGlossaries)
+        assertFalse(state("{furigana}").popupSettings.needsSelectionGlossaries)
+        assertTrue(state("{pitch-accent-graphs}").popupSettings.needsSelectionTermDetails)
+        assertTrue(state("{audio}").popupSettings.selectionFallbackNeedsAudio)
+        val sentence = state("{sentence-audio}")
+        assertTrue(sentence.usesHandlebar("word", "{sentence-audio}", hasPopupSelection = false))
+        assertFalse(sentence.usesHandlebar("word", "{sentence-audio}", hasPopupSelection = true))
+    }
+
     @Test
     fun popupPreventsAccidentalDuplicatesOnlyWhileDuplicatesAreAllowed() {
         val settings = AnkiSettings(allowDupes = true, preventAccidentalDuplicates = true)

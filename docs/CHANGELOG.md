@@ -8,6 +8,9 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 ### Added
 
 - Hold and drag the reader’s progress bar to preview destinations and chapter titles, including illustrated chapter openers, or hide it under **Appearance → Progress**.
+- In Anki card formats, search and insert handlebars into fields and tags, replace selected text, and tap an info icon to see what a handlebar adds to the card.
+- Use `{furigana}` to show readings above kanji on Anki cards, or keep `{furigana-plain}` for readings in brackets.
+- In **Settings → Anki → Advanced**, choose what `{popup-selection-text}` inserts when you haven’t selected text in the lookup popup.
 - Create AnkiConnect cards while the server is offline, then tap the **Send Now** row or remove individual cards in **Settings → Anki → Waiting to Send**.
 - Choose **Grid**, **List**, or **Spines** in **Library view**, and swipe across spines to preview covers.
 - Browse automatically grouped **Series** that follow your library sort, with recognized volume numbers shown on book spines.
@@ -29,8 +32,10 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Tap the active **Books**, **Statistics** or **Settings** tab to return to where you left off on its main page.
 - Related settings appear in groups, with arrows for subpages and external link icons for browser links.
 - **Settings → Behavior** groups volume key shortcuts, reading options and app preferences separately.
-- Edit dialogs use a filled **Save** button and a text **Cancel** button, with destructive actions in the theme’s warning color.
+- Simple edit dialogs use a filled **Save** button and a text **Cancel** button, with destructive actions in the theme’s warning color.
+- Anki templates and TTS pronunciation rules open full screen on narrow screens or in a centered dialog on wider screens, with **✓** to save and **×** to close.
 - In **TTS**, choose sources and voices from grouped lists, preview voices without selecting them, and tap a pronunciation rule to edit it.
+- If you close a TTS rule with unsaved edits, you can return to the form or discard the changes.
 - In **TTS → Source**, edit cloud providers and self-hosted services in the same panel and return to your place in the list after saving or going back.
 - Choose **Cancel** or **Delete** before removing a dictionary, a custom pronunciation rule, a reading session or a saved highlight from **Contents → Highlights**.
 - In **Syncing**, account actions appear with the connection status and **Queue** appears only when there are transfers to view, including failed ones.
@@ -84,6 +89,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Edit a reading session in a centered dialog that keeps the background undimmed in E-ink mode.
 - In E-ink mode, opening **Library view** leaves the background undimmed.
 - In E-ink mode, reader panel outlines follow the panel edge as it expands behind the status bar or moves down.
+- Anki’s template editor now shows all handlebars by default and lets you choose whether to include dictionary names, tags and numbers when inserting definitions.
 - In **Settings → Anki → Advanced**, tap a dictionary to change the category shown below its name.
 - In **Settings → Anki**, tap **Fetch decks and note types** below the selected Anki app or connected AnkiConnect server.
 - Open **AnkiConnect** to edit the address and API key, or use **Connect** on the Anki page to retry a failed connection.

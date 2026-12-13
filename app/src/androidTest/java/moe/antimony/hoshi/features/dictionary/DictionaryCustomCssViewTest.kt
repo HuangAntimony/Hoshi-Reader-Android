@@ -4,14 +4,18 @@ import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isEditable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
+import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.reader.ReaderFontManager
 import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
 import org.junit.Assert.assertEquals
@@ -25,6 +29,16 @@ import org.junit.runner.RunWith
 class DictionaryCustomCssViewTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun fontMenuInsertsTheChosenFontIntoTheEditor() {
+        showEditor("")
+        val font = ReaderFontManager.defaultGothicFont
+        compose.onNodeWithText(font).assertDoesNotExist()
+        compose.onNodeWithText(compose.activity.getString(R.string.dictionary_custom_css_font)).performClick()
+        compose.onNodeWithText(font).performClick()
+        compose.onNode(isEditable()).assertTextContains(fontFamilyCssDeclaration(font))
+    }
 
     @Test
     fun keyboardLeavesTheWholeEditorAboveIt() {

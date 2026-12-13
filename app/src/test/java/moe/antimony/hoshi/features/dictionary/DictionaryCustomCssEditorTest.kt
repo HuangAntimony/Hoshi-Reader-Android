@@ -2,6 +2,7 @@ package moe.antimony.hoshi.features.dictionary
 
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.ui.text.TextRange
+import moe.antimony.hoshi.ui.insertAtSelection
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -26,7 +27,7 @@ class DictionaryCustomCssEditorTest {
             initialSelection = TextRange(7, 18),
         )
 
-        state.insertCustomCssText("font-family: \"Klee\" !important;")
+        state.insertAtSelection("font-family: \"Klee\" !important;")
 
         assertEquals("body { font-family: \"Klee\" !important; }", state.text.toString())
         assertEquals(TextRange(38), state.selection)

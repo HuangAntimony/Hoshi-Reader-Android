@@ -65,7 +65,7 @@ internal fun TtsProviderConfiguration(
             TtsSourceField(R.string.tts_api_key, apiKey, !busy, KeyboardType.Password) {
                 apiKey = it; tested = false; failure = null
             }
-            if (hasKey) TtsSourceDeleteRow(R.string.tts_delete_key, !busy) { confirmDelete = true }
+            if (hasKey) TtsDeleteRow(R.string.tts_delete_key, !busy) { confirmDelete = true }
         }
     }
     if (confirmDelete) HoshiRemovalDialog(

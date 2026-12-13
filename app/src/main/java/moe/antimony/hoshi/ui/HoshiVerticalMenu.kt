@@ -62,6 +62,12 @@ internal fun HoshiMenuPopup(
 ) {
     // Ink menus must leave composition before a changed selection can redraw the closing popup.
     if (!expanded && LocalHoshiEInkMode.current) return
+    // Defer Material's theme and transition until first open, then let it animate dismissal.
+    val hasOpened = remember { mutableStateOf(false) }
+    if (expanded) {
+        SideEffect { hasOpened.value = true }
+    } else if (!hasOpened.value) return
+
     HoshiMenuTheme {
         DropdownMenuPopup(
             expanded = expanded,
@@ -213,12 +219,14 @@ internal fun <T> HoshiMenuChoices(
     selected: (T) -> Boolean,
     label: @Composable (T) -> String,
     leadingIcon: (@Composable (T) -> Unit)? = null,
+    supportingText: (@Composable (T) -> String)? = null,
     onSelect: (T) -> Unit,
 ) {
     options.forEachIndexed { index, option ->
         HoshiMenuChoice(
             label(option), selected(option), index, options.size,
             leadingIcon = leadingIcon?.let { icon -> { icon(option) } },
+            supportingText = supportingText?.let { description -> { Text(description(option)) } },
         ) { onSelect(option) }
     }
 }

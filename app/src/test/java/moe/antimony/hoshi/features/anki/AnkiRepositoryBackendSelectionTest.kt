@@ -49,6 +49,47 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AnkiRepositoryBackendSelectionTest {
+    @Test fun bothBackendsUseTheSameSelectionDefaultForMiningTagsDuplicateChecksAndNotes() = runBlocking {
+        val ruby = "<ruby>猫<rt>ねこ</rt></ruby>"
+        val raw = """{"expression":"猫","furigana":"$ruby","singleGlossaries":"{\"JMdict\":\"domestic cat\"}"}"""
+        val key = "$ruby domestic cat"
+        val deck = AnkiDeck(1L, "Default")
+        val model = AnkiNoteType(2L, "Basic", listOf("Front"))
+        val format = AnkiCardFormat(
+            id = "word", name = "Word", selectedDeckId = deck.id, selectedNoteTypeId = model.id,
+            fieldMappings = mapOf("Front" to "{furigana} {popup-selection-text}"),
+            tags = "{furigana} {popup-selection-text}",
+        )
+        for (kind in AnkiBackendKind.entries) {
+            val backend = RecordingBackend(duplicateKeys = setOf(key))
+            val settings = AnkiSettings(
+                backendKind = kind, cardFormats = listOf(format), ankiConnectUrl = "https://anki.example.com",
+                availableDecks = listOf(deck), availableNoteTypes = listOf(model), allowDupes = true,
+                popupSelectionTextFallback = "{bilingual-definition}",
+            )
+            val repository = repository(
+                backend = backend, ankiConnectBackendFactory = { _, _ -> backend },
+                settingsRepository = InMemoryAnkiSettingsRepository(settings),
+                loadTermDictionaries = { listOf(AnkiTermDictionary("JMdict", DictionaryCategory.Bilingual)) },
+            )
+            assertTrue(repository.mineEntry(raw, AnkiMiningContext(""), emptyList(), emptyList(), "word"))
+            val values = mapOf("{furigana}" to ruby, "{popup-selection-text}" to "", "selectionDetails" to raw)
+            if (kind == AnkiBackendKind.AnkiConnect) {
+                assertEquals(key, repository.queuedNotes.value.single().fields["Front"])
+                repository.sendQueuedNotes()
+            }
+            assertEquals(key, backend.lastFields["Front"])
+            assertEquals(setOf(ruby, "domestic_cat"), backend.lastTags)
+            assertEquals(true, repository.duplicateStates(values, emptyList(), emptyList())["word"])
+            assertTrue(repository.showNotes("word", values, emptyList(), emptyList()))
+            assertEquals(key, backend.lastOpenNotesKey)
+            val chosen = values + ("{popup-selection-text}" to "chosen")
+            assertEquals(false, repository.duplicateStates(chosen, emptyList(), emptyList())["word"])
+            assertTrue(repository.showNotes("word", chosen, emptyList(), emptyList()))
+            assertEquals("$ruby chosen", backend.lastOpenNotesKey)
+        }
+    }
+
     @Test fun configuredAnkiConnectMinesWithoutReachingTheServer() = runBlocking {
         val deck = AnkiDeck(1, "Mining")
         val model = AnkiNoteType(2, "Basic", listOf("Front"))

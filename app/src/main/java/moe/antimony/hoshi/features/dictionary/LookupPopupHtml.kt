@@ -228,6 +228,9 @@ internal object LookupPopupHtml {
                     window.audioEnableAutoplay = ${audioSettings.enableAutoplay};
                     window.audioPlaybackMode = "${audioSettings.playbackMode.rawValue}";
                     window.needsAudio = ${ankiSettings.needsAudio};
+                    window.selectionFallbackNeedsAudio = ${ankiSettings.selectionFallbackNeedsAudio};
+                    window.needsSelectionGlossaries = ${ankiSettings.needsSelectionGlossaries};
+                    window.needsSelectionTermDetails = ${ankiSettings.needsSelectionTermDetails};
                     window.allowDupes = ${ankiSettings.allowDupes};
                     window.preventAccidentalDuplicates = ${ankiSettings.preventAccidentalDuplicates};
                     window.useAnkiConnect = ${ankiSettings.useAnkiConnect};

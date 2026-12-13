@@ -151,7 +151,9 @@ class HoshiVerticalMenuTest {
             HoshiReaderTheme(darkTheme = dark, eInkMode = true) {
                 HoshiMenuGroup {
                     Column {
-                        HoshiMenuChoices(modes, { it == selected }, { it }) { selected = it }
+                        HoshiMenuChoices(modes, { it == selected }, { it }, supportingText = { "Help for $it" }) {
+                            selected = it
+                        }
                     }
                 }
             }
@@ -160,7 +162,7 @@ class HoshiVerticalMenuTest {
         compose.mainClock.autoAdvance = false
         compose.runOnUiThread { selected = "Collapse All" }
         compose.mainClock.advanceTimeByFrame()
-        for (label in listOf("Collapse All", "Custom")) {
+        for (label in listOf("Collapse All", "Custom", "Help for Collapse All", "Help for Custom")) {
             // Inspect the text bounds, excluding rounded corners and the trailing checkmark.
             val image = compose.onNodeWithText(label, useUnmergedTree = true).captureToImage().asAndroidBitmap()
             val pixels = IntArray(image.width * image.height)

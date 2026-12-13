@@ -43,15 +43,14 @@ internal fun TtsVoiceSettings(
     val source = TtsOnlineSource.from(settings.engine)
     val custom = settings.customSource()
     val automatic = stringResource(R.string.tts_system_default)
-    val choices = buildList {
-        add(TtsSourceChoice("", automatic, TtsSourceGroup.Device))
-        engines.forEach { add(TtsSourceChoice(it.id, it.label, TtsSourceGroup.Device)) }
-        TtsOnlineSource.entries.forEach { add(TtsSourceChoice(it.id, stringResource(it.labelRes), if (it.needsKey) TtsSourceGroup.Cloud else TtsSourceGroup.Online)) }
-        settings.customSources.forEach { add(TtsSourceChoice(it.id, it.name, TtsSourceGroup.Custom, it.protocol)) }
-        if (settings.engine.isNotBlank() && none { it.id == settings.engine }) add(TtsSourceChoice(settings.engine, settings.engine, TtsSourceGroup.Other))
+    val sourceTitle = if (settings.engine.isBlank()) {
+        engines.firstOrNull { it.id == catalog?.selectedEngine }?.label ?: automatic
+    } else {
+        engines.firstOrNull { it.id == settings.engine }?.label
+            ?: source?.let { stringResource(it.labelRes) }
+            ?: custom?.name
+            ?: settings.engine
     }
-    val sourceTitle = if (settings.engine.isBlank()) engines.firstOrNull { it.id == catalog?.selectedEngine }?.label ?: automatic
-        else choices.first { it.id == settings.engine }.title
     val voices = catalog?.voices.orEmpty()
     val voice = if (settings.voice.isBlank()) voices.firstOrNull() else voices.firstOrNull { it.id == settings.voice }
     val voiceTitle = if (settings.voice.isBlank()) automatic else voice?.label ?: settings.voice
@@ -134,6 +133,18 @@ internal fun TtsVoiceSettings(
     }
     // A configuration opened from an error has no picker to return to.
     if (sourcePicker || editor != null) {
+        val choices = buildList {
+            add(TtsSourceChoice("", automatic, TtsSourceGroup.Device))
+            engines.forEach { add(TtsSourceChoice(it.id, it.label, TtsSourceGroup.Device)) }
+            TtsOnlineSource.entries.forEach {
+                val group = if (it.needsKey) TtsSourceGroup.Cloud else TtsSourceGroup.Online
+                add(TtsSourceChoice(it.id, stringResource(it.labelRes), group))
+            }
+            settings.customSources.forEach { add(TtsSourceChoice(it.id, it.name, TtsSourceGroup.Custom, it.protocol)) }
+            if (settings.engine.isNotBlank() && none { it.id == settings.engine }) {
+                add(TtsSourceChoice(settings.engine, settings.engine, TtsSourceGroup.Other))
+            }
+        }
         TtsProviderPicker(
             choices = choices,
             selected = settings.engine,

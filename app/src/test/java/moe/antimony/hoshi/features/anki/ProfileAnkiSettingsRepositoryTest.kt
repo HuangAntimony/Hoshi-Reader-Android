@@ -19,6 +19,45 @@ class ProfileAnkiSettingsRepositoryTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
 
+    @Test fun existingProfilesKeepTheirTemplatesAndSelectionFallbackPersistsIndependently() = runBlocking {
+        val profiles = ProfileRepository(tempFolder.newFolder("fallbacks"))
+        val original = profiles.currentEffectiveProfileId
+        val file = profiles.ankiConfigFile(original)
+        file.parentFile?.mkdirs()
+        val legacy = """{"selectedGlossaryFallback":"{reading}","cardFormats":[{"id":"one","name":"Word","fieldMappings":{"Front":"{furigana-plain}"}}]}"""
+        file.writeText(legacy)
+        val repository = repository(profiles)
+        val initial = repository.settings.first()
+        assertEquals("", initial.popupSelectionTextFallback)
+        assertEquals("{reading}", initial.selectedGlossaryFallback)
+        assertEquals(legacy, file.readText())
+        repository.update { it.copy(popupSelectionTextFallback = "{furigana}") }
+        profiles.activateGlobal(profiles.createProfile("English", "en").id)
+        assertEquals("{furigana}", repository.settings.first().popupSelectionTextFallback)
+        repository.update { it.copy(popupSelectionTextFallback = "") }
+        assertEquals("", repository(profiles).settings.first().popupSelectionTextFallback)
+        profiles.activateGlobal(original)
+        assertEquals(initial.copy(popupSelectionTextFallback = "{furigana}"), repository(profiles).settings.first())
+    }
+
+    @Test fun retiredPickerPreferenceDoesNotResetTemplatesOrSurviveTheNextSave() = runBlocking {
+        val profiles = ProfileRepository(tempFolder.newFolder("picker"))
+        val file = profiles.ankiConfigFile(profiles.currentEffectiveProfileId)
+        file.parentFile?.mkdirs()
+        file.writeText(
+            """{"showAllHandlebars":true,"cardFormats":[{"id":"one","name":"Word","fieldMappings":{"Back":"{selected-glossary-brief}"},"tags":"custom"}]}""",
+        )
+
+        val repository = repository(profiles)
+        val format = repository.settings.first().cardFormats.single()
+        assertEquals("{selected-glossary-brief}", format.templateFor("Back"))
+        assertEquals("custom", format.tags)
+        repository.update { it.withTemplate(format, "Front", "{expression}") }
+        assertFalse("showAllHandlebars" in Json.parseToJsonElement(file.readText()).jsonObject)
+        val restored = repository(profiles).settings.first().cardFormats.single()
+        assertEquals(format.copy(fieldMappings = format.fieldMappings + ("Front" to "{expression}")), restored)
+    }
+
     @Test fun clientSelectionPersistsPerProfileAndStaleWritesAreRejected() = runBlocking {
         val profiles = ProfileRepository(tempFolder.newFolder("clients"))
         val repository = repository(profiles)

@@ -68,6 +68,14 @@ fun hoshiOutlinedTextFieldColors(
 internal fun hoshiSingleLineTextFieldLineLimits(): TextFieldLineLimits =
     TextFieldLineLimits.SingleLine
 
+internal fun TextFieldState.insertAtSelection(insertedText: String, range: TextRange = selection) {
+    edit {
+        val start = range.min
+        replace(start, range.max, insertedText)
+        selection = TextRange(start + insertedText.length)
+    }
+}
+
 internal fun TextFieldState.replaceTextAndClampSelection(value: String) {
     edit {
         replace(0, length, value)

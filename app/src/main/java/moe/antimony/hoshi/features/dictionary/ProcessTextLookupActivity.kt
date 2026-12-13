@@ -418,7 +418,11 @@ private fun ProcessTextLookupOverlay(
                 }
                 is ReaderLookupPopupBridgeMessage.ShowNotes -> {
                     val messageId = message.messageId ?: return
-                    ankiViewModel.showNotesAsync(message.formatId, message.valuesByHandlebar, onError = { ankiOperationError = it }) { shown ->
+                    val miningContext = popupById(message.popupId)?.state?.ankiContext ?: return
+                    ankiViewModel.showNotesAsync(
+                        message.formatId, message.valuesByHandlebar.withAnkiMiningContext(miningContext),
+                        onError = { ankiOperationError = it },
+                    ) { shown ->
                         replyIframeMessage(message.popupId, messageId, shown.toString())
                     }
                 }

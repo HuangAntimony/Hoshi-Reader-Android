@@ -6,6 +6,68 @@ import org.junit.Test
 
 class AnkiHandlebarRendererTest {
     @Test
+    fun rubyPlainAndSelectionAreIndependentAndOnlyEmptySelectionsUseTheFallback() {
+        val ruby = "<ruby>食<rt>た</rt></ruby>べる"
+        val payload = AnkiMiningPayload.fromJson(
+            """{"expression":"食べる","furigana":"$ruby","furiganaPlain":"食[た]べる "}""",
+        )
+        val context = AnkiMiningContext("")
+        assertEquals("$ruby|食[た]べる |", AnkiHandlebarRenderer.render(
+            "{furigana}|{furigana-plain}|{popup-selection-text}", payload, context,
+        ))
+        for (selection in listOf("", " ", "real text", "{reading}")) {
+            val selected = payload.copy(popupSelectionText = selection)
+            val expected = selection.ifEmpty { ruby }
+            assertEquals(expected, AnkiHandlebarRenderer.render(
+                "{popup-selection-text}", selected, context, popupSelectionTextFallback = "{furigana}",
+            ))
+            assertEquals(expected.trim().replace(" ", "_"), AnkiHandlebarRenderer.renderTags(
+                "{popup-selection-text}", selected, context, popupSelectionTextFallback = "{furigana}",
+            ))
+        }
+        assertEquals("", AnkiMiningPayload.fromJson("""{"expression":"猫"}""").furigana)
+    }
+
+    @Test
+    fun fallbacksRejectCyclesOtherSelectionsAndCompoundTemplates() {
+        val payload = AnkiMiningPayload(
+            expression = "猫", reading = "ねこ", glossaryFirst = "first",
+            singleGlossaries = mapOf("A" to "selected"), selectedDictionary = "A",
+        )
+        val context = AnkiMiningContext("")
+        for (token in listOf(
+            "{popup-selection-text}", "{selected-glossary}", "{selected-glossary-brief}",
+            "{selected-glossary-no-dictionary}", "{selected-glossary-fallback}", "{expression}{reading}", "text",
+        )) {
+            assertEquals(token, "", AnkiHandlebarRenderer.render(
+                "{popup-selection-text}", payload, context, selectedGlossaryFallback = "{expression}",
+                popupSelectionTextFallback = token,
+            ))
+        }
+        for (text in listOf("selected", "")) {
+            assertEquals("", AnkiHandlebarRenderer.render(
+                "{selected-glossary}", payload.copy(selectedDictionary = "", popupSelectionText = text), context,
+                selectedGlossaryFallback = "{popup-selection-text}", popupSelectionTextFallback = "{selected-glossary}",
+            ))
+        }
+    }
+
+    @Test
+    fun previewUsesTheSameContextAsMiningWithoutExpandingUserTextOrGuessingUnknownFields() {
+        val context = AnkiMiningContext("猫と猫", "Book", sentenceOffset = 2)
+        val values = mapOf("{sentence}" to "猫", "{popup-selection-text}" to "").withAnkiMiningContext(context)
+        for (fallback in listOf("{cloze-prefix}", "{cloze-body}", "{sentence}", "{document-title}")) {
+            val preview = AnkiHandlebarRenderer.previewValues(values, fallback) { error("unexpected dictionary load") }
+            val expected = AnkiHandlebarRenderer.render(fallback, AnkiMiningPayload("猫", matched = "猫"), context)
+            assertEquals(expected, AnkiHandlebarRenderer.previewKey("{popup-selection-text}", preview))
+        }
+        val chosen = values + ("{popup-selection-text}" to "{reading}")
+        val preview = AnkiHandlebarRenderer.previewValues(chosen, "{glossary-first}") { error("unexpected dictionary load") }
+        assertEquals("{reading}", AnkiHandlebarRenderer.previewKey("{popup-selection-text}", preview))
+        assertEquals("", AnkiHandlebarRenderer.previewKey("{popup-selection-text} {audio}", preview))
+    }
+
+    @Test
     fun excludedDictionaryRemainsAvailableToExplicitAndSelectedGlossaryHandlebars() {
         val excluded = """<li data-dictionary="Excluded"><i>(Excluded)</i> <span>definition</span></li>"""
         val payload = AnkiMiningPayload(

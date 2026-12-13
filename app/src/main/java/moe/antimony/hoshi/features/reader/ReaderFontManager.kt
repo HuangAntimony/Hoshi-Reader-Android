@@ -224,11 +224,12 @@ class ReaderFontManager @Inject constructor(
         return (currentFaces + legacyFaces).distinct().joinToString(separator = "\n")
     }
 
-    fun resolveRenderSpec(
+    // The settings UI needs the same fallback as the renderer, without resolving local file URLs.
+    internal fun resolveFont(
         selectedFont: String,
         familyId: String? = null,
         variantId: String? = null,
-    ): ReaderFontRenderSpec {
+    ): Pair<ReaderFontFamily, ReaderFontVariant> {
         val families = fontFamilies()
         val explicitFamily = families.firstOrNull { it.id == familyId }
         val displayFamily = families.firstOrNull { it.displayName == selectedFont }
@@ -246,6 +247,19 @@ class ReaderFontManager @Inject constructor(
             ?: displayFamily
             ?: legacySelection?.first
             ?: families.first { it.id == systemMinchoFamilyId }
+        val variant = family.variants.firstOrNull { it.id == variantId }
+            ?: legacySelection?.second
+            ?: family.variants.firstOrNull { it.weight == 400 && !it.italic }
+            ?: family.variants.first()
+        return family to variant
+    }
+
+    fun resolveRenderSpec(
+        selectedFont: String,
+        familyId: String? = null,
+        variantId: String? = null,
+    ): ReaderFontRenderSpec {
+        val (family, variant) = resolveFont(selectedFont, familyId, variantId)
         if (family.source == ReaderFontSource.PUBLISHER) {
             return ReaderFontRenderSpec(
                 familyId = family.id,
@@ -258,10 +272,6 @@ class ReaderFontManager @Inject constructor(
                 revision = libraryState.value.revision,
             )
         }
-        val variant = family.variants.firstOrNull { it.id == variantId }
-            ?: legacySelection?.second
-            ?: family.variants.firstOrNull { it.weight == 400 && !it.italic }
-            ?: family.variants.first()
         val faces = family.variants.mapNotNull { item ->
             item.localFile?.let { file ->
                 ReaderFontFace(

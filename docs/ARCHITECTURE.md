@@ -160,8 +160,15 @@ Names without an extension are searchable types, not necessarily filenames.
   shares lazy language-script reads between reader documents and popup resource routes.
 - Reading appearance, dictionary and Anki settings are profile-owned JSON.
   `ProfileAnkiSettingsRepository` serializes profile reads and edits. Deck and
-  note type bindings, mappings and tags belong only to `cardFormats`. Lookup
-  actions require the requested format ID. Missing formats cannot submit notes.
+  note type bindings, mappings and tags belong only to `cardFormats`.
+  `AnkiHandlebarEditor` edits a field or tags as a local draft. Save commits
+  only the template and requires the same profile, card format and note type.
+  Search, category and definition format stay local to the editor. They affect
+  future insertions without rewriting existing tokens or restricting rendering
+  of manually entered templates. Lookup actions require the requested format
+  ID. Missing formats cannot submit notes. Selected glossary and popup text
+  fallbacks are independent profile settings. Each resolves one token and
+  cannot refer to either selection.
   Reader behavior, theme/E-ink, statistics goals and TTS preferences are global;
   TTS voice routes are partitioned by content language and source, shared by profiles of the same language.
   `ReaderSettingsRepository` combines profile appearance with global behavior
@@ -244,14 +251,24 @@ Names without an extension are searchable types, not necessarily filenames.
 - `ui/HoshiContainers.kt` owns shared dialog actions and the labeled tonal
   add button. Use `HoshiEditDialog` for draft edits. The caller owns validation,
   save completion and any secondary action. Sheet forms reuse `HoshiSaveButton`.
+  For multi-step form editing, `HoshiFormDialog` owns compact full-screen or
+  wider bounded presentation, keyboard insets and discard confirmation.
+  Anki templates and TTS replacements own their drafts. Filters and preview
+  samples do not count as edits. A prefilled replacement can be saved without
+  changes. While a write is pending the form locks its actions and dismissal.
   For a single destructive action, `HoshiRemovalDialog` clears local confirmation
   state before invoking the operation. Use `HoshiDestructiveDialog` when the
   operation must handle its own pending state. Bookshelf distinguishes
   local-copy removal from deletion everywhere when both actions are available.
 - `ui/HoshiVerticalMenu.kt` owns anchored vertical menus, group and item shapes,
-  cascading submenus, and the E-ink palette and motion. Feature owners supply
-  the selected value, enabled actions, grouping and callbacks. Use standard
-  groups for commands and reserve vibrant groups for persistent choices. Book and shelf
+  cascading submenus, and the E-ink palette and motion. Keep `HoshiMenuPopup`
+  at its anchor even when closed. It defers Material setup until the first
+  opening and preserves the exit transition outside E-ink mode. Feature owners supply
+  the selected value, enabled actions, grouping and callbacks. Build picker-only
+  lists inside the menu or sheet. Appearance uses `ReaderFontManager.resolveFont`
+  for the selected family and variant. Only rendering needs `resolveRenderSpec`
+  and its local file URLs. Use standard groups for commands and reserve vibrant
+  groups for persistent choices. Book and shelf
   previews embed the same groups in their existing gesture-owned popup.
 - New/replacement icons use Material Icons, Material vector assets or established
   brand assets.
@@ -1054,8 +1071,13 @@ and copying an asset snapshot creates independent template caches.
   cancelling the job. Sentence audio is prepared independently for each request.
   Sasayaki clips use request-owned temporary files released after mining.
 - Reader, Dictionary search and Process Text use `AnkiViewModel.popupUiState`
-  to observe excluded dictionary names for the active profile. Anki settings
-  use `uiState` without starting this extra dictionary scan.
+  to share the active profile's ordered term dictionary categories for exclusions
+  and duplicate previews. Anki settings use `uiState` without starting this scan.
+  `popup.js` derives escaped HTML ruby and bracketed readings from the same
+  segments. Duplicate checks and Show Notes share the first-field preview and
+  mining context. Only a first field using an empty popup selection can request
+  extra definition or pronunciation data for its fallback. `AnkiHandlebarRenderer`
+  applies the same fallback rules to previews, mined fields and tags.
 - Anki word audio is loaded before the repository's write lock. HTTP downloads
   have four-second connection and read timeouts, a 15-second total timeout,
   and follow the caller's cancellation. The direct Android client lock covers

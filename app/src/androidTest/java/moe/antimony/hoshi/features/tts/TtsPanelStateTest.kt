@@ -225,7 +225,7 @@ class TtsPanelStateTest {
     @Test fun loadingReplacementEditorCanBeDismissedWithoutCreatingSettingsControls() {
         panel(storageGate = CompletableDeferred(), editor = true)
         compose.onNodeWithText(context.getString(R.string.tts_regex_enabled)).assertDoesNotExist()
-        compose.onNodeWithText(context.getString(R.string.action_cancel)).performClick()
+        compose.onNodeWithContentDescription(context.getString(R.string.action_close)).performClick()
         compose.onNodeWithText(context.getString(R.string.tts_replacement_title)).assertDoesNotExist()
     }
 

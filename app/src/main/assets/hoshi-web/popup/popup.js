@@ -468,17 +468,16 @@ function buildFuriganaEl(parent, expression, reading) {
     return segments.length === 1 && segments[0][1];
 }
 
-function constructFuriganaPlain(expression, reading) {
-    let result = '';
-    for (const [text, furigana] of segmentFurigana(expression, reading)) {
-        if (furigana) {
-            result += `${text}[${furigana}]`;
-        } else {
-            // space to separate from next furigana segment, not sure if this is the correct solution
-            result += `${text} `;
-        }
+function ankiFurigana(expression, reading) {
+    let furigana = '';
+    let furiganaPlain = '';
+    for (const [text, annotation] of segmentFurigana(expression, reading)) {
+        const base = escapeHtml(text);
+        furigana += annotation ? `<ruby>${base}<rt>${escapeHtml(annotation)}</rt></ruby>` : base;
+        // Keep the existing Anki bracket notation, including the separator after kana.
+        furiganaPlain += annotation ? `${text}[${annotation}]` : `${text} `;
     }
-    return result;
+    return { furigana, furiganaPlain };
 }
 
 // !AI SLOP! function to preprocess css
@@ -1178,23 +1177,38 @@ function getFrequencyHarmonicRank(frequencies) {
     return String(Math.floor(values.length / sumOfReciprocals));
 }
 
+function ankiGlossaries(idx) {
+    currentDictionaryMedia = new Map();
+    try {
+        const glossary = constructGlossaryHtml(idx);
+        const singleGlossaries = constructSingleGlossaryHtml(idx);
+        return {
+            glossary,
+            glossaryFirst: Object.values(singleGlossaries)[0] || '',
+            singleGlossaries: JSON.stringify(singleGlossaries),
+            dictionaryMedia: JSON.stringify([...currentDictionaryMedia.values()]),
+        };
+    } finally {
+        currentDictionaryMedia = null;
+    }
+}
+
+function ankiTermDetails(expression, reading, frequencies, pitches, rules) {
+    return {
+        frequenciesHtml: constructFrequencyHtml(frequencies),
+        freqHarmonicRank: getFrequencyHarmonicRank(frequencies),
+        pitchPositions: constructPitchPositionHtml(pitches),
+        pitchCategories: constructPitchCategories(pitches, reading, rules),
+        phoneticTranscriptions: constructPhoneticTranscriptionsHtml(pitches),
+        pitchAccentGraphs: constructPitchAccentGraphsHtml(pitches, reading || expression),
+    };
+}
+
 async function mineEntry(expression, reading, frequencies, pitches, rules, matched, entryIndex, popupSelectionText, formatId = null) {
     const idx = entryIndex || 0;
-    const furiganaPlain = constructFuriganaPlain(expression, reading);
-    currentDictionaryMedia = new Map();
-    const glossary = constructGlossaryHtml(idx);
-    const freqHarmonicRank = getFrequencyHarmonicRank(frequencies);
-    const frequenciesHtml = constructFrequencyHtml(frequencies);
-    const singleGlossaries = constructSingleGlossaryHtml(idx);
-    const dictionaryMedia = currentDictionaryMedia;
-    currentDictionaryMedia = null;
-    const glossaryFirst = Object.values(singleGlossaries)[0] || '';
-    const pitchPositions = constructPitchPositionHtml(pitches);
-    const pitchCategories = constructPitchCategories(pitches, reading, rules);
-    const phoneticTranscriptions = constructPhoneticTranscriptionsHtml(pitches);
-    const pitchAccentGraphs = constructPitchAccentGraphsHtml(pitches, reading || expression);
-
-    if (!audioUrls[idx] && window.audioSources?.length && window.needsAudio) {
+    const glossaries = ankiGlossaries(idx);
+    const needsAudio = window.needsAudio || (!popupSelectionText && window.selectionFallbackNeedsAudio);
+    if (!audioUrls[idx] && window.audioSources?.length && needsAudio) {
         const selection = audioUrls;
         const defaultUrl = (await fetchAudioList(idx, true))[0]?.url || null;
         if (selection !== audioUrls) return;
@@ -1208,20 +1222,12 @@ async function mineEntry(expression, reading, frequencies, pitches, rules, match
         expression,
         reading,
         matched,
-        furiganaPlain,
-        frequenciesHtml,
-        freqHarmonicRank,
-        glossary,
-        glossaryFirst,
-        singleGlossaries: JSON.stringify(singleGlossaries),
-        pitchPositions,
-        pitchCategories,
-        pitchAccentGraphs,
-        phoneticTranscriptions,
+        ...ankiFurigana(expression, reading),
+        ...ankiTermDetails(expression, reading, frequencies, pitches, rules),
+        ...glossaries,
         popupSelectionText,
         audio,
         selectedDictionary: selectedDictionaries[idx]?.name || '',
-        dictionaryMedia: JSON.stringify([...dictionaryMedia.values()])
     };
     return await webkit.messageHandlers.mineEntry.postMessage({ formatId, payload });
 }
@@ -1999,14 +2005,28 @@ async function playEntryAudio(entryIndex, sourceIndex = null) {
     }
 }
 
-function duplicateValuesForEntry(entry) {
-    return {
+function duplicateValuesForEntry(entry, entryIndex) {
+    const { furigana, furiganaPlain } = ankiFurigana(entry?.expression || '', entry?.reading || '');
+    const selection = getPopupSelectionText();
+    const values = {
         '{expression}': entry?.expression || '',
         '{reading}': entry?.reading || '',
-        '{furigana-plain}': constructFuriganaPlain(entry?.expression || '', entry?.reading || ''),
-        '{popup-selection-text}': getPopupSelectionText(),
+        '{furigana}': furigana,
+        '{furigana-plain}': furiganaPlain,
+        '{popup-selection-text}': selection,
         '{sentence}': entry?.matched || ''
     };
+    // Only export larger inputs for first fields that use them as a selection fallback.
+    if (!selection && entry) {
+        if (window.needsSelectionGlossaries && window.lookupEntries?.[entryIndex] === entry) {
+            const { glossary, glossaryFirst, singleGlossaries } = ankiGlossaries(entryIndex);
+            values.selectionDetails = JSON.stringify({ glossary, glossaryFirst, singleGlossaries });
+        } else if (window.needsSelectionTermDetails) {
+            const { expression, reading, frequencies, pitches, rules } = entry;
+            values.selectionDetails = JSON.stringify(ankiTermDetails(expression, reading, frequencies, pitches, rules));
+        }
+    }
+    return values;
 }
 
 function duplicateStateForFormat(states, formatId) {
@@ -2067,7 +2087,7 @@ async function showNotesAtIndex(entryIndex, formatId) {
     if (!entry || !formatId) return false;
     return await webkit.messageHandlers.showNotes.postMessage({
         formatId,
-        values: duplicateValuesForEntry(entry)
+        values: duplicateValuesForEntry(entry, entryIndex)
     });
 }
 
@@ -2133,7 +2153,7 @@ async function refreshAnkiDuplicateStates(entryIndex, buttonsContainer, entry = 
     ankiDuplicateRequests.set(buttonsContainer, request);
     let states;
     try {
-        states = await webkit.messageHandlers.duplicateCheck.postMessage(duplicateValuesForEntry(entry));
+        states = await webkit.messageHandlers.duplicateCheck.postMessage(duplicateValuesForEntry(entry, entryIndex));
     } catch {
         states = null;
     }

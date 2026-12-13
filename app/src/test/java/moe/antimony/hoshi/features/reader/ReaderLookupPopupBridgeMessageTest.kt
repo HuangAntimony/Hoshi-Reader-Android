@@ -8,6 +8,16 @@ import org.junit.Test
 
 class ReaderLookupPopupBridgeMessageTest {
     @Test
+    fun popupSelectionMediaFallbackDependsOnEmptyTextRatherThanWhitespace() {
+        for (selection in listOf("", " ", "猫")) {
+            val message = ReaderLookupPopupBridgeMessage.fromJson(
+                """{"name":"mineEntry","id":"1","popupId":"child","body":{"formatId":"word","payload":{"popupSelectionText":"$selection"}}}""",
+            ) as ReaderLookupPopupBridgeMessage.MineEntry
+            assertEquals(selection.isNotEmpty(), message.hasPopupSelection)
+        }
+    }
+
+    @Test
     fun preparedRedirectsCommitOnlyTheLatestMatchingResultForEachPopup() {
         val holder = ReaderLookupPopupBridgeCallbackHolder()
         val commits = mutableListOf<String>()

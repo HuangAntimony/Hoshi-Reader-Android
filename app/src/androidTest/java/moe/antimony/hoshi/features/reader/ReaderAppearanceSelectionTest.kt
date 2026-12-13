@@ -189,6 +189,14 @@ class ReaderAppearanceSelectionTest {
             assertEquals(variant.left, importFont.left)
             assertEquals(variant.right, importFont.right)
 
+            node(R.string.reader_appearance_font_system_sans_serif).assertDoesNotExist()
+            node(R.string.reader_appearance_font).performScrollTo().performClick()
+            node(R.string.reader_appearance_font_system_sans_serif).performScrollTo().performClick()
+            composeRule.waitUntil(5_000) {
+                settings.value.selectedFontFamilyId == ReaderFontManager.systemGothicFamilyId
+            }
+            node(R.string.reader_appearance_font_system_sans_serif).performScrollTo().assertIsDisplayed()
+
             selectTab(R.string.reader_appearance_layout)
             node(R.string.reader_appearance_paginated).performScrollTo().assertIsOn()
             node(R.string.reader_appearance_continuous).performClick().assertIsOn()

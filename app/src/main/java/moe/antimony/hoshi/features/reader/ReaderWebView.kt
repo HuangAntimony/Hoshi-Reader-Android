@@ -1022,8 +1022,8 @@ fun ReaderWebView(
                 val popup = popupById(message.popupId) ?: return
                 val messageId = message.messageId ?: return
                 val miningTarget = ankiViewModel.currentMiningTarget()
-                val needsSentence = ankiUiState.usesHandlebar(message.formatId, "{sentence-audio}")
-                val needsSasayaki = ankiUiState.usesHandlebar(message.formatId, "{sasayaki-audio}")
+                val needsSentence = ankiUiState.usesHandlebar(message.formatId, "{sentence-audio}", message.hasPopupSelection)
+                val needsSasayaki = ankiUiState.usesHandlebar(message.formatId, "{sasayaki-audio}", message.hasPopupSelection)
                 val linkedAudio = ttsAssociated
                 val audioPlayer = sasayakiPlayer
                 val selectionChapter = popup.readerChapterIndex ?: readerPosition.displayedPosition.index
@@ -1073,9 +1073,10 @@ fun ReaderWebView(
                 }
             }
             is ReaderLookupPopupBridgeMessage.ShowNotes -> {
+                val miningContext = popupById(message.popupId)?.state?.ankiContext ?: return
                 ankiViewModel.showNotesAsync(
                     message.formatId,
-                    message.valuesByHandlebar,
+                    message.valuesByHandlebar.withAnkiMiningContext(miningContext),
                     onError = { ankiOperationError = it },
                 ) { shown ->
                     replyReaderPopupMessage(message.popupId, message.messageId ?: return@showNotesAsync, shown.toString())

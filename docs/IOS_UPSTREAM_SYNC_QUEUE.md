@@ -129,23 +129,7 @@ Status: Open
 
 **Validation** Verify matched terms, consumed UTF-16 spans and deinflection traces with `DictionaryLanguagesNativeTest`.
 
-### 8. Anki field templates
-
-Status: Open
-
-**Commits** `ebb85c7`, `b087375`
-
-**Dependency and value** Independent of either Anki queue or sync server. Add the same field behavior to both current mining backends.
-
-**iOS behavior** `{furigana}` exports HTML ruby markup. A configurable fallback fills `{popup-selection-text}` when the popup selection is empty.
-
-**Android current gap** `popup/popup.js` supplies `furiganaPlain` only, and `AnkiMiningPayload` and `AnkiHandlebarRenderer` also recognize only the plain variant. `AnkiSettings` and `AnkiView` expose a selected glossary fallback, while `{popup-selection-text}` renders the raw selection alone.
-
-**Suggested slice** Reuse popup furigana segmentation for escaped ruby markup and add a persisted popup selection fallback with recursion protection. Keep rendered field, tag and duplicate-preview inputs consistent.
-
-**Validation** Extend `AnkiHandlebarRendererTest`, settings migration and popup mining fixtures. Cover mixed kana/ruby, HTML escaping, real and empty selections, and fallback cycles.
-
-### 9. Paginated page-turn animations
+### 8. Paginated page-turn animations
 
 Status: Open
 
@@ -161,7 +145,7 @@ Status: Open
 
 **Validation** Use real WebView paint evidence for gestures, cancellation, chapter boundaries, single pages and spreads, and verify progress persistence and selection after animation.
 
-### 10. Anki collection snapshots and sync-server media
+### 9. Anki collection snapshots and sync-server media
 
 Status: Open
 
@@ -188,15 +172,14 @@ Status: Open
 | 5 | `cd0b514`, `10a0d7b` | Adaptive Reader panels and optional inline paragraph centering. |
 | 6 | `d7bdfdc`, `b6b6a6d` | Dated search history and missing Yomitan theme variables. |
 | 7 | `a2b0199` | Additional historical kana and Japanese negative deinflections. |
-| 8 | `ebb85c7`, `b087375` | Ruby HTML field and configurable popup-selection fallback. |
-| 9 | `3e03eed`, `333549b` | Optional Curl/Card visual transitions using adjacent pages. |
-| 10 | `a1297ae`, `0660cba` | Anki snapshot duplicate checks and optional sync-server updates and media. |
+| 8 | `3e03eed`, `333549b` | Optional Curl/Card visual transitions using adjacent pages. |
+| 9 | `a1297ae`, `0660cba` | Anki snapshot duplicate checks and optional sync-server updates and media. |
 
 ## Suggested Implementation Order
 
 1. Prioritize Reader spreads and illustration placement in slice 1.
-2. Follow with Sasayaki, statistics, Reader appearance, dictionary and template work in slices 2–8.
-3. Build the visual page turns in slice 9 after slice 1. Optional Anki sync-server integration in slice 10 can proceed independently.
+2. Follow with Sasayaki, statistics, Reader appearance and dictionary work in slices 2–7.
+3. Build the visual page turns in slice 8 after slice 1. Optional Anki sync-server integration in slice 9 can proceed independently.
 
 ## Covered Or No Android Action
 
@@ -204,6 +187,7 @@ Status: Open
 | --- | --- |
 | `97b33ea` | `ReaderGalleryTab` shares paging, count and thumbnail selection. `ReaderFullscreenImageOverlay` keeps Contents open underneath, and `ReaderWebViewStateHolder` enters focus mode for images opened from the page. |
 | `09db21b`, `108c016`, `715775b`, `7824d9a` | `ReaderScrubber` previews TOC positions and commits one jump on release. Reader chrome honors top or bottom progress in focus mode. `ReaderWebViewStateHolder` clears forward history after movement, and `ContinuousScrollTouchListener` excludes taps after a pan. |
+| `ebb85c7`, `b087375` | `popup.js` exports escaped ruby alongside bracketed readings. `AnkiHandlebarRenderer` resolves the profile’s popup text fallback for fields, tags and duplicate previews on both backends. |
 | `3faf24c` | `AnkiConnectQueue` persists rendered notes and their media. `AnkiRepository` drains the queue in the foreground and combines pending and remote duplicate checks. The queue opens from Anki settings. |
 | `09db21b`, `58103a1` | `BookshelfView` and `BookshelfViewModel` already support grid/list layouts, shelf context actions, manual ordering and a shared selection across shelves, verified by `BookshelfHomeTest`. Android keeps named empty shelves available as destinations. |
 | `09db21b`, `04369d3`, `152623a`, `99fe470`, `4e12893` | `BookshelfSettings` reverses automatic sorting while preserving manual shelf order and series volume order. `BookshelfView` closes a shelf detail when its last book leaves and dims unselected artwork. `BookshelfViewModel` applies bulk local-only deletion and optional EPUB removal through the guarded `SyncStorage` paths. |

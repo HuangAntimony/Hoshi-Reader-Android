@@ -25,6 +25,35 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class LookupPopupMiningWebViewTest {
     @Test
+    fun popupExportsEscapedRubyAndUsesTheSameValuesForPreview() {
+        withPopup(useAnkiConnect = false, preventAccidentalDuplicates = false) { webView ->
+            evaluate(webView, """
+                (async function() {
+                    const entry = { expression: '食べる', reading: 'たべる', glossaries: [] };
+                    window.lookupEntries = [entry];
+                    window.HoshiAndroidPopup.requestMessage = async function(name, body) {
+                        if (name === 'mineEntry') window.miningTestResult = {
+                            payload: body.payload,
+                            preview: duplicateValuesForEntry(entry, 0),
+                            escaped: ankiFurigana('<猫>', 'ね&こ').furigana
+                        };
+                        return true;
+                    };
+                    await mineEntry(entry.expression, entry.reading, [], [], [], '食べる', 0, 'chosen', 'word');
+                })();
+                true;
+            """.trimIndent())
+            val result = awaitResult(webView)
+            val payload = result.getJSONObject("payload")
+            assertEquals("<ruby>食<rt>た</rt></ruby>べる", payload.getString("furigana"))
+            assertEquals(payload.getString("furigana"), result.getJSONObject("preview").getString("{furigana}"))
+            assertEquals("食[た]べる ", payload.getString("furiganaPlain"))
+            assertEquals("chosen", payload.getString("popupSelectionText"))
+            assertEquals("<ruby>&lt;猫&gt;<rt>ね&amp;こ</rt></ruby>", result.getString("escaped"))
+        }
+    }
+
+    @Test
     fun popupResetSettlesRequestsAndRepliesRequireTheCurrentPopup() {
         withPopup(useAnkiConnect = false, preventAccidentalDuplicates = false) { webView ->
             evaluate(webView, """

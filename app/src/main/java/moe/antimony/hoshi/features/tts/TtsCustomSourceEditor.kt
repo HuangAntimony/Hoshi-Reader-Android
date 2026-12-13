@@ -128,7 +128,7 @@ internal fun TtsCustomSourceEditor(
             }
         }
         if (editing) SettingsGroup {
-            TtsSourceDeleteRow(R.string.tts_delete_service, !busy) { confirmDelete = true }
+            TtsDeleteRow(R.string.tts_delete_service, !busy) { confirmDelete = true }
         }
     }
     if (confirmDelete) HoshiRemovalDialog(
