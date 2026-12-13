@@ -1,5 +1,6 @@
 package moe.antimony.hoshi.features.sasayaki.transcription
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
 import android.os.Process
@@ -39,6 +40,8 @@ internal class SasayakiRuntimeRepository @Inject constructor(
 internal object SasayakiNativeLibraries {
     private var audioLoaded = false
 
+    // The optional decoder is private, SHA-256 checked against the APK and made read-only by SasayakiModelStore.
+    @SuppressLint("UnsafeDynamicallyLoadedCode")
     @Synchronized fun prepareAudio(file: File) {
         if (!audioLoaded) System.load(file.absolutePath)
         audioLoaded = true

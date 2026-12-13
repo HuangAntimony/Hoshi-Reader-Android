@@ -51,8 +51,9 @@ class TtsSessionPlayerTest {
             ), index = 1, started = true, playing = true, preparing = true)
             var next = 0
             var previous = 0
+            var plays = 0
             var pauses = 0
-            val transport = TtsSessionPlayer(decoder, { state }, {}, { pauses++ }, { previous++ }, { next++ }, {})
+            val transport = TtsSessionPlayer(decoder, { state }, { plays++ }, { pauses++ }, { previous++ }, { next++ }, {})
             try {
                 assertTrue(transport.playWhenReady)
                 assertEquals(Player.STATE_BUFFERING, transport.playbackState)
@@ -69,6 +70,8 @@ class TtsSessionPlayerTest {
                 state = state.copy(playing = false, preparing = false)
                 transport.refresh()
                 assertFalse(transport.playWhenReady)
+                transport.play()
+                assertEquals(1, plays)
             } finally { transport.release(); decoder.release() }
         }
     }

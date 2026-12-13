@@ -1,5 +1,6 @@
 package moe.antimony.hoshi.webview
 
+import android.annotation.SuppressLint
 import android.os.Build
 import android.view.View
 import android.webkit.WebSettings
@@ -26,6 +27,12 @@ internal fun HoshiWebViewSettings.applyHoshiWebViewSecurityDefaults() {
 fun WebView.applyHoshiWebViewSecurityDefaults() {
     AndroidHoshiWebViewSettings(this).applyHoshiWebViewSecurityDefaults()
     disableNativeOverscrollStretch()
+}
+
+// Detaching a listener does not consume clicks.
+@SuppressLint("ClickableViewAccessibility")
+internal fun WebView.clearTouchListener() {
+    setOnTouchListener(null)
 }
 
 fun WebView.disableNativeOverscrollStretch() {

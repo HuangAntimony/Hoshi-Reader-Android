@@ -367,8 +367,9 @@ private fun storageCleanupStatusText(resources: Resources, state: StorageCleanup
         is StorageCleanupUiState.Error -> state.message
         is StorageCleanupUiState.Ready -> {
             if (state.report.hasCleanableItems) {
-                resources.getString(
-                    R.string.about_storage_cleanable_format,
+                resources.getQuantityString(
+                    R.plurals.about_storage_cleanable_format,
+                    state.report.categories.size,
                     formatStorageSize(state.report.totalSizeBytes),
                     state.report.categories.size,
                 )

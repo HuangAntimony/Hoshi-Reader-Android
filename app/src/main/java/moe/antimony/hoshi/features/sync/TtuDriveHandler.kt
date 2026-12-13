@@ -1,6 +1,7 @@
 package moe.antimony.hoshi.features.sync
 
 import android.content.Context
+import androidx.core.content.edit
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.URLDecoder
@@ -49,7 +50,7 @@ class TtuDriveHandler @Inject constructor(
         )
         val folderId = list.files.firstOrNull()?.id ?: createFolder(RootFolderName, parentId = "root")
         rootFolderId = folderId
-        cachePreferences.edit().putString(RootFolderIdKey, folderId).apply()
+        cachePreferences.edit { putString(RootFolderIdKey, folderId) }
         return folderId
     }
 
@@ -172,10 +173,10 @@ class TtuDriveHandler @Inject constructor(
         rootFolderId = null
         titleToFolderId.clear()
         clearGoogleDriveCoverCache(cacheDir)
-        cachePreferences.edit()
-            .remove(RootFolderIdKey)
-            .remove(TitleFolderIdsKey)
-            .apply()
+        cachePreferences.edit {
+            remove(RootFolderIdKey)
+            remove(TitleFolderIdsKey)
+        }
     }
 
     private suspend fun listFiles(query: String, fields: String): DriveFileListResponse {
@@ -337,14 +338,14 @@ class TtuDriveHandler @Inject constructor(
 
     private fun cacheBookFolder(sanitizedTitle: String, folderId: String) {
         titleToFolderId[sanitizedTitle] = folderId
-        cachePreferences.edit()
-            .putStringSet(
+        cachePreferences.edit {
+            putStringSet(
                 TitleFolderIdsKey,
                 titleToFolderId.mapTo(mutableSetOf()) {
                     "${it.key.urlQueryComponent()}=${it.value.urlQueryComponent()}"
                 },
             )
-            .apply()
+        }
     }
 
     companion object {

@@ -5,6 +5,7 @@ import android.widget.FrameLayout
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -51,7 +52,7 @@ internal fun ReaderPageCounter(
     val geometry = settings.readerContentReloadKey()
     val coordinator = remember(book, repository) { ReaderPageMeasurementCoordinator(repository) }
     var host by remember { mutableStateOf<FrameLayout?>(null) }
-    val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
+    val density = LocalResources.current.displayMetrics.density.coerceAtLeast(1f)
     val cssSize = IntSize((viewportSize.width / density).roundToInt(), (viewportSize.height / density).roundToInt())
     var restoreGeneration by remember(scheduler) { mutableIntStateOf(0) }
     var failed by remember(book, geometry, viewportSize, density, font, contentLanguage, profileId, settings.usesPageCounts) {

@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -92,7 +93,7 @@ internal fun ReaderColorPickerDialog(
     previewBorderColor: Color? = null,
     cursorColor: Color? = null,
 ) {
-    var draftColor by remember(initialColor) { mutableStateOf(initialColor) }
+    var draftColor by remember(initialColor) { mutableLongStateOf(initialColor) }
     var hexInput by remember(initialColor) {
         mutableStateOf(initialColor.toReaderColorHexInput(includeAlpha = initialColor.readerColorAlpha() != 0xFF))
     }

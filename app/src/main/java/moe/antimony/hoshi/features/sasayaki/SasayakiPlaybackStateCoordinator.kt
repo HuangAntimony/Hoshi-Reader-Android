@@ -1,5 +1,6 @@
 package moe.antimony.hoshi.features.sasayaki
 
+import androidx.compose.runtime.mutableDoubleStateOf
 import moe.antimony.hoshi.epub.SasayakiMatch
 
 import androidx.compose.runtime.getValue
@@ -21,9 +22,9 @@ data class SasayakiPlaybackTickUpdate(
 )
 
 class SasayakiPlaybackStateCoordinator(initialPosition: Double) {
-    var currentTime by mutableStateOf(initialPosition)
+    var currentTime by mutableDoubleStateOf(initialPosition)
         private set
-    var duration by mutableStateOf(0.0)
+    var duration by mutableDoubleStateOf(0.0)
         private set
     var isPlaying by mutableStateOf(false)
         private set

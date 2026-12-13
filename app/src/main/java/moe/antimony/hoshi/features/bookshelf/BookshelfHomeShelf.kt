@@ -64,6 +64,7 @@ import moe.antimony.hoshi.navigation.MainShellLayoutSpec
 import moe.antimony.hoshi.content.ContentLanguageProfile
 import moe.antimony.hoshi.ui.HoshiEditDialog
 import moe.antimony.hoshi.ui.HoshiDestructiveDialog
+import moe.antimony.hoshi.ui.ReorderGestures
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookShelf
@@ -205,7 +206,7 @@ internal fun BookshelfHomeShelfCard(
     enabled: Boolean,
     lifted: Boolean,
     canReorder: Boolean,
-    longPress: Modifier,
+    gestures: ReorderGestures,
     menu: BookshelfHomeShelfMenu?,
     onOpen: () -> Unit,
     onShowMenu: (() -> Unit)?,
@@ -216,7 +217,7 @@ internal fun BookshelfHomeShelfCard(
     val bodyEnabled = enabled && !lifted
     val body = Modifier.fillMaxSize().then(
         if (canReorder) {
-            Modifier.clickable(enabled = bodyEnabled, role = Role.Button, onClick = onOpen).then(longPress)
+            Modifier.clickable(enabled = bodyEnabled, role = Role.Button, onClick = onOpen).then(gestures.longPress)
         } else {
             Modifier.combinedClickable(enabled = bodyEnabled, role = Role.Button, onClick = onOpen, onLongClick = onShowMenu)
         },

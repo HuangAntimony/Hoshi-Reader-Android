@@ -57,6 +57,7 @@ import moe.antimony.hoshi.features.wallpaper.BookCoverWallpaperViewModel
 @Composable
 internal fun ReaderRouteDestination(
     bookId: String,
+    modifier: Modifier = Modifier,
     skipSyncOnOpen: Boolean = false,
     stateHolder: ReaderRouteStateHolder,
     readerSettings: ReaderSettings,
@@ -64,7 +65,6 @@ internal fun ReaderRouteDestination(
     onReaderKeyEventHandlerChange: (((KeyEvent) -> Boolean)?) -> Unit,
     onBookLoaded: () -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val appContainer = LocalHoshiUiDependencies.current
     val bookCoverWallpaperViewModel: BookCoverWallpaperViewModel = hiltViewModel()

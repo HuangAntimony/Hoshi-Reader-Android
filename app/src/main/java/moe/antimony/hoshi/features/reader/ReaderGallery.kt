@@ -45,6 +45,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.scale
 import java.io.File
 import java.net.URI
 import kotlinx.coroutines.Dispatchers
@@ -222,8 +223,7 @@ private fun ByteArray.decodeReaderGalleryBitmap(maxPixelSize: Int): Bitmap? {
     val longestEdge = maxOf(decoded.width, decoded.height)
     if (longestEdge <= maxPixelSize) return decoded
     val scale = maxPixelSize.toFloat() / longestEdge.toFloat()
-    val scaled = Bitmap.createScaledBitmap(
-        decoded,
+    val scaled = decoded.scale(
         (decoded.width * scale).toInt().coerceAtLeast(1),
         (decoded.height * scale).toInt().coerceAtLeast(1),
         true,

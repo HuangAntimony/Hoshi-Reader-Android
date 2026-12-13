@@ -211,11 +211,11 @@ internal fun BookshelfView(
     playback: SettingsLoadState<SasayakiSettings>,
     profileState: ProfileState,
     homeRequests: Flow<Unit>,
+    modifier: Modifier = Modifier,
     pendingImportUri: Uri? = null,
     onPendingImportConsumed: () -> Unit = {},
     onOpenReader: (String, Boolean) -> Unit,
     layoutSpec: MainShellLayoutSpec,
-    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val appContainer = LocalHoshiUiDependencies.current
@@ -239,7 +239,7 @@ internal fun BookshelfView(
     val folderScanner = remember(context) { SafImportDirectoryScanner(context.contentResolver) }
     val renameTextState = rememberTextFieldState()
     val renameScrollState = rememberScrollState()
-    var bulkDeleteIds by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
+    var bulkDeleteIds by rememberSaveable { mutableStateOf<List<String>?>(null) }
     var showCreateShelf by rememberSaveable { mutableStateOf(false) }
     var renameShelfCandidate by remember { mutableStateOf<BookShelf?>(null) }
     var deleteShelfCandidate by remember { mutableStateOf<BookShelf?>(null) }
@@ -909,7 +909,7 @@ internal fun BooksTab(
     var openSectionKey by rememberSaveable { mutableStateOf<String?>(null) }
     val query = rememberTextFieldState()
     var addExpanded by remember { mutableStateOf(false) }
-    var assigningSeriesBookIds by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
+    var assigningSeriesBookIds by rememberSaveable { mutableStateOf<List<String>?>(null) }
     var showViewSettings by rememberSaveable { mutableStateOf(false) }
     var searchActive by rememberSaveable { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
@@ -1123,7 +1123,7 @@ internal fun BooksTab(
                                     }
                                 }
                             },
-                        ) { card, _, longPress, lifted, _ ->
+                        ) { card, gestures, lifted, _ ->
                             val shelfKey = card.section.layoutKey
                             val menu = shelfMenu?.takeIf { !lifted && it.key == shelfKey }
                             BookshelfHomeShelfCard(
@@ -1133,7 +1133,7 @@ internal fun BooksTab(
                                 enabled = !fileTaskBlocked,
                                 lifted = lifted,
                                 canReorder = canReorderShelves,
-                                longPress = longPress,
+                                gestures = gestures,
                                 menu = menu,
                                 onOpen = {
                                     shelfMenu = null
@@ -1208,7 +1208,7 @@ internal fun BooksTab(
                                 onOpen = { onOpenBook(entry) },
                                 onToggleSelected = { onToggleSelectedBook(entry) },
                                 onLongPress = showMenu,
-                                bookModifier = modifier,
+                                modifier = modifier,
                             )
                         }
 
@@ -1716,8 +1716,8 @@ internal fun BookshelfSectionHeader(
     title: String,
     count: Int,
     showChevron: Boolean,
-    isExpanded: Boolean = false,
     modifier: Modifier = Modifier,
+    isExpanded: Boolean = false,
 ) {
     Row(
         modifier = modifier
@@ -1770,7 +1770,7 @@ private fun BookGridCell(
     onOpen: () -> Unit,
     onToggleSelected: () -> Unit,
     onLongPress: (() -> Unit)?,
-    bookModifier: Modifier = Modifier,
+    modifier: Modifier = Modifier,
 ) {
     BookshelfBookCell(
         listLayout = listLayout,
@@ -1779,7 +1779,7 @@ private fun BookGridCell(
         modifier = if (isSelecting) {
             Modifier.toggleable(value = isSelected, enabled = enabled, role = Role.Checkbox, onValueChange = { onToggleSelected() })
         } else {
-            bookModifier.combinedClickable(enabled = enabled, onClick = onOpen, onLongClick = onLongPress)
+            modifier.combinedClickable(enabled = enabled, onClick = onOpen, onLongClick = onLongPress)
         },
         cover = {
             BookCoverCard(
@@ -2180,8 +2180,8 @@ internal fun selectedBookProfileId(
 @Composable
 private fun EmptyBooksView(
     onImport: () -> Unit,
-    enabled: Boolean = true,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     Column(
         modifier = modifier.padding(28.dp),

@@ -1,5 +1,4 @@
 <resources>
-    <string name="app_name">Hoshi Reader</string>
     <string name="process_text_lookup_label">Hoshi 查词</string>
     <string name="sort_ascending">升序</string>
     <string name="sort_descending">降序</string>
@@ -11,7 +10,6 @@
     <string name="action_rename">重命名</string>
     <string name="action_done">完成</string>
     <string name="action_back">返回</string>
-    <string name="action_forward">前进</string>
     <string name="action_close">关闭</string>
     <string name="reader_open_failed">无法打开书籍</string>
     <string name="reader_cover_restore_failed">无法恢复书籍封面</string>
@@ -36,8 +34,7 @@
     <string name="action_connect">连接</string>
     <string name="action_sign_out">退出登录</string>
     <string name="action_copy_code">复制代码</string>
-    <string name="action_scan">扫描</string>
-    <string name="loading">正在加载...</string>
+    <string name="loading">正在加载…</string>
     <string name="settings_load_failed">无法加载设置，请重试。</string>
     <string name="settings_retry" comment="Retry loading persisted settings.">重试</string>
     <string name="none" comment="Generic empty value label, intentionally matching bookshelf_no_shelf.">无</string>
@@ -56,40 +53,24 @@
     <string name="main_tab_settings" comment="Main navigation tab label, intentionally matching settings page titles.">设置</string>
     <string name="statistics_title" comment="Statistics page title, intentionally matching the main tab label.">统计</string>
     <string name="statistics_today" comment="Statistics dashboard section title, intentionally matching reader statistics today label.">今天</string>
-    <string name="statistics_reading_duration" comment="Dashboard metric label, intentionally matching the duration legend and target type label.">时长</string>
     <string name="statistics_characters_read">阅读字数</string>
     <string name="statistics_average_speed">阅读速度</string>
     <string name="statistics_target_days">达标天数</string>
     <string name="statistics_range_year">年</string>
     <string name="statistics_range_month">月</string>
     <string name="statistics_range_week">周</string>
-    <string name="statistics_selected_range_format">已选择：%1$s</string>
-    <string name="statistics_target_progress">目标进度</string>
-    <string name="statistics_duration" comment="Trend legend label, intentionally matching duration target type label.">时长</string>
-    <string name="statistics_characters" comment="Trend legend label, intentionally matching characters target type label.">字数</string>
     <string name="statistics_daily_target">每日目标</string>
-    <string name="statistics_current_target">当前目标</string>
     <string name="statistics_target_type_characters" comment="Daily target type option, intentionally matching statistics characters legend label.">字数</string>
     <string name="statistics_target_type_duration" comment="Daily target type option, intentionally matching statistics duration legend label.">时长</string>
     <string name="statistics_no_reading_records">暂无阅读记录</string>
-    <string name="statistics_no_trend_data">暂无趋势数据</string>
     <string name="statistics_partial_unavailable">部分统计数据暂时无法读取。</string>
-    <string name="statistics_target_met">已达标</string>
-    <string name="statistics_target_not_met">未达标</string>
-    <string name="statistics_trend_legend_format">%1$s / %2$s</string>
-    <string name="statistics_duration_target_format">%1$s</string>
     <string name="statistics_characters_value_format" comment="Generic character metric value, intentionally matching daily character target value.">%1$s 字</string>
     <string name="statistics_speed_value_format">%1$s/h</string>
-    <string name="statistics_percent_format">%1$d%%</string>
     <string name="statistics_duration_minutes_format">%1$d分钟</string>
     <string name="statistics_duration_hours_format">%1$d小时</string>
     <string name="statistics_duration_hours_minutes_format">%1$d小时%2$d分钟</string>
     <string name="statistics_range_fixed_year_format">%1$d 年</string>
     <string name="statistics_range_month_title_pattern">yyyy年M月</string>
-    <string name="statistics_range_week_title_format">%1$d月%2$d日-%3$d月%4$d日</string>
-    <string name="statistics_range_day_title_format">%1$d月%2$d日 %3$s</string>
-    <string name="statistics_distribution_meta_format">%1$s · %2$s</string>
-    <string name="statistics_distribution_cover_placeholder">书籍封面占位</string>
     <string name="statistics_weekday_monday_short">一</string>
     <string name="statistics_weekday_tuesday_short" comment="Single-character Tuesday label.">二</string>
     <string name="statistics_weekday_wednesday_short">三</string>
@@ -98,7 +79,6 @@
     <string name="statistics_weekday_saturday_short" comment="Single-character Saturday label.">六</string>
     <string name="statistics_weekday_sunday_short" comment="Single-character Sunday label.">日</string>
     <plurals name="statistics_days_value">
-        <item quantity="one">%1$d 天</item>
         <item quantity="other">%1$d 天</item>
     </plurals>
     <string name="settings_dictionaries" comment="Settings row label, intentionally matching the backup Dictionaries section.">辞典</string>
@@ -120,23 +100,27 @@
     <string name="bookshelf_import_failed_list_format" comment="Bookshelf batch import failure summary; intentionally matches the dictionary batch import format.">导入失败：\n%1$s</string>
     <string name="bookshelf_import_files">导入文件</string>
     <string name="bookshelf_import_folder">导入文件夹</string>
-    <string name="bookshelf_scanning_folder">正在扫描文件夹...</string>
+    <string name="bookshelf_scanning_folder">正在扫描文件夹…</string>
     <string name="bookshelf_no_epub_files_found">未找到 EPUB 文件。</string>
-    <string name="bookshelf_importing_epub">正在导入 EPUB...</string>
+    <string name="bookshelf_importing_epub">正在导入 EPUB…</string>
     <string name="bookshelf_deleting">正在删除…</string>
-    <string name="bookshelf_exporting_epub">正在导出 EPUB...</string>
+    <string name="bookshelf_exporting_epub">正在导出 EPUB…</string>
     <string name="bookshelf_export_failed">无法导出 EPUB。</string>
     <string name="bookshelf_exported_epub_format">已导出 %1$s。</string>
-    <string name="bookshelf_importing_named_format">正在导入 %1$s...</string>
-    <string name="bookshelf_importing_progress_format">正在导入 %1$d / %2$d...</string>
+    <string name="bookshelf_importing_named_format">正在导入 %1$s…</string>
+    <string name="bookshelf_importing_progress_format">正在导入 %1$d / %2$d…</string>
     <string name="book_storage_migration_failed">无法修正书籍的存储统计归类。</string>
     <string name="bookshelf_sync_failed">同步失败。</string>
     <string name="bookshelf_remote_books_load_failed">无法从 Google Drive 获取书籍。</string>
     <string name="bookshelf_remote_book_import_failed">无法从 Google Drive 导入书籍。</string>
     <string name="bookshelf_remote_book_delete_failed">无法从 Google Drive 删除书籍。</string>
-    <string name="bookshelf_syncing">正在同步...</string>
-    <string name="bookshelf_synced_to_ttu_format">已将 %1$s 同步到 ッツ\n%2$d 个字符</string>
-    <string name="bookshelf_synced_from_ttu_format">已从 ッツ 同步 %1$s\n%2$d 个字符</string>
+    <string name="bookshelf_syncing">正在同步…</string>
+    <plurals name="bookshelf_synced_to_ttu_format">
+        <item quantity="other">已将 %1$s 同步到 ッツ\n%2$d 个字符</item>
+    </plurals>
+    <plurals name="bookshelf_synced_from_ttu_format">
+        <item quantity="other">已从 ッツ 同步 %1$s\n%2$d 个字符</item>
+    </plurals>
     <string name="bookshelf_already_synced_format">%1$s 已同步</string>
     <string name="bookshelf_delete_book_title_format" comment="Delete confirmation, intentionally matching imported-font and profile delete confirmation formats.">删除“%1$s”？</string>
     <string name="bookshelf_delete_remote_book">从 Google Drive 删除</string>
@@ -175,7 +159,6 @@
     <string name="bookshelf_section_google_drive" comment="Bookshelf remote section label, intentionally matching the Google Drive sync provider name.">Google Drive</string>
     <string name="bookshelf_selected_count_format">已选 %1$d 本</string>
     <string name="bookshelf_sort_books">排序</string>
-    <string name="bookshelf_sorting_by">排序方式...</string>
     <string name="bookshelf_sort_recent">最近阅读</string>
     <string name="bookshelf_sort_title" comment="Library sort criterion, distinct from the text field for renaming a book.">标题</string>
     <string name="bookshelf_sort_direction">排序方向</string>
@@ -185,7 +168,6 @@
     <string name="bookshelf_marking_books">正在更新书籍…</string>
     <string name="bookshelf_bulk_unread_confirmation">这些书的阅读位置将重置，阅读统计也会清空。</string>
     <plurals name="bookshelf_bulk_mark_unread_title">
-        <item quantity="one">将 %1$d 本书标记为未读？</item>
         <item quantity="other">将 %1$d 本书标记为未读？</item>
     </plurals>
     <string name="bookshelf_home_layout">书籍显示方式</string>
@@ -240,22 +222,17 @@
     <string name="bookshelf_empty_message">使用 + 按钮导入 EPUB 开始阅读。</string>
     <string name="bookshelf_read">已读</string>
     <plurals name="bookshelf_card_book_count">
-        <item quantity="one">%1$d 本书</item>
         <item quantity="other">%1$d 本书</item>
     </plurals>
     <plurals name="bookshelf_bulk_delete_title">
-        <item quantity="one">删除 %1$d 本书？</item>
         <item quantity="other">删除 %1$d 本书？</item>
     </plurals>
     <plurals name="bookshelf_bulk_delete_local">
-        <item quantity="one">删除 %1$d 个本地副本</item>
         <item quantity="other">删除 %1$d 个本地副本</item>
     </plurals>
     <plurals name="bookshelf_created_shelf_and_moved_books">
-        <item quantity="one">已创建“%1$s”并移动 %2$d 本书。</item>
         <item quantity="other">已创建“%1$s”并移动 %2$d 本书。</item>
     </plurals>
-    <string name="dictionary_select_zip_archive">请选择 .zip 辞典压缩包。</string>
     <string name="dictionary_download_failed">无法下载辞典。</string>
     <string name="dictionary_update_failed">无法更新辞典。</string>
     <string name="dictionary_update_failed_list_format">更新失败：\n%1$s</string>
@@ -338,8 +315,6 @@
     <string name="dictionary_release_clear">松开清除</string>
     <string name="dictionary_pull_show_keyboard">下拉显示键盘</string>
     <string name="dictionary_release_show_keyboard">松开显示键盘</string>
-    <string name="dictionary_play_audio">播放音频</string>
-    <string name="dictionary_add_to_anki">添加到 Anki</string>
     <string name="profile_language_japanese">日语</string>
     <string name="profile_language_english">英语</string>
     <string name="profiles_title" comment="Profiles screen title, intentionally matching the Settings row label.">Profile</string>
@@ -377,11 +352,10 @@
     <string name="reader_contents_chapter_progress">本章 · %1$s</string>
     <string name="reader_go_to">内容</string>
     <string name="reader_search_in_book">在书中搜索</string>
-    <string name="reader_searching">正在搜索...</string>
+    <string name="reader_searching">正在搜索…</string>
     <string name="reader_no_search_results">没有匹配结果</string>
     <string name="reader_search_failed">无法搜索本书</string>
     <plurals name="reader_search_result_count">
-        <item quantity="one">%d 个结果</item>
         <item quantity="other">%d 个结果</item>
     </plurals>
     <string name="reader_image_clip_label">Hoshi 阅读器图片</string>
@@ -409,10 +383,8 @@
     <string name="reader_statistics_all_time">全部</string>
     <string name="reader_statistics_time_to_finish_book">全书剩余时间</string>
     <string name="reader_statistics_time_to_finish_chapter">本章剩余时间</string>
-    <string name="reader_statistics_characters_read">已读字符：</string>
     <string name="reader_statistics_words_read">已读单词：</string>
     <string name="reader_statistics_reading_speed">阅读速度：</string>
-    <string name="reader_statistics_reading_time">阅读时间：</string>
     <string name="reader_statistics_autostart_on_book_open">打开书籍时自动开始</string>
     <string name="reader_statistics_autostart_on_page_turn">翻页时自动开始</string>
     <string name="reader_statistics_reset_time">重置时间</string>
@@ -460,7 +432,7 @@
     <string name="reader_appearance_font_category_handwriting">楷书／手写正文</string>
     <string name="reader_appearance_font_retry" comment="Retry a downloadable reader font.">重试</string>
     <string name="reader_appearance_import_font">导入字体</string>
-    <string name="reader_appearance_importing" comment="Generic import progress label, intentionally shared with ッツ backup import.">正在导入...</string>
+    <string name="reader_appearance_importing" comment="Generic import progress label, intentionally shared with ッツ backup import.">正在导入…</string>
     <string name="reader_appearance_font_size">字号</string>
     <string name="reader_furigana_off" comment="Furigana visibility mode that shows annotations normally; intentionally matches other off labels.">关闭</string>
     <string name="reader_furigana_dimmed">淡化</string>
@@ -486,8 +458,6 @@
     <string name="reader_appearance_show_title">显示标题</string>
     <string name="reader_appearance_show_progress">显示进度</string>
     <string name="reader_appearance_show_chapter_progress">显示章节进度</string>
-    <string name="reader_appearance_show_character_count">显示字符数</string>
-    <string name="reader_appearance_show_word_count">显示单词数</string>
     <string name="reader_appearance_show_percentage">显示百分比</string>
     <string name="reader_appearance_always_show_progress">始终显示进度</string>
     <string name="reader_appearance_show_back_button">显示返回按钮</string>
@@ -511,7 +481,6 @@
     <string name="reader_appearance_swipe_threshold">滑动阈值</string>
     <string name="reader_appearance_delete_font_title_format" comment="Imported-font delete confirmation, intentionally matching book and profile delete confirmation formats.">删除“%1$s”？</string>
     <string name="action_enable">启用</string>
-    <string name="sync_ttu_sync">ッツ 同步</string>
     <string name="sync_title" comment="Sync settings page title">同步</string>
     <string name="sync_section_behaviour" comment="Sync settings group label, intentionally matching other settings group labels.">行为</string>
     <string name="sync_section_data">数据</string>
@@ -533,7 +502,6 @@
     <string name="sync_device_client_id">设备客户端 ID</string>
     <string name="sync_device_client_secret">设备客户端密钥</string>
     <string name="sync_authorize_google_drive">授权 Google Drive</string>
-    <string name="sync_google_device_code">Google 设备代码</string>
     <string name="sync_device_code_copied">设备代码已复制</string>
     <string name="sync_connect_google_drive">连接 Google Drive</string>
     <string name="sync_restore_google_drive_authorization">恢复 Google Drive 授权</string>
@@ -582,10 +550,10 @@
     <string name="backup_restore_overwrites">恢复会覆盖当前集合。</string>
     <string name="backup_action_backup" comment="Verb for creating a backup, intentionally matching the Backup settings noun.">备份</string>
     <string name="backup_action_restore">恢复</string>
-    <string name="backup_archiving">正在归档...</string>
-    <string name="backup_restoring">正在恢复...</string>
-    <string name="backup_exporting">正在导出...</string>
-    <string name="backup_importing" comment="ッツ backup import progress label, intentionally matching the generic importing progress text.">正在导入...</string>
+    <string name="backup_archiving">正在归档…</string>
+    <string name="backup_restoring">正在恢复…</string>
+    <string name="backup_exporting">正在导出…</string>
+    <string name="backup_importing" comment="ッツ backup import progress label, intentionally matching the generic importing progress text.">正在导入…</string>
     <string name="advanced_audio">单词音频</string>
     <string name="advanced_sasayaki_audiobooks">有声书</string>
     <string name="audio_sources">来源</string>
@@ -642,7 +610,6 @@
     <string name="anki_compact_glossaries">紧凑释义</string>
     <string name="anki_droid_force_sync">添加卡片后同步 %1$s</string>
     <string name="anki_droid_force_sync_description">添加卡片成功后启动 %1$s 同步。%1$s 可能会忽略 5 分钟内重复触发的同步。</string>
-    <string name="anki_fields">字段</string>
     <string name="anki_tags">标签</string>
     <string name="anki_handles_all" comment="All Anki handlebar categories, distinct from the statistics range.">全部</string>
     <string name="anki_handles_definitions">释义</string>
@@ -787,22 +754,20 @@
     <string name="diagnostics_save">保存诊断信息</string>
     <string name="diagnostics_share">分享诊断信息</string>
     <string name="diagnostics_share_subject">Hoshi 诊断信息</string>
-    <string name="about_version_format">版本 %1$s（%2$d）</string>
     <string name="build_commit">构建提交</string>
-    <string name="build_commit_format">构建提交：%1$s</string>
     <string name="diagnostics_open_snapshot_failed">无法打开源码快照</string>
-    <string name="about_github_body">如果你喜欢这个应用，可以考虑在 GitHub 上给项目点星。</string>
     <string name="about_storage_cleanup">存储清理</string>
     <string name="about_storage_cleanup_confirm_title">清理存储</string>
     <string name="about_storage_cleanup_confirm_message_format">删除 %1$s 缓存和残留文件？此操作无法撤销。</string>
     <string name="about_storage_cleanup_failed">无法清理存储。</string>
     <string name="about_storage_scan_failed">无法扫描存储。</string>
     <string name="about_storage_cleanup_scan_hint">扫描中断的导入、恢复残留、孤立音频和媒体缓存。</string>
-    <string name="about_storage_scanning">正在扫描应用存储...</string>
-    <string name="about_storage_cleaning">正在清理所选文件...</string>
-    <string name="about_storage_cleanable_format">可清理 %1$s，分布于 %2$d 个类别。</string>
+    <string name="about_storage_scanning">正在扫描应用存储…</string>
+    <string name="about_storage_cleaning">正在清理所选文件…</string>
+    <plurals name="about_storage_cleanable_format">
+        <item quantity="other">可清理 %1$s，分布于 %2$d 个类别。</item>
+    </plurals>
     <string name="about_storage_no_leftovers">未找到可清理的应用存储残留。</string>
-    <string name="about_storage_category_format">%1$s：%2$s（%3$s）</string>
     <string name="about_storage_category_anki_media_cache">Anki 媒体缓存</string>
     <string name="about_storage_category_epub_import_residue">中断的 EPUB 导入</string>
     <string name="about_storage_category_backup_restore_residue">中断的备份恢复</string>
@@ -811,7 +776,6 @@
     <string name="about_storage_category_orphan_sasayaki_audio">未链接的有声书音频</string>
     <string name="about_clean_up">清理</string>
     <plurals name="about_item_count">
-        <item quantity="one">%1$d 项</item>
         <item quantity="other">%1$d 项</item>
     </plurals>
     <string name="about_updates" comment="About screen section label for app release update controls; intentionally matches the Dictionary update section label.">更新</string>
@@ -824,7 +788,7 @@
     <string name="about_update_downloaded_format" comment="About update status, intentionally matching downloaded update prompt message.">更新 %1$s 已下载。</string>
     <string name="about_update_last_download_failed">上次更新下载失败。</string>
     <string name="about_update_check_github">检查 GitHub Releases 是否有新版 Hoshi Reader APK。</string>
-    <string name="about_update_checking_github">正在检查 GitHub Releases...</string>
+    <string name="about_update_checking_github">正在检查 GitHub Releases…</string>
     <string name="about_update_latest">当前已是最新版本。</string>
     <string name="about_update_no_matching_apk">发现新版发布，但没有单个匹配的 APK。</string>
     <string name="about_update_downloading_format">正在下载更新 %1$s。</string>
@@ -836,8 +800,6 @@
     <string name="sasayaki_play">播放有声书</string>
     <string name="sasayaki_rewind">有声书后退</string>
     <string name="sasayaki_fast_forward">有声书快进</string>
-    <string name="sasayaki_replay_cue">重播有声书句子</string>
-    <string name="sasayaki_play_from_cue">从有声书句子播放</string>
     <string name="sasayaki_import_audiobook_failed">无法导入有声书。</string>
     <string name="sasayaki_previous_cue" comment="Move between audiobook subtitle cues.">上一句</string>
     <string name="sasayaki_next_cue" comment="Move between audiobook subtitle cues.">下一句</string>
@@ -868,7 +830,7 @@
     <string name="sasayaki_image_hold_off" comment="Sasayaki image hold slider value for zero seconds; intentionally matches other off labels.">关闭</string>
     <string name="sasayaki_seconds_decimal_format">%1$.1f 秒</string>
     <string name="sasayaki_auto_pause_on_lookup">查词时自动暂停</string>
-    <string name="sasayaki_importing_audio">正在导入音频...</string>
+    <string name="sasayaki_importing_audio">正在导入音频…</string>
     <string name="sasayaki_tab_resources">资源</string>
     <string name="sasayaki_tab_chapters" comment="Sasayaki audiobook chapter-list tab label; intentionally matches the Reader chapters label.">章节</string>
     <string name="sasayaki_tab_settings" comment="Sasayaki sheet tab label, intentionally matching settings page titles.">设置</string>
@@ -884,16 +846,17 @@
     <string name="sasayaki_no_subtitle_match">未匹配</string>
     <string name="sasayaki_no_chapters">这个有声书没有可用章节。</string>
     <string name="sasayaki_unknown_chapter">章节</string>
-    <string name="sasayaki_current_chapter">当前章节</string>
     <string name="sasayaki_skip_cue">1 句</string>
-    <string name="sasayaki_skip_seconds_format">%1$d 秒</string>
+    <plurals name="sasayaki_skip_seconds_format">
+        <item quantity="other">%1$d 秒</item>
+    </plurals>
     <string name="sasayaki_select_srt_file">请选择 .srt 字幕文件。</string>
     <string name="sasayaki_selected_srt">已选择 SRT</string>
     <string name="sasayaki_open_srt_failed">无法打开所选 SRT。</string>
     <string name="sasayaki_match_failed">无法匹配有声书字幕。</string>
     <string name="sasayaki_file">文件</string>
     <string name="sasayaki_no_file_selected">未选择文件</string>
-    <string name="sasayaki_matching">正在匹配...</string>
+    <string name="sasayaki_matching">正在匹配…</string>
     <string name="settings_book_cover_wallpaper">书籍封面锁屏</string>
     <string name="book_cover_wallpaper_lock_screen">更新锁屏壁纸</string>
     <string name="book_cover_wallpaper_lock_screen_summary">每次打开书籍时，将当前封面设为 Android 锁屏壁纸。部分墨水屏设备可能不生效。</string>
@@ -919,12 +882,12 @@
     <string name="book_cover_scale_fill_summary">保持原始比例填满屏幕，并裁切超出的部分。</string>
     <string name="book_cover_scale_stretch">拉伸</string>
     <string name="book_cover_scale_stretch_summary">不保持封面原始比例，直接填满屏幕。</string>
-    <string name="statistics_sync_heading" comment="Statistics settings section heading, intentionally matching the bookshelf Sync action.">同步</string>
     <string name="statistics_archive_heading">归档</string>
     <string name="statistics_clear_archive">清空归档</string>
-    <string name="statistics_clear_archive_confirmation">删除 %1$d 本归档书籍的统计？书架中现有书籍的统计会保留。</string>
+    <plurals name="statistics_clear_archive_confirmation">
+        <item quantity="other">删除 %1$d 本归档书籍的统计？书架中现有书籍的统计会保留。</item>
+    </plurals>
     <plurals name="statistics_archived_book_count">
-        <item quantity="one">%1$d 本书籍</item>
         <item quantity="other">%1$d 本书籍</item>
     </plurals>
     <string name="statistics_operation_failed">无法更新或加载统计，请重试。</string>
@@ -944,7 +907,6 @@
     <string name="statistics_date_interval_format">%1$s至%2$s</string>
     <string name="bookshelf_delete_failed">无法删除书籍或保存统计归档，书籍已保留。</string>
     <plurals name="statistics_history_reading_days">
-        <item quantity="one">共阅读 %1$d 天</item>
         <item quantity="other">共阅读 %1$d 天</item>
     </plurals>
     <string name="statistics_goal_clock_format">%1$d:%2$02d</string>
@@ -968,7 +930,6 @@
     <string name="statistics_goal_characters_per_day">每日字数</string>
     <string name="statistics_goal_minutes_per_day">每日分钟数</string>
     <string name="statistics_goal_save_failed">无法保存目标，请重试。</string>
-    <string name="statistics_days_heading">日期</string>
     <string name="statistics_chart_weekday_pattern">EEEEE</string>
     <string name="statistics_chart_day_pattern">d日</string>
     <string name="statistics_chart_month_pattern">MMMMM</string>
@@ -1010,15 +971,11 @@
     <string name="dictionary_frequency_auto" comment="Automatic dictionary lookup frequency ordering.">自动</string>
     <string name="dictionary_frequency_disabled">禁用</string>
     <string name="dictionary_import_file_error_format">%1$s：%2$s</string>
-    <string name="dictionary_import_native_error_format">辞典导入器：%1$s</string>
     <string name="dictionary_import_file_access_error">无法访问辞典文件。</string>
     <string name="dictionary_import_archive_error">辞典压缩包无效或已损坏。</string>
     <string name="dictionary_import_index_error">辞典索引缺失或无效。</string>
     <string name="dictionary_import_contents_error">未找到支持的辞典条目。</string>
     <string name="dictionary_import_io_error">无法读取或保存辞典文件。</string>
-    <string name="audio_source_jpod101" translatable="false">JapanesePod101</string>
-    <string name="audio_source_language_pod101" translatable="false">LanguagePod101</string>
-    <string name="audio_source_jisho" translatable="false">Jisho</string>
     <string name="sasayaki_match_source_subtitles">字幕</string>
     <string name="sasayaki_transcription">转写</string>
     <string name="sasayaki_transcription_description">转写日语音频并匹配正文。</string>
@@ -1084,13 +1041,11 @@
     <string name="sync_queue_interrupted">同步已中断，传输队列尚未准备好。</string>
     <string name="sync_queue_not_checked">尚未检查书籍状态。</string>
     <plurals name="sync_queue_failed">
-        <item quantity="one">%1$d 本失败</item>
         <item quantity="other">%1$d 本失败</item>
     </plurals>
     <string name="sync_download_all_books">下载全部书籍</string>
     <string name="sync_download_all_books_title">下载全部书籍？</string>
     <plurals name="sync_download_all_books_confirmation">
-        <item quantity="one">将从 Google Drive 下载 %1$d 本书籍。</item>
         <item quantity="other">将从 Google Drive 下载 %1$d 本书籍。</item>
     </plurals>
     <string name="sync_delete_local">删除本地副本</string>
@@ -1167,7 +1122,6 @@
     <string name="tts_dialogue_voice">对白音色</string>
     <string name="tts_dialogue_sample">彼女は窓を開けた。「今日はいい天気ですね」と言って、微笑んだ。</string>
     <string name="tts_storage_error">无法保存 TTS 更改，请重试。</string>
-    <string name="anki_handlebar_sentence_audio">句子音频：使用有声书；未关联有声书时使用 TTS。</string>
     <string name="tts_source_edge" comment="TTS online source configuration">Edge TTS</string>
     <string name="tts_source_azure" comment="TTS online source configuration">Azure TTS</string>
     <string name="tts_source_microsoft_translator" comment="TTS online source configuration">微软翻译</string>
@@ -1197,7 +1151,6 @@
     <string name="tts_pitch_hz" comment="TTS synthesis pitch">%1$+d Hz</string>
     <string name="tts_prefetch_sentences" comment="TTS playback buffering">预加载句数</string>
     <plurals name="tts_sentence_count">
-        <item quantity="one">%1$d 句</item>
         <item quantity="other">%1$d 句</item>
     </plurals>
     <string name="tts_sentence_pause" comment="TTS synthesis parameter">句间额外停顿</string>
@@ -1314,7 +1267,6 @@
     <string name="diagnostics_exit_signaled">被信号终止</string>
     <string name="diagnostics_exit_other">其他退出</string>
     <string name="diagnostics_exit_unknown">未知退出</string>
-    <string name="diagnostics_webview" translatable="false">WebView</string>
     <string name="diagnostics_webview_debugging">WebView 调试</string>
     <string name="diagnostics_webview_debugging_help">允许通过已授权的 ADB 连接检查 WebView 页面，切换后立即生效。</string>
     <string name="diagnostics_webview_debugging_failed">无法更改 WebView 调试设置。</string>
@@ -1362,34 +1314,7 @@
     <string name="about_image_load_failed">无法显示赞赏码。</string>
     <string name="about_desktop_project">Hoshi Reader Desktop</string>
     <string name="about_star_project">喜欢这个项目的话，欢迎在 GitHub 点个 Star。</string>
-    <string name="credit_rbook" translatable="false">rbook</string>
-    <string name="credit_uniffi" translatable="false">UniFFI</string>
-    <string name="credit_thiserror" translatable="false">thiserror</string>
-    <string name="credit_coil" translatable="false">Coil</string>
-    <string name="credit_re2j" translatable="false">RE2/J</string>
-    <string name="credit_jna" translatable="false">JNA</string>
-    <string name="credit_materialkolor" translatable="false">MaterialKolor</string>
-    <string name="credit_androidx" translatable="false">AndroidX / Jetpack Compose</string>
-    <string name="credit_media3" translatable="false">AndroidX Media3</string>
-    <string name="credit_hilt" translatable="false">Dagger / Hilt</string>
-    <string name="credit_kotlin" translatable="false">Kotlin</string>
-    <string name="credit_coroutines" translatable="false">kotlinx.coroutines</string>
-    <string name="credit_serialization" translatable="false">kotlinx.serialization</string>
-    <string name="credit_play_services" translatable="false">Google Play services</string>
-    <string name="credit_desugar" translatable="false">Desugar JDK libraries</string>
-    <string name="credit_utfcpp" translatable="false">UTF8-CPP</string>
-    <string name="credit_xxhash" translatable="false">xxHash</string>
-    <string name="credit_kanji_processor" translatable="false">kanji-processor</string>
-    <string name="license_mpl2" translatable="false">MPL-2.0</string>
-    <string name="license_mit_apache2" translatable="false">MIT / Apache-2.0</string>
-    <string name="license_bsl1" translatable="false">BSL-1.0</string>
-    <string name="license_bsd2" translatable="false">BSD-2-Clause</string>
-    <string name="license_gpl2_classpath" translatable="false">GPL-2.0 + Classpath Exception</string>
     <string name="license_android_sdk">Android SDK 许可协议</string>
-    <string name="credit_jmdict" translatable="false">JMdict for Yomitan</string>
-    <string name="credit_jiten" translatable="false">Jiten</string>
-    <string name="credit_kanji_stroke_order" translatable="false">Kanji Stroke Order Font</string>
-    <string name="license_cc_by_sa4" translatable="false">CC-BY-SA-4.0</string>
     <string name="about_related_projects">友情链接</string>
     <string name="sync_transfer_concurrency" comment="Drive file transfer queue">同时传输的书籍数</string>
     <string name="sync_upload_speed" comment="Drive file transfer queue">上传：%1$s</string>

@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.graphics.createBitmap
 import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
 import coil3.request.CachePolicy
@@ -126,7 +127,7 @@ internal suspend fun cachedSpineColors(
 
 /** The rightmost strip of a Japanese front cover meets the binding. */
 internal fun sampleSpineColors(thumbnail: Bitmap): SpineColors? {
-    val sample = Bitmap.createBitmap(4, 8, Bitmap.Config.ARGB_8888)
+    val sample = createBitmap(4, 8)
     val pixels = IntArray(32)
     try {
         val strip = (thumbnail.width * 0.1f).roundToInt().coerceAtLeast(1)

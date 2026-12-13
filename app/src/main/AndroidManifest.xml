@@ -66,12 +66,17 @@
                 <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
             </intent-filter>
         </receiver>
-        <service android:name=".features.tts.TtsPlaybackService"
+        <!-- Keep Media3 discovery and system/headset controls available for both sessions.
+             TtsSessionPlayer and SasayakiPlaybackServiceSessionCallback define the transport commands. -->
+        <service
+            android:name=".features.tts.TtsPlaybackService"
+            tools:ignore="ExportedService"
             android:foregroundServiceType="mediaPlayback" android:exported="true">
             <intent-filter><action android:name="androidx.media3.session.MediaSessionService" /></intent-filter>
         </service>
         <service
             android:name=".features.sasayaki.SasayakiPlaybackService"
+            tools:ignore="ExportedService"
             android:exported="true"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>
@@ -84,7 +89,6 @@
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
             android:documentLaunchMode="never"
             android:exported="true"
-            android:label="${appLabel}"
             android:launchMode="singleTop"
             android:theme="@style/Theme.HoshiReader"
             android:windowSoftInputMode="adjustResize">
@@ -128,7 +132,6 @@
             android:excludeFromRecents="true"
             android:exported="true"
             android:finishOnTaskLaunch="true"
-            android:label="${appLabel}"
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@style/Theme.HoshiReader.ProcessTextOverlay">

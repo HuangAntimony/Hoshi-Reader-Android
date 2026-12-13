@@ -259,6 +259,7 @@ class Media3SasayakiPlaybackEngine private constructor(
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     when (playbackState) {
+                        Player.STATE_IDLE, Player.STATE_BUFFERING -> Unit
                         Player.STATE_READY -> onPrepared(player.durationMs)
                         Player.STATE_ENDED -> onCompletion()
                     }

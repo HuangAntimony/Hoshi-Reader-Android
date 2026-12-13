@@ -111,16 +111,16 @@ class DictionaryReorderableListTest {
                 val first = ReorderableGroup("first", firstOrder, Int::toString, onMove = { from, to ->
                     moves += from to to
                     firstOrder = ReorderableListGeometry.previewOrder(firstOrder, from, to)
-                }) { item, handle, _, lifted, _ ->
+                }) { item, gestures, lifted, _ ->
                     Row(Modifier.height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-                        ReorderDragHandle(reorderLabel, handle, lifted)
+                        ReorderDragHandle(reorderLabel, gestures.handle, lifted)
                         Text("Dictionary $item")
                     }
                 }
                 val next = ReorderableGroup("next", (3..22).toList(), Int::toString, onMove = { _, _ -> otherMoves++ }) {
-                    item, handle, _, lifted, _ ->
+                    item, gestures, lifted, _ ->
                     Row(Modifier.height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-                        ReorderDragHandle(reorderLabel, handle, lifted)
+                        ReorderDragHandle(reorderLabel, gestures.handle, lifted)
                         Text("Dictionary $item")
                     }
                 }

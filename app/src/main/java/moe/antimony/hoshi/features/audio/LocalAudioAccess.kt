@@ -2,10 +2,10 @@ package moe.antimony.hoshi.features.audio
 
 import android.content.ContentResolver
 import android.content.Intent
-import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.system.Os
+import androidx.core.net.toUri
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
@@ -38,29 +38,29 @@ internal class AndroidLocalAudioAccess(private val resolver: ContentResolver? = 
     private fun resolver() = checkNotNull(resolver) { "Document access requires a ContentResolver." }
 
     override fun validateDocument(uri: String): String =
-        resolver().validateImportFile(Uri.parse(uri), ImportFileType.LocalAudioDatabase)
+        resolver().validateImportFile(uri.toUri(), ImportFileType.LocalAudioDatabase)
 
     override fun documentSize(uri: String): Long? =
-        resolver().query(Uri.parse(uri), arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+        resolver().query(uri.toUri(), arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
             if (!cursor.moveToFirst() || cursor.isNull(0)) null else cursor.getLong(0).takeIf { it >= 0 }
         }
 
     override fun openStream(uri: String): InputStream =
-        resolver().openInputStream(Uri.parse(uri)) ?: throw IOException("Unable to open audio database document.")
+        resolver().openInputStream(uri.toUri()) ?: throw IOException("Unable to open audio database document.")
 
     override fun takeReadPermission(uri: String): Boolean {
-        val source = Uri.parse(uri)
+        val source = uri.toUri()
         if (resolver().persistedUriPermissions.any { it.uri == source && it.isReadPermission }) return false
         resolver().takePersistableUriPermission(source, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         return true
     }
 
     override fun releaseReadPermission(uri: String) {
-        resolver().releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        resolver().releasePersistableUriPermission(uri.toUri(), Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 
     override fun openDocument(uri: String): LocalAudioDatabaseSession =
-        resolver().openAssetFileDescriptor(Uri.parse(uri), "r")?.use { descriptor ->
+        resolver().openAssetFileDescriptor(uri.toUri(), "r")?.use { descriptor ->
             open(descriptor.parcelFileDescriptor, descriptor.startOffset, descriptor.declaredLength)
         } ?: throw IOException("Unable to open audio database document.")
 

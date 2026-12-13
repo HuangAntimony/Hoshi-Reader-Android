@@ -1,0 +1,2 @@
+<!-- Also archived by tools/build-transcription-audio.py. Keep the notice in shrunk APKs. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@raw/ffmpeg_license" />

@@ -160,7 +160,7 @@ class ReorderableLazyGridTest {
                             items = ReorderableListGeometry.previewOrder(items, from, to)
                         },
                         onHoldMenu = { _, phase -> phases = phases + phase },
-                    ) { name, handle, longPress, lifted, _ ->
+                    ) { name, (handle, longPress), lifted, _ ->
                         val press = if (direction == LayoutDirection.Rtl) longPress else handle
                         Box(
                             Modifier.fillMaxSize()

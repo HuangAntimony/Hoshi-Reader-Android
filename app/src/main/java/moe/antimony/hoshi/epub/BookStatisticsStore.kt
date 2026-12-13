@@ -2,6 +2,7 @@ package moe.antimony.hoshi.epub
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.core.graphics.scale
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
@@ -384,7 +385,7 @@ internal fun writeBookCoverThumbnail(source: File, destination: File, maximumDim
     var scaled: Bitmap? = null
     try {
         val scale = minOf(1.0, maximumDimension.toDouble() / maxOf(original.width, original.height))
-        val thumbnail = Bitmap.createScaledBitmap(original, maxOf(1, (original.width * scale).toInt()), maxOf(1, (original.height * scale).toInt()), true)
+        val thumbnail = original.scale(maxOf(1, (original.width * scale).toInt()), maxOf(1, (original.height * scale).toInt()), true)
         scaled = thumbnail
         val directory = destination.parentFile!!
         check(directory.isDirectory || directory.mkdirs())

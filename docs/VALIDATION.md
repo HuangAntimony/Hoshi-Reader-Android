@@ -32,6 +32,9 @@ and [android-ci.yml](../.github/workflows/android-ci.yml).
   declarations when checking their structure.
 - CI uses generated or tracked fixtures. Check availability before using optional
   local samples under ignored `testdata/`.
+- Local and CI lint treat warnings as errors. Dependency, build tool and target SDK
+  update notices remain informational so upstream releases cannot break unchanged
+  builds. Keep intentional exceptions local and explain the behavior they preserve.
 - If Kotlin/FIR lint reports a missing generated release Hilt source during a
   combined run, finish `./gradlew :app:assembleRelease` first, then run
   `./gradlew lint` separately. Hilt regeneration can invalidate lint's source snapshot.

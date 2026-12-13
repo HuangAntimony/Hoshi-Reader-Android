@@ -10,8 +10,6 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.ScriptHandler
-import androidx.webkit.WebViewCompat
-import androidx.webkit.WebViewFeature
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -50,10 +48,7 @@ internal class ReaderPageMeasurer(
         isFocusable = false
         isHorizontalScrollBarEnabled = false
         isVerticalScrollBarEnabled = false
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            preparation = WebViewCompat.addDocumentStartJavaScript(this, assets.readerDocumentPreparationJs,
-                setOf("https://appassets.androidplatform.net"))
-        }
+        preparation = installReaderPreparationScript(assets.readerDocumentPreparationJs)
         addJavascriptInterface(object {
             @JavascriptInterface fun canMeasure(documentToken: String): Boolean =
                 !closed && documentToken == token && scheduler?.isIdle != false
@@ -124,7 +119,7 @@ internal class ReaderPageMeasurer(
         closed = true
         token = null
         pending?.cancel()
-        preparation?.remove()
+        preparation?.removeReaderPreparationScript()
         preparation = null
         webView.stopLoading()
         webView.removeJavascriptInterface("HoshiReaderPages")

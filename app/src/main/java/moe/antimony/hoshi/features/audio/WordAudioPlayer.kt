@@ -3,7 +3,6 @@ package moe.antimony.hoshi.features.audio
 import android.content.Context
 import android.media.AudioFocusRequest
 import android.media.AudioManager
-import android.os.Build
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -118,29 +117,19 @@ class WordAudioPlayer @Inject constructor(
             AudioPlaybackMode.Duck -> AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
             AudioPlaybackMode.Mix -> AudioManager.AUDIOFOCUS_NONE
         }
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val request = AudioFocusRequest.Builder(gain)
-                .setAudioAttributes(platformAudioAttributes())
-                .setOnAudioFocusChangeListener(focusChangeListener)
-                .build()
-            val granted = audioManager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-            if (granted) focusRequest = request
-            granted
-        } else {
-            @Suppress("DEPRECATION")
-            audioManager.requestAudioFocus(focusChangeListener, AudioManager.STREAM_MUSIC, gain) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        }
+        val request = AudioFocusRequest.Builder(gain)
+            .setAudioAttributes(platformAudioAttributes())
+            .setOnAudioFocusChangeListener(focusChangeListener)
+            .build()
+        val granted = audioManager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        if (granted) focusRequest = request
+        return granted
     }
 
     private fun abandonFocus() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val request = focusRequest ?: return
-            audioManager.abandonAudioFocusRequest(request)
-            focusRequest = null
-        } else {
-            @Suppress("DEPRECATION")
-            audioManager.abandonAudioFocus(focusChangeListener)
-        }
+        val request = focusRequest ?: return
+        audioManager.abandonAudioFocusRequest(request)
+        focusRequest = null
     }
 
     private fun audioAttributes(): AudioAttributes =

@@ -60,6 +60,7 @@ internal class TtsSessionPlayer(
         when (seekCommand) {
             Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> previousSentence()
             Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> nextSentence()
+            else -> Unit // The sentence player only advertises previous and next seeks.
         }
         return Futures.immediateVoidFuture()
     }

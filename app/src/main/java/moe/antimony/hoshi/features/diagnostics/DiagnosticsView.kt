@@ -75,11 +75,11 @@ import moe.antimony.hoshi.features.settings.settingsItems
 fun DiagnosticsView(
     onClose: () -> Unit,
     onOpenRecords: (DiagnosticsRecordKind) -> Unit,
-    records: DiagnosticsRecordKind? = null,
     modifier: Modifier = Modifier,
+    records: DiagnosticsRecordKind? = null,
 ) {
     val viewModel: DiagnosticsViewModel = hiltViewModel()
-    DiagnosticsScreen(viewModel, onClose, onOpenRecords, records, modifier, webViewDebugging = { WebViewDebuggingSetting() })
+    DiagnosticsScreen(viewModel, onClose, onOpenRecords, modifier, records, webViewDebugging = { WebViewDebuggingSetting() })
 }
 
 @Composable
@@ -87,8 +87,8 @@ internal fun DiagnosticsScreen(
     viewModel: DiagnosticsViewModel,
     onClose: () -> Unit,
     onOpenRecords: (DiagnosticsRecordKind) -> Unit,
-    records: DiagnosticsRecordKind? = null,
     modifier: Modifier = Modifier,
+    records: DiagnosticsRecordKind? = null,
     webViewDebugging: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current

@@ -4,18 +4,17 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import java.io.File
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.withErrorDetails
 
 internal fun openDownloadedUpdate(context: Context, file: File): String? {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+    if (!context.packageManager.canRequestPackageInstalls()) {
         val settingsIntent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
-            .setData(Uri.parse("package:${context.packageName}"))
+            .setData("package:${context.packageName}".toUri())
         return runCatching {
             context.startActivity(settingsIntent)
             context.getString(R.string.update_install_permission_required)

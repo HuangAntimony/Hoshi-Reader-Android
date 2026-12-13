@@ -5,6 +5,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import androidx.core.net.toUri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
@@ -92,7 +93,7 @@ internal class AndroidSasayakiAudioDecoder @Inject constructor(
         }
     }
 
-    private fun localUri(source: String): Uri = Uri.parse(source).also {
+    private fun localUri(source: String): Uri = source.toUri().also {
         require(it.scheme == "content" || it.scheme == "file") { "Transcription requires a local audio URI" }
     }
 

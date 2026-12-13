@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.IntentSender
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.core.net.toUri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
@@ -117,7 +119,7 @@ internal fun SyncSettingsView(
     }
     val settings = (settingsState as? SettingsLoadState.Loaded)?.value?.first
     var authLoadError by remember { mutableStateOf<UiText?>(null) }
-    var authAttempt by remember { mutableStateOf(0) }
+    var authAttempt by remember { mutableIntStateOf(0) }
     var authStatus by remember { mutableStateOf<DriveAuthStatus?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var copyMessage by remember { mutableStateOf<String?>(null) }
@@ -125,7 +127,7 @@ internal fun SyncSettingsView(
     var clientId by remember { mutableStateOf("") }
     var clientSecret by remember { mutableStateOf("") }
     var devicePrompt by remember { mutableStateOf<DeviceCodePrompt?>(null) }
-    var pollIntervalSeconds by remember { mutableStateOf(5L) }
+    var pollIntervalSeconds by remember { mutableLongStateOf(5L) }
     var operationError by remember { mutableStateOf<UiText?>(null) }
     var showSignOutConfirmation by remember { mutableStateOf(false) }
     var showClearCacheConfirmation by remember { mutableStateOf(false) }

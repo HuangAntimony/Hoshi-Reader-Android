@@ -1,5 +1,6 @@
 package moe.antimony.hoshi.features.bookshelf
 
+import android.annotation.SuppressLint
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -185,6 +186,8 @@ private val legacyOrientationSets by lazy {
     }
 }
 
+// The fallback only returns inlined integer constants. ICU lookup requires API 29 and is guarded below.
+@SuppressLint("InlinedApi")
 private fun orientation(cp: Int): Int {
     if (Build.VERSION.SDK_INT >= 29) return UCharacter.getIntPropertyValue(cp, UProperty.VERTICAL_ORIENTATION)
     val (upright, transformedRotated) = legacyOrientationSets

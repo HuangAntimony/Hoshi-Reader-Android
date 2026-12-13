@@ -1,0 +1,5 @@
+<resources>
+    <string name="validation_no_database" translatable="false">No database selected</string>
+    <string name="validation_checking_link" translatable="false">Checking link authorization</string>
+    <string name="validation_select_fixture" translatable="false">Select fixture database</string>
+</resources>

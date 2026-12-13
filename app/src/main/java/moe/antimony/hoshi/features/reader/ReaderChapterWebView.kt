@@ -4,10 +4,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color as AndroidColor
 import android.graphics.Rect
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
-import android.net.Uri
 import android.os.SystemClock
 import android.view.ActionMode
 import android.view.Gravity
@@ -24,6 +22,9 @@ import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
+import androidx.compose.ui.platform.LocalResources
+import androidx.core.graphics.drawable.toDrawable
+import androidx.core.net.toUri
 import moe.antimony.hoshi.ui.theme.HoshiWebView
 import android.webkit.WebViewClient
 import android.webkit.ValueCallback
@@ -50,8 +51,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.ScriptHandler
-import androidx.webkit.WebViewCompat
-import androidx.webkit.WebViewFeature
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -69,6 +68,7 @@ import moe.antimony.hoshi.features.dictionary.DictionarySettings
 import moe.antimony.hoshi.features.dictionary.openPopupExternalLink
 import moe.antimony.hoshi.features.sasayaki.SasayakiSettings
 import moe.antimony.hoshi.webview.applyHoshiWebViewSecurityDefaults
+import moe.antimony.hoshi.webview.clearTouchListener
 
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
@@ -78,6 +78,7 @@ internal fun ChapterWebView(
     chapterFragment: String?,
     webViewViewportSize: IntSize,
     onReaderViewportSizeChanged: (IntSize) -> Unit,
+    modifier: Modifier = Modifier,
     onPageChanged: (Int) -> Unit = {},
     onWebViewReady: (WebView) -> Unit,
     onRendererTerminated: (WebView) -> Unit,
@@ -119,7 +120,6 @@ internal fun ChapterWebView(
     chromeBackdrop: () -> ReaderChromeBackdrop,
     systemDark: Boolean,
     onBeforeRestoreVisible: (WebView) -> ReaderRestoreBeforeVisibleAction? = { null },
-    modifier: Modifier = Modifier,
 ) {
     val currentOnPageChanged = rememberUpdatedState(onPageChanged)
     val currentPageReporting = rememberUpdatedState(readerSettings.usesPageCounts)
@@ -152,7 +152,7 @@ internal fun ChapterWebView(
     val nativePopupEInk = LocalHoshiEInkMode.current
     val context = LocalContext.current
     val readerWebAssets = remember(context) { ReaderWebAssets.load(context) }
-    val viewportDensity = context.resources.displayMetrics.density.coerceAtLeast(1f)
+    val viewportDensity = LocalResources.current.displayMetrics.density.coerceAtLeast(1f)
     val webViewViewportCssSize = remember(webViewViewportSize, viewportDensity) {
         IntSize(
             width = androidPixelsToCssPixels(webViewViewportSize.width.toFloat(), viewportDensity).roundToInt()
@@ -644,12 +644,7 @@ internal class HoshiReaderWebView(context: Context) : HoshiWebView(context) {
 
     fun installDocumentPreparation(source: String) {
         if (!acceptsReaderUpdates || documentPreparationScript != null) return
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
-        documentPreparationScript = WebViewCompat.addDocumentStartJavaScript(
-            this,
-            source,
-            setOf("https://appassets.androidplatform.net"),
-        )
+        documentPreparationScript = installReaderPreparationScript(source)
     }
 
     override fun evaluateJavascript(script: String, resultCallback: ValueCallback<String?>?) {
@@ -917,6 +912,8 @@ internal class HoshiReaderWebView(context: Context) : HoshiWebView(context) {
         return super.dispatchTouchEvent(event)
     }
 
+    // WebView handles clicks. This override only cancels pending selection recovery.
+    @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         cancelSelectionMenuRecoveryTouch()
         return super.onTouchEvent(event)
@@ -983,7 +980,7 @@ internal class HoshiReaderWebView(context: Context) : HoshiWebView(context) {
             false,
         ).apply {
             isOutsideTouchable = true
-            setBackgroundDrawable(ColorDrawable(AndroidColor.TRANSPARENT))
+            setBackgroundDrawable(AndroidColor.TRANSPARENT.toDrawable())
             elevation = 8f * density
             setOnDismissListener {
                 highlightColorPopup = null
@@ -1075,7 +1072,7 @@ internal class HoshiReaderWebView(context: Context) : HoshiWebView(context) {
 
     fun releaseForDestroy() {
         isReleased = true
-        documentPreparationScript?.remove()
+        documentPreparationScript?.removeReaderPreparationScript()
         documentPreparationScript = null
         removeJavascriptInterface("HoshiNativeSelection")
         removeJavascriptInterface("HoshiReaderScroll")
@@ -1178,7 +1175,7 @@ internal class EpubWebViewClient(
     override fun onPageFinished(view: WebView, url: String?) {
         if (!view.acceptsReaderUpdates()) return
         super.onPageFinished(view, url)
-        if (Uri.parse(url ?: return).host == "appassets.androidplatform.net") {
+        if ((url ?: return).toUri().host == "appassets.androidplatform.net") {
             onReaderPageFinished(view)
         }
     }
@@ -1458,6 +1455,8 @@ internal class ContinuousScrollTouchListener(
     private var gestureDocumentToken: Any? = null
     private val focusTracker = ReaderContinuousScrollFocusTracker()
 
+    // This observer always returns false so WebView retains the gesture.
+    @SuppressLint("ClickableViewAccessibility")
     override fun onTouch(view: View, event: MotionEvent): Boolean {
         val webView = view as? HoshiReaderWebView ?: return false
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
@@ -1656,7 +1655,7 @@ private fun releaseReaderWebView(webView: HoshiReaderWebView) {
     readerAppliedSasayakiCues.remove(webView)
     readerPageTurnProgressRequestIds.remove(webView)
     webView.releaseForDestroy()
-    webView.setOnTouchListener(null)
+    webView.clearTouchListener()
     webView.setOnScrollChangeListener(null)
     webView.webViewClient = WebViewClient()
     webView.removeJavascriptInterface("HoshiTextSelection")

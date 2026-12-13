@@ -9,6 +9,7 @@ import android.os.Trace
 import android.util.Log
 import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.annotation.RequiresApi
+import androidx.core.graphics.scale
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -335,7 +336,7 @@ private fun decodeCoverThumbnailWithBitmapFactory(source: File, maxDimensionPx: 
     val decoded = BitmapFactory.decodeFile(source.absolutePath, options) ?: return null
     val target = coverThumbnailSize(decoded.width, decoded.height, maxDimensionPx)
     if (decoded.width == target.width && decoded.height == target.height) return decoded
-    return Bitmap.createScaledBitmap(decoded, target.width, target.height, true).also {
+    return decoded.scale(target.width, target.height, true).also {
         if (it !== decoded) decoded.recycle()
     }
 }

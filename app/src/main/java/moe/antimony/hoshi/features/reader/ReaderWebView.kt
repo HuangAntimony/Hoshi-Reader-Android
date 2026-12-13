@@ -131,6 +131,7 @@ import kotlin.math.roundToInt
 fun ReaderWebView(
     bookId: String,
     book: EpubBook,
+    modifier: Modifier = Modifier,
     bookEntry: BookEntry? = null,
     bookRoot: File? = null,
     bookCoverFile: File? = null,
@@ -148,7 +149,6 @@ fun ReaderWebView(
     onTextSelected: (ReaderSelectionData) -> Int? = { null },
     contentLanguageProfile: ContentLanguageProfile = ContentLanguageProfile.Default,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier,
     loadingPage: @Composable (Color, Modifier) -> Unit = { color, layout -> ReaderLoadingPage(color, layout) },
 ) {
     var bookDeleted by remember(bookRoot) { mutableStateOf(false) }

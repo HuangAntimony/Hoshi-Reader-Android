@@ -21,6 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.antimony.hoshi.features.reader.ReaderLookupPopupBridgeCallbackHolder
 import moe.antimony.hoshi.features.reader.ReaderLookupPopupBridgeCallbacks
 import moe.antimony.hoshi.features.reader.ReaderPopupHistoryCounts
+import moe.antimony.hoshi.webview.clearTouchListener
 
 /** UI-owned session: survives tab removal, but never outlives the shell's Activity composition. */
 internal class DictionarySearchSession {
@@ -109,7 +110,7 @@ internal class DictionarySearchSession {
 
     private fun releaseWebView(view: WebView) {
         webView = null
-        view.setOnTouchListener(null)
+        view.clearTouchListener()
         (view.parent as? ViewGroup)?.removeView(view)
         view.destroy()
     }
@@ -149,8 +150,8 @@ internal fun DictionarySearchSessionWebView(
     session: DictionarySearchSession,
     factory: (Context) -> WebView,
     update: (WebView) -> Unit,
-    onAttach: (WebView) -> Unit = {},
     modifier: Modifier = Modifier,
+    onAttach: (WebView) -> Unit = {},
     isActive: Boolean = true,
 ) {
     if (!session.canAttachWebView(isActive)) return
@@ -180,7 +181,7 @@ internal fun DictionarySearchSessionWebView(
             },
             onRelease = { view ->
                 if (session.ownsWebView(view)) {
-                    view.setOnTouchListener(null)
+                    view.clearTouchListener()
                     view.onPause()
                 }
             },

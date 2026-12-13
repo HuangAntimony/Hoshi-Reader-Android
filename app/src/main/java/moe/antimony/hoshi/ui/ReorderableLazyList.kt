@@ -92,6 +92,11 @@ private const val HoldMenuDelayAfterLiftMillis = 300L
 
 internal enum class ReorderHoldMenuPhase { Lifted, Held, Released, Dismissed }
 
+internal data class ReorderGestures(
+    val handle: Modifier = Modifier,
+    val longPress: Modifier = Modifier,
+)
+
 internal class ReorderableGroup<T>(
     val id: String,
     items: List<T>,
@@ -108,7 +113,7 @@ internal class ReorderableGroup<T>(
     val eInkSlotPreview: (@Composable (@Composable () -> Unit) -> Unit)? = null,
     private val itemZIndex: (T) -> Float = { 0f },
     private val onHoldMenu: ((item: T, phase: ReorderHoldMenuPhase) -> Unit)? = null,
-    private val row: @Composable (item: T, handle: Modifier, longPress: Modifier, lifted: Boolean, reordering: Boolean) -> Unit,
+    private val row: @Composable (item: T, gestures: ReorderGestures, lifted: Boolean, reordering: Boolean) -> Unit,
 ) {
     private val itemsByKey = items.associateBy { "$id:${itemKey(it)}" }
     internal val keys = itemsByKey.keys.toList()
@@ -121,16 +126,15 @@ internal class ReorderableGroup<T>(
     }
 
     @Composable
-    internal fun Content(key: String, handle: Modifier, longPress: Modifier, lifted: Boolean, reordering: Boolean) {
-        row(itemsByKey.getValue(key), handle, longPress, lifted, reordering)
+    internal fun Content(key: String, gestures: ReorderGestures, lifted: Boolean, reordering: Boolean) {
+        row(itemsByKey.getValue(key), gestures, lifted, reordering)
     }
-
-    internal fun rowModifier(measuredContentHeight: Dp? = null): Modifier =
-        Modifier
-            .padding(horizontal = horizontalPadding, vertical = verticalPadding)
-            .fillMaxWidth()
-            .then((rowHeight ?: measuredContentHeight)?.let { Modifier.height(it) } ?: Modifier)
 }
+
+private fun Modifier.reorderRow(group: ReorderableGroup<*>, measuredContentHeight: Dp? = null): Modifier =
+    padding(horizontal = group.horizontalPadding, vertical = group.verticalPadding)
+        .fillMaxWidth()
+        .then((group.rowHeight ?: measuredContentHeight)?.let { Modifier.height(it) } ?: Modifier)
 
 internal class ReorderableLazyListScope(
     private val displayedKeys: (ReorderableGroup<*>) -> List<String>,
@@ -160,7 +164,7 @@ internal class ReorderableLazyGridScope(
 @Composable
 internal fun ReorderableLazyColumn(
     groups: List<ReorderableGroup<*>>,
-    modifier: Modifier = Modifier.fillMaxSize(),
+    modifier: Modifier = Modifier,
     listModifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
     contentPadding: PaddingValues = PaddingValues(0.dp),
@@ -190,7 +194,7 @@ internal fun ReorderableLazyColumn(
             keepPosition = { listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) },
         )
     }
-    ReorderableContainer(groups, modifier, layout, onDraggingChange) { input, rows ->
+    ReorderableContainer(groups, modifier.fillMaxSize(), layout, onDraggingChange) { input, rows ->
         LazyColumn(
             state = listState,
             contentPadding = contentPadding,
@@ -211,7 +215,7 @@ internal fun ReorderableLazyColumn(
 internal fun ReorderableLazyGrid(
     groups: List<ReorderableGroup<*>>,
     columns: GridCells,
-    modifier: Modifier = Modifier.fillMaxSize(),
+    modifier: Modifier = Modifier,
     gridModifier: Modifier = Modifier,
     gridState: LazyGridState = rememberLazyGridState(),
     contentPadding: PaddingValues = PaddingValues(0.dp),
@@ -239,7 +243,7 @@ internal fun ReorderableLazyGrid(
             keepPosition = { gridState.requestScrollToItem(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset) },
         )
     }
-    ReorderableContainer(groups, modifier, layout, onDraggingChange) { input, rows ->
+    ReorderableContainer(groups, modifier.fillMaxSize(), layout, onDraggingChange) { input, rows ->
         LazyVerticalGrid(
             columns = columns,
             state = gridState,
@@ -463,13 +467,13 @@ private fun ReorderableContainer(
                         IntOffset(position.x.roundToInt(), position.y.roundToInt())
                     }
                     .width(with(density) { presentedDrag.size.width.toDp() })
-                    .then(activeGroup.rowModifier(measuredHeight))
+                    .reorderRow(activeGroup, measuredHeight)
                     .graphicsLayer { alpha = if (presentedDrag.holdMenuPhase == null) 1f else 0f }
                     .then(if (presentedDrag.holdMenuPhase != null) Modifier.clearAndSetSemantics {} else Modifier),
                 propagateMinConstraints = true,
             ) {
                 activeGroup.liftedSurface {
-                    activeGroup.Content(presentedDrag.key, Modifier, Modifier, lifted = true, reordering = true)
+                    activeGroup.Content(presentedDrag.key, ReorderGestures(), lifted = true, reordering = true)
                 }
             }
         }
@@ -503,16 +507,16 @@ private class ReorderRows(
         if (reorder.session?.groupId == group.id) placementSpec(key) else null
 
     @Composable
-    fun Item(group: ReorderableGroup<*>, key: String, placement: Modifier) {
+    fun Item(group: ReorderableGroup<*>, key: String, modifier: Modifier) {
         if (drag?.key == key) {
             val measuredHeight = with(LocalDensity.current) {
                 (drag.size.height - 2 * group.verticalPadding.roundToPx()).coerceAtLeast(0).toDp()
             }
-            val slot = placement.then(group.rowModifier(measuredHeight))
+            val slot = modifier.reorderRow(group, measuredHeight)
             val preview = group.eInkSlotPreview
             if (eInk && preview != null) {
                 Box(slot.zIndex(1f), propagateMinConstraints = true) {
-                    preview { group.Content(key, Modifier, Modifier, lifted = true, reordering = true) }
+                    preview { group.Content(key, ReorderGestures(), lifted = true, reordering = true) }
                 }
             } else {
                 val primary = MaterialTheme.colorScheme.primary
@@ -529,11 +533,13 @@ private class ReorderRows(
                 )
             }
         } else {
-            Box(placement.then(group.rowModifier())) {
+            Box(modifier.reorderRow(group)) {
                 group.Content(
                     key = key,
-                    handle = Modifier.reorderPress(reorder, key, longPress = false),
-                    longPress = Modifier.reorderPress(reorder, key, longPress = true),
+                    gestures = ReorderGestures(
+                        handle = Modifier.reorderPress(reorder, key, longPress = false),
+                        longPress = Modifier.reorderPress(reorder, key, longPress = true),
+                    ),
                     lifted = false,
                     reordering = drag != null,
                 )

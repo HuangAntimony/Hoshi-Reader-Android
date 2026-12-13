@@ -8,6 +8,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReaderHardwareKeyNavigationTest {
+    @Test
+    fun readerShortcutsLeaveHeadsetAndMediaButtonsToTheSystem() {
+        val settings = ReaderSettings(
+            volumeKeysTurnPages = true,
+            volumeKeysNavigatePopupTerms = true,
+            volumeKeysSeekSasayaki = true,
+        )
+        val mediaKeys = listOf(
+            KeyEvent.KEYCODE_HEADSETHOOK,
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+            KeyEvent.KEYCODE_MEDIA_PLAY,
+            KeyEvent.KEYCODE_MEDIA_PAUSE,
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+            KeyEvent.KEYCODE_MEDIA_NEXT,
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+            KeyEvent.KEYCODE_MEDIA_REWIND,
+        )
+        for (code in mediaKeys) {
+            for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+                val event = ttsKey(settings, popup = true, audiobook = true, code = code, action = action)
+                assertFalse("Key $code action $action", event.consumed)
+                assertNull(event.action)
+            }
+        }
+    }
+
     @Test fun ttsNavigationRequiresTheSharedAudioPreferenceAndAStartedBookSession() {
         val settings = ReaderSettings(volumeKeysTurnPages = true, volumeKeysSeekSasayaki = true)
         assertEquals(ReaderHardwareKeyAction.ReaderNavigation(ReaderNavigationDirection.Forward),

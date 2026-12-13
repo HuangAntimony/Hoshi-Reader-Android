@@ -61,6 +61,7 @@ import moe.antimony.hoshi.ui.HoshiAddButton
 import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.HoshiBlockingProgressOverlay
 import moe.antimony.hoshi.ui.ReorderDragHandle
+import moe.antimony.hoshi.ui.ReorderGestures
 import moe.antimony.hoshi.ui.ReorderableGroup
 import moe.antimony.hoshi.ui.ReorderableLazyColumn
 import moe.antimony.hoshi.ui.ReorderableListGeometry
@@ -155,15 +156,14 @@ fun AudioSettingsView(
                     }
                 }
             },
-        ) { source, handle, longPress, lifted, reordering ->
+        ) { source, gestures, lifted, reordering ->
             AudioSourceRow(
                 title = audioSourceName(source),
                 supportingText = source.url.takeUnless { source.isDefault },
                 enabled = source.isEnabled,
                 controlsEnabled = !reordering,
                 reorderable = onlineSources.size > 1,
-                handle = handle,
-                longPress = longPress,
+                gestures = gestures,
                 lifted = lifted,
                 onEnabledChange = { enabled -> save { it.withAudioSourceEnabled(source, enabled) } },
                 onDelete = if (source.isDefault) null else {
@@ -432,14 +432,13 @@ internal fun localAudioSourceGroup(
             val order = ReorderableListGeometry.previewOrder(config.sourceOrder, from, to)
             onReorderSources(database.generation, config.sourceOrder, order)
         },
-    ) { source, handle, longPress, lifted, reordering ->
+    ) { source, gestures, lifted, reordering ->
         AudioSourceRow(
             title = source,
             enabled = source !in config.disabledSources,
             controlsEnabled = !state.isBusy && !reordering,
             reorderable = config.sourceOrder.size > 1,
-            handle = handle,
-            longPress = longPress,
+            gestures = gestures,
             lifted = lifted,
             onEnabledChange = { enabled -> onSourceEnabled(source, enabled) },
         )
@@ -455,8 +454,7 @@ private fun AudioSourceRow(
     onDelete: (() -> Unit)? = null,
     controlsEnabled: Boolean = true,
     reorderable: Boolean = false,
-    handle: Modifier = Modifier,
-    longPress: Modifier = Modifier,
+    gestures: ReorderGestures = ReorderGestures(),
     lifted: Boolean = false,
 ) {
     Surface(
@@ -471,9 +469,9 @@ private fun AudioSourceRow(
                 .padding(start = if (reorderable) 0.dp else 16.dp, end = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (reorderable) ReorderDragHandle(stringResource(R.string.action_reorder), handle, lifted)
+            if (reorderable) ReorderDragHandle(stringResource(R.string.action_reorder), gestures.handle, lifted)
             Column(
-                modifier = Modifier.weight(1f).fillMaxHeight().then(longPress),
+                modifier = Modifier.weight(1f).fillMaxHeight().then(gestures.longPress),
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)

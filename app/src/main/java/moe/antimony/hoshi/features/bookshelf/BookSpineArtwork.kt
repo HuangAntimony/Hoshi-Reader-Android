@@ -326,7 +326,7 @@ internal class PulledBookGeometry(
 internal fun SpineSlot(
     book: SpineBook, id: String, title: SpineTitleLayout, width: Dp, height: Dp, statusHeight: Dp,
     slotLeftDp: Int, rowWidthDp: Int, revealed: Boolean, ink: Boolean,
-    coverMode: BookshelfCoverMode, action: Modifier, sharedPull: State<Float>?, menuFocused: Boolean,
+    coverMode: BookshelfCoverMode, modifier: Modifier, sharedPull: State<Float>?, menuFocused: Boolean,
     menu: @Composable (FocusedBookPreview?) -> Unit,
 ) {
     val colors = rememberSpineColors(id, book.cover, coverMode, ink)
@@ -344,7 +344,7 @@ internal fun SpineSlot(
     }
     val (menuAnchor, menuBounds) = rememberBookMenuAnchor(menuFocused, if (menuFocused) menuGeometry.value.bounds() else null)
     Box(Modifier.width(width).height(height).zIndex(if (revealed) 2f else if (returning) 1f else 0f)
-        .then(action).then(menuAnchor)) {
+        .then(modifier).then(menuAnchor)) {
         if (revealed || returning) {
             val geometry = remember(binding, height, pull, slotLeftDp, rowWidthDp) {
                 derivedStateOf {

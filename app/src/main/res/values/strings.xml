@@ -1,5 +1,4 @@
 <resources>
-    <string name="app_name">Hoshi Reader</string>
     <string name="process_text_lookup_label">Hoshi Lookup</string>
     <string name="sort_ascending">Ascending</string>
     <string name="sort_descending">Descending</string>
@@ -11,7 +10,6 @@
     <string name="action_rename">Rename</string>
     <string name="action_done">Done</string>
     <string name="action_back">Back</string>
-    <string name="action_forward">Forward</string>
     <string name="action_close">Close</string>
     <string name="reader_open_failed">Couldn\'t open book</string>
     <string name="reader_cover_restore_failed">Couldn\'t restore book cover</string>
@@ -36,8 +34,7 @@
     <string name="action_connect">Connect</string>
     <string name="action_sign_out">Sign out</string>
     <string name="action_copy_code">Copy code</string>
-    <string name="action_scan">Scan</string>
-    <string name="loading">Loading...</string>
+    <string name="loading">Loading…</string>
     <string name="settings_load_failed">Could not load settings. Please try again.</string>
     <string name="settings_retry" comment="Retry loading persisted settings.">Retry</string>
     <string name="none" comment="Generic empty value label, intentionally matching bookshelf_no_shelf.">None</string>
@@ -56,40 +53,24 @@
     <string name="main_tab_settings" comment="Main navigation tab label, intentionally matching settings page titles.">Settings</string>
     <string name="statistics_title" comment="Statistics page title, intentionally matching the main tab label.">Statistics</string>
     <string name="statistics_today" comment="Statistics dashboard section title, intentionally matching reader statistics today label.">Today</string>
-    <string name="statistics_reading_duration" comment="Dashboard metric label, intentionally matching the duration legend and target type label.">Duration</string>
     <string name="statistics_characters_read">Characters Read</string>
     <string name="statistics_average_speed">Reading Speed</string>
     <string name="statistics_target_days">Days Met</string>
     <string name="statistics_range_year">Year</string>
     <string name="statistics_range_month">Month</string>
     <string name="statistics_range_week">Week</string>
-    <string name="statistics_selected_range_format">Selected: %1$s</string>
-    <string name="statistics_target_progress">Goal Progress</string>
-    <string name="statistics_duration" comment="Trend legend label, intentionally matching duration target type label.">Duration</string>
-    <string name="statistics_characters" comment="Trend legend label, intentionally matching characters target type label.">Characters</string>
     <string name="statistics_daily_target">Daily Goal</string>
-    <string name="statistics_current_target">Current Goal</string>
     <string name="statistics_target_type_characters" comment="Daily target type option, intentionally matching statistics characters legend label.">Characters</string>
     <string name="statistics_target_type_duration" comment="Daily target type option, intentionally matching statistics duration legend label.">Duration</string>
     <string name="statistics_no_reading_records">No reading records</string>
-    <string name="statistics_no_trend_data">No trend data</string>
     <string name="statistics_partial_unavailable">Some statistics are temporarily unavailable.</string>
-    <string name="statistics_target_met">Goal met</string>
-    <string name="statistics_target_not_met">Goal not met</string>
-    <string name="statistics_trend_legend_format" comment="Statistics legend values; distinct translation context from transferred / total file bytes.">%1$s / %2$s</string>
-    <string name="statistics_duration_target_format">%1$s</string>
     <string name="statistics_characters_value_format" comment="Generic character metric value, intentionally matching daily character target value.">%1$s chars</string>
     <string name="statistics_speed_value_format">%1$s/h</string>
-    <string name="statistics_percent_format">%1$d%%</string>
     <string name="statistics_duration_minutes_format">%1$dm</string>
     <string name="statistics_duration_hours_format">%1$dh</string>
     <string name="statistics_duration_hours_minutes_format">%1$dh %2$dm</string>
     <string name="statistics_range_fixed_year_format">%1$d</string>
     <string name="statistics_range_month_title_pattern">MMMM yyyy</string>
-    <string name="statistics_range_week_title_format">%1$d/%2$d-%3$d/%4$d</string>
-    <string name="statistics_range_day_title_format">%1$d/%2$d %3$s</string>
-    <string name="statistics_distribution_meta_format" comment="Book editor character and duration metadata, sharing the separator with the overview caption.">%1$s · %2$s</string>
-    <string name="statistics_distribution_cover_placeholder">Book cover placeholder</string>
     <string name="statistics_weekday_monday_short">M</string>
     <string name="statistics_weekday_tuesday_short" comment="Single-letter Tuesday label, intentionally matching Thursday in English.">T</string>
     <string name="statistics_weekday_wednesday_short">W</string>
@@ -122,23 +103,29 @@
     <string name="bookshelf_import_failed_list_format" comment="Bookshelf batch import failure summary; intentionally matches the dictionary batch import format.">Failed to import:\n%1$s</string>
     <string name="bookshelf_import_files">Import files</string>
     <string name="bookshelf_import_folder">Import folder</string>
-    <string name="bookshelf_scanning_folder">Scanning folder...</string>
+    <string name="bookshelf_scanning_folder">Scanning folder…</string>
     <string name="bookshelf_no_epub_files_found">No EPUB files found.</string>
-    <string name="bookshelf_importing_epub">Importing EPUB...</string>
+    <string name="bookshelf_importing_epub">Importing EPUB…</string>
     <string name="bookshelf_deleting">Deleting…</string>
-    <string name="bookshelf_exporting_epub">Exporting EPUB...</string>
+    <string name="bookshelf_exporting_epub">Exporting EPUB…</string>
     <string name="bookshelf_export_failed">Failed to export EPUB.</string>
     <string name="bookshelf_exported_epub_format">Exported %1$s.</string>
-    <string name="bookshelf_importing_named_format">Importing %1$s...</string>
-    <string name="bookshelf_importing_progress_format">Importing %1$d / %2$d...</string>
+    <string name="bookshelf_importing_named_format">Importing %1$s…</string>
+    <string name="bookshelf_importing_progress_format">Importing %1$d / %2$d…</string>
     <string name="book_storage_migration_failed">Unable to correct book storage accounting.</string>
     <string name="bookshelf_sync_failed">Sync failed.</string>
     <string name="bookshelf_remote_books_load_failed">Failed to fetch books from Google Drive.</string>
     <string name="bookshelf_remote_book_import_failed">Failed to import book from Google Drive.</string>
     <string name="bookshelf_remote_book_delete_failed">Failed to delete book from Google Drive.</string>
-    <string name="bookshelf_syncing">Syncing...</string>
-    <string name="bookshelf_synced_to_ttu_format">Synced %1$s to ッツ\n%2$d characters</string>
-    <string name="bookshelf_synced_from_ttu_format">Synced %1$s from ッツ\n%2$d characters</string>
+    <string name="bookshelf_syncing">Syncing…</string>
+    <plurals name="bookshelf_synced_to_ttu_format">
+        <item quantity="one">Synced %1$s to ッツ\n%2$d character</item>
+        <item quantity="other">Synced %1$s to ッツ\n%2$d characters</item>
+    </plurals>
+    <plurals name="bookshelf_synced_from_ttu_format">
+        <item quantity="one">Synced %1$s from ッツ\n%2$d character</item>
+        <item quantity="other">Synced %1$s from ッツ\n%2$d characters</item>
+    </plurals>
     <string name="bookshelf_already_synced_format">%1$s is already synced</string>
     <string name="bookshelf_delete_book_title_format" comment="Delete confirmation, intentionally matching imported-font and profile delete confirmation formats.">Delete \"%1$s\"?</string>
     <string name="bookshelf_delete_remote_book">Delete from Google Drive</string>
@@ -175,9 +162,8 @@
     <string name="bookshelf_delete_shelf_preserves_books">Books on this shelf will stay in your library.</string>
     <string name="bookshelf_section_unshelved">Unshelved</string>
     <string name="bookshelf_section_google_drive" comment="Bookshelf remote section label, intentionally matching the Google Drive sync provider name.">Google Drive</string>
-    <string name="bookshelf_selected_count_format">%1$d selected</string>
+    <string name="bookshelf_selected_count_format">Selected (%1$d)</string>
     <string name="bookshelf_sort_books">Sort by</string>
-    <string name="bookshelf_sorting_by">Sorting by...</string>
     <string name="bookshelf_sort_recent">Recent</string>
     <string name="bookshelf_sort_title" comment="Library sort criterion, distinct from the text field for renaming a book.">Title</string>
     <string name="bookshelf_sort_direction">Sort direction</string>
@@ -257,7 +243,6 @@
         <item quantity="one">Created “%1$s” and moved %2$d book.</item>
         <item quantity="other">Created “%1$s” and moved %2$d books.</item>
     </plurals>
-    <string name="dictionary_select_zip_archive">Select a .zip dictionary archive.</string>
     <string name="dictionary_download_failed">Failed to download dictionaries.</string>
     <string name="dictionary_update_failed">Failed to update dictionaries.</string>
     <string name="dictionary_update_failed_list_format">Failed to update:\n%1$s</string>
@@ -340,8 +325,6 @@
     <string name="dictionary_release_clear">Release to clear</string>
     <string name="dictionary_pull_show_keyboard">Pull down to show keyboard</string>
     <string name="dictionary_release_show_keyboard">Release to show keyboard</string>
-    <string name="dictionary_play_audio">Play Audio</string>
-    <string name="dictionary_add_to_anki">Add to Anki</string>
     <string name="profile_language_japanese">Japanese</string>
     <string name="profile_language_english">English</string>
     <string name="profiles_title" comment="Profiles screen title, intentionally matching the Settings row label.">Profiles</string>
@@ -379,7 +362,7 @@
     <string name="reader_contents_chapter_progress">Chapter · %1$s</string>
     <string name="reader_go_to">Contents</string>
     <string name="reader_search_in_book">Search in this book</string>
-    <string name="reader_searching">Searching...</string>
+    <string name="reader_searching">Searching…</string>
     <string name="reader_no_search_results">No matches</string>
     <string name="reader_search_failed">Could not search this book</string>
     <plurals name="reader_search_result_count">
@@ -412,10 +395,8 @@
     <string name="reader_statistics_all_time" comment="Reader lifetime summary heading, independent of the dashboard period caption.">All Time</string>
     <string name="reader_statistics_time_to_finish_book">Book time left</string>
     <string name="reader_statistics_time_to_finish_chapter">Chapter time left</string>
-    <string name="reader_statistics_characters_read">Characters Read:</string>
     <string name="reader_statistics_words_read">Words Read:</string>
     <string name="reader_statistics_reading_speed">Reading Speed:</string>
-    <string name="reader_statistics_reading_time">Reading Time:</string>
     <string name="reader_statistics_autostart_on_book_open">Start on Book Open</string>
     <string name="reader_statistics_autostart_on_page_turn">Start on Page Turn</string>
     <string name="reader_statistics_reset_time">Reset Time</string>
@@ -463,7 +444,7 @@
     <string name="reader_appearance_font_category_handwriting">Handwriting / Body</string>
     <string name="reader_appearance_font_retry" comment="Retry a downloadable reader font.">Retry</string>
     <string name="reader_appearance_import_font">Import Font</string>
-    <string name="reader_appearance_importing" comment="Generic import progress label, intentionally shared with ッツ backup import.">Importing...</string>
+    <string name="reader_appearance_importing" comment="Generic import progress label, intentionally shared with ッツ backup import.">Importing…</string>
     <string name="reader_appearance_font_size">Font Size</string>
     <string name="reader_furigana_off" comment="Furigana visibility mode that shows annotations normally; intentionally matches other off labels.">Off</string>
     <string name="reader_furigana_dimmed">Dimmed</string>
@@ -489,8 +470,6 @@
     <string name="reader_appearance_show_title">Show Title</string>
     <string name="reader_appearance_show_progress">Show Progress</string>
     <string name="reader_appearance_show_chapter_progress">Show Chapter Progress</string>
-    <string name="reader_appearance_show_character_count">Show Character Count</string>
-    <string name="reader_appearance_show_word_count">Show Word Count</string>
     <string name="reader_appearance_show_percentage">Show Percentage</string>
     <string name="reader_appearance_always_show_progress">Always Show Progress</string>
     <string name="reader_appearance_show_back_button">Show Back Button</string>
@@ -514,7 +493,6 @@
     <string name="reader_appearance_swipe_threshold">Swipe Threshold</string>
     <string name="reader_appearance_delete_font_title_format" comment="Imported-font delete confirmation, intentionally matching book and profile delete confirmation formats.">Delete \"%1$s\"?</string>
     <string name="action_enable">Enable</string>
-    <string name="sync_ttu_sync">ッツ Sync</string>
     <string name="sync_title" comment="Sync settings page title">Syncing</string>
     <string name="sync_section_behaviour" comment="Sync settings group label, intentionally matching other settings group labels.">Behaviour</string>
     <string name="sync_section_data">Data</string>
@@ -536,7 +514,6 @@
     <string name="sync_device_client_id">Device client ID</string>
     <string name="sync_device_client_secret">Device client secret</string>
     <string name="sync_authorize_google_drive">Authorize Google Drive</string>
-    <string name="sync_google_device_code">Google device code</string>
     <string name="sync_device_code_copied">Device code copied</string>
     <string name="sync_connect_google_drive">Connect Google Drive</string>
     <string name="sync_restore_google_drive_authorization">Restore Google Drive authorization</string>
@@ -585,10 +562,10 @@
     <string name="backup_restore_overwrites">Restoring will overwrite the current collection.</string>
     <string name="backup_action_backup" comment="Verb for creating a backup, intentionally matching the Backup settings noun.">Backup</string>
     <string name="backup_action_restore">Restore</string>
-    <string name="backup_archiving">Archiving...</string>
-    <string name="backup_restoring">Restoring...</string>
-    <string name="backup_exporting">Exporting...</string>
-    <string name="backup_importing" comment="ッツ backup import progress label, intentionally matching the generic importing progress text.">Importing...</string>
+    <string name="backup_archiving">Archiving…</string>
+    <string name="backup_restoring">Restoring…</string>
+    <string name="backup_exporting">Exporting…</string>
+    <string name="backup_importing" comment="ッツ backup import progress label, intentionally matching the generic importing progress text.">Importing…</string>
     <string name="advanced_audio">Word audio</string>
     <string name="advanced_sasayaki_audiobooks">Sasayaki (Audiobooks)</string>
     <string name="audio_sources">Sources</string>
@@ -645,7 +622,6 @@
     <string name="anki_compact_glossaries" comment="Anki setting label, intentionally matching dictionary compact glossaries.">Compact Glossaries</string>
     <string name="anki_droid_force_sync">Sync %1$s after adding card</string>
     <string name="anki_droid_force_sync_description">Starts %1$s sync after a card is added. %1$s may ignore syncs run more often than every 5 minutes.</string>
-    <string name="anki_fields">Fields</string>
     <string name="anki_tags">Tags</string>
     <string name="anki_handles_all" comment="All Anki handlebar categories, distinct from the statistics range.">All</string>
     <string name="anki_handles_definitions">Definitions</string>
@@ -790,22 +766,21 @@
     <string name="diagnostics_save">Save Diagnostics</string>
     <string name="diagnostics_share">Share Diagnostics</string>
     <string name="diagnostics_share_subject">Hoshi diagnostics</string>
-    <string name="about_version_format">Version %1$s (%2$d)</string>
     <string name="build_commit">Build commit</string>
-    <string name="build_commit_format">Build commit: %1$s</string>
     <string name="diagnostics_open_snapshot_failed">Unable to open the source snapshot</string>
-    <string name="about_github_body">If you like this app, consider starring the project on GitHub.</string>
     <string name="about_storage_cleanup">Storage Cleanup</string>
     <string name="about_storage_cleanup_confirm_title">Clean Up Storage</string>
     <string name="about_storage_cleanup_confirm_message_format">Delete %1$s of cache and leftover files? This cannot be undone.</string>
     <string name="about_storage_cleanup_failed">Unable to clean up storage.</string>
     <string name="about_storage_scan_failed">Unable to scan storage.</string>
     <string name="about_storage_cleanup_scan_hint">Scan for interrupted imports, restore leftovers, orphaned audio, and media cache.</string>
-    <string name="about_storage_scanning">Scanning app storage...</string>
-    <string name="about_storage_cleaning">Cleaning selected files...</string>
-    <string name="about_storage_cleanable_format">%1$s can be cleaned across %2$d categories.</string>
+    <string name="about_storage_scanning">Scanning app storage…</string>
+    <string name="about_storage_cleaning">Cleaning selected files…</string>
+    <plurals name="about_storage_cleanable_format">
+        <item quantity="one">%1$s can be cleaned across %2$d category.</item>
+        <item quantity="other">%1$s can be cleaned across %2$d categories.</item>
+    </plurals>
     <string name="about_storage_no_leftovers">No cleanable app storage leftovers were found.</string>
-    <string name="about_storage_category_format">%1$s: %2$s (%3$s)</string>
     <string name="about_storage_category_anki_media_cache">Anki media cache</string>
     <string name="about_storage_category_epub_import_residue">Interrupted EPUB imports</string>
     <string name="about_storage_category_backup_restore_residue">Interrupted backup restores</string>
@@ -827,7 +802,7 @@
     <string name="about_update_downloaded_format" comment="About update status, intentionally matching downloaded update prompt message.">Update %1$s has been downloaded.</string>
     <string name="about_update_last_download_failed">The last update download failed.</string>
     <string name="about_update_check_github">Check GitHub Releases for a newer Hoshi Reader APK.</string>
-    <string name="about_update_checking_github">Checking GitHub Releases...</string>
+    <string name="about_update_checking_github">Checking GitHub Releases…</string>
     <string name="about_update_latest">You are running the latest version.</string>
     <string name="about_update_no_matching_apk">A newer release was found, but it does not include a single matching APK.</string>
     <string name="about_update_downloading_format">Downloading update %1$s.</string>
@@ -839,8 +814,6 @@
     <string name="sasayaki_play">Play Sasayaki</string>
     <string name="sasayaki_rewind">Sasayaki Rewind</string>
     <string name="sasayaki_fast_forward">Sasayaki Fast-forward</string>
-    <string name="sasayaki_replay_cue">Replay Sasayaki Cue</string>
-    <string name="sasayaki_play_from_cue">Play From Sasayaki Cue</string>
     <string name="sasayaki_import_audiobook_failed">Unable to import audiobook.</string>
     <string name="sasayaki_previous_cue" comment="Move between audiobook subtitle cues.">Previous Cue</string>
     <string name="sasayaki_next_cue" comment="Move between audiobook subtitle cues.">Next Cue</string>
@@ -871,7 +844,7 @@
     <string name="sasayaki_image_hold_off" comment="Sasayaki image hold slider value for zero seconds; intentionally matches other off labels.">Off</string>
     <string name="sasayaki_seconds_decimal_format">%1$.1fs</string>
     <string name="sasayaki_auto_pause_on_lookup">Auto-Pause on Lookup</string>
-    <string name="sasayaki_importing_audio">Importing audio...</string>
+    <string name="sasayaki_importing_audio">Importing audio…</string>
     <string name="sasayaki_tab_resources">Resources</string>
     <string name="sasayaki_tab_chapters" comment="Sasayaki audiobook chapter-list tab label; intentionally matches the Reader chapters label.">Chapters</string>
     <string name="sasayaki_tab_settings" comment="Sasayaki sheet tab label, intentionally matching settings page titles.">Settings</string>
@@ -887,16 +860,18 @@
     <string name="sasayaki_no_subtitle_match">No match</string>
     <string name="sasayaki_no_chapters">No chapters found in this audiobook.</string>
     <string name="sasayaki_unknown_chapter">Chapter</string>
-    <string name="sasayaki_current_chapter">Current chapter</string>
     <string name="sasayaki_skip_cue">1 sentence</string>
-    <string name="sasayaki_skip_seconds_format">%1$d seconds</string>
+    <plurals name="sasayaki_skip_seconds_format">
+        <item quantity="one">%1$d second</item>
+        <item quantity="other">%1$d seconds</item>
+    </plurals>
     <string name="sasayaki_select_srt_file">Select an .srt subtitle file.</string>
     <string name="sasayaki_selected_srt">Selected SRT</string>
     <string name="sasayaki_open_srt_failed">Unable to open selected SRT.</string>
     <string name="sasayaki_match_failed">Failed to match Sasayaki subtitles.</string>
     <string name="sasayaki_file">File</string>
     <string name="sasayaki_no_file_selected">No file selected</string>
-    <string name="sasayaki_matching">Matching...</string>
+    <string name="sasayaki_matching">Matching…</string>
     <string name="settings_book_cover_wallpaper">Book Cover Lock Screen</string>
     <string name="book_cover_wallpaper_lock_screen">Update lock screen wallpaper</string>
     <string name="book_cover_wallpaper_lock_screen_summary">Set the current book cover as the Android lock screen wallpaper whenever a book opens. This may not work on some e-ink devices.</string>
@@ -922,10 +897,12 @@
     <string name="book_cover_scale_fill_summary">Fill the screen while preserving proportions, cropping overflow.</string>
     <string name="book_cover_scale_stretch">Stretch</string>
     <string name="book_cover_scale_stretch_summary">Fill the screen without preserving the cover’s proportions.</string>
-    <string name="statistics_sync_heading" comment="Statistics settings section heading, intentionally matching the bookshelf Sync action.">Sync</string>
     <string name="statistics_archive_heading">Archive</string>
     <string name="statistics_clear_archive">Clear Archive</string>
-    <string name="statistics_clear_archive_confirmation">Delete statistics for %1$d archived books? Statistics for books in your library will be kept.</string>
+    <plurals name="statistics_clear_archive_confirmation">
+        <item quantity="one">Delete statistics for %1$d archived book? Statistics for books in your library will be kept.</item>
+        <item quantity="other">Delete statistics for %1$d archived books? Statistics for books in your library will be kept.</item>
+    </plurals>
     <plurals name="statistics_archived_book_count">
         <item quantity="one">%1$d book</item>
         <item quantity="other">%1$d books</item>
@@ -952,7 +929,7 @@
     </plurals>
     <string name="statistics_goal_clock_format">%1$d:%2$02d</string>
     <string name="statistics_goal_characters_link_format">/ %1$s character goal</string>
-    <string name="statistics_goal_minutes_link_format">/ %1$d minute goal</string>
+    <string name="statistics_goal_minutes_link_format">/ %1$d-minute goal</string>
     <string name="statistics_history_short_date_pattern">MMM d</string>
     <string name="statistics_history_since_format">since %1$s</string>
     <string name="statistics_reading_time">Reading Time</string>
@@ -971,7 +948,6 @@
     <string name="statistics_goal_characters_per_day">characters per day</string>
     <string name="statistics_goal_minutes_per_day">minutes per day</string>
     <string name="statistics_goal_save_failed">Could not save the goal. Please try again.</string>
-    <string name="statistics_days_heading">Days</string>
     <string name="statistics_chart_weekday_pattern">EEEEE</string>
     <string name="statistics_chart_day_pattern">d</string>
     <string name="statistics_chart_month_pattern">MMMMM</string>
@@ -1013,7 +989,6 @@
     <string name="dictionary_frequency_auto" comment="Automatic dictionary lookup frequency ordering.">Auto</string>
     <string name="dictionary_frequency_disabled">Disabled</string>
     <string name="dictionary_import_file_error_format">%1$s: %2$s</string>
-    <string name="dictionary_import_native_error_format">Dictionary importer: %1$s</string>
     <string name="dictionary_import_file_access_error">Cannot access the dictionary file.</string>
     <string name="dictionary_import_archive_error">The dictionary archive is invalid or damaged.</string>
     <string name="dictionary_import_index_error">The dictionary index is missing or invalid.</string>
@@ -1049,7 +1024,7 @@
     <string name="sasayaki_transcription_clear_message">Only transcription data will be cleared. The current match will be kept.</string>
     <string name="sasayaki_transcription_error_audio">Couldn’t read this audio. Check that the file is complete, accessible, and in a supported format, then try again.</string>
     <string name="sasayaki_transcription_error_resources">Couldn’t download or verify transcription files. Check your connection and available storage, then try again.</string>
-    <string name="sasayaki_transcription_download_details">File: %1$s\nDownload URL: %2$s\nReceived: %3$d/%4$d bytes\nAttempts: %5$d</string>
+    <string name="sasayaki_transcription_download_details">File: %1$s\nDownload URL: %2$s\nBytes received: %3$d/%4$d\nAttempts: %5$d</string>
     <string name="sasayaki_transcription_error_recognition">Japanese speech recognition couldn’t start or complete. Restart the app and try again. If the problem persists, set Transcription performance to Low and retry.</string>
     <string name="sasayaki_transcription_error_match">Couldn’t match the transcription to this book. Check that the book opens correctly and matches this audio.</string>
     <string name="sasayaki_transcription_error_storage">Couldn’t save transcription progress. Check available storage and that the book is still available.</string>
@@ -1171,7 +1146,6 @@
     <string name="tts_dialogue_voice">Dialogue voice</string>
     <string name="tts_dialogue_sample">彼女は窓を開けた。「今日はいい天気ですね」と言って、微笑んだ。</string>
     <string name="tts_storage_error">Could not save TTS changes. Please retry.</string>
-    <string name="anki_handlebar_sentence_audio">Sentence audio from the audiobook, or TTS when no audiobook is linked.</string>
     <string name="tts_source_edge" comment="TTS online source configuration">Edge TTS</string>
     <string name="tts_source_azure" comment="TTS online source configuration">Azure TTS</string>
     <string name="tts_source_microsoft_translator" comment="TTS online source configuration">Microsoft Translator</string>

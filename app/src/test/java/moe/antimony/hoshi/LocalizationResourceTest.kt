@@ -25,20 +25,13 @@ class LocalizationResourceTest {
     }
 
     @Test
-    fun simplifiedChineseDefinesMatchingPluralQuantities() {
-        val defaultResources = readStringResources(File(resDir, "values/strings.xml"))
-        val zhResources = readStringResources(File(resDir, "values-zh-rCN/strings.xml"))
+    fun pluralCategoriesMatchEachLanguage() {
+        val english = readStringResources(File(resDir, "values/strings.xml")).plurals
+        val chinese = readStringResources(File(resDir, "values-zh-rCN/strings.xml")).plurals
 
-        val mismatches = defaultResources.plurals.mapNotNull { (name, defaultPlural) ->
-            val zhPlural = zhResources.plurals[name]
-            when {
-                zhPlural == null -> "$name missing"
-                zhPlural.quantities != defaultPlural.quantities -> "$name ${defaultPlural.quantities} != ${zhPlural.quantities}"
-                else -> null
-            }
-        }
-
-        assertEquals(emptyList<String>(), mismatches)
+        assertEquals(english.keys, chinese.keys)
+        english.forEach { (name, plural) -> assertEquals(name, setOf("one", "other"), plural.quantities) }
+        chinese.forEach { (name, plural) -> assertEquals(name, setOf("other"), plural.quantities) }
     }
 
     @Test
@@ -59,14 +52,10 @@ class LocalizationResourceTest {
             }
 
         defaultResources.plurals.forEach { (name, defaultPlural) ->
-            val zhPlural = zhResources.plurals[name] ?: return@forEach
-            defaultPlural.items.forEach { (quantity, defaultValue) ->
-                val zhValue = zhPlural.items[quantity] ?: return@forEach
-                val defaultArgs = formatArguments(defaultValue)
-                val zhArgs = formatArguments(zhValue)
-                if (defaultArgs != zhArgs) {
-                    mismatches += "$name[$quantity] $defaultArgs != $zhArgs"
-                }
+            val defaultArgs = formatArguments(defaultPlural.items.getValue("other"))
+            val zhArgs = formatArguments(zhResources.plurals.getValue(name).items.getValue("other"))
+            if (defaultArgs != zhArgs) {
+                mismatches += "$name[other]: $defaultArgs != $zhArgs"
             }
         }
 
@@ -182,7 +171,6 @@ class LocalizationResourceTest {
 
         assertEquals("%1\$d day", defaultResources.plurals.getValue("statistics_days_value").items.getValue("one"))
         assertEquals("%1\$d days", defaultResources.plurals.getValue("statistics_days_value").items.getValue("other"))
-        assertEquals("%1\$d 天", zhResources.plurals.getValue("statistics_days_value").items.getValue("one"))
         assertEquals("%1\$d 天", zhResources.plurals.getValue("statistics_days_value").items.getValue("other"))
     }
 

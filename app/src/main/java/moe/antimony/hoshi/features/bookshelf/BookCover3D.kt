@@ -12,6 +12,7 @@ import android.graphics.Shader
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.withSave
 import kotlin.math.ceil
 
@@ -53,7 +54,7 @@ private object BookBinding {
 
     // Only the binding is rasterized. All sizes and books share this transparent texture.
     private fun makeFinish(): Bitmap {
-        val bitmap = Bitmap.createBitmap(ceil(bounds.width()).toInt(), ceil(bounds.height()).toInt(), Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(ceil(bounds.width()).toInt(), ceil(bounds.height()).toInt())
         val canvas = Canvas(bitmap)
         canvas.scale(bitmap.width / bounds.width(), bitmap.height / bounds.height())
         canvas.translate(-bounds.left, -bounds.top)

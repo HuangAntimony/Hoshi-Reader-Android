@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<network-security-config>
-    <!-- AnkiConnect can run on user-provided private HTTP hosts; app code rejects public HTTP URLs. -->
-    <base-config cleartextTrafficPermitted="true" />
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <!-- User-defined LAN hosts cannot be enumerated here. AnkiConnectUrlValidator and
+         TtsCustomSource restrict HTTP to local/private endpoints and disable redirects.
+         Custom word audio also supports HTTP media URLs. -->
+    <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration" />
 </network-security-config>

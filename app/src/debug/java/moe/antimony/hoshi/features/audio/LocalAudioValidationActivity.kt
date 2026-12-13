@@ -19,6 +19,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import moe.antimony.hoshi.R
 import org.json.JSONObject
 
 /** Obtains a real SAF grant for opt-in instrumentation without using installed audio settings. */
@@ -31,11 +32,11 @@ class LocalAudioValidationActivity : ComponentActivity() {
         val data = result.data
         val uri = data?.data
         if (result.resultCode != Activity.RESULT_OK || uri == null) {
-            status.text = "No database selected"
+            status.text = getString(R.string.validation_no_database)
             return@registerForActivityResult
         }
         if (intent.getBooleanExtra("verifyOwnership", false)) {
-            status.text = "Checking link authorization"
+            status.setText(R.string.validation_checking_link)
             ownershipVerification = lifecycleScope.launch {
                 status.text = withContext(Dispatchers.IO) { verifyOwnership(uri) }
             }
@@ -72,13 +73,13 @@ class LocalAudioValidationActivity : ComponentActivity() {
         }
         status = TextView(this).apply {
             val selected = evidenceDirectory.resolve("selected-uri.txt")
-            text = if (selected.isFile) "Selected ${selected.readText()}" else "No database selected"
+            text = if (selected.isFile) "Selected ${selected.readText()}" else getString(R.string.validation_no_database)
         }
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(status)
             addView(Button(context).apply {
-                text = "Select fixture database"
+                setText(R.string.validation_select_fixture)
                 setOnClickListener { openPicker() }
             })
         })

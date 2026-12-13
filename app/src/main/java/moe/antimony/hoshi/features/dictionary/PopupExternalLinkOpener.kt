@@ -4,8 +4,8 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.util.Log
+import androidx.core.net.toUri
 import java.net.URI
 
 internal data class ExternalBrowserRequest(
@@ -23,7 +23,7 @@ internal fun openPopupExternalLink(
 
 internal fun Context.openPopupExternalLink(url: String): Boolean {
     val request = externalBrowserRequest(url) ?: return false
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(request.url)).apply {
+    val intent = Intent(Intent.ACTION_VIEW, request.url.toUri()).apply {
         addCategory(Intent.CATEGORY_BROWSABLE)
         if (this@openPopupExternalLink !is Activity) {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

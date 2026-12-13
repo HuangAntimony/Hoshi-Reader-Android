@@ -101,7 +101,7 @@ class DiagnosticsDeviceTest {
             compose.setContent {
                 CompositionLocalProvider(LocalClipboard provides clipboard) {
                     HoshiReaderTheme {
-                        DiagnosticsScreen(model, { selectedPage.value = null }, { selectedPage.value = it }, selectedPage.value)
+                        DiagnosticsScreen(model, { selectedPage.value = null }, { selectedPage.value = it }, records = selectedPage.value)
                     }
                 }
             }

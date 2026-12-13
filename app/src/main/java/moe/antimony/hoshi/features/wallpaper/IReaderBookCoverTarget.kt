@@ -1,5 +1,6 @@
 package moe.antimony.hoshi.features.wallpaper
 
+import android.annotation.SuppressLint
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.Files
@@ -85,6 +86,8 @@ class IReaderBookCoverFileTarget(
     }
 }
 
+// Only the published cover and its vendor directory are shared with the separate iReader process.
+@SuppressLint("SetWorldReadable")
 private fun setSharedReadOwnerWritePermissions(
     file: File,
     executable: Boolean = false,

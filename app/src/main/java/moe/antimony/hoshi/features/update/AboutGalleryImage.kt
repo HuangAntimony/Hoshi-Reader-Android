@@ -2,10 +2,10 @@ package moe.antimony.hoshi.features.update
 
 import android.content.ContentValues
 import android.content.Context
-import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.core.net.toUri
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -55,18 +55,18 @@ internal class AndroidGalleryImageDestination(context: Context) : GalleryImageDe
         return (resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
             ?: throw IOException("MediaStore returned no URI for the new image")).toString()
     }
-    override fun open(id: String): OutputStream = resolver.openOutputStream(Uri.parse(id), "w")
+    override fun open(id: String): OutputStream = resolver.openOutputStream(id.toUri(), "w")
         ?: throw IOException("MediaStore returned no output stream for the new image")
 
     override fun publish(id: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
-            val updated = resolver.update(Uri.parse(id), values, null, null)
+            val updated = resolver.update(id.toUri(), values, null, null)
             if (updated != 1) throw IOException("MediaStore image publication updated $updated rows")
         }
     }
     override fun delete(id: String) {
-        val deleted = resolver.delete(Uri.parse(id), null, null)
+        val deleted = resolver.delete(id.toUri(), null, null)
         if (deleted != 1) throw IOException("MediaStore image cleanup deleted $deleted rows")
     }
 }

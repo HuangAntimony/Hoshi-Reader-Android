@@ -130,7 +130,7 @@ class SettingsActionsTest {
             }
         }
         text(R.string.sasayaki_skip_action).performScrollTo().performTouchInput { click(percentOffset(.2f, .5f)) }
-        val seconds = compose.onNodeWithText(context.getString(R.string.sasayaki_skip_seconds_format, 15))
+        val seconds = compose.onNodeWithText(context.resources.getQuantityString(R.plurals.sasayaki_skip_seconds_format, 15, 15))
         seconds.performClick()
         text(R.string.sasayaki_skip_cue).assertDoesNotExist()
         seconds.assertIsDisplayed()

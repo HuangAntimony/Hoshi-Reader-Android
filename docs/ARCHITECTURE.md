@@ -297,7 +297,8 @@ Names without an extension are searchable types, not necessarily filenames.
   brand assets. `ui/HoshiIcons.kt` shares icons for destinations and actions
   used across screens. `MainTab.icon(selected)` supplies both navigation layouts.
 - `ReorderableLazyColumn` and `ReorderableLazyGrid` share drag input and the lifted
-  item independently of lazy item composition. Each group supplies unique stable
+  item independently of lazy item composition. `ReorderGestures` keeps the drag
+  handle and long-press region separate. Each group supplies unique stable
   keys and consecutive items. Grid spans follow their keyed items through the preview order. Long
   press claims only the body region supplied by the caller. Bookshelf supplies the
   lifted shelf surface. Its `ShelfFocusMenu` keeps one stationary preview from
@@ -1004,6 +1005,9 @@ and copying an asset snapshot creates independent template caches.
   chapter selection, jump action and position label (book progress or audio start time).
   The sheet window allows the moving sheet and reader to draw behind the system
   navigation bar and forwards page and volume keys to the active reader handler.
+  `ReaderHardwareKeyNavigation` handles volume key codes, including remapped
+  E-ink buttons, only when a configured action applies. Leave headset and
+  media keys to the system playback session.
   E-ink outlines enclose the handle's top safe-area padding, which still
   shrinks as Material moves the sheet below the status bar.
   Font and audiobook imports use the shared blocking progress overlay without
@@ -1101,8 +1105,10 @@ and copying an asset snapshot creates independent template caches.
   local functions that capture changing values. Local function references can
   compare equal despite different captures, leaving `rememberUpdatedState` with
   a pre-load null statistics tracker or outdated settings.
-- `HoshiReaderWebView` installs one document-start preparation script when supported
-  and removes it on release. It defers book and chapter reader documents at the
+- `HoshiReaderWebView` and `ReaderPageMeasurer` use the same feature-checked
+  document-start script installation and removal in `ReaderWebAssets.kt`.
+  Each WebView owns one script and removes it on release. The script defers
+  book and chapter reader documents at the
   appassets origin, preserving the publisher's inline display property. Mode
   initialization resumes layout before measuring content geometry;
   the existing restore/visual-state gate still controls visibility. Unsupported

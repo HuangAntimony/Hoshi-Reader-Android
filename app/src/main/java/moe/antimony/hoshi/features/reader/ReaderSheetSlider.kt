@@ -33,9 +33,9 @@ internal fun ReaderSheetSlider(
     value: Float,
     onValueChange: (Float) -> Unit,
     valueRange: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier,
     steps: Int = 0,
     colors: SliderColors,
-    modifier: Modifier = Modifier,
     enabled: Boolean = true,
     onValueChangeFinished: (() -> Unit)? = null,
 ) {

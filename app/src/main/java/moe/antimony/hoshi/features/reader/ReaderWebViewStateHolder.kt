@@ -1,6 +1,7 @@
 package moe.antimony.hoshi.features.reader
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.IntSize
@@ -76,10 +77,10 @@ internal class ReaderWebViewStateHolder(
     var isWebViewRestoring by mutableStateOf(true)
         private set
 
-    var webViewGeneration by mutableStateOf(0)
+    var webViewGeneration by mutableIntStateOf(0)
         private set
 
-    var webViewRestoreEpoch by mutableStateOf(0)
+    var webViewRestoreEpoch by mutableIntStateOf(0)
         private set
 
     val sasayakiLookupPause = ReaderLookupPauseState()

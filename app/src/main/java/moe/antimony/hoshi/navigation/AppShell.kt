@@ -97,6 +97,7 @@ private val NoPredictiveNavContentTransition:
 
 @Composable
 fun AppShell(
+    modifier: Modifier = Modifier,
     pendingImportUri: Uri? = null,
     onPendingImportConsumed: () -> Unit = {},
     pendingSasayakiReaderBookId: String? = null,
@@ -108,7 +109,6 @@ fun AppShell(
     onRetryReaderSettings: () -> Unit,
     onReaderSettingsChange: ((ReaderSettings) -> ReaderSettings) -> Unit,
     onReaderKeyEventHandlerChange: (((KeyEvent) -> Boolean)?) -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     val appContainer = LocalHoshiUiDependencies.current
     val profileState by appContainer.profileRepository.state.collectAsStateWithLifecycle()

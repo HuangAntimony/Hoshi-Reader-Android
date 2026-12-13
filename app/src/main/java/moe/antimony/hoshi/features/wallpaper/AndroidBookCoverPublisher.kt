@@ -9,11 +9,12 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
-import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.DisplayMetrics
 import android.view.WindowManager
+import androidx.core.graphics.createBitmap
+import androidx.core.net.toUri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.FileOutputStream
@@ -92,7 +93,7 @@ class AndroidBookCoverImageRenderer @Inject constructor(
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             },
         ) ?: error("Cover image cannot be decoded.")
-        val canvasBitmap = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
+        val canvasBitmap = createBitmap(targetWidth, targetHeight)
         try {
             val canvas = Canvas(canvasBitmap)
             canvas.drawColor(Color.WHITE)
@@ -186,7 +187,7 @@ class AndroidBookCoverExportTarget @Inject constructor(
     override suspend fun publish(image: File, targetUri: String): BookCoverPublishFailure? =
         withContext(ioDispatcher) {
             val uri = try {
-                Uri.parse(targetUri)
+                targetUri.toUri()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {

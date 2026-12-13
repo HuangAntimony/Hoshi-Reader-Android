@@ -21,8 +21,9 @@ with translations for every translatable key from the default file.
   AnkiConnect, Sasayaki, JMdict, JMnedict, Jiten, Jitendex, and Google Drive.
 - Use XML escaping where needed: `&amp;`, `&lt;`, `&gt;`, and `\'`.
 - For longer text that contains many punctuation characters, prefer CDATA.
-- Keep plurals structurally identical to the English resource, even if the
-  target language uses the same wording for every quantity.
+- Use the [plural categories for the target language](https://developer.android.com/guide/topics/resources/string-resource#Plurals).
+  Always include `other`. English also needs `one`, while Simplified Chinese
+  uses only `other`. Match format arguments to the corresponding English item.
 
 Run this before opening a PR:
 

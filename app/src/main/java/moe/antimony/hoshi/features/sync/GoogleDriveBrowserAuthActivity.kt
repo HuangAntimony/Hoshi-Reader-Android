@@ -3,9 +3,9 @@ package moe.antimony.hoshi.features.sync
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.core.net.toUri
 
 class GoogleDriveBrowserAuthActivity : Activity() {
     private var authorizationUri: String? = null
@@ -29,7 +29,7 @@ class GoogleDriveBrowserAuthActivity : Activity() {
         if (!browserStarted) {
             browserStarted = true
             try {
-                CustomTabsIntent.Builder().build().launchUrl(this, Uri.parse(uri))
+                CustomTabsIntent.Builder().build().launchUrl(this, uri.toUri())
             } catch (error: ActivityNotFoundException) {
                 setResult(RESULT_OK, Intent().putExtra(AuthorizationError, error))
                 finish()

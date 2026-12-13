@@ -50,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -115,8 +116,8 @@ internal fun ReaderTopInfo(
     Box(modifier = modifier.fillMaxWidth()) {
         val showStartControls = showStatisticsToggle || showBackJump
         val showEndControls = showSasayakiToggle || showForwardJump
-        var startControlWidth by remember { mutableStateOf(0) }
-        var endControlWidth by remember { mutableStateOf(0) }
+        var startControlWidth by remember { mutableIntStateOf(0) }
+        var endControlWidth by remember { mutableIntStateOf(0) }
         val density = LocalDensity.current
         val dynamicTitlePadding = with(density) {
             val maxControlWidth = maxOf(
@@ -471,9 +472,9 @@ internal fun BoxScope.ReaderBottomChrome(
     onReadingSettings: () -> Unit,
     onStatistics: (() -> Unit)?,
     onSasayaki: (() -> Unit)?,
+    modifier: Modifier = Modifier,
     onTts: (() -> Unit)? = null,
     metrics: ReaderBottomChromeMetrics,
-    modifier: Modifier = Modifier,
     visible: Boolean = true,
     scrubbing: Boolean = false,
     scrubber: (@Composable (inputEnabled: Boolean, bottomInfo: (@Composable () -> Unit)?) -> Unit)? = null,

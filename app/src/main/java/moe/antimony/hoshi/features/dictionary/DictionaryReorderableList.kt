@@ -46,6 +46,7 @@ import moe.antimony.hoshi.dictionary.DictionaryInfo
 import moe.antimony.hoshi.dictionary.DictionaryType
 import moe.antimony.hoshi.ui.HoshiRemovalDialog
 import moe.antimony.hoshi.ui.ReorderDragHandle
+import moe.antimony.hoshi.ui.ReorderGestures
 import moe.antimony.hoshi.ui.ReorderableGroup
 import moe.antimony.hoshi.ui.ReorderableLazyColumn
 import moe.antimony.hoshi.ui.reorderableItemShape
@@ -93,7 +94,7 @@ internal fun DictionaryReorderableList(
         rowHeight = 72.dp,
         horizontalPadding = 16.dp,
         onDragStarted = { revealedFileName = null },
-    ) { dictionary, handle, longPress, lifted, reordering ->
+    ) { dictionary, gestures, lifted, reordering ->
         if (lifted) {
             DictionaryRowContent(
                 dictionary = dictionary,
@@ -122,8 +123,7 @@ internal fun DictionaryReorderableList(
                 },
                 enabled = enabled,
                 swipeEnabled = !reordering && enabled,
-                handle = handle,
-                longPress = longPress,
+                gestures = gestures,
             )
         }
     }
@@ -153,8 +153,7 @@ private fun DictionaryRow(
     onRevealChange: (Boolean) -> Unit,
     enabled: Boolean,
     swipeEnabled: Boolean,
-    handle: Modifier,
-    longPress: Modifier,
+    gestures: ReorderGestures,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val density = LocalDensity.current
@@ -223,10 +222,9 @@ private fun DictionaryRow(
             }
         }
 
-        val offsetX = revealState.requireOffset().roundToInt()
         Surface(
             modifier = Modifier
-                .offset { IntOffset(offsetX, 0) }
+                .offset { IntOffset(revealState.requireOffset().roundToInt(), 0) }
                 .anchoredDraggable(
                     state = revealState,
                     orientation = Orientation.Horizontal,
@@ -246,8 +244,7 @@ private fun DictionaryRow(
                 dictionary = dictionary,
                 onEnabledChange = onEnabledChange,
                 enabled = enabled,
-                handle = handle,
-                longPress = longPress,
+                gestures = gestures,
             )
         }
     }
@@ -258,8 +255,7 @@ private fun DictionaryRowContent(
     dictionary: DictionaryInfo,
     onEnabledChange: ((Boolean) -> Unit)?,
     enabled: Boolean,
-    handle: Modifier = Modifier,
-    longPress: Modifier = Modifier,
+    gestures: ReorderGestures = ReorderGestures(),
     lifted: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -272,14 +268,14 @@ private fun DictionaryRowContent(
     ) {
         ReorderDragHandle(
             description = stringResource(R.string.dictionary_reorder_action),
-            modifier = handle,
+            modifier = gestures.handle,
             lifted = lifted,
         )
         Column(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .then(longPress)
+                .then(gestures.longPress)
                 .padding(start = 6.dp, end = 12.dp),
             verticalArrangement = Arrangement.Center,
         ) {

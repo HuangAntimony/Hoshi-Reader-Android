@@ -1,5 +1,6 @@
 package moe.antimony.hoshi.features.reader
 
+import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
@@ -81,6 +82,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -384,6 +386,8 @@ private fun ReaderFullscreenRasterImage(
     }
 }
 
+// The tap detector observes the stream without consuming native WebView input.
+@SuppressLint("ClickableViewAccessibility")
 @Composable
 private fun ReaderFullscreenSvgImage(
     image: ReaderFullscreenImage,
@@ -525,7 +529,7 @@ internal fun shouldShowReaderImageCopyToast(sdkInt: Int = Build.VERSION.SDK_INT)
 
 private fun readerImageExtension(sourceUrl: String, mediaType: String): String {
     val pathExtension = runCatching {
-        Uri.parse(sourceUrl).lastPathSegment
+        sourceUrl.toUri().lastPathSegment
             ?.substringAfterLast('.', missingDelimiterValue = "")
             ?.takeIf { it.isNotBlank() }
     }.getOrNull()

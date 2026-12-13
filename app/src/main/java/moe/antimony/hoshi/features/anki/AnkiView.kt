@@ -1,10 +1,10 @@
 package moe.antimony.hoshi.features.anki
 
+import androidx.core.net.toUri
 import moe.antimony.hoshi.ui.HoshiEditDialog
 import moe.antimony.hoshi.ui.HoshiRemovalDialog
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -85,11 +85,11 @@ import moe.antimony.hoshi.features.settings.settingsItems
 @Composable
 fun AnkiView(
     onClose: () -> Unit,
+    modifier: Modifier = Modifier,
     onOpenFormat: (String) -> Unit = {},
     onOpenAdvanced: () -> Unit = {},
     onOpenConnect: () -> Unit = {},
     onOpenQueue: () -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val viewModel: AnkiViewModel = hiltViewModel()
@@ -337,8 +337,8 @@ private fun AnkiConnectEntry(status: String? = null, onClick: () -> Unit) {
 fun AnkiCardFormatView(
     formatId: String,
     onClose: () -> Unit,
-    onDuplicated: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onDuplicated: () -> Unit = {},
 ) {
     val viewModel: AnkiViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -609,7 +609,7 @@ internal fun ankiFetchAction(
 internal fun ankiPermissionSettingsIntent(packageName: String): Intent =
     Intent(
         Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-        Uri.parse(ankiPermissionSettingsUri(packageName)),
+        ankiPermissionSettingsUri(packageName).toUri(),
     )
 
 internal fun ankiPermissionSettingsUri(packageName: String): String = "package:$packageName"

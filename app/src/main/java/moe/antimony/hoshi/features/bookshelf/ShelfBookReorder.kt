@@ -52,10 +52,10 @@ internal fun shelfBookGroup(
                 Box(Modifier.shadow(if (LocalHoshiEInkMode.current) 0.dp else 6.dp, RoundedCornerShape(2.dp), clip = false)) { contents() }
             } else LiftedShelfPreview(contents)
         },
-    ) { book, _, longPress, lifted, _ ->
+    ) { book, gestures, lifted, _ ->
         val modifier = when {
             lifted -> Modifier.testTag("lifted-book:${book.metadata.id}")
-            enabled -> longPress.semantics {
+            enabled -> gestures.longPress.semantics {
                 onLongClick { onHold(book, ReorderHoldMenuPhase.Released); true }
                 val index = books.indexOf(book)
                 customActions = buildList {

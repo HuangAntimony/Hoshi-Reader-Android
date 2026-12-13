@@ -3,6 +3,7 @@ package moe.antimony.hoshi.features.bookshelf
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
+import androidx.core.net.toUri
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.async
@@ -467,7 +468,7 @@ internal class AndroidBookshelfRepository @Inject constructor(
 
     private fun releasePersistedSasayakiAudioUri(uriString: String) {
         contentResolver.releasePersistableUriPermission(
-            Uri.parse(uriString),
+            uriString.toUri(),
             Intent.FLAG_GRANT_READ_URI_PERMISSION,
         )
     }

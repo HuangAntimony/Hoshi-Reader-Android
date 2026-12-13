@@ -1,5 +1,6 @@
 package moe.antimony.hoshi.features.sasayaki
 
+import androidx.core.net.toUri
 import moe.antimony.hoshi.epub.SasayakiPlaybackData
 
 import android.content.ContentResolver
@@ -32,7 +33,7 @@ class SasayakiAudioRepository(private val bookRoot: File) {
         )
 
     fun playbackSource(playback: SasayakiPlaybackData): SasayakiPlaybackSource? {
-        playback.audioUri?.let { return SasayakiPlaybackSource.ExternalUri(Uri.parse(it)) }
+        playback.audioUri?.let { return SasayakiPlaybackSource.ExternalUri(it.toUri()) }
         return audioFile(playback)?.let { SasayakiPlaybackSource.PrivateFile(it) }
     }
 
@@ -43,7 +44,7 @@ class SasayakiAudioRepository(private val bookRoot: File) {
         inspectAudiobook(
             playback = playback,
             openExternalAudio = { uriString ->
-                context.contentResolver.openSeekableAudioChannel(Uri.parse(uriString))
+                context.contentResolver.openSeekableAudioChannel(uriString.toUri())
             },
             readPlatformInfo = { source -> AndroidSasayakiAudiobookMetadataReader.readInfo(context, source) },
         )
@@ -119,7 +120,7 @@ class SasayakiAudioRepository(private val bookRoot: File) {
         playback.audioUri?.let { uriString ->
             runCatching {
                 contentResolver.releasePersistableUriPermission(
-                    Uri.parse(uriString),
+                    uriString.toUri(),
                     Intent.FLAG_GRANT_READ_URI_PERMISSION,
                 )
             }

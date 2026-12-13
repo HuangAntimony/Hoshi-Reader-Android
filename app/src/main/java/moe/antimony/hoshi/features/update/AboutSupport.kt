@@ -4,9 +4,9 @@ import android.Manifest
 import android.os.Build
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import coil3.compose.AsyncImage
 import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -35,7 +35,7 @@ internal fun rememberAboutLinkOpener(model: AboutActionsViewModel): (String) -> 
     val context = LocalContext.current
     return remember(context, model) {
         { url ->
-            try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            try { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
             catch (error: Exception) { model.reportError(R.string.about_open_link_failed, error) }
         }
     }

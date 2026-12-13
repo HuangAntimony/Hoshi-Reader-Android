@@ -145,10 +145,10 @@ internal fun DictionarySearchView(
     session: DictionarySearchSession,
     isActive: Boolean,
     readerSettings: ReaderSettings,
+    modifier: Modifier = Modifier,
     focusRequestKey: Int = 0,
     pendingLookupRequest: PendingDictionaryLookupRequest? = null,
     onPendingLookupConsumed: () -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current

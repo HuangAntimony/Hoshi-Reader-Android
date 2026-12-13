@@ -28,14 +28,9 @@ class MainActivityConfigurationTest {
             "The application label must come from the build variant so localized app_name resources cannot override the debug label.",
             applicationManifestElement().getAttribute("android:label") == expectedLabel,
         )
-        assertTrue(
-            "MainActivity must use the same build variant label as the application.",
-            mainActivityManifestElement().getAttribute("android:label") == expectedLabel,
-        )
-        assertTrue(
-            "ProcessTextLookupActivity must use the same build variant label as the application.",
-            processTextLookupActivityManifestElement().getAttribute("android:label") == expectedLabel,
-        )
+        listOf(mainActivityManifestElement(), processTextLookupActivityManifestElement()).forEach { activity ->
+            assertFalse("Activity must inherit the application label", activity.hasAttribute("android:label"))
+        }
     }
 
     @Test

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
+import androidx.core.net.toUri
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -103,7 +104,7 @@ internal class AndroidUpdateDownloadManager internal constructor(
             target.delete()
         }
         val languageContext = appContext.appLanguageContext()
-        val request = DownloadManager.Request(Uri.parse(downloadUrl))
+        val request = DownloadManager.Request(downloadUrl.toUri())
             .setTitle(update.previewCommitSha?.let {
                 languageContext.getString(R.string.preview_download_title, it.take(7))
             } ?: "Hoshi Reader ${update.versionName}")

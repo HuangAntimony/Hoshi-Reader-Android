@@ -163,7 +163,11 @@ private fun StatisticsSettingsContent(
     if (showClearArchiveConfirmation) {
         HoshiRemovalDialog(
             title = stringResource(R.string.statistics_clear_archive),
-            message = stringResource(R.string.statistics_clear_archive_confirmation, archiveSummary.totalBookCount),
+            message = pluralStringResource(
+                R.plurals.statistics_clear_archive_confirmation,
+                archiveSummary.totalBookCount,
+                archiveSummary.totalBookCount,
+            ),
             enabled = !isWorking,
             onDismiss = { showClearArchiveConfirmation = false },
             onConfirm = onClearArchive,
