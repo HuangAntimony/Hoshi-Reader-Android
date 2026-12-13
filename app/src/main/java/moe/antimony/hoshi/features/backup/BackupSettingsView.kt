@@ -1,17 +1,18 @@
 package moe.antimony.hoshi.features.backup
 
+import moe.antimony.hoshi.ui.HoshiIcons
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHost
@@ -248,8 +249,7 @@ fun BackupSettingsView(
                         onBackup = { ttuExporter.launch(ttuBookDataBackupFileName()) },
                         onRestore = { ttuImporter.launch(ImportFileType.TtuBookDataBackup.mimeTypes) },
                         enabled = operation == null,
-                        backupLabelRes = R.string.action_export,
-                        restoreLabelRes = R.string.action_import,
+                        exportImport = true,
                     )
                 }
             }
@@ -273,19 +273,18 @@ private fun BackupSection(
     onBackup: () -> Unit,
     onRestore: () -> Unit,
     enabled: Boolean,
-    @StringRes backupLabelRes: Int = R.string.backup_action_backup,
-    @StringRes restoreLabelRes: Int = R.string.backup_action_restore,
+    exportImport: Boolean = false,
 ) {
     SettingsSection(title = title, footer = footer) {
         SettingsItem(
-            leadingContent = { Icon(Icons.Rounded.Upload, contentDescription = null) },
-            headlineContent = { Text(stringResource(backupLabelRes)) },
+            leadingContent = { Icon(if (exportImport) HoshiIcons.SaveFile else Icons.Rounded.Save, contentDescription = null) },
+            headlineContent = { Text(stringResource(if (exportImport) R.string.action_export else R.string.backup_action_backup)) },
             enabled = enabled,
             onClick = onBackup,
         )
         SettingsItem(
-            leadingContent = { Icon(Icons.Rounded.Download, contentDescription = null) },
-            headlineContent = { Text(stringResource(restoreLabelRes)) },
+            leadingContent = { Icon(if (exportImport) Icons.Rounded.FileOpen else Icons.Rounded.Restore, contentDescription = null) },
+            headlineContent = { Text(stringResource(if (exportImport) R.string.action_import else R.string.backup_action_restore)) },
             enabled = enabled,
             onClick = onRestore,
         )

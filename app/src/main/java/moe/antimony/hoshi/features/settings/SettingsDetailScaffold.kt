@@ -13,13 +13,11 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import moe.antimony.hoshi.navigation.DetailTopAppBar
 import moe.antimony.hoshi.navigation.LocalMainShellLayoutSpec
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.CenterAlignedTopAppBar
+import moe.antimony.hoshi.navigation.headingScroll
+import moe.antimony.hoshi.navigation.rememberHeadingScrollBehavior
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -33,8 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.ErrorDetailsText
@@ -58,7 +54,7 @@ fun <T> SettingsDetailScaffold(
     actions: @Composable RowScope.() -> Unit = {},
     onRetry: (() -> Unit)? = null,
     backEnabled: Boolean = true,
-    titleMaxLines: Int = Int.MAX_VALUE,
+    flexibleTitle: Boolean = false,
     content: @Composable (PaddingValues, T) -> Unit,
 ) {
     // The entering scene already waits with the previous page visible.
@@ -70,7 +66,7 @@ fun <T> SettingsDetailScaffold(
         title, onClose, modifier, containerColor, contentColor, actions,
         loading = state is SettingsLoadState.Loading,
         backEnabled = backEnabled,
-        titleMaxLines = titleMaxLines,
+        flexibleTitle = flexibleTitle,
     ) { padding ->
         SettingsContent(state, Modifier.fillMaxSize().padding(padding), onRetry, alreadyWaited = alreadyWaited) { settings ->
             content(padding, settings)
@@ -118,7 +114,7 @@ fun StaticSettingsDetailScaffold(
     snackbarHost: @Composable () -> Unit = {},
     loading: Boolean = false,
     backEnabled: Boolean = true,
-    titleMaxLines: Int = Int.MAX_VALUE,
+    flexibleTitle: Boolean = false,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     BackHandler { if (backEnabled) onClose() }
@@ -138,12 +134,18 @@ fun StaticSettingsDetailScaffold(
             return
         }
     }
+    val scroll = if (flexibleTitle) rememberHeadingScrollBehavior() else null
     Scaffold(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().headingScroll(scroll),
         containerColor = containerColor,
         snackbarHost = snackbarHost,
         topBar = {
-            CenterAlignedTopAppBar(
+            DetailTopAppBar(
+                title = title,
+                onBack = onClose,
+                backEnabled = backEnabled,
+                scrollBehavior = scroll,
+                fixedTitleMaxLines = if (flexibleTitle) 1 else Int.MAX_VALUE,
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = containerColor,
                     scrolledContainerColor = containerColor,
@@ -151,17 +153,6 @@ fun StaticSettingsDetailScaffold(
                     navigationIconContentColor = contentColor,
                     actionIconContentColor = contentColor,
                 ),
-                title = {
-                    Text(title, fontWeight = FontWeight.SemiBold, maxLines = titleMaxLines, overflow = TextOverflow.Ellipsis)
-                },
-                navigationIcon = {
-                    IconButton(enabled = backEnabled, onClick = onClose) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.action_back),
-                        )
-                    }
-                },
                 actions = actions,
             )
         },

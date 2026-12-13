@@ -50,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Settings
@@ -497,7 +498,7 @@ internal fun DictionaryLibraryContent(
                                 },
                                 enabled = !isBusy,
                             )
-                            DictionaryNavigationRow(R.string.dictionary_custom_css, Icons.Rounded.DataObject, enabled = !isBusy) {
+                            DictionaryNavigationRow(R.string.dictionary_custom_css, Icons.Rounded.Code, enabled = !isBusy) {
                                 onOpen(DictionaryDestination.CustomCss)
                             }
                             DictionaryNavigationRow(R.string.settings_title, Icons.Rounded.Settings, enabled = !isBusy) {

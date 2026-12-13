@@ -91,7 +91,7 @@ class ReaderGalleryTest {
         val description = context.getString(R.string.reader_gallery_image)
         compose.waitUntil(5_000) { compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty() }
         val preview = compose.onNodeWithContentDescription(description)
-        val search = compose.onNodeWithText(context.getString(R.string.reader_search_in_book))
+        val search = compose.onNodeWithContentDescription(context.getString(R.string.reader_search_in_book))
         val before = preview.getUnclippedBoundsInRoot()
         val searchTop = search.getUnclippedBoundsInRoot().top
         preview.performTouchInput { down(center) }
@@ -200,7 +200,7 @@ class ReaderGalleryTest {
         checkPage(1)
         strip.onChildren()[3].performClick()
         checkPage(3)
-        compose.onNodeWithText(context.getString(R.string.reader_search_in_book)).performClick()
+        compose.onNodeWithContentDescription(context.getString(R.string.reader_search_in_book)).performClick()
         compose.onNodeWithContentDescription(context.getString(R.string.search_close)).performClick()
         checkPage(3)
         preview().performClick()

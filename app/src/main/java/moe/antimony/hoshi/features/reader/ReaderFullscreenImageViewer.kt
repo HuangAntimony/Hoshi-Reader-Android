@@ -45,9 +45,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.FloatingActionButtonMenu
-import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -97,7 +95,6 @@ import moe.antimony.hoshi.ui.HoshiFabAction
 import moe.antimony.hoshi.ui.HoshiFabVisibility
 import moe.antimony.hoshi.ui.HoshiFabMenuItem
 import moe.antimony.hoshi.ui.HoshiFabMenuToggle
-import moe.antimony.hoshi.ui.HoshiInkMotion
 import moe.antimony.hoshi.ui.UiText
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.theme.HoshiWebView
@@ -213,11 +210,7 @@ internal fun ReaderFullscreenImageOverlay(
             if (expanded) {
                 Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null) { expanded = false })
             }
-            MaterialExpressiveTheme(
-                colorScheme = rememberReaderFabColorScheme(settings),
-                motionScheme = if (settings.eInkMode) HoshiInkMotion else MotionScheme.expressive(),
-                typography = MaterialTheme.typography,
-            ) {
+            MaterialTheme(colorScheme = rememberReaderFabColorScheme(settings)) {
                 val safeArea = readerFabInsets(
                     top = topSafeAreaPadding,
                     bottom = maxOf(bottomSafeAreaPadding, metrics.bottomSafeAreaDp.dp),

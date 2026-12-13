@@ -1,6 +1,5 @@
 package moe.antimony.hoshi.navigation
 
-import android.content.Intent
 import android.net.Uri
 import android.view.KeyEvent
 import androidx.compose.animation.AnimatedContentTransitionScope
@@ -25,7 +24,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -88,8 +86,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 
-private const val ReportIssueUrl = "https://github.com/HuangAntimony/Hoshi-Reader-Android/issues"
-
 private val NoNavContentTransition: AnimatedContentTransitionScope<Scene<NavKey>>.() -> ContentTransform = {
     EnterTransition.None togetherWith ExitTransition.None
 }
@@ -114,7 +110,6 @@ fun AppShell(
     onReaderKeyEventHandlerChange: (((KeyEvent) -> Boolean)?) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     val appContainer = LocalHoshiUiDependencies.current
     val profileState by appContainer.profileRepository.state.collectAsStateWithLifecycle()
     val dictionarySettingsRepository = appContainer.dictionarySettingsRepository
@@ -315,7 +310,6 @@ fun AppShell(
                     modifier = Modifier.fillMaxSize(),
                 )
                 AppRoute.StatisticsRoute -> StatisticsView(
-                    onOpenSettings = { statisticsBackStack.add(AppRoute.StatisticsSettingsRoute) },
                     onOpenBook = { folder -> statisticsBackStack.add(AppRoute.StatisticsBookRoute(folder)) },
                     layoutSpec = checkNotNull(LocalMainShellLayoutSpec.current),
                     modifier = Modifier.fillMaxSize(),
@@ -325,12 +319,7 @@ fun AppShell(
                     layoutSpec = checkNotNull(LocalMainShellLayoutSpec.current),
                     onDestination = { destination ->
                         when (destination) {
-                            SettingsDestination.ReportIssue -> context.startActivity(
-                                Intent(
-                                    Intent.ACTION_VIEW,
-                                    Uri.parse(ReportIssueUrl),
-                                ),
-                            )
+                            SettingsDestination.Statistics -> settingsBackStack.add(AppRoute.StatisticsSettingsRoute)
                             else -> openSettingsDetail(destination.toSection())
                         }
                     },
@@ -648,8 +637,8 @@ private fun SettingsDetailDestination(
 private fun AppRoute.toMainTab(): MainTab = when (this) {
     AppRoute.MainRoute, AppRoute.BooksRoute -> MainTab.Books
     AppRoute.DictionaryRoute -> MainTab.Dictionary
-    AppRoute.StatisticsRoute, AppRoute.StatisticsSettingsRoute, is AppRoute.StatisticsBookRoute -> MainTab.Statistics
-    AppRoute.SettingsRoute -> MainTab.Settings
+    AppRoute.StatisticsRoute, is AppRoute.StatisticsBookRoute -> MainTab.Statistics
+    AppRoute.SettingsRoute, AppRoute.StatisticsSettingsRoute -> MainTab.Settings
     is AppRoute.ReaderRoute -> MainTab.Books
     is AppRoute.SettingsDetailRoute, is AppRoute.DiagnosticsRecordsRoute,
     AppRoute.SyncSettingsRoute, AppRoute.SyncQueueRoute -> MainTab.Settings
@@ -676,5 +665,5 @@ private fun SettingsDestination.toSection(): SettingsDetailSection = when (this)
     SettingsDestination.Advanced -> SettingsDetailSection.Advanced
     SettingsDestination.Diagnostics -> SettingsDetailSection.Diagnostics
     SettingsDestination.About -> SettingsDetailSection.About
-    SettingsDestination.ReportIssue -> error("Report issue is handled outside Navigation3.")
+    SettingsDestination.Statistics -> error("This destination has its own handler.")
 }

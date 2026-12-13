@@ -2,26 +2,31 @@ package moe.antimony.hoshi.features.reader
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Shortcut
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,8 +38,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -60,53 +65,64 @@ internal fun ReaderGoToBookHeader(
     currentPosition: ReaderChapterPosition,
     progressDisplay: ReaderProgressDisplay,
     onJumpToCharacter: () -> Unit,
+    searchButton: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val eInkMode = LocalHoshiEInkMode.current
-    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        // Keep the tabs and field usable when the keyboard or a short window shrinks the panel.
-        val compact = maxHeight < 300.dp
-        val showProgress = !compact || WindowInsets.ime.getBottom(LocalDensity.current) == 0
-        Card(
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = CardDefaults.cardColors(
-                containerColor = if (eInkMode) hoshiSurfaces.group else colors.primaryContainer,
-                contentColor = if (eInkMode) hoshiSurfaces.content else colors.onPrimaryContainer,
-            ),
-            border = hoshiContainerBorder(),
+    val compact = LocalWindowInfo.current.containerDpSize.height < 480.dp
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(
+            containerColor = if (eInkMode) hoshiSurfaces.group else colors.primaryContainer,
+            contentColor = if (eInkMode) hoshiSurfaces.content else colors.onPrimaryContainer,
+        ),
+        border = hoshiContainerBorder(),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compact) 4.dp else 8.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = if (compact) 4.dp else 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = book.title,
+                modifier = Modifier.fillMaxWidth(),
+                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = if (compact) 1 else 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    val progress = book.contentsProgress(currentPosition, progressDisplay)
                     Text(
-                        text = book.title,
-                        style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = if (compact) 1 else 2,
-                        overflow = TextOverflow.Ellipsis,
+                        text = stringResource(R.string.reader_contents_book_progress, progress.book),
+                        style = MaterialTheme.typography.labelLarge,
                     )
-                    if (showProgress) {
-                        val progress = book.contentsProgress(currentPosition, progressDisplay)
-                        Text(
-                            text = stringResource(R.string.reader_contents_book_progress, progress.book),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                        Text(
-                            text = stringResource(R.string.reader_contents_chapter_progress, progress.chapter),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.reader_contents_chapter_progress, progress.chapter),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
-                Button(onClick = onJumpToCharacter, contentPadding = ButtonDefaults.SmallContentPadding) {
-                    Text(stringResource(R.string.reader_jump))
-                }
+                JumpIconButton(progressDisplay, onJumpToCharacter)
+                searchButton()
             }
+        }
+    }
+}
+
+private val ReaderProgressDisplay.jumpTitleRes: Int
+    get() = if (usesWords) R.string.reader_jump_to_word else R.string.reader_jump_to_character
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun JumpIconButton(progressDisplay: ReaderProgressDisplay, onClick: () -> Unit) {
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+        tooltip = { PlainTooltip { Text(stringResource(progressDisplay.jumpTitleRes)) } },
+        state = rememberTooltipState(),
+    ) {
+        IconButton(onClick = onClick) {
+            Icon(Icons.AutoMirrored.Rounded.Shortcut, stringResource(R.string.reader_jump))
         }
     }
 }
@@ -214,17 +230,7 @@ internal fun JumpToCharacterDialog(
     }
     HoshiAlertDialog(
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                stringResource(
-                    if (progressDisplay.usesWords) {
-                        R.string.reader_jump_to_word
-                    } else {
-                        R.string.reader_jump_to_character
-                    },
-                ),
-            )
-        },
+        title = { Text(stringResource(progressDisplay.jumpTitleRes)) },
         text = {
             OutlinedTextField(
                 state = inputState,

@@ -148,7 +148,7 @@ class MainShellTest {
 
     @Test fun bottomBarReselectionPopsNestedSettings() = checkSettingsReselection(360)
 
-    @Test fun railReselectionPopsNestedSettings() = checkSettingsReselection(720)
+    @Test fun railReselectionPopsNestedSettings() = checkSettingsReselection(840)
 
     private fun checkSettingsReselection(width: Int) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -182,11 +182,11 @@ class MainShellTest {
 
     @Test fun progressCoversAppBarAndBottomBar() = checkBlockingProgress(360)
 
-    @Test fun progressCoversAppBarAndRail() = checkBlockingProgress(720)
+    @Test fun progressCoversAppBarAndRail() = checkBlockingProgress(840)
 
     @Test fun bookImportCoversAppBarAndBottomBar() = checkBlockingProgress(360, MainTab.Books)
 
-    @Test fun bookImportCoversAppBarAndRail() = checkBlockingProgress(720, MainTab.Books)
+    @Test fun bookImportCoversAppBarAndRail() = checkBlockingProgress(840, MainTab.Books)
 
     private fun checkBlockingProgress(width: Int, tab: MainTab = MainTab.Settings) {
         val busy = mutableStateOf(false)
@@ -261,13 +261,13 @@ class MainShellTest {
     fun compactTabsAnimateOnlyTheIndicator() = checkTabMotion(360, ink = false)
 
     @Test
-    fun railTabsAnimateOnlyTheIndicator() = checkTabMotion(700, ink = false)
+    fun railTabsAnimateOnlyTheIndicator() = checkTabMotion(840, ink = false)
 
     @Test
     fun inkTabsShowTheirFinalContentOnTheFirstFrame() = checkTabMotion(360, ink = true)
 
     @Test
-    fun inkRailShowsItsFinalContentOnTheFirstFrame() = checkTabMotion(700, ink = true)
+    fun inkRailShowsItsFinalContentOnTheFirstFrame() = checkTabMotion(840, ink = true)
 
     @Test
     fun pressRippleIsOffOnNavigationAndFollowsTheThemeOnPageContent() {

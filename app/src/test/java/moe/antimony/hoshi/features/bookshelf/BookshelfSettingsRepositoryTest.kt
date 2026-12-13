@@ -52,6 +52,19 @@ class BookshelfSettingsRepositoryTest {
     }
 
     @Test
+    fun explicitSortDirectionIsIdempotentForBothCriteria() {
+        for (option in BookSortOption.entries) {
+            val settings = BookshelfSettings(sortOption = option)
+            val ascending = settings.withSortDirection(BookSortDirection.Ascending)
+            val descending = settings.withSortDirection(BookSortDirection.Descending)
+            assertEquals(option == BookSortOption.Recent, ascending.sortReversed)
+            assertEquals(option == BookSortOption.Title, descending.sortReversed)
+            assertEquals(ascending, ascending.withSortDirection(BookSortDirection.Ascending))
+            assertEquals(descending, descending.withSortDirection(BookSortDirection.Descending))
+        }
+    }
+
+    @Test
     fun persistsEveryBookshelfCoverMode() = runBlocking {
         repository().use { repository ->
             BookshelfCoverMode.entries.forEach { mode ->
@@ -96,6 +109,7 @@ class BookshelfSettingsRepositoryTest {
         try {
             val restored = BookshelfSettingsRepository(secondStore)
             val initial = restored.settings.first()
+            assertEquals(BookSortDirection.Ascending, initial.sortDirection)
             assertEquals(
                 BookshelfSettings(homeLayout = BookshelfHomeLayout.List, showCompleted = false, showSeries = false, sortReversed = true),
                 initial,
@@ -104,6 +118,7 @@ class BookshelfSettingsRepositoryTest {
             val settings = restored.settings.first()
             assertEquals(BookSortOption.Title, settings.sortOption)
             assertTrue(settings.sortReversed)
+            assertEquals(BookSortDirection.Descending, settings.sortDirection)
             assertTrue(settings.showReading)
             assertEquals(BookshelfCoverMode.Hide, settings.coverMode)
             assertEquals(BookshelfHomeLayout.List, settings.homeLayout)

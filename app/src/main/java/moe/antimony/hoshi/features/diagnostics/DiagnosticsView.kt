@@ -1,5 +1,6 @@
 package moe.antimony.hoshi.features.diagnostics
 
+import moe.antimony.hoshi.ui.HoshiIcons
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import android.content.Intent
 import android.net.Uri
@@ -28,7 +29,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -206,7 +206,7 @@ internal fun DiagnosticsScreen(
                 enabled = shareText.isNotBlank(),
                 onClick = { saveLauncher.launch(diagnosticsExportFileName()) },
             ) {
-                Icon(Icons.Rounded.SaveAlt, contentDescription = stringResource(R.string.diagnostics_save))
+                Icon(HoshiIcons.SaveFile, contentDescription = stringResource(R.string.diagnostics_save))
             }
             IconButton(
                 enabled = shareText.isNotBlank(),

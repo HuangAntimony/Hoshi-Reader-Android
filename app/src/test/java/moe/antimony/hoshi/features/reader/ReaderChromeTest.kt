@@ -2,12 +2,25 @@ package moe.antimony.hoshi.features.reader
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Redo
-import androidx.compose.material.icons.automirrored.rounded.ShowChart
+import androidx.compose.material.icons.automirrored.rounded.Toc
 import androidx.compose.material.icons.automirrored.rounded.Undo
-import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.rounded.Analytics
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
+import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Forward30
+import androidx.compose.material.icons.rounded.Forward5
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.Replay30
+import androidx.compose.material.icons.rounded.Replay5
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.TravelExplore
 import moe.antimony.hoshi.features.display.DisplayPaletteSlot
 import moe.antimony.hoshi.features.display.DisplayPalettePreset
 import moe.antimony.hoshi.features.sasayaki.SasayakiSettings
@@ -378,10 +391,10 @@ class ReaderChromeTest {
     }
 
     @Test
-    fun statisticsTopToggleUsesIosTimerIconWhenTracking() {
-        assertEquals(Icons.AutoMirrored.Rounded.ShowChart, readerStatisticsTopToggleIcon(isTracking = false))
+    fun topControlsDistinguishTrackingFromPlayback() {
+        assertEquals(Icons.Outlined.Timer, readerStatisticsTopToggleIcon(isTracking = false))
         assertEquals(Icons.Rounded.Timer, readerStatisticsTopToggleIcon(isTracking = true))
-        assertEquals(Icons.Rounded.GraphicEq, readerSasayakiTopToggleIcon(isPlaying = false))
+        assertEquals(Icons.Rounded.PlayArrow, readerSasayakiTopToggleIcon(isPlaying = false))
         assertEquals(Icons.Rounded.Pause, readerSasayakiTopToggleIcon(isPlaying = true))
         assertNotEquals(readerSasayakiTopToggleIcon(isPlaying = true), readerStatisticsTopToggleIcon(isTracking = true))
     }
@@ -784,8 +797,20 @@ class ReaderChromeTest {
     }
 
     @Test
-    fun bottomMenuGoToUsesNavigationIconInsteadOfChapterListIcon() {
-        assertEquals(Icons.Rounded.TravelExplore, readerBottomMenuIcon(ReaderMenuDestination.GoTo))
+    fun bottomMenuDistinguishesContentsStatisticsSpeechAndAudiobooks() {
+        assertEquals(Icons.AutoMirrored.Rounded.Toc, readerBottomMenuIcon(ReaderMenuDestination.GoTo))
+        assertEquals(Icons.Rounded.Analytics, readerBottomMenuIcon(ReaderMenuDestination.Statistics))
+        assertEquals(Icons.Rounded.RecordVoiceOver, readerBottomMenuIcon(ReaderMenuDestination.Tts))
+        assertEquals(Icons.Rounded.Headphones, readerBottomMenuIcon(ReaderMenuDestination.Sasayaki))
+    }
+
+    @Test
+    fun skipIconsOnlyShowANumberWhenItMatchesTheActualInterval() {
+        assertEquals(ReaderSkipIcons(Icons.Rounded.SkipPrevious, Icons.Rounded.SkipNext), readerSkipIcons(null))
+        assertEquals(ReaderSkipIcons(Icons.Rounded.Replay5, Icons.Rounded.Forward5), readerSkipIcons(5))
+        assertEquals(ReaderSkipIcons(Icons.Rounded.Replay10, Icons.Rounded.Forward10), readerSkipIcons(10))
+        assertEquals(ReaderSkipIcons(Icons.Rounded.FastRewind, Icons.Rounded.FastForward), readerSkipIcons(15))
+        assertEquals(ReaderSkipIcons(Icons.Rounded.Replay30, Icons.Rounded.Forward30), readerSkipIcons(30))
     }
 
     @Test

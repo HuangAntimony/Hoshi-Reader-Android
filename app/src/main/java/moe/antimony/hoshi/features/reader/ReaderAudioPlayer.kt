@@ -14,8 +14,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
+import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Forward30
+import androidx.compose.material.icons.rounded.Forward5
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.Replay30
+import androidx.compose.material.icons.rounded.Replay5
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.CircularWavyProgressIndicator
 import moe.antimony.hoshi.ui.loadingIndicatorDue
 import androidx.compose.material3.FilledIconButton
@@ -82,11 +92,20 @@ internal fun ReaderAudioPlayerCard(content: @Composable ColumnScope.() -> Unit) 
     }
 }
 
+internal data class ReaderSkipIcons(val previous: ImageVector, val next: ImageVector)
+
+internal fun readerSkipIcons(seconds: Int?): ReaderSkipIcons = when (seconds) {
+    null -> ReaderSkipIcons(Icons.Rounded.SkipPrevious, Icons.Rounded.SkipNext)
+    5 -> ReaderSkipIcons(Icons.Rounded.Replay5, Icons.Rounded.Forward5)
+    10 -> ReaderSkipIcons(Icons.Rounded.Replay10, Icons.Rounded.Forward10)
+    30 -> ReaderSkipIcons(Icons.Rounded.Replay30, Icons.Rounded.Forward30)
+    // Material Icons has no numbered pair for 15 seconds.
+    else -> ReaderSkipIcons(Icons.Rounded.FastRewind, Icons.Rounded.FastForward)
+}
+
 @Composable
 internal fun ReaderAudioTransport(
     playing: Boolean,
-    previousIcon: ImageVector,
-    nextIcon: ImageVector,
     previousLabel: String,
     toggleLabel: String,
     nextLabel: String,
@@ -96,16 +115,18 @@ internal fun ReaderAudioTransport(
     onPrevious: () -> Unit,
     onToggle: () -> Unit,
     onNext: () -> Unit,
+    skipSeconds: Int? = null,
     preparing: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val ink = LocalHoshiEInkMode.current
+    val skipIcons = readerSkipIcons(skipSeconds)
     val skipColors = IconButtonDefaults.iconButtonColors(
         contentColor = if (ink) hoshiSurfaces.content else colors.onTertiaryContainer,
     )
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onPrevious, enabled = previousEnabled, modifier = Modifier.size(50.dp), colors = skipColors) {
-            Icon(previousIcon, previousLabel, Modifier.size(24.dp))
+            Icon(skipIcons.previous, previousLabel, Modifier.size(24.dp))
         }
         FilledIconButton(
             onClick = onToggle,
@@ -128,7 +149,7 @@ internal fun ReaderAudioTransport(
             }
         }
         IconButton(onClick = onNext, enabled = nextEnabled, modifier = Modifier.size(50.dp), colors = skipColors) {
-            Icon(nextIcon, nextLabel, Modifier.size(24.dp))
+            Icon(skipIcons.next, nextLabel, Modifier.size(24.dp))
         }
     }
 }

@@ -20,9 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.FastForward
-import androidx.compose.material.icons.rounded.FastRewind
-import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
@@ -58,6 +55,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import moe.antimony.hoshi.ui.HoshiIcons
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.SasayakiMatchData
 import moe.antimony.hoshi.epub.SasayakiPlaybackData
@@ -320,13 +318,13 @@ private fun SasayakiPlaybackHeader(
             inspectedDurationSeconds = audiobookInfo.durationSeconds,
         )
         Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
+            val skipSeconds = player.readerSkipSeconds
             ReaderAudioTransport(
                 playing = player.isPlaying,
-                previousIcon = Icons.Rounded.FastRewind,
-                nextIcon = Icons.Rounded.FastForward,
-                previousLabel = stringResource(R.string.sasayaki_previous_cue),
+                skipSeconds = skipSeconds,
+                previousLabel = stringResource(if (skipSeconds == null) R.string.sasayaki_previous_cue else R.string.sasayaki_rewind),
                 toggleLabel = stringResource(if (player.isPlaying) R.string.sasayaki_pause else R.string.sasayaki_play),
-                nextLabel = stringResource(R.string.sasayaki_next_cue),
+                nextLabel = stringResource(if (skipSeconds == null) R.string.sasayaki_next_cue else R.string.sasayaki_fast_forward),
                 previousEnabled = player.hasAudio,
                 toggleEnabled = player.hasAudio,
                 nextEnabled = player.hasAudio,
@@ -557,7 +555,7 @@ private fun SasayakiAudiobookResourceCard(
                 contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                 border = hoshiContainerBorder(),
             ) {
-                Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Headphones, null) }
+                Box(contentAlignment = Alignment.Center) { Icon(HoshiIcons.Audiobook, null) }
             }
             Text(
                 text = stringResource(R.string.sasayaki_audiobook_resource),

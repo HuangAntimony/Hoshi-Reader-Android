@@ -28,8 +28,8 @@ import moe.antimony.hoshi.profiles.ProfileRepository
 @Serializable
 enum class FrequencySortOrder(@get:StringRes val labelRes: Int) {
     Auto(R.string.dictionary_frequency_auto),
-    Ascending(R.string.dictionary_frequency_ascending),
-    Descending(R.string.dictionary_frequency_descending),
+    Ascending(R.string.sort_ascending),
+    Descending(R.string.sort_descending),
     Disabled(R.string.dictionary_frequency_disabled);
 
     val usesDictionary: Boolean get() = this == Ascending || this == Descending

@@ -1,37 +1,32 @@
 package moe.antimony.hoshi.features.settings
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.SettingsBackupRestore
+import androidx.compose.material.icons.rounded.Wallpaper
 import moe.antimony.hoshi.R
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AdvancedSettingsRowsTest {
     @Test
-    fun advancedSettingsRowsKeepIntegrationsAndBackupInExpectedSections() {
+    fun syncingAndBackupShareTheGroupBeforeBookCoverLockScreen() {
         val sections = advancedSettingsSections()
 
         assertEquals(
             listOf(
                 listOf(R.string.advanced_audio, R.string.tts_title, R.string.advanced_sasayaki_audiobooks),
-                listOf(R.string.sync_title),
+                listOf(R.string.sync_title, R.string.settings_backup),
                 listOf(R.string.settings_book_cover_wallpaper),
-                listOf(R.string.settings_backup),
             ),
             sections.map { section -> section.rows.map { it.titleRes } },
         )
 
-        val syncRow = sections.flatMap { it.rows }.single { it.destination == AdvancedDestination.Syncing }
-        val backupRow = sections.flatMap { it.rows }.single { it.destination == AdvancedDestination.Backup }
-        val wallpaperRow = sections.flatMap { it.rows }.single {
-            it.destination == AdvancedDestination.BookCoverWallpaper
-        }
-
-        assertEquals(AdvancedSettingsIcon.Cloud, syncRow.icon)
-        assertEquals(AdvancedSettingsIcon.ExternalDrive, backupRow.icon)
-        assertEquals(AdvancedSettingsIcon.Wallpaper, wallpaperRow.icon)
-        assertFalse(backupRow.icon == AdvancedSettingsIcon.Cloud)
-        assertTrue(sections.indexOfFirst { it.rows.any { row -> row.destination == AdvancedDestination.Syncing } } !=
-            sections.indexOfFirst { it.rows.any { row -> row.destination == AdvancedDestination.Backup } })
+        val data = sections[1].rows
+        assertEquals(listOf(AdvancedDestination.Syncing, AdvancedDestination.Backup), data.map { it.destination })
+        assertEquals(listOf(Icons.Rounded.CloudSync, Icons.Rounded.SettingsBackupRestore), data.map { it.icon })
+        val wallpaper = sections.last().rows.single()
+        assertEquals(AdvancedDestination.BookCoverWallpaper, wallpaper.destination)
+        assertEquals(Icons.Rounded.Wallpaper, wallpaper.icon)
     }
 }

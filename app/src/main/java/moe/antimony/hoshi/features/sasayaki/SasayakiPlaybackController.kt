@@ -24,6 +24,8 @@ internal interface SasayakiPlaybackControllerContract {
     val errorMessage: UiText?
     var autoScroll: Boolean
     var readerSkipButtonAction: SasayakiReaderSkipButtonAction
+    /** Null when the controls can actually navigate between cues. */
+    val readerSkipSeconds: Int?
     val hasAudio: Boolean
     val hasMatch: Boolean
     val delay: Double
@@ -154,7 +156,7 @@ internal class SasayakiPlaybackController(
     private var pageRange: SasayakiPageRange? = null
     private var pageRequest = 0L
     private var autoPageHoldResumePending = false
-    private var hasCues = matchData?.matches?.isNotEmpty() == true
+    private var hasCues by mutableStateOf(matchData?.matches?.isNotEmpty() == true)
     private var mediaSentence: String? = null
     // Progress saves use the playback snapshot, so keep slider previews out of it.
     private var delayPreview by mutableStateOf<Double?>(null)
@@ -170,7 +172,9 @@ internal class SasayakiPlaybackController(
         set(value) {
             cuePresentation.autoScroll = value
         }
-    override var readerSkipButtonAction: SasayakiReaderSkipButtonAction = SasayakiReaderSkipButtonAction.Cue
+    override var readerSkipButtonAction by mutableStateOf(SasayakiReaderSkipButtonAction.Cue)
+    override val readerSkipSeconds: Int?
+        get() = readerSkipButtonAction.seconds ?: SasayakiCueFallbackSkipSeconds.takeUnless { hasCues }
     override val hasAudio: Boolean get() = audioAvailability.hasAudio
     override val hasMatch: Boolean get() = matchData != null
     override val delay: Double get() = delayPreview ?: playback.delay
@@ -286,7 +290,7 @@ internal class SasayakiPlaybackController(
 
     override fun nextCue() {
         runPlaybackPositionCommand { continuePlayback ->
-            val seconds = readerSkipButtonAction.seconds ?: SasayakiCueFallbackSkipSeconds.takeUnless { hasCues }
+            val seconds = readerSkipSeconds
             if (seconds == null) {
                 playbackCommands.nextCue(
                     currentTime = currentTime,
@@ -306,7 +310,7 @@ internal class SasayakiPlaybackController(
 
     override fun previousCue() {
         runPlaybackPositionCommand { continuePlayback ->
-            val seconds = readerSkipButtonAction.seconds ?: SasayakiCueFallbackSkipSeconds.takeUnless { hasCues }
+            val seconds = readerSkipSeconds
             if (seconds == null) {
                 playbackCommands.previousCue(
                     currentTime = currentTime,

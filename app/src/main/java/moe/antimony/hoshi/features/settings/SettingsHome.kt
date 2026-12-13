@@ -9,30 +9,23 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Inventory2
-import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.ReportProblem
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.rounded.Style
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import moe.antimony.hoshi.ui.HoshiIcons
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.navigation.MainShellLayoutSpec
-import moe.antimony.hoshi.navigation.MainTabScaffold
-import moe.antimony.hoshi.ui.theme.hoshiSurfaces
+import moe.antimony.hoshi.navigation.MainTabHeadingScaffold
 
 internal enum class SettingsDestination(@param:StringRes val labelRes: Int) {
     Profiles(R.string.settings_profiles),
@@ -41,8 +34,8 @@ internal enum class SettingsDestination(@param:StringRes val labelRes: Int) {
     Display(R.string.settings_display),
     Appearance(R.string.settings_appearance),
     Behavior(R.string.settings_behavior),
+    Statistics(R.string.reader_statistics),
     Advanced(R.string.settings_advanced),
-    ReportIssue(R.string.settings_report_issue),
     Diagnostics(R.string.settings_diagnostics),
     About(R.string.settings_about),
 }
@@ -55,39 +48,24 @@ internal val settingsGroups = listOf(
         SettingsDestination.Display,
         SettingsDestination.Appearance,
         SettingsDestination.Behavior,
+        SettingsDestination.Statistics,
         SettingsDestination.Advanced,
     ),
     listOf(
-        SettingsDestination.ReportIssue,
         SettingsDestination.Diagnostics,
         SettingsDestination.About,
     ),
 )
 
 @Composable
-@OptIn(ExperimentalMaterial3Api::class)
 internal fun SettingsTab(
     onDestination: (SettingsDestination) -> Unit,
     layoutSpec: MainShellLayoutSpec,
     modifier: Modifier = Modifier,
 ) {
-    MainTabScaffold(
+    MainTabHeadingScaffold(
         modifier = modifier,
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.main_tab_settings),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = hoshiSurfaces.page,
-                    scrolledContainerColor = hoshiSurfaces.page,
-                ),
-            )
-        },
+        title = stringResource(R.string.main_tab_settings),
     ) {
         LazyColumn(
             modifier = Modifier
@@ -108,7 +86,6 @@ internal fun SettingsTab(
                         group.forEach { row ->
                             SettingsNavigationRow(
                                 label = stringResource(row.labelRes),
-                                external = row == SettingsDestination.ReportIssue,
                                 leadingContent = { SettingsGlyph(row) },
                                 onClick = { onDestination(row) },
                             )
@@ -124,13 +101,13 @@ internal fun SettingsTab(
 private fun SettingsGlyph(destination: SettingsDestination) {
     val icon = when (destination) {
         SettingsDestination.Dictionaries -> Icons.AutoMirrored.Rounded.MenuBook
-        SettingsDestination.Anki -> Icons.Rounded.Inventory2
+        SettingsDestination.Anki -> Icons.Rounded.Style
         SettingsDestination.Profiles -> Icons.Rounded.Person
         SettingsDestination.Display -> Icons.Rounded.Palette
         SettingsDestination.Appearance -> Icons.Rounded.FormatSize
-        SettingsDestination.Behavior -> Icons.Rounded.Keyboard
-        SettingsDestination.Advanced -> Icons.Rounded.Settings
-        SettingsDestination.ReportIssue -> Icons.Rounded.ReportProblem
+        SettingsDestination.Behavior -> Icons.Rounded.TouchApp
+        SettingsDestination.Statistics -> HoshiIcons.Statistics
+        SettingsDestination.Advanced -> Icons.Rounded.Build
         SettingsDestination.Diagnostics -> Icons.Rounded.BugReport
         SettingsDestination.About -> Icons.Rounded.Info
     }

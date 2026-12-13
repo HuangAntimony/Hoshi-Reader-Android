@@ -16,8 +16,8 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Create AnkiConnect cards while the server is offline, then tap the **Send Now** row or remove individual cards in **Settings → Anki → Waiting to Send**.
 - Choose **Grid**, **List**, or **Spines** in **Library view**, and swipe across spines to preview covers.
 - Browse automatically grouped **Series** that follow your library sort, with recognized volume numbers shown on book spines.
-- Find and name series with keyboard language hints from your profile, edit volume labels, assign several books to a series at once, and remove series while keeping their books.
-- Long-press and drag books to reorder them within a custom shelf, with Hoshi Drive sync and a **Reset order** action.
+- Find and name series with keyboard language hints from your profile, clear the filter with ×, edit volume labels, assign several books to a series at once, and remove series while keeping their books.
+- Long-press and drag books to set a custom shelf order that syncs with Hoshi Drive, or long-press the shelf in **Books** or search results and choose **Restore library order**.
 - Tap the **Completion date** row to set or edit the date for local books and cloud books with a known length, or turn on **Date unknown**.
 - Remove EPUBs from your device and Hoshi Drive when marking books as read or editing a completion date, while keeping covers and reading history.
 - Delete local copies of several books at once when their EPUBs are available on Hoshi Drive.
@@ -33,6 +33,8 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Switch tabs from any Settings page and return to the same page when you switch back.
 - Tap the active **Books**, **Statistics** or **Settings** tab to return to where you left off on its main page.
 - Related settings appear in groups, with arrows for subpages and external link icons for browser links.
+- Find **Report an Issue** under **Hoshi Reader Android** in **Settings → About**.
+- In **Settings → Advanced**, **Syncing** and **Backup** appear together, followed by separate groups for **Book Cover Lock Screen** and **Language**.
 - **Settings → Behavior** groups volume key shortcuts, reading options and app preferences separately.
 - Simple edit dialogs use a filled **Save** button and a text **Cancel** button, with destructive actions in the theme’s warning color.
 - Anki templates and TTS pronunciation rules open full screen on narrow screens or in a centered dialog on wider screens, with **✓** to save and **×** to close.
@@ -42,10 +44,13 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Choose **Cancel** or **Delete** before removing a dictionary, a custom pronunciation rule, a reading session or a saved highlight from **Contents → Highlights**.
 - In **Syncing**, account actions appear with the connection status and **Queue** appears only when there are transfers to view, including failed ones.
 - **Theme** opens with your current choices, and during short waits for other Settings pages the previous page stays visible until the new one is ready.
-- The main tabs use a shorter bottom bar in narrow windows and a wider side rail in wide windows.
+- The main tabs use a short bottom bar with labels below or beside the icons, switching to a side rail in wide windows with enough height. The selected tab has a solid icon and the others have outlines.
+- **Books**, **Statistics** and **Settings** titles start on the left and center as you scroll. In short windows or E-ink mode, they stay centered.
+- When you open a shelf, a series or a book’s reading records, long titles can wrap to two lines and collapse to one as you scroll. Short windows and E-ink mode keep a single line.
 - Outside E-ink mode, the main navigation highlights your selection with an animated pill while the page switches immediately.
-- In E-ink mode, tapping controls no longer produces a ripple.
+- Controls across the app now use Material 3 Expressive motion. In E-ink mode, they update without transitions or tap ripples.
 - Drop-down menus keep the highlight and right-hand check on the previous choice as they close and show the new choice when you reopen them. In E-ink mode, text and background colors switch together.
+- Long lists of shelves, series, fonts and other choices scroll within a smaller panel so you can still see the surrounding page.
 - In custom themes and highlight settings for audiobooks and TTS, each color shows its hex code below its name and a preview on the right.
 - The color editor shows a live preview inside the hex field and fits each slider beside its label and value when space allows.
 - TTS options, **Background Audio**, **Collapse Dictionaries → Mode** and **Hide Furigana** show the current choice below the setting name and open a menu when you tap anywhere on the row.
@@ -55,18 +60,20 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Use tabs to switch dictionary types and reading statistics ranges.
 - Outside E-ink mode, an animated shape appears when a book or page takes a moment to load, and downloads, imports and transcription use wavy progress bars.
 - When you first open **Statistics**, charts appear once your reading totals are ready.
-- Keep the main navigation visible in Statistics settings and individual book records, and tap the reset time below its label to edit it.
+- Open **Settings → Statistics** to edit the daily reset time and recording preferences, and tap a book in **Statistics** to see its reading records.
 - In **Settings → Dictionaries**, the floating **+** imports dictionaries, hides as you scroll down and returns as you scroll up.
 - In **Dictionaries**, find **Custom CSS** directly above **Settings**, between downloads and updates.
 - The last dictionary update date and time appear below **Last Update**.
 - During imports in Books and Settings, the progress overlay blocks tab changes and dims the whole screen except in E-ink mode.
-- Long-press a book for a compact menu grouped by task, with manual sync in its own submenu and **Unread** marked as a reset action.
+- Long-press a book for a scrollable menu with dividers between tasks, a submenu for manual sync and **Unread** marked as a reset action.
 - Choose the top or bottom of the reader for progress that stays visible in focus mode.
 - With progress set to the bottom, the reader shows book and chapter progress on separate lines below the bar.
 - The reader’s larger Back and menu buttons sit above the bottom safe area, avoid camera cutouts and follow your paper and text colors, including custom palettes.
 - Progress and reading statistics use larger text while the reader controls are visible.
 - Tapping the reader menu button opens or closes its shortcuts one by one, and choosing a shortcut closes the menu immediately as its panel opens.
-- In E-ink mode, the floating menus in Books and the reader use outlined buttons and a solid close button, with heavier outlines on the two main Books buttons.
+- The reader menu shows a list for **Contents**, a speaking person for text-to-speech and headphones for audiobooks.
+- Playback buttons distinguish sentence jumps from timed skips, with the interval on the buttons for 5, 10 and 30 seconds.
+- In E-ink mode, the floating menus in Books and the reader use outlined buttons and a solid close button.
 - With E-ink mode off, text behind the reader’s top and bottom controls gradually softens and fades into the paper color.
 - The title at the top of the reader uses larger, bolder type and stronger contrast in the built-in palettes.
 - On phones, **Appearance**, **Theme** and playback settings use the same side margins in the reader and Settings, and each **Appearance** tab ends with its last setting.
@@ -77,8 +84,9 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - In Audiobook Resources, tap **Transcription** or **Subtitles** to switch matching methods. Swiping still moves between the main audiobook tabs.
 - Audiobook and text-to-speech players emphasize play and pause between two smaller skip controls. Long text-to-speech titles wrap across the card. When narration starts, a replay button appears beside the current sentence without shifting the controls. The player card, current chapter and playback errors use distinct theme colors.
 - Tap or drag anywhere on the audiobook timeline to seek. The played portion forms a wave during playback and flattens in place when you pause or drag. In E-ink mode, the wave stays still as the handle advances.
-- See the book title, book and chapter progress, and **Jump** together in a compact Contents header. Contents and Audiobook use shorter chapter rows with room for long titles to wrap. Both highlight the current chapter, and audiobook rows show the start time.
-- Search the book from the bottom of any **Contents** tab, clear the text with the × inside the field, or tap the × beside it to return to where you left off.
+- In **Contents**, the title has its own row above the book and chapter progress, with a curved arrow beside search to jump to a word or character.
+- Contents and Audiobook highlight the current chapter in shorter rows that let long titles wrap, and audiobook rows show the start time.
+- On any **Contents** tab, tap the magnifying glass to search at the top of the panel, × to clear the query and results, or the back arrow to return to your previous position.
 - **Contents → Gallery** shows your position as you browse and returns to the same illustration when you exit full screen. Tapping a thumbnail slides to that image outside E-ink mode.
 - Full-screen illustrations have a **⋯** menu for copying, saving and sharing at the bottom right and a close button at the bottom left.
 - Tap a full-screen illustration to hide or show the buttons, which also hide automatically when you zoom in.
@@ -86,7 +94,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Drag any edge of a zoomed image toward the center to read text near a camera cutout or curved screen edge.
 - Tap an illustration on the reading page to open it full screen and return to the page in focus mode.
 - Scroll through the current session, today’s totals and all-time totals in a single reader Statistics panel.
-- Contents opens full screen with a shorter pause for long chapter lists. As you drag it down, the search bar moves with the content and Gallery previews keep their size. Other reader panels open at half height and keep their controls in place as you expand them. Sideways swipes keep the panel at its current height, and a long downward swipe from the top of the content can close it.
+- Contents opens full screen with a shorter pause for long chapter lists. As you drag it down, Gallery previews keep their size. Other reader panels open at half height and keep their controls in place as you expand them. Sideways swipes keep the panel at its current height, and a long downward swipe from the top of the content can close it.
 - Font and audiobook import progress stays visible even when the reader panel is only halfway open.
 - Edit a reading session in a centered dialog that keeps the background undimmed in E-ink mode.
 - In E-ink mode, opening **Library view** leaves the background undimmed.
@@ -101,12 +109,17 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Swipe across a settings slider inside a tab to switch tabs, drag its handle to adjust the value, or tap its track to set it directly.
 - In **Appearance**, + and − adjust font size and margins one step at a time.
 - When you tap a word in the reader, the first dictionary definition appears while the rest of the entry loads, and tapping another word while the popup is open switches to it sooner.
-- Search the whole library from the Books home using your profile’s suggested keyboard language and see matches grouped by shelf in your chosen layout.
-- Get a keyboard language suggestion from your profile when searching inside a book, naming books or shelves, or editing custom pronunciations.
-- Select books across shelves and search results, then use **⋯** to move, mark, or delete them together.
-- The **⋯** and **+** menus in Books use flat, more closely spaced shortcuts.
+- In **Books**, tap the magnifying glass at the top left to search the library and see matches grouped by shelf or series in your chosen layout.
+- Get a keyboard language suggestion from your profile when searching the library or inside a book, naming books or shelves, or editing custom pronunciations.
+- The **Dictionary** search bar stays at the top and expands on focus in narrow windows.
+- Returning from a shelf or series restores your search results without reopening the keyboard. To return to your place in **Books**, tap the back arrow inside the search field or tap the blank area of an empty search.
+- **Library view** and multi-select stay at the top right as you browse books, open a shelf or series, and search.
+- During multi-select, **Select all** replaces the sliders and you can keep searching.
+- Tap **+** at the bottom of **Books** or in the side rail to add books or create a shelf.
+- Once you select a book, a floating toolbar shows the selected count and batch actions at the bottom or opposite the side rail on wide screens.
+- Select books across shelves and search results to move them, set a series, mark them as read or unread, or delete them together.
 - Import files or folders directly into a custom shelf with **+**, or create a destination shelf from **Move**.
-- **Library view** settings apply immediately, with options to reverse automatic sorting or hide the **Series** and **Completed** sections.
+- **Library view** settings apply immediately, with buttons for ascending or descending order and switches to hide the **Series** and **Completed** sections.
 - **Reading** starts expanded, **Completed** expands in place, and collapsed shelf and series sections show cover previews.
 - The library uses tighter rows, stacked covers for shelves and series, and three grid columns on more mid-sized screens.
 - E-ink mode uses flat covers and outlined spine progress bars, and previews dragged shelves and books in their destination slots.

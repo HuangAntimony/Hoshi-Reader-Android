@@ -1,7 +1,6 @@
 package moe.antimony.hoshi.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.FloatingActionButton
@@ -17,7 +15,6 @@ import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.FloatingActionButtonMenuScope
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleFloatingActionButton
@@ -59,15 +56,6 @@ internal fun hoshiFabMenuColors(outlineWidth: Dp = FabOutlineWidth): HoshiFabMen
     }
 }
 
-internal object HoshiInkMotion : MotionScheme {
-    override fun <T> defaultSpatialSpec() = snap<T>()
-    override fun <T> fastSpatialSpec() = snap<T>()
-    override fun <T> slowSpatialSpec() = snap<T>()
-    override fun <T> defaultEffectsSpec() = snap<T>()
-    override fun <T> fastEffectsSpec() = snap<T>()
-    override fun <T> slowEffectsSpec() = snap<T>()
-}
-
 private val closedFabShape = RoundedCornerShape(ToggleFloatingActionButtonDefaults.containerCornerRadius()(0f))
 
 @Composable
@@ -81,7 +69,7 @@ internal fun HoshiFabVisibility(
     if (eInkMode) {
         if (visible) Box(modifier) { content() }
     } else {
-        val motion = MotionScheme.expressive()
+        val motion = MaterialTheme.motionScheme
         var hasSize by remember { mutableStateOf(false) }
         Box(
             modifier.onSizeChanged { hasSize = it.width > 0 }.animateFloatingActionButton(
@@ -138,13 +126,12 @@ internal fun HoshiFabMenuToggle(
     expanded: Boolean,
     @StringRes label: Int,
     image: ImageVector,
-    @StringRes backLabel: Int? = null,
     outlineWidth: Dp = FabOutlineWidth,
     onClick: () -> Unit,
 ) {
     val colors = hoshiFabMenuColors(outlineWidth)
-    val description = stringResource(backLabel ?: if (expanded) R.string.action_close else label)
-    val expandedIcon = if (backLabel != null) Icons.AutoMirrored.Rounded.ArrowBack else Icons.Rounded.Close
+    val description = stringResource(if (expanded) R.string.action_close else label)
+    val expandedIcon = Icons.Rounded.Close
     val containerSize = ToggleFloatingActionButtonDefaults.containerSize()
     val iconSize = ToggleFloatingActionButtonDefaults.iconSize()
     if (colors.border != null) {

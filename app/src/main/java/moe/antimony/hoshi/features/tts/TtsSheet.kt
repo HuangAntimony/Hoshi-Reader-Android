@@ -25,6 +25,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.UUID
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.ui.HoshiIcons
 import moe.antimony.hoshi.features.reader.ReaderAudioPanelLayout
 import moe.antimony.hoshi.features.reader.ReaderAudioPlayerCard
 import moe.antimony.hoshi.features.reader.ReaderAudioTransport
@@ -210,7 +211,7 @@ private fun TtsPlaybackControls(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Rounded.RecordVoiceOver, null, Modifier.size(18.dp))
+            Icon(HoshiIcons.TextToSpeech, null, Modifier.size(18.dp))
             Text(
                 stringResource(R.string.tts_title),
                 style = if (hasTitle) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleLarge,
@@ -255,8 +256,6 @@ private fun TtsPlaybackControls(
             ReaderAudioTransport(
                 playing = state.playing,
                 preparing = state.preparing,
-                previousIcon = Icons.Rounded.SkipPrevious,
-                nextIcon = Icons.Rounded.SkipNext,
                 previousLabel = stringResource(R.string.tts_previous_sentence),
                 toggleLabel = stringResource(if (state.playing) R.string.tts_pause else R.string.tts_play),
                 nextLabel = stringResource(R.string.tts_next_sentence),

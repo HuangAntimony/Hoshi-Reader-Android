@@ -78,7 +78,7 @@ internal fun StatisticsBookView(
     SettingsDetailScaffold(
         state = if (state.isLoading && state.book == null) SettingsLoadState.Loading else SettingsLoadState.Loaded(state.book),
         title = state.book?.title ?: stringResource(R.string.statistics_title),
-        titleMaxLines = 1,
+        flexibleTitle = true,
         onClose = onClose,
         backEnabled = !state.isSaving,
         modifier = modifier,

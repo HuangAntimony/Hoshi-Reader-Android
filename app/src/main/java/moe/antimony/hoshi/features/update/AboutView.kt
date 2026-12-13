@@ -248,6 +248,7 @@ internal fun AboutScreen(
                         openLink = openLink,
                         supportingText = stringResource(R.string.about_star_project),
                     )
+                    AboutLinkRow(stringResource(R.string.settings_report_issue), "$GitHubRepositoryUrl/issues", openLink)
                 }
             }
             item {

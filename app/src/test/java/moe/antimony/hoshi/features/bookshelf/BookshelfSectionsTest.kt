@@ -3,7 +3,6 @@ package moe.antimony.hoshi.features.bookshelf
 import kotlinx.coroutines.runBlocking
 import moe.antimony.hoshi.navigation.MainShellLayoutSpec
 import moe.antimony.hoshi.navigation.MainShellNavigationLayout
-import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookInfo
@@ -256,18 +255,25 @@ class BookshelfSectionsTest {
         val spec = MainShellLayoutSpec.forWidthDp(800)
         val contentWidth = spec.constrainedContentWidthDp(800)
 
-        assertEquals(MainShellNavigationLayout.NavigationRail, spec.navigationLayout)
+        assertEquals(MainShellNavigationLayout.MediumBottomBar, spec.navigationLayout)
         assertTrue(spec.collapsedShelfPreviewColumns(contentWidth) > 4)
         assertTrue(spec.collapsedShelfPreviewCoverWidthDp(contentWidth) >= CollapsedShelfCoverTargetWidthDp)
     }
 
     @Test
-    fun mediumWindowsUseNavigationRailAndConstrainedBookGrid() {
+    fun mediumWindowsUseHorizontalNavigationAndConstrainedBookGrid() {
         val spec = MainShellLayoutSpec.forWidthDp(632)
 
-        assertEquals(MainShellNavigationLayout.NavigationRail, spec.navigationLayout)
+        assertEquals(MainShellNavigationLayout.MediumBottomBar, spec.navigationLayout)
         assertEquals(640, spec.contentMaxWidthDp)
         assertEquals(3, spec.bookGridColumns(contentWidthDp = 552))
+    }
+
+    @Test
+    fun expandedWindowsKeepNavigationBelowThePageWhenHeightIsLimited() {
+        assertEquals(MainShellNavigationLayout.MediumBottomBar, MainShellLayoutSpec.forWidthDp(900, 479).navigationLayout)
+        assertEquals(MainShellNavigationLayout.MediumBottomBar, MainShellLayoutSpec.forWidthDp(900, 600, tabletop = true).navigationLayout)
+        assertEquals(MainShellNavigationLayout.NavigationRail, MainShellLayoutSpec.forWidthDp(840, 480).navigationLayout)
     }
 
     @Test

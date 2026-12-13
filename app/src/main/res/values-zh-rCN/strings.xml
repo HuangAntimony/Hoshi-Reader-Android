@@ -1,6 +1,8 @@
 <resources>
     <string name="app_name">Hoshi Reader</string>
     <string name="process_text_lookup_label">Hoshi 查词</string>
+    <string name="sort_ascending">升序</string>
+    <string name="sort_descending">降序</string>
     <string name="action_ok">确定</string>
     <string name="action_cancel">取消</string>
     <string name="action_confirm">确认</string>
@@ -169,8 +171,8 @@
     <string name="bookshelf_add_to_library">添加到书库</string>
     <string name="bookshelf_move_earlier">前移一位</string>
     <string name="bookshelf_move_later">后移一位</string>
-    <string name="bookshelf_order_reset">重置顺序</string>
-    <string name="bookshelf_order_reset_message">此书架中的书籍将按书库的排序设置显示。如果使用 Hoshi 同步，此更改也会应用到其他设备。</string>
+    <string name="bookshelf_order_reset">恢复书库排序</string>
+    <string name="bookshelf_order_reset_message">「%1$s」中的书籍将重新按书库的排序设置显示。如果使用 Hoshi 同步，此更改也会应用到其他设备。</string>
     <string name="bookshelf_order_changed">书架已更新，请按最新顺序重试。</string>
     <string name="bookshelf_home_search">搜索书籍和书架</string>
     <string name="bookshelf_home_search_empty">没有匹配的书籍或书架。</string>
@@ -185,10 +187,9 @@
     <string name="bookshelf_sorting_by">排序方式...</string>
     <string name="bookshelf_sort_recent">最近阅读</string>
     <string name="bookshelf_sort_title" comment="Library sort criterion, distinct from the text field for renaming a book.">标题</string>
-    <string name="bookshelf_sort_reverse">反转顺序</string>
+    <string name="bookshelf_sort_direction">排序方向</string>
     <string name="bookshelf_select_all">全选</string>
     <string name="bookshelf_deselect_all">取消全选</string>
-    <string name="bookshelf_back_to_actions">返回书籍操作</string>
     <string name="bookshelf_finish_selection">结束选择</string>
     <string name="bookshelf_marking_books">正在更新书籍…</string>
     <string name="bookshelf_bulk_unread_confirmation">这些书的阅读位置将重置，阅读统计也会清空。</string>
@@ -385,7 +386,6 @@
     <string name="reader_contents_chapter_progress">本章 · %1$s</string>
     <string name="reader_go_to">内容</string>
     <string name="reader_search_in_book">在书中搜索</string>
-    <string name="reader_search_empty_prompt">输入文本搜索本书</string>
     <string name="reader_searching">正在搜索...</string>
     <string name="reader_no_search_results">没有匹配结果</string>
     <string name="reader_search_failed">无法搜索本书</string>
@@ -1017,8 +1017,6 @@
     <string name="dictionary_frequency_sort_order">排序方式</string>
     <string name="dictionary_frequency_dictionary">词频辞典</string>
     <string name="dictionary_frequency_auto" comment="Automatic dictionary lookup frequency ordering.">自动</string>
-    <string name="dictionary_frequency_ascending">升序</string>
-    <string name="dictionary_frequency_descending">降序</string>
     <string name="dictionary_frequency_disabled">禁用</string>
     <string name="dictionary_import_file_error_format">%1$s：%2$s</string>
     <string name="dictionary_import_native_error_format">辞典导入器：%1$s</string>

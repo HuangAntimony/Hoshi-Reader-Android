@@ -37,6 +37,7 @@ class SasayakiPlayerFacadeTest {
 
         assertTrue(controller.autoScroll)
         assertEquals(SasayakiReaderSkipButtonAction.Seconds10, controller.readerSkipButtonAction)
+        assertEquals(10, player.readerSkipSeconds)
     }
 
     @Test
@@ -170,6 +171,7 @@ class SasayakiPlayerFacadeTest {
         override val errorMessage = UiText.Literal("restore failed")
         override var autoScroll = false
         override var readerSkipButtonAction = SasayakiReaderSkipButtonAction.Cue
+        override val readerSkipSeconds: Int? get() = readerSkipButtonAction.seconds
         override val hasAudio = true
         override val hasMatch = true
         override val delay = 0.35

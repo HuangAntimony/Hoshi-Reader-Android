@@ -32,7 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.navigation.MainShellLayoutSpec
-import moe.antimony.hoshi.navigation.MainTabScaffold
+import moe.antimony.hoshi.navigation.MainTabHeadingScaffold
 import moe.antimony.hoshi.ui.ErrorDetailsText
 import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.HoshiPageLoading
@@ -41,7 +41,6 @@ import moe.antimony.hoshi.ui.asString
 @Composable
 internal fun StatisticsView(
     layoutSpec: MainShellLayoutSpec,
-    onOpenSettings: () -> Unit,
     onOpenBook: (String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: StatisticsViewModel = hiltViewModel(),
@@ -78,13 +77,13 @@ internal fun StatisticsView(
         )
     }
 
-    MainTabScaffold(
+    MainTabHeadingScaffold(
         modifier = modifier,
-        topBar = { StatisticsHeader(onOpenSettings = onOpenSettings) },
+        title = stringResource(R.string.statistics_title),
     ) {
         if (!uiState.hasSnapshot) {
             // A retained, hidden dashboard stops collecting snapshots. Stop its spinner too.
-            if (!lifecycleOwner.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)) return@MainTabScaffold
+            if (!lifecycleOwner.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)) return@MainTabHeadingScaffold
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 when {
                     !uiState.isLoading -> TextButton(onClick = viewModel::reload) {
@@ -93,7 +92,7 @@ internal fun StatisticsView(
                     else -> HoshiPageLoading()
                 }
             }
-            return@MainTabScaffold
+            return@MainTabHeadingScaffold
         }
         // These fixed dashboard sections stay composed when scrolled out of view.
         // Recreating whole cards also recreates the heatmap and chart during a fling.

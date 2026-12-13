@@ -1,10 +1,15 @@
 package moe.antimony.hoshi.features.bookshelf
 
+import moe.antimony.hoshi.ui.HoshiIcons
 import moe.antimony.hoshi.navigation.MainShellLayoutSpec
+import moe.antimony.hoshi.navigation.DetailTopAppBar
 import moe.antimony.hoshi.navigation.MainTabScaffold
+import moe.antimony.hoshi.navigation.headingScroll
+import moe.antimony.hoshi.navigation.rememberHeadingScrollBehavior
 import moe.antimony.hoshi.navigation.MainShellNavigationLayout
 import moe.antimony.hoshi.ui.HoshiEditDialog
 import moe.antimony.hoshi.ui.HoshiMenuChoice
+import moe.antimony.hoshi.ui.HoshiMenuDivider
 import moe.antimony.hoshi.ui.HoshiMenuGroup
 import moe.antimony.hoshi.ui.HoshiMenuPopup
 import moe.antimony.hoshi.ui.HoshiRemovalDialog
@@ -28,25 +33,22 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -63,49 +65,49 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material3.MenuDefaults
+import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.ui.window.PopupProperties
-import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CollectionsBookmark
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
 import moe.antimony.hoshi.ui.HoshiButton as Button
-import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material.icons.outlined.LibraryAddCheck
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Deselect
+import androidx.compose.material.icons.rounded.LibraryAddCheck
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import moe.antimony.hoshi.ui.HoshiSearchButton
-import moe.antimony.hoshi.ui.HoshiSearchField
+import moe.antimony.hoshi.navigation.BooksRailAction
+import moe.antimony.hoshi.navigation.BooksSelectionMode
+import moe.antimony.hoshi.navigation.LocalMainShellLayoutSpec
+import moe.antimony.hoshi.ui.HoshiFabAction
 import moe.antimony.hoshi.ui.hoshiContentKeyboardOptions
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.runtime.State
@@ -131,6 +133,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -150,7 +153,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.antimony.hoshi.LocalHoshiUiDependencies
 import moe.antimony.hoshi.R
-import moe.antimony.hoshi.ui.HoshiInkMotion
 import moe.antimony.hoshi.content.ContentLanguageProfile
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookEpubFile
@@ -223,6 +225,7 @@ internal fun BookshelfView(
         initialValue = moe.antimony.hoshi.features.sasayaki.SasayakiSettings(),
     )
     val uiState by booksViewModel.collectBookshelfState(onOpenReader)
+    BooksSelectionMode { uiState.isSelecting }
     val profileState by appContainer.profileRepository.state.collectAsStateWithLifecycle()
     val contentLanguageProfile = profileState.effectiveContentLanguageProfile
     var contextMenuTarget by remember { mutableStateOf<BookContextMenuTarget?>(null) }
@@ -827,7 +830,7 @@ private fun LazyGridScope.googleDriveSection(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BooksTab(
     homeRequests: Flow<Unit>,
@@ -897,7 +900,7 @@ internal fun BooksTab(
     }
     var openSectionKey by rememberSaveable { mutableStateOf<String?>(null) }
     val query = rememberTextFieldState()
-    var expandedMenu by rememberSaveable { mutableStateOf<BookshelfFabMenu?>(null) }
+    var addExpanded by remember { mutableStateOf(false) }
     var assigningSeriesBookIds by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
     var showViewSettings by rememberSaveable { mutableStateOf(false) }
     var searchActive by rememberSaveable { mutableStateOf(false) }
@@ -905,7 +908,6 @@ internal fun BooksTab(
     val keyboard = LocalSoftwareKeyboardController.current
     val atHome = openSectionKey == null
     val searchVisible = atHome && searchActive
-    val showSearchEntry = atHome && !searchActive
     val term = if (searchVisible) query.text.toString().trim() else ""
     val openedShelf = openSectionKey?.let { key -> home.shelves.firstOrNull { it.section.layoutKey == key } }
     val openedSection = remember(openSectionKey, openedShelf, home.series) {
@@ -923,17 +925,19 @@ internal fun BooksTab(
     val searchGridState = rememberLazyGridState()
 
     fun openSearch() {
-        expandedMenu = null
-        query.clearText()
-        searchGridState.requestScrollToItem(0)
+        addExpanded = false
         searchActive = true
     }
 
-    fun closeSearch() {
-        expandedMenu = null
-        searchActive = false
-        keyboard?.hide()
+    fun releaseSearchFocus() {
         focusManager.clearFocus()
+        keyboard?.hide()
+    }
+
+    fun closeSearch() {
+        addExpanded = false
+        searchActive = false
+        releaseSearchFocus()
         query.clearText()
     }
 
@@ -943,43 +947,53 @@ internal fun BooksTab(
         homeRequests.collect {
             if (openSectionKey != null || searchActive) {
                 openSectionKey = null
-                expandedMenu = null
+                addExpanded = false
                 if (searchActive) closeSearch()
             }
         }
     }
 
     fun openShelf(key: String) {
-        focusManager.clearFocus()
-        if (searchActive) keyboard?.hide()
+        if (searchActive) releaseSearchFocus()
         openSectionKey = key
     }
     val openedSectionHasBooks = openedSection?.books?.isNotEmpty()
     LaunchedEffect(openSectionKey, openedSectionHasBooks, state.hasLoadedBooks) {
         if (!state.hasLoadedBooks || atHome) return@LaunchedEffect
         if (openedSectionHasBooks == null || (openedSectionHadBooks && !openedSectionHasBooks)) {
-            expandedMenu = null
+            addExpanded = false
             openSectionKey = null
         } else if (openedSectionHasBooks) {
             openedSectionHadBooks = true
         }
     }
-    BackHandler(enabled = fileTaskBlocked || searchVisible || state.isSelecting || openedSection != null || expandedMenu != null) {
+    BackHandler(enabled = fileTaskBlocked || searchVisible || state.isSelecting || openedSection != null || addExpanded) {
         when {
             fileTaskBlocked -> Unit
-            expandedMenu != null -> expandedMenu = null
+            addExpanded -> addExpanded = false
             searchVisible -> closeSearch()
             openedSection != null -> openSectionKey = null
             else -> onClearSelection()
         }
     }
 
-    // Keep the search entry aligned with the first grid item before the library is ready.
     val libraryWidth = Modifier.widthIn(max = layoutSpec.contentMaxWidthDp.dp).fillMaxWidth()
     val libraryAlignment = if (layoutSpec.navigationLayout == MainShellNavigationLayout.NavigationRail) {
         Alignment.TopStart
     } else {
         Alignment.TopCenter
+    }
+
+    val inRail = layoutSpec.navigationLayout == MainShellNavigationLayout.NavigationRail && LocalMainShellLayoutSpec.current != null
+    var dragging by remember(openSectionKey, searchVisible) { mutableStateOf(false) }
+    val canAdd = !searchVisible && !dragging && !fileTaskBlocked
+    val showAdd = !state.isSelecting && canAdd
+    val showSelectionToolbar = state.isSelecting && state.selectedBookIds.isNotEmpty()
+    // The shell toggles the registered rail action in the same frame as selection.
+    if (inRail && canAdd) {
+        BooksRailAction {
+            HoshiFabAction(R.string.bookshelf_add_to_library, Icons.Rounded.Add) { addExpanded = true }
+        }
     }
 
     val listLayout = state.homeLayout == BookshelfHomeLayout.List
@@ -991,12 +1005,25 @@ internal fun BooksTab(
         }
     }
 
-    MaterialExpressiveTheme(
-        colorScheme = MaterialTheme.colorScheme,
-        motionScheme = if (LocalHoshiEInkMode.current) HoshiInkMotion else MotionScheme.expressive(),
-        shapes = bookshelfHomeShapes,
-        typography = MaterialTheme.typography,
-    ) {
+    val searchResults = remember(home.shelves, home.series, state.bookEntries, shelfNamesByBook, term) {
+        if (term.isEmpty()) null else home.searchResults(state.bookEntries, shelfNamesByBook, term)
+    }
+
+    val dismissKeyboard = if (searchVisible && term.isNotEmpty()) {
+        Modifier.dismissSearchKeyboard(::releaseSearchFocus)
+    } else Modifier
+
+    MaterialTheme(shapes = bookshelfHomeShapes) {
+        val shelfMenuItems: @Composable (BookShelf, () -> Unit) -> Unit = { shelf, dismiss ->
+            ShelfMenuItems(
+                onDismiss = dismiss,
+                onRename = { onRenameShelf(shelf) },
+                onDelete = { onDeleteShelf(shelf) },
+                onResetOrder = if (shelf.bookOrder?.value != null && shelf !in state.pendingBookOrders) {
+                    { resetOrderShelf = shelf }
+                } else null,
+            )
+        }
         LaunchedEffect(query, searchGridState) {
             snapshotFlow { query.text.toString().trim() }.drop(1).collect { searchGridState.requestScrollToItem(0) }
         }
@@ -1006,27 +1033,18 @@ internal fun BooksTab(
             LaunchedEffect(home.shelves) {
                 if (home.shelves.none { it.section.layoutKey == shelfMenu?.key }) shelfMenu = null
             }
-            var dragging by remember { mutableStateOf(false) }
             var heldBookId by remember(detail?.layoutKey, state.homeLayout) { mutableStateOf<String?>(null) }
-            BoxWithConstraints(Modifier.fillMaxSize()) {
+            BoxWithConstraints(Modifier.fillMaxSize().then(dismissKeyboard)) {
                 val searchImePadding = if (searchVisible) Modifier.imePadding() else Modifier
-                val searchKeyboardVisible = searchVisible && WindowInsets.isImeVisible
                 val contentWidthDp = layoutSpec.constrainedContentWidthDp(maxWidth.value.toInt())
                 when {
-                    !state.hasLoadedBooks || (emptyLibrary && !searching) -> Column(Modifier.fillMaxSize()) {
-                        if (showSearchEntry) {
-                            Box(Modifier.fillMaxWidth()) {
-                                HoshiSearchButton(
-                                    placeholder = stringResource(R.string.bookshelf_home_search),
-                                    enabled = !fileTaskBlocked,
-                                    onOpen = ::openSearch,
-                                    modifier = libraryWidth.align(libraryAlignment).padding(
-                                        horizontal = layoutSpec.pageHorizontalPaddingDp.dp,
-                                        vertical = BookGridTopPadding,
-                                    ),
-                                )
-                            }
-                        }
+                    searching && term.isEmpty() -> {
+                        Spacer(
+                            Modifier.fillMaxSize().testTag(BookshelfSearchBlankTag)
+                                .pointerInput(Unit) { detectTapGestures { closeSearch() } },
+                        )
+                    }
+                    !state.hasLoadedBooks || (emptyLibrary && !searching) -> {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             if (state.hasLoadedBooks) {
                                 EmptyBooksView(
@@ -1040,9 +1058,6 @@ internal fun BooksTab(
                         }
                     }
                     else -> {
-                        val searchResults = remember(searching, home.shelves, home.series, state.bookEntries, shelfNamesByBook, term) {
-                            if (searching) home.searchResults(state.bookEntries, shelfNamesByBook, term) else null
-                        }
                         val visibleRemoteBooks = remember(state.remoteBookEntries, term) {
                             if (searching) state.remoteBookEntries.filter { it.title.contains(term, ignoreCase = true) } else state.remoteBookEntries
                         }
@@ -1118,8 +1133,7 @@ internal fun BooksTab(
                                 },
                                 onShowMenu = if (state.isSelecting) null else ({ shelfMenu = BookshelfHomeShelfMenu(shelfKey) }),
                                 onDismissMenu = { if (shelfMenu?.key == shelfKey) shelfMenu = null },
-                                onRename = { onRenameShelf(card.shelf) },
-                                onDelete = { onDeleteShelf(card.shelf) },
+                                menuItems = { dismiss -> shelfMenuItems(card.shelf, dismiss) },
                                 cover = { modifier ->
                                     ShelfCoverStack(card.section.books, state.coverSourcesById, state.coverMode, compact = false, modifier = modifier)
                                 },
@@ -1299,9 +1313,9 @@ internal fun BooksTab(
                             }
                         }
 
-                        val gridBottomPadding = bookshelfGridBottomPadding(
+                        val gridBottomPadding = if (showSelectionToolbar && !inRail) BookshelfToolbarClearance else bookshelfGridBottomPadding(
                             trailingSpace = maxWidth - contentWidthDp.dp + layoutSpec.pageHorizontalPaddingDp.dp,
-                            keyboardVisible = searchKeyboardVisible,
+                            hasFloatingButton = !inRail && !state.isSelecting && !searchVisible,
                         )
                         Box(libraryWidth.align(libraryAlignment).fillMaxHeight().then(searchImePadding)) {
                             ReorderableLazyGrid(
@@ -1333,18 +1347,6 @@ internal fun BooksTab(
                                 verticalArrangement = Arrangement.spacedBy(BookGridVerticalSpacing +
                                     (spineGrid?.let { it.bookHeight * 0.08f + ShelfFoot } ?: 0.dp)),
                             ) { reorder ->
-                                if (showSearchEntry) {
-                                    item(key = "library-search", span = { GridItemSpan(maxLineSpan) }) {
-                                        HoshiSearchButton(
-                                            placeholder = stringResource(R.string.bookshelf_home_search),
-                                            onOpen = {
-                                                gridState.requestScrollToItem(0)
-                                                openSearch()
-                                            },
-                                            enabled = !fileTaskBlocked,
-                                        )
-                                    }
-                                }
                                 if (detail == null && !searching) {
                                     home.reading?.let { expandableBookSection(it) }
                                 }
@@ -1424,8 +1426,9 @@ internal fun BooksTab(
                                             section = section, enabled = !fileTaskBlocked,
                                             allowShelfMenu = !state.isSelecting,
                                             onOpen = { openShelf(section.layoutKey) },
-                                            onRename = { state.shelves.find { it.name == section.shelfName }?.let(onRenameShelf) },
-                                            onDelete = { state.shelves.find { it.name == section.shelfName }?.let(onDeleteShelf) },
+                                            menuItems = { dismiss ->
+                                                state.shelves.find { it.name == section.shelfName }?.let { shelfMenuItems(it, dismiss) }
+                                            },
                                         )
                                     }
                                     bookItems(section)
@@ -1462,35 +1465,23 @@ internal fun BooksTab(
                         }
                     }
                 }
-                if (!state.isSelecting && !dragging) {
-                    BookshelfHomeControls(
-                        expandedMenu = expandedMenu,
-                        onMenuChange = { expandedMenu = it },
-                        hasLoadedBooks = state.hasLoadedBooks,
-                        onView = { showViewSettings = true },
-                        onSelect = onStartSelecting,
-                        onResetOrder = openedShelf?.shelf?.takeIf { it.bookOrder?.value != null && it !in state.pendingBookOrders }?.let { shelf ->
-                            { resetOrderShelf = shelf }
-                        },
+                if (showAdd) {
+                    BookshelfAddMenu(
+                        inRail = inRail,
+                        expanded = addExpanded,
+                        onExpandedChange = { addExpanded = it },
                         onImportFiles = { onImportFiles(openedSection?.shelfName) },
                         onImportFolder = { onImportFolder(openedSection?.shelfName) },
-                        onCreateShelf = onCreateShelf.takeIf { openedSection == null },
-                    )
-                }
-                if (state.isSelecting) {
-                    BookshelfSelectionControls(
-                        state = state,
-                        canMoveTo = { name -> state.selectedBookIds.any { shelfNamesByBook[it] != name } },
-                        onFinish = onClearSelection,
-                        onMove = onMoveSelectedBooks,
-                        onSetSeries = { assigningSeriesBookIds = ArrayList(state.selectedBookIds) },
-                        onCreateShelf = onCreateShelfForSelectedBooks,
-                        onMark = onMarkSelectedBooks,
-                        onDelete = onDeleteSelectedBooks,
+                        onCreateShelf = onCreateShelf.takeIf { state.hasLoadedBooks && openedSection == null },
                     )
                 }
                 SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter).then(searchImePadding).padding(
-                    start = 16.dp, end = 16.dp, bottom = if (searchKeyboardVisible) 16.dp else 96.dp,
+                    start = 16.dp, end = 16.dp,
+                    bottom = when {
+                        showSelectionToolbar && !inRail -> BookshelfToolbarClearance
+                        showAdd && !inRail -> 96.dp
+                        else -> 16.dp
+                    },
                 ))
                 val progressMessage = state.blockingProgressMessage?.asString()
                     ?: if (state.isMarkingBooks) stringResource(R.string.bookshelf_marking_books) else null
@@ -1500,41 +1491,86 @@ internal fun BooksTab(
             }
         }
 
+        val homeScroll = rememberHeadingScrollBehavior()
+        val scroll = when {
+            openedSection != null -> key(openSectionKey) { rememberHeadingScrollBehavior() }
+            searchVisible -> null
+            else -> homeScroll
+        }
         MainTabScaffold(
-            modifier = modifier,
+            modifier = modifier.headingScroll(scroll),
             topBar = {
-                if (!searchVisible) {
-                    BookshelfTopBar(
-                        shelf = openedSection, selecting = state.isSelecting, selectedIds = state.selectedBookIds,
-                        enabled = !fileTaskBlocked, onBack = { openSectionKey = null }, onSetSelected = onSetShelfBooksSelected,
+                val enabled = !fileTaskBlocked && state.hasLoadedBooks
+                val actions: @Composable RowScope.() -> Unit = {
+                    if (state.isSelecting) {
+                        val books = remember(openedSection, searchVisible, searchResults, state.bookEntries) {
+                            when {
+                                openedSection != null -> openedSection.books
+                                searchVisible -> searchResults?.groups.orEmpty().flatMap { it.books }
+                                else -> state.bookEntries
+                            }
+                        }
+                        BookshelfSelectAllButton(books, state.selectedBookIds, enabled) { entries, selected ->
+                            if (searchVisible) releaseSearchFocus()
+                            onSetShelfBooksSelected(entries, selected)
+                        }
+                    } else {
+                        IconButton(enabled = enabled, onClick = {
+                            if (searchVisible) releaseSearchFocus()
+                            addExpanded = false
+                            showViewSettings = true
+                        }) {
+                            Icon(Icons.Rounded.Tune, stringResource(R.string.bookshelf_tool_view))
+                        }
+                    }
+                    BookshelfSelectionToggle(
+                        selecting = state.isSelecting,
+                        enabled = enabled && (state.isSelecting || state.bookEntries.isNotEmpty()),
+                    ) { selecting ->
+                        if (searchVisible) releaseSearchFocus()
+                        addExpanded = false
+                        if (selecting) onStartSelecting() else onClearSelection()
+                    }
+                }
+                if (openedSection != null) {
+                    DetailTopAppBar(
+                        title = openedSection.title,
+                        onBack = { openSectionKey = null; addExpanded = false },
+                        backEnabled = enabled,
+                        scrollBehavior = scroll,
+                        actions = actions,
                     )
                 } else {
-                    val focus = remember { FocusRequester() }
-                    HoshiSearchField(
-                        state = query,
+                    BookshelfHomeBar(
+                        scroll = homeScroll,
+                        search = query.takeIf { searchVisible },
                         contentLanguageProfile = contentLanguageProfile,
-                        placeholder = stringResource(R.string.bookshelf_home_search),
-                        onSubmit = { keyboard?.hide() },
-                        onClear = query::clearText,
-                        onClose = ::closeSearch,
                         enabled = !fileTaskBlocked,
-                        modifier = Modifier.windowInsetsPadding(TopAppBarDefaults.windowInsets)
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                        inputModifier = Modifier.focusRequester(focus),
+                        onSearch = ::openSearch,
+                        onSubmit = ::releaseSearchFocus,
+                        onClose = ::closeSearch,
+                        actions = actions,
                     )
-                    LaunchedEffect(Unit) {
-                        focus.requestFocus()
-                        keyboard?.show()
-                    }
                 }
             },
         ) {
-            if (searchVisible) {
-                libraryContent(term.isNotEmpty(), searchGridState)
-            } else if (atHome) {
-                libraryContent(false, homeGridState)
+            if (atHome) {
+                libraryContent(searchVisible, if (searchVisible) searchGridState else homeGridState)
             } else key(openSectionKey) {
                 libraryContent(false, rememberLazyGridState())
+            }
+            if (showSelectionToolbar) {
+                BookshelfSelectionToolbar(
+                    modifier = Modifier.align(if (inRail) Alignment.CenterEnd else Alignment.BottomCenter).imePadding().then(dismissKeyboard),
+                    vertical = inRail,
+                    state = state,
+                    canMoveTo = { name -> state.selectedBookIds.any { shelfNamesByBook[it] != name } },
+                    onMove = onMoveSelectedBooks,
+                    onSetSeries = { assigningSeriesBookIds = ArrayList(state.selectedBookIds) },
+                    onCreateShelf = onCreateShelfForSelectedBooks,
+                    onMark = onMarkSelectedBooks,
+                    onDelete = onDeleteSelectedBooks,
+                )
             }
         }
         assigningSeriesBookIds?.let { ids ->
@@ -1585,7 +1621,7 @@ internal fun BooksTab(
         resetOrderShelf?.let { shelf ->
             HoshiRemovalDialog(
                 title = stringResource(R.string.bookshelf_order_reset),
-                message = stringResource(R.string.bookshelf_order_reset_message),
+                message = stringResource(R.string.bookshelf_order_reset_message, shelf.name),
                 label = stringResource(R.string.action_confirm),
                 onDismiss = { resetOrderShelf = null },
                 onConfirm = { onSetShelfBookOrder(shelf, null) },
@@ -1641,49 +1677,28 @@ private val bookshelfHomeShapes = Shapes(
     extraLarge = RoundedCornerShape(30.dp),
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BookshelfTopBar(
-    shelf: BookshelfSectionModel?,
-    selecting: Boolean,
+private fun BookshelfSelectionToggle(selecting: Boolean, enabled: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    IconToggleButton(checked = selecting, onCheckedChange = onCheckedChange, enabled = enabled) {
+        Icon(
+            if (selecting) Icons.Rounded.LibraryAddCheck else Icons.Outlined.LibraryAddCheck,
+            stringResource(if (selecting) R.string.bookshelf_finish_selection else R.string.bookshelf_tool_select),
+        )
+    }
+}
+
+@Composable
+private fun BookshelfSelectAllButton(
+    books: List<BookEntry>,
     selectedIds: Set<String>,
     enabled: Boolean,
-    onBack: () -> Unit,
     onSetSelected: (List<BookEntry>, Boolean) -> Unit,
 ) {
-    CenterAlignedTopAppBar(
-        title = {
-            val title = if (selecting) stringResource(R.string.bookshelf_selected_count_format, selectedIds.size)
-                else shelf?.title ?: stringResource(R.string.main_tab_books)
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        navigationIcon = {
-            if (shelf != null) IconButton(onClick = onBack, enabled = enabled) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back))
-            }
-        },
-        actions = {
-            if (shelf != null) {
-                if (selecting) {
-                    val books = shelf.books
-                    val allSelected = books.isNotEmpty() && books.all { it.metadata.id in selectedIds }
-                    TextButton(onClick = { onSetSelected(books, !allSelected) }, enabled = enabled && books.isNotEmpty()) {
-                        Text(stringResource(if (allSelected) R.string.bookshelf_deselect_all else R.string.bookshelf_select_all))
-                    }
-                } else {
-                    // Balance the back button so even an ellipsized shelf name stays centered.
-                    Spacer(Modifier.width(48.dp))
-                }
-            }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = hoshiSurfaces.page),
-    )
+    val allSelected = books.isNotEmpty() && books.all { it.metadata.id in selectedIds }
+    val label = stringResource(if (allSelected) R.string.bookshelf_deselect_all else R.string.bookshelf_select_all)
+    IconButton(onClick = { onSetSelected(books, !allSelected) }, enabled = enabled && books.isNotEmpty()) {
+        Icon(if (allSelected) Icons.Rounded.Deselect else Icons.Rounded.SelectAll, label)
+    }
 }
 
 @Composable
@@ -2017,16 +2032,18 @@ internal fun BookContextMenu(
         onDismiss()
     }
     val menu: @Composable () -> Unit = {
+        val showSync = syncSettings.enabled && syncSettings.provider == SyncProvider.Ttu
+        val showDownload = syncSettings.enabled && syncSettings.provider == SyncProvider.Gdrive &&
+            entry.metadata.epub == null && !entry.metadata.epubRemoved
         val organizationCount = if (hideMove) 4 else 5
-        Column(
-            modifier = Modifier.verticalScroll(rememberScrollState()).padding(BookMenuShadowGutter),
-            verticalArrangement = Arrangement.spacedBy(MenuDefaults.GroupSpacing),
-        ) {
-            HoshiMenuGroup(index = 0, count = 3) {
+        val transferCount = if (showSync || showDownload) 2 else 1
+        val itemCount = organizationCount + transferCount + 1
+        Box(Modifier.padding(BookMenuShadowGutter)) {
+            HoshiMenuGroup {
                 if (!hideMove) {
                     HoshiSubmenu(
-                        stringResource(R.string.bookshelf_move), Icons.Rounded.FolderOpen, submenu == BookSubmenu.Move,
-                        index = 0, count = organizationCount,
+                        stringResource(R.string.bookshelf_move), HoshiIcons.MoveToShelf, submenu == BookSubmenu.Move,
+                        index = 0, count = itemCount,
                         onExpandedChange = { submenu = if (it) BookSubmenu.Move else null },
                     ) {
                         MoveDestinationItems(
@@ -2038,14 +2055,14 @@ internal fun BookContextMenu(
                 }
                 HoshiSubmenu(
                     stringResource(R.string.bookshelf_profile), Icons.Rounded.Person, submenu == BookSubmenu.Profile,
-                    index = organizationCount - 4, count = organizationCount,
+                    index = organizationCount - 4, count = itemCount,
                     onExpandedChange = { submenu = if (it) BookSubmenu.Profile else null },
                 ) {
                     ProfileDestinationItems(entry, profileState) { id -> onSetBookProfile(entry, id); dismiss() }
                 }
                 HoshiSubmenu(
                     stringResource(R.string.bookshelf_mark), Icons.Rounded.TaskAlt, submenu == BookSubmenu.Mark,
-                    index = organizationCount - 3, count = organizationCount,
+                    index = organizationCount - 3, count = itemCount,
                     onExpandedChange = { submenu = if (it) BookSubmenu.Mark else null },
                 ) {
                     ReadingStateActions(readingState.canMarkRead, readingState.canMarkUnread, editDate = entry.metadata.completed?.value != null) { action ->
@@ -2056,48 +2073,45 @@ internal fun BookContextMenu(
                         dismiss()
                     }
                 }
-                BookActionItem(R.string.bookshelf_series_edit, Icons.Rounded.CollectionsBookmark, index = organizationCount - 2, count = organizationCount) { onEditSeries(entry); onDismiss() }
-                BookActionItem(R.string.action_rename, Icons.Rounded.Edit, index = organizationCount - 1, count = organizationCount) { onRenameCandidate(entry); onDismiss() }
-            }
-            val showSync = syncSettings.enabled && syncSettings.provider == SyncProvider.Ttu
-            val showDownload = syncSettings.enabled && syncSettings.provider == SyncProvider.Gdrive &&
-                entry.metadata.epub == null && !entry.metadata.epubRemoved
-            val transferCount = if (showSync || showDownload) 2 else 1
-            HoshiMenuGroup(index = 1, count = 3) {
+                BookActionItem(R.string.bookshelf_series_edit, Icons.Rounded.CollectionsBookmark, index = organizationCount - 2, count = itemCount) { onEditSeries(entry); onDismiss() }
+                BookActionItem(R.string.action_rename, Icons.Rounded.Edit, index = organizationCount - 1, count = itemCount) { onRenameCandidate(entry); onDismiss() }
+
+                HoshiMenuDivider()
                 if (showSync && syncSettings.mode == SyncMode.Manual) {
                     HoshiSubmenu(
                         stringResource(R.string.bookshelf_sync), Icons.Rounded.Sync, submenu == BookSubmenu.Sync,
-                        index = 0, count = transferCount,
+                        index = organizationCount, count = itemCount,
                         onExpandedChange = { submenu = if (it) BookSubmenu.Sync else null },
                     ) {
                         BookActionItem(R.string.action_import, Icons.Rounded.CloudDownload, index = 0, count = 2) {
                             onSyncBook(entry, SyncDirection.ImportFromTtu)
                             dismiss()
                         }
-                        BookActionItem(R.string.action_export, Icons.Rounded.Share, index = 1, count = 2) {
+                        BookActionItem(R.string.action_export, Icons.Rounded.CloudUpload, index = 1, count = 2) {
                             onSyncBook(entry, SyncDirection.ExportToTtu)
                             dismiss()
                         }
                     }
                 } else if (showSync) {
-                    BookActionItem(R.string.bookshelf_sync, Icons.Rounded.Sync, index = 0, count = transferCount) {
+                    BookActionItem(R.string.bookshelf_sync, Icons.Rounded.Sync, index = organizationCount, count = itemCount) {
                         onSyncBook(entry, null)
                         dismiss()
                     }
                 } else if (showDownload) {
-                    BookActionItem(R.string.action_download, Icons.Rounded.CloudDownload, index = 0, count = transferCount) {
+                    BookActionItem(R.string.action_download, Icons.Rounded.CloudDownload, index = organizationCount, count = itemCount) {
                         onDownloadBook(entry)
                         dismiss()
                     }
                 }
-                BookActionItem(R.string.action_export, Icons.Rounded.Share, index = transferCount - 1, count = transferCount,
+                BookActionItem(R.string.action_export, HoshiIcons.SaveFile, index = itemCount - 2, count = itemCount,
                     enabled = entry.metadata.epub != null) {
                     onExportCandidate(entry)
                     dismiss()
                 }
-            }
-            HoshiMenuGroup(index = 2, count = 3) {
-                BookActionItem(R.string.action_delete, Icons.Rounded.Delete, contentColor = MaterialTheme.colorScheme.error) {
+
+                HoshiMenuDivider()
+                BookActionItem(R.string.action_delete, Icons.Rounded.Delete, index = itemCount - 1, count = itemCount,
+                    contentColor = MaterialTheme.colorScheme.error) {
                     onDeleteCandidate(entry)
                     dismiss()
                 }

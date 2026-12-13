@@ -37,21 +37,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AddBox
-import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddBox
+import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Diamond
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -181,9 +181,10 @@ fun AnkiView(
                             leadingContent = { AnkiFormatIconView(format.icon) },
                             headlineContent = { Text(format.name) },
                             supportingContent = {
-                                Text(listOfNotNull(format.selectedDeckName, format.selectedNoteTypeName).joinToString(" · ").ifBlank {
-                                    stringResource(R.string.none)
-                                })
+                                val binding = listOfNotNull(format.selectedDeckName, format.selectedNoteTypeName)
+                                    .joinToString(" · ").ifBlank { stringResource(R.string.none) }
+                                val shape = if (format.icon.previewIcon == null) stringResource(format.icon.labelRes) else null
+                                Text(listOfNotNull(shape, binding).joinToString(" · "))
                             },
                             trailingContent = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -196,7 +197,7 @@ fun AnkiView(
                                         },
                                         enabled = uiState.settings.cardFormats.size > 1,
                                         colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                                    ) { Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.action_delete)) }
+                                    ) { Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.action_delete)) }
                                     SettingsNavigationIcon()
                                 }
                             },
@@ -207,7 +208,7 @@ fun AnkiView(
                             onClick = {
                                 viewModel.addCardFormat(nextFormatName)
                             },
-                            leadingContent = { Icon(Icons.Default.Add, contentDescription = null) },
+                            leadingContent = { Icon(Icons.Rounded.Add, contentDescription = null) },
                             headlineContent = { Text(stringResource(R.string.anki_add_format)) },
                         )
                     }
@@ -305,7 +306,7 @@ internal fun AnkiSourceSettings(
                     else -> R.string.anki_fetch_decks
                 },
             ),
-            leadingContent = { Icon(if (needsConnection) Icons.Rounded.Link else Icons.Rounded.Download, null) },
+            leadingContent = { Icon(if (needsConnection) Icons.Rounded.Link else Icons.Rounded.Refresh, null) },
             supportingContent = uiState.errorMessage?.let { { Text(it.asString()) } },
             enabled = !uiState.isFetching && !uiState.isConnectingAnkiConnect && !permissionPending,
             onClick = if (needsConnection) onConnect else onFetch,
@@ -530,13 +531,17 @@ internal fun AnkiFormatIconRow(icon: AnkiFormatIcon, onSelect: (AnkiFormatIcon) 
     )
 }
 
+internal val AnkiFormatIcon.previewIcon: ImageVector?
+    get() = when (this) {
+        AnkiFormatIcon.Square, AnkiFormatIcon.SquareSmall -> Icons.Rounded.AddBox
+        AnkiFormatIcon.Circle, AnkiFormatIcon.CircleSmall -> Icons.Rounded.AddCircle
+        // Material's Diamond is a gem. Use the shape label and a plain plus for the popup's rhombus.
+        AnkiFormatIcon.Diamond, AnkiFormatIcon.DiamondSmall -> null
+    }
+
 @Composable
 private fun AnkiFormatIconView(icon: AnkiFormatIcon) {
-    val image = when (icon) {
-        AnkiFormatIcon.Square, AnkiFormatIcon.SquareSmall -> Icons.Default.AddBox
-        AnkiFormatIcon.Circle, AnkiFormatIcon.CircleSmall -> Icons.Default.AddCircle
-        AnkiFormatIcon.Diamond, AnkiFormatIcon.DiamondSmall -> Icons.Default.Diamond
-    }
+    val image = icon.previewIcon ?: Icons.Rounded.Add
     val layout = ankiFormatIconLayout(icon)
     Box(modifier = Modifier.size(layout.slotSize), contentAlignment = Alignment.Center) {
         Icon(image, contentDescription = null, modifier = Modifier.size(layout.glyphSize))

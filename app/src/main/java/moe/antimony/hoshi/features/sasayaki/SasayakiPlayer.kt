@@ -64,6 +64,7 @@ class SasayakiPlayer private constructor(
         set(value) {
             controller.readerSkipButtonAction = value
         }
+    internal val readerSkipSeconds: Int? get() = controller.readerSkipSeconds
     val hasAudio: Boolean get() = controller.hasAudio
     val hasMatch: Boolean get() = controller.hasMatch
     val delay: Double get() = controller.delay

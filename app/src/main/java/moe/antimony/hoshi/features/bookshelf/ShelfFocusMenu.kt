@@ -9,7 +9,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,11 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -48,8 +46,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
-import moe.antimony.hoshi.ui.HoshiMenuGroup
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.navigation.LocalMainShellLayoutSpec
+import moe.antimony.hoshi.ui.HoshiMenuGroup
 import moe.antimony.hoshi.ui.ReorderHoldMenuPhase
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
@@ -118,10 +117,7 @@ private fun ShelfPreviewSurface(modifier: Modifier, content: @Composable () -> U
 internal fun ShelfFocusMenu(
     phase: ReorderHoldMenuPhase,
     onDismiss: () -> Unit,
-    onRename: () -> Unit,
-    onDelete: (() -> Unit)?,
-    @androidx.annotation.StringRes renameLabel: Int = R.string.bookshelf_rename_shelf,
-    @androidx.annotation.StringRes deleteLabel: Int = R.string.bookshelf_delete_shelf,
+    menuItems: @Composable (dismiss: () -> Unit) -> Unit,
     preview: @Composable () -> Unit,
 ) {
     var source by remember { mutableStateOf<Rect?>(null) }
@@ -138,26 +134,38 @@ internal fun ShelfFocusMenu(
     val fade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     LaunchedEffect(showActions) { if (showActions && !eInk) menuAlpha.animateTo(1f, fade) }
     FocusedItemPopup(card, phase == ReorderHoldMenuPhase.Released, onDismiss, showActions = showActions, preview = preview) {
-        val colors = MaterialTheme.colorScheme
         Box(
             (if (showActions) Modifier else Modifier.clearAndSetSemantics {})
                 .graphicsLayer { alpha = menuAlpha.value },
         ) {
-            HoshiMenuGroup {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    BookActionItem(renameLabel, Icons.Rounded.Edit, index = 0, count = if (onDelete == null) 1 else 2) {
-                        onDismiss()
-                        onRename()
-                    }
-                    if (onDelete != null) {
-                        BookActionItem(deleteLabel, Icons.Rounded.Delete, index = 1, count = 2, contentColor = colors.error) {
-                            onDismiss()
-                            onDelete()
-                        }
-                    }
-                }
-            }
+            HoshiMenuGroup { menuItems(onDismiss) }
         }
+    }
+}
+
+@Composable
+internal fun ShelfMenuItems(
+    onDismiss: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+    onResetOrder: (() -> Unit)? = null,
+    @androidx.annotation.StringRes renameLabel: Int = R.string.bookshelf_rename_shelf,
+    @androidx.annotation.StringRes deleteLabel: Int = R.string.bookshelf_delete_shelf,
+) {
+    val count = if (onResetOrder == null) 2 else 3
+    BookActionItem(renameLabel, Icons.Rounded.Edit, index = 0, count = count) {
+        onDismiss()
+        onRename()
+    }
+    if (onResetOrder != null) {
+        BookActionItem(R.string.bookshelf_order_reset, Icons.Rounded.Restore, index = 1, count = count) {
+            onDismiss()
+            onResetOrder()
+        }
+    }
+    BookActionItem(deleteLabel, Icons.Rounded.Delete, index = count - 1, count = count, contentColor = MaterialTheme.colorScheme.error) {
+        onDismiss()
+        onDelete()
     }
 }
 
@@ -211,6 +219,8 @@ private fun FocusedItemPopup(
     preview: @Composable () -> Unit,
     actions: @Composable () -> Unit,
 ) {
+    // In a short window, prioritizing the full cover can leave only one action visible.
+    val preferFullBookPreview = bookFrame && LocalMainShellLayoutSpec.current?.compactHeight != true
     Popup(onDismissRequest = onDismiss, properties = PopupProperties(focusable = focusable)) {
         var origin by remember { mutableStateOf<Offset?>(null) }
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = opacity() }) {
@@ -236,7 +246,7 @@ private fun FocusedItemPopup(
                 val padding = 2 * PreviewInset.roundToPx()
                 val desiredWidth = card.width.roundToInt() + padding
                 val desiredHeight = card.height.roundToInt() + padding
-                val actionsHeight = if (bookFrame) {
+                val actionsHeight = if (preferFullBookPreview) {
                     (height - gap - desiredHeight).coerceIn((height - gap) / 4, (height - gap) / 2)
                 } else (height - gap) / 2
                 val actions = actionsItem.measure(Constraints(maxWidth = width, maxHeight = actionsHeight))

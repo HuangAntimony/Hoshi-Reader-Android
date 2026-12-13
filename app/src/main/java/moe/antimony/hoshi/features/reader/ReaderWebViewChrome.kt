@@ -32,22 +32,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ShowChart
-import androidx.compose.material.icons.rounded.FastForward
-import androidx.compose.material.icons.rounded.FastRewind
+import androidx.compose.material.icons.automirrored.rounded.Toc
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.rounded.FormatSize
-import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.TravelExplore
-import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialExpressiveTheme
-import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -78,11 +73,11 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.ceil
+import moe.antimony.hoshi.ui.HoshiIcons
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.HoshiFabAction
 import moe.antimony.hoshi.ui.HoshiFabVisibility
 import moe.antimony.hoshi.ui.HoshiFabMenuToggle
-import moe.antimony.hoshi.ui.HoshiInkMotion
 import moe.antimony.hoshi.ui.HoshiFabMenuItem
 
 @Composable
@@ -337,10 +332,10 @@ private fun ReaderJumpHistoryButton(
 }
 
 internal fun readerStatisticsTopToggleIcon(isTracking: Boolean): ImageVector =
-    if (isTracking) Icons.Rounded.Timer else Icons.AutoMirrored.Rounded.ShowChart
+    if (isTracking) Icons.Rounded.Timer else Icons.Outlined.Timer
 
 internal fun readerSasayakiTopToggleIcon(isPlaying: Boolean): ImageVector =
-    if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.GraphicEq
+    if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow
 
 @Composable
 internal fun ReaderFocusModeToggleArea(
@@ -641,6 +636,7 @@ internal fun ReaderBottomSafeProgress(
     onSasayakiSkipForward: () -> Unit,
     onRestartSentence: () -> Unit,
     modifier: Modifier = Modifier,
+    skipSeconds: Int? = null,
 ) {
     val progress = readerBottomSafeProgressText(
         state = state,
@@ -659,6 +655,7 @@ internal fun ReaderBottomSafeProgress(
                 .clickable(onClick = onTapSafeArea),
         )
         if (sasayakiPlaybackControls.visible) {
+            val skipIcons = readerSkipIcons(skipSeconds)
             Row(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
@@ -678,7 +675,7 @@ internal fun ReaderBottomSafeProgress(
                 ReaderBottomSafePlaybackButton(
                     controls = sasayakiPlaybackControls,
                     colors = colors,
-                    icon = Icons.Rounded.FastRewind,
+                    icon = skipIcons.previous,
                     contentDescription = stringResource(R.string.sasayaki_rewind),
                     onClick = onSasayakiSkipBackward,
                 )
@@ -696,7 +693,7 @@ internal fun ReaderBottomSafeProgress(
                 ReaderBottomSafePlaybackButton(
                     controls = sasayakiPlaybackControls,
                     colors = colors,
-                    icon = Icons.Rounded.FastForward,
+                    icon = skipIcons.next,
                     contentDescription = stringResource(R.string.sasayaki_fast_forward),
                     onClick = onSasayakiSkipForward,
                 )
@@ -766,11 +763,7 @@ private fun ReaderFabMenu(
     modifier: Modifier = Modifier,
 ) {
     var dismissedBySelection by remember { mutableStateOf(false) }
-    MaterialExpressiveTheme(
-        colorScheme = colorScheme,
-        motionScheme = if (eInkMode) HoshiInkMotion else MotionScheme.expressive(),
-        typography = MaterialTheme.typography,
-    ) {
+    MaterialTheme(colorScheme = colorScheme) {
         FloatingActionButtonMenu(
             expanded = expanded,
             modifier = modifier,
@@ -819,10 +812,10 @@ internal fun readerBottomMenuIcon(destination: ReaderMenuDestination): ImageVect
     when (destination) {
         ReaderMenuDestination.Display -> Icons.Rounded.Palette
         ReaderMenuDestination.ReadingSettings -> Icons.Rounded.FormatSize
-        ReaderMenuDestination.GoTo -> Icons.Rounded.TravelExplore
-        ReaderMenuDestination.Statistics -> Icons.AutoMirrored.Rounded.ShowChart
-        ReaderMenuDestination.Tts -> Icons.Rounded.GraphicEq
-        ReaderMenuDestination.Sasayaki -> Icons.Rounded.GraphicEq
+        ReaderMenuDestination.GoTo -> Icons.AutoMirrored.Rounded.Toc
+        ReaderMenuDestination.Statistics -> HoshiIcons.Statistics
+        ReaderMenuDestination.Tts -> HoshiIcons.TextToSpeech
+        ReaderMenuDestination.Sasayaki -> HoshiIcons.Audiobook
     }
 
 @Composable

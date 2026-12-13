@@ -105,17 +105,21 @@ class StatisticsNavigationTest {
 
     private fun row(id: Int) = compose.onNodeWithText(context.getString(id))
 
-    private fun statisticsTab() = compose.onNode(hasText(context.getString(R.string.main_tab_statistics)) and hasClickAction())
+    private var parent = MainTab.Statistics
+    private fun parentTab() = compose.onNode(hasText(context.getString(parent.labelRes)) and hasClickAction())
 
     private fun openDetail(route: AppRoute, width: Int, eInk: Boolean = false) {
         val open = mutableStateOf(false)
-        val selected = mutableStateOf(MainTab.Statistics)
+        val settingsPage = route == AppRoute.StatisticsSettingsRoute
+        parent = if (settingsPage) MainTab.Settings else MainTab.Statistics
+        val root = if (settingsPage) AppRoute.SettingsRoute else AppRoute.StatisticsRoute
+        val selected = mutableStateOf(parent)
         val close = { open.value = false }
         compose.setContent {
             HoshiReaderTheme(darkTheme = false, dynamicColor = false, eInkMode = eInk) {
                 CompositionLocalProvider(LocalDensity provides Density(1f)) {
                     val dashboard = remember {
-                        NavEntry<NavKey>(AppRoute.StatisticsRoute, metadata = appShellNavEntryMetadata(AppRoute.StatisticsRoute)) {
+                        NavEntry<NavKey>(root, metadata = appShellNavEntryMetadata(root)) {
                             DisposableEffect(Unit) {
                                 dashboardMounts++
                                 onDispose {}
@@ -134,14 +138,19 @@ class StatisticsNavigationTest {
                             }
                         }
                     }
-                    val stats = if (open.value) listOf(dashboard, detail) else listOf(dashboard)
+                    val pages = if (open.value) listOf(dashboard, detail) else listOf(dashboard)
                     val books = remember { listOf(NavEntry<NavKey>(AppRoute.BooksRoute, metadata = appShellNavEntryMetadata(AppRoute.BooksRoute)) { Text("Other tab") }) }
-                    val current = if (selected.value == MainTab.Statistics) stats else books
+                    val current = if (selected.value == parent) pages else books
                     HoshiMainShell(
                         selected.value, { selected.value = it }, Modifier.requiredSize(width.dp, 720.dp),
                         showNavigation = appShellMainShellRoute(current) != null,
                     ) {
-                        MainTabContent(selected.value, books, emptyList(), stats, emptyList(), close)
+                        MainTabContent(
+                            selected.value, books, emptyList(),
+                            if (settingsPage) emptyList() else pages,
+                            if (settingsPage) pages else emptyList(),
+                            close,
+                        )
                     }
                 }
             }
@@ -151,7 +160,7 @@ class StatisticsNavigationTest {
         try {
             compose.runOnUiThread { open.value = true }
             compose.mainClock.advanceTimeBy(LoadingIndicatorDelayMillis / 2L)
-            statisticsTab().assertIsSelected()
+            parentTab().assertIsSelected()
             assertTrue(original.sameAs(compose.onRoot().captureToImage().asAndroidBitmap()))
             compose.runOnUiThread { ready.complete(Unit) }
             compose.mainClock.advanceTimeBy(48)
@@ -161,11 +170,11 @@ class StatisticsNavigationTest {
         } finally {
             compose.mainClock.autoAdvance = true
         }
-        statisticsTab().assertIsSelected()
+        parentTab().assertIsSelected()
         compose.runOnIdle { assertEquals(1, detailReads) }
     }
 
-    private fun returnToDashboard() {
+    private fun returnToParent() {
         compose.mainClock.autoAdvance = false
         try {
             compose.onNodeWithContentDescription(context.getString(R.string.action_back)).performClick()
@@ -175,7 +184,7 @@ class StatisticsNavigationTest {
         } finally {
             compose.mainClock.autoAdvance = true
         }
-        statisticsTab().assertIsSelected()
+        parentTab().assertIsSelected()
     }
 
     @Test fun firstLoadWaitsForRealStatisticsAndRefreshKeepsTheDashboard() = checkFirstLoad(eInk = true)
@@ -201,7 +210,7 @@ class StatisticsNavigationTest {
         compose.setContent {
             HoshiReaderTheme(darkTheme = false, dynamicColor = false, eInkMode = eInk) {
                 RetainedTabContent(active.value) {
-                    StatisticsView(MainShellLayoutSpec.forWidthDp(360), {}, {}, viewModel = model)
+                    StatisticsView(MainShellLayoutSpec.forWidthDp(360), {}, viewModel = model)
                 }
             }
         }
@@ -244,20 +253,20 @@ class StatisticsNavigationTest {
         reset.performTouchInput { click(percentOffset(.2f, .5f)) }
         row(R.string.action_ok).performClick()
         compose.runOnIdle { assertEquals(listOf(settings), updates) }
-        returnToDashboard()
+        returnToParent()
     }
 
     @Test fun bookRecordsKeepRailAndRemainAvailableAfterSwitchingTabs() {
-        openDetail(AppRoute.StatisticsBookRoute("folder"), 720)
+        openDetail(AppRoute.StatisticsBookRoute("folder"), 840)
         compose.onNodeWithText("Fixture").assertIsDisplayed()
         row(R.string.main_tab_books).performClick()
         compose.onNodeWithText("Other tab").assertIsDisplayed()
-        statisticsTab().performClick()
+        parentTab().performClick()
         compose.onNodeWithText("123").performClick()
         compose.onNode(isDialog()).assertIsDisplayed()
         row(R.string.action_cancel).performClick()
         compose.runOnIdle { assertTrue(edits.isEmpty() && deletions.isEmpty()) }
-        returnToDashboard()
+        returnToParent()
     }
 
     @Test fun eInkSessionDialogLeavesThePageUndimmed() {

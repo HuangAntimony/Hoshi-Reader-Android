@@ -125,10 +125,15 @@ internal fun LazyGridScope.seriesShelfSection(
                     ShelfFocusMenu(
                         phase = ReorderHoldMenuPhase.Released,
                         onDismiss = { menuOpen = false },
-                        onRename = { onRename(group) },
-                        onDelete = { onRemove(group) },
-                        renameLabel = R.string.bookshelf_rename_series,
-                        deleteLabel = R.string.bookshelf_remove_series,
+                        menuItems = { dismiss ->
+                            ShelfMenuItems(
+                                onDismiss = dismiss,
+                                onRename = { onRename(group) },
+                                onDelete = { onRemove(group) },
+                                renameLabel = R.string.bookshelf_rename_series,
+                                deleteLabel = R.string.bookshelf_remove_series,
+                            )
+                        },
                     ) { card(Modifier.fillMaxSize()) }
                 }
             } else {
@@ -205,8 +210,7 @@ internal fun BookshelfHomeShelfCard(
     onOpen: () -> Unit,
     onShowMenu: (() -> Unit)?,
     onDismissMenu: () -> Unit,
-    onRename: () -> Unit,
-    onDelete: () -> Unit,
+    menuItems: @Composable (dismiss: () -> Unit) -> Unit,
     cover: @Composable (Modifier) -> Unit,
 ) {
     val bodyEnabled = enabled && !lifted
@@ -218,7 +222,7 @@ internal fun BookshelfHomeShelfCard(
         },
     )
     if (menu != null) {
-        ShelfFocusMenu(menu.phase, onDismissMenu, onRename, onDelete) {
+        ShelfFocusMenu(menu.phase, onDismissMenu, menuItems) {
             ShelfCardContent(shelf.name, bookCount, Modifier.fillMaxSize(), coverHeight, cover = cover)
         }
     } else {

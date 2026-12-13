@@ -43,11 +43,12 @@ class AppShellTabSelectionTest {
         assertEquals(listOf(MainTab.Books), switches)
     }
 
-    @Test fun statisticsReselectionReturnsFromBothRecordsAndSettings() {
-        for (detail in listOf(AppRoute.StatisticsBookRoute("book"), AppRoute.StatisticsSettingsRoute)) {
-            val stack = mutableListOf<NavKey>(AppRoute.StatisticsRoute, detail)
-            stack.tap(MainTab.Statistics)
-            assertEquals(listOf(AppRoute.StatisticsRoute), stack)
-        }
+    @Test fun reselectionReturnsFromRecordsAndPreferencesToTheirOwnTabs() {
+        val records = mutableListOf<NavKey>(AppRoute.StatisticsRoute, AppRoute.StatisticsBookRoute("book"))
+        records.tap(MainTab.Statistics)
+        assertEquals(listOf(AppRoute.StatisticsRoute), records)
+        val preferences = mutableListOf<NavKey>(AppRoute.SettingsRoute, AppRoute.StatisticsSettingsRoute)
+        preferences.tap(MainTab.Settings)
+        assertEquals(listOf(AppRoute.SettingsRoute), preferences)
     }
 }

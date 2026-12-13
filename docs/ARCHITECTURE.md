@@ -69,13 +69,21 @@ Names without an extension are searchable types, not necessarily filenames.
 - Books, Dictionary, Statistics and Settings own independent Navigation3 back
   stacks and per-entry ViewModel/saveable stores. `MainShell.kt` hosts one navigation
   bar or rail around the tab stacks. `navigation/MainTab.kt` owns their order
-  and `MainShellLayoutSpec` owns the responsive width and gutters. Grid sizing
-  and book sections belong to `BookshelfLayout.kt` and `BookshelfSections.kt`.
+  and `MainShellLayoutSpec` owns the responsive width, height and gutters.
+  Compact widths use stacked navigation labels. Medium widths, short windows
+  and tabletop posture use a horizontal bottom bar when space permits.
+  The collapsed rail needs at least 840 dp of width and 480 dp of height.
+  Grid sizing and book sections belong to `BookshelfLayout.kt` and `BookshelfSections.kt`.
   The initial Books entry resolves the default destination once. Opening the
   last book reuses the first local shelf discovery, independent of display order
   and remote listings. A tab action, manual open or external intent dismisses
   the pending default. Restoring the shell preserves that decision.
-  Only the Reader hides navigation.
+  Reader routes hide navigation. `BooksSelectionMode` exposes the Books entry's
+  live selection flag to the shell. Read it in the same snapshot as the page
+  so the bottom bar and its insets change together. Multi-select hides only
+  bottom navigation. The rail centers its destinations independently of the
+  Add action registered by `BooksRailAction`. The shell hides that action
+  from the same selection flag.
   Switch the Books scene and navigation visibility together so the outgoing
   page never uses the incoming page's bounds. The bottom bar reserves its
   system navigation inset even while Android is restoring the system bars.
@@ -85,9 +93,9 @@ Names without an extension are searchable types, not necessarily filenames.
   to its existing root. Dictionary requests search focus. Books asks the mounted
   `BooksTab` to close its local shelf, series and search views without resetting
   the overview grid. Back from a search result still restores the query.
-  Statistics settings and book records use the same `SettingsNavDisplay` and
-  `SettingsDetailScaffold` as Settings subpages. Advanced pages use the Settings
-  stack. Dictionary preferences, collapsed dictionaries and CSS use a nested
+  Statistics book records stay on the Statistics stack. Statistics preferences
+  and Advanced pages use the Settings stack. Both stacks use `SettingsNavDisplay`
+  and `SettingsDetailScaffold`. Dictionary preferences, collapsed dictionaries and CSS use a nested
   Navigation3 stack with the parent dictionary ViewModel. Both hierarchies
   use `SettingsNavDisplay` inside the Settings tab. The main shell hosts blocking
   progress above the page and its navigation bar or rail.
@@ -140,7 +148,7 @@ Names without an extension are searchable types, not necessarily filenames.
   **Delete**). Keep scope in the button when it distinguishes deletion choices.
   Compound controls use `SettingsItem` slots or `Modifier.settingsSegment()`.
   Keep Material's icon slots and vertical alignment. Groups handle conditional
-  corners, gaps and E-ink motion. For lazy groups, call `LazyListScope.settingsItems`
+  corners and gaps. For lazy groups, call `LazyListScope.settingsItems`
   once per section, passing stable keys for mutable lists and the supplied
   shapes to each row. Keep headers outside the group.
 - `ProfileRepository` owns profile identity. A book resolves forced profile,
@@ -186,15 +194,25 @@ Names without an extension are searchable types, not necessarily filenames.
   Shared TTS reading controls preserve audiobook-specific preferences.
 - `AppDisplaySettingsRepository` owns display persistence; `resolveDisplaySettings`
   resolves it with `SystemThemeObserver`'s Application-level system brightness.
-  Activity `uiMode` contains the resolved app theme. `HoshiReaderTheme`
-  suppresses Material press ripples in E-ink mode for both Activity hosts.
+  Activity `uiMode` contains the resolved app theme. Both Activity hosts use
+  `HoshiReaderTheme` for Material Expressive motion. E-ink mode switches all
+  six motion specs to snap and disables Material press ripples. Local themes
+  inherit the motion scheme when overriding colors or shapes.
   `HoshiSurfaceRoles` owns native container colors/outlines; reader content and
   dictionary HTML keep their separate styling paths.
 
 ### UI and localization contracts
 
 - The edge-to-edge `MainActivity` requests `adjustResize` for keyboard insets.
-  All four tab roots use `MainTabScaffold`. It applies and consumes Material's
+  All four tab roots use `MainTabScaffold`. Books, Statistics and Settings share
+  `MainTabHeadingBar` with leading-aligned expanded titles and centered
+  collapsed or fixed titles. Statistics and Settings use it through
+  `MainTabHeadingScaffold`. `DetailTopAppBar`
+  in the same file keeps the back button and actions on the first row. Shelf,
+  series and per-book statistics pages opt into a two-line expanded heading
+  that collapses to one line. Both patterns use fixed small bars on E-ink and
+  in short windows. Ordinary Settings subpages keep their static app bars.
+  `MainTabScaffold` applies and consumes Material's
   default padding once below the optional app bar and reserves any remaining
   navigation bar space during reader exit and waterfall edges. Dictionary
   measures the history overlay and WebView in the same local viewport, with
@@ -233,7 +251,7 @@ Names without an extension are searchable types, not necessarily filenames.
   Full-height sheets without a half-height stop reserve the consumed top inset
   below the body during a drag. This keeps the viewport height constant and
   moves fixed footers with the header.
-  Reader panels use it through `ReaderBottomPanel` for reader motion and hardware keys.
+  Reader panels use it through `ReaderBottomPanel` for hardware keys.
 - Use `ui/HoshiProgressIndicators.kt` for page loading, inline busy states and
   task progress. Show results immediately and suppress indicators for the first
   200 ms. An entering Settings scene handles that delay itself. The reader moves
@@ -261,17 +279,22 @@ Names without an extension are searchable types, not necessarily filenames.
   operation must handle its own pending state. Bookshelf distinguishes
   local-copy removal from deletion everywhere when both actions are available.
 - `ui/HoshiVerticalMenu.kt` owns anchored vertical menus, group and item shapes,
-  cascading submenus, and the E-ink palette and motion. Keep `HoshiMenuPopup`
+  cascading submenus, and the E-ink palette and immediate dismissal. Keep `HoshiMenuPopup`
   at its anchor even when closed. It defers Material setup until the first
-  opening and preserves the exit transition outside E-ink mode. Feature owners supply
-  the selected value, enabled actions, grouping and callbacks. Build picker-only
-  lists inside the menu or sheet. Appearance uses `ReaderFontManager.resolveFont`
+  opening and preserves the exit transition outside E-ink mode. `hoshiPickerHeight`
+  limits anchored menus and the series picker list to the smaller of 360 dp and
+  60% of the window height. `HoshiMenuGroup` keeps one rounded surface and any
+  submenu header fixed while its items scroll. Use `HoshiMenuDivider` between
+  sections inside the scroll area. Feature owners supply the selected value,
+  enabled actions, grouping and callbacks. Build picker-only lists inside
+  the menu or sheet. Appearance uses `ReaderFontManager.resolveFont`
   for the selected family and variant. Only rendering needs `resolveRenderSpec`
   and its local file URLs. Use standard groups for commands and reserve vibrant
-  groups for persistent choices. Book and shelf
-  previews embed the same groups in their existing gesture-owned popup.
+  groups for persistent choices. Book and shelf previews embed the same
+  menu group in their gesture-owned popup.
 - New/replacement icons use Material Icons, Material vector assets or established
-  brand assets.
+  brand assets. `ui/HoshiIcons.kt` shares icons for destinations and actions
+  used across screens. `MainTab.icon(selected)` supplies both navigation layouts.
 - `ReorderableLazyColumn` and `ReorderableLazyGrid` share drag input and the lifted
   item independently of lazy item composition. Each group supplies unique stable
   keys and consecutive items. Grid spans follow their keyed items through the preview order. Long
@@ -279,7 +302,9 @@ Names without an extension are searchable types, not necessarily filenames.
   lifted shelf surface. Its `ShelfFocusMenu` keeps one stationary preview from
   pickup through the menu, reserving space for the actions before revealing them.
   Book menus use the same popup layout to fit a full copy of the pressed card
-  outside the scrolling grid. In Spines view the popup uses the bounds and artwork
+  outside the scrolling grid. In compact-height windows the actions can take
+  up to half the available height before the preview scales to fit.
+  In Spines view the popup uses the bounds and artwork
   of the same pulled-out cover and spine as the shelf.
   The grid retains the original pointer to resume dragging. In E-ink mode, Bookshelf
   draws the dragged shelf or book at the current drop position. Only
@@ -452,10 +477,19 @@ Validation guidance and failure injection methods are in
   remain available to open and import into.
   The home grid uses the ViewModel's shelf expansion state, with Reading expanded
   in a new ViewModel until the user collapses it. Collapsed Shelves and Series
-  use the same compact row of stacked covers. Only the overview has a search entry,
-  which scrolls with its content. Activating it
-  pins the shared `HoshiSearchField` above the content and searches across the library.
-  A blank query keeps the current library view. `BookshelfHomeContent.searchResults` groups matches by
+  use the same compact row of stacked covers. Dictionary keeps its standalone
+  `HoshiSearchField` mounted and expands it on focus in compact windows.
+  `BookshelfHomeBar` and Contents use the same `HoshiSearchHeader` transition.
+  The search button and Back share bounds independently of the field, so each
+  header supplies its own button positions. The field reveals its text at full
+  size. E-ink mode skips both transitions. These screens, Dictionary and the
+  Anki handlebar picker use `HoshiSearchInput`.
+  Books requests focus on explicit search and clear actions only. Submitting,
+  interacting with results or entering selection releases focus without ending
+  the search. A blank query hides the overview and tapping the empty area closes
+  search. The overview retains its own scroll and title state. Results scroll
+  independently and follow keyboard insets.
+  `BookshelfHomeContent.searchResults` groups matches by
   membership for the current book layout. `BookshelfSpines.kt` packs rows by available width
   in the same lazy grid. `BookshelfSpineGestures` tracks a horizontal scrub across rows against
   the visible resting spine positions. The grid handles vertical scrolling. In a custom shelf,
@@ -467,13 +501,23 @@ Validation guidance and failure injection methods are in
   across launches. A cache miss samples the thumbnail on demand.
   For books without artwork, grid and list covers and pulled spine previews share the title/author
   renderer and use the same book-ID-based palette as the spine, with the theme palette in E-ink or Hide mode.
-  Search owns its grid position from activation,
-  including while the query is blank. The results viewport follows the keyboard insets,
-  and the library FABs stay anchored to the page. Returning from a search result shelf restores
-  the query and result position. Closing search reveals the entry on the overview.
+  Books has one Add action, hosted in the rail or a floating menu and hidden
+  during search, selection and dragging. Returning from a shelf or series opened
+  from results restores the query and result position without reopening the keyboard.
   Selection belongs to the Books ViewModel across home, shelf details and search.
   Filtering changes the displayed books. Bulk actions use the full set of selected IDs.
-  Selecting a whole shelf updates only its members. The unfiltered overview supports
+  A nonempty selection shows the total and actions in a floating toolbar
+  at the bottom, or vertically opposite a rail. Both layouts block touches through
+  the count and toolbar background while leaving the outer margin interactive.
+  The vertical toolbar overlays the library and owns its edge margin so entering
+  selection leaves the grid width unchanged.
+  Search occupies the leading slot on the overview. The expanded field owns
+  Back and stays aligned to the start so the original search tap still hits
+  Back on wide screens. Shelf and series details keep Back in the app bar.
+  All three bars share the trailing Library view and selection actions.
+  Selection replaces Library view with Select all. Select all applies to the library,
+  current shelf or series, or matching books in search, with no targets for a
+  blank search. The unfiltered overview supports
   dragging entire shelves outside selection mode. Custom shelf details use one keyed grid item per book in every layout.
   Each spine spans its measured thickness so the preview and saved order use the same row packing. A drop immediately projects the
   pending order for that shelf version until the stored order is published. Successful local
@@ -483,7 +527,11 @@ Validation guidance and failure injection methods are in
   second Books invalidation for these edits. Shelf order and membership tombstone
   writes stay under the storage lock. A stale snapshot, a failed write that may
   have partially applied, or external shelf changes still trigger full discovery.
-  The view sheet reads the current library settings. Each control updates its field
+  Shelf cards and shelf headings in search share `ShelfMenuItems`. Restore
+  library order appears only for a saved custom order with no pending edit.
+  Confirmation targets the entire shelf even when search shows a subset.
+  `BookshelfViewSheet` opens Library view in a modal bottom sheet in both
+  shell layouts. It reads the current library settings. Each control updates its field
   through `BookshelfSettingsRepository` in tap order. In-flight library loads
   preserve view settings committed since the load began.
 - `BookshelfViewModel` reuses its local and remote snapshots on an ordinary
@@ -876,8 +924,8 @@ and copying an asset snapshot creates independent template caches.
   and appearance. Material staggers its standard FAB menu items above the toggle.
   Books and Reader share their FAB components in `HoshiFabMenu.kt`.
   The loading, empty and populated library share one search entry position
-  inside `MainTabScaffold`. Only the grid and snackbar follow the search
-  keyboard. Reader controls and full-screen image menus
+  inside `MainTabScaffold`. The grid, snackbar and floating selection toolbar
+  follow the search keyboard. Reader controls and full-screen image menus
   use `readerFabInsets` to combine physical cutouts with reader clearance
   independently of document layout.
   Books uses the app's primary container for its closed toggle and items and primary
@@ -917,9 +965,10 @@ and copying an asset snapshot creates independent template caches.
   Contents, Appearance, Sasayaki and TTS use `ReaderSheetTabPager` for tab taps and
   horizontal swipes. The strip follows the current page, and each page owns its vertical
   scroll position. Contents and Sasayaki report the settled tab to the reader.
-  `ReaderGoToSheet` keeps book search local to the open sheet. Its bottom
-  `HoshiSearchButton` replaces the header and pager with a shared `HoshiSearchField`
-  pinned below the results. Closing search restores the pager and its saved positions.
+  `ReaderGoToSheet` keeps book search in the sheet window. The search icon beside
+  Jump opens a top input with results below. Outside E-ink mode, only the header
+  participates in the shared bounds transition. The pager stays composed but
+  unmeasured during search, preserving the active tab and its scroll position.
   `ReaderGalleryTab` uses one pager position for the preview, count, strip and
   fullscreen selection. `ReaderWebViewStateHolder` owns the open image.
   `ReaderFullscreenImageOverlay` uses a separate window above Contents so Back
@@ -1146,7 +1195,7 @@ and copying an asset snapshot creates independent template caches.
 | Backup restore | `BackupSettingsView` coordinates `HoshiBackupRepository` with sync: stop sync before Books replacement, reset bookkeeping on success, disable sync on failure before restarting the manager. |
 | Playback | Sasayaki and TTS services own their Media3 player/session. Media3 manages foreground-service and notification lifecycle; controls use that session. Reader supplies presentation callbacks and explicit exit/stop. If the system stops the Sasayaki service while Reader is still attached, release the Media3 resources and pending transport work while retaining the attached controller, audio source, position and cue callbacks. The next explicit audio interaction connects to a new session. Playback and its notification start on explicit audio interaction. The Sasayaki process-local connection remains a documented refactor target. |
 | Audiobook playback sliders | Delay, speed, and gain apply live as their sliders move. Delay and speed previews stay out of progress saves until the gesture ends, then use the existing playback save path. Playback starts through Media3, and the enhancement binds when Media3 reports a valid audio session. Completing the gain gesture saves the device-local gain to the book playback sidecar under the book storage lock. Progress saves and cloud reconciliation preserve that field without putting it on the sync wire. |
-| Audiobook media controls | Sasayaki publishes standard previous/next commands in its Media3 player state so connected controllers retain both commands when the single-item audiobook timeline changes. The system media card uses the standard skip slots to keep their platform actions advertised. Standard skips and notification rewind/fast-forward all follow the configured Skip Action. |
+| Audiobook media controls | Sasayaki publishes standard previous/next commands in its Media3 player state so connected controllers retain both commands when the single-item audiobook timeline changes. The system media card uses the standard skip slots to keep their platform actions advertised. Standard skips and notification rewind/fast-forward all follow the configured Skip Action. The reader and audiobook panel display the controller's resolved `readerSkipSeconds` (null for cue navigation), including its fallback when no cues are available. |
 | Media metadata | TTS and Sasayaki publish book titles, 512 px book-cover thumbnails and up to 160 characters of the current sentence. Cover source inspection and thumbnail reads run on IO, with file fingerprints, per-playback reuse and generation checks rejecting late artwork after book switches. Sasayaki resolves media sentences from audio position minus subtitle delay independently of Reader cue presentation, including paused seeks, match refreshes and detached Reader callbacks; gaps clear the sentence. Metadata-only Media3 item replacements preserve the audio source and transport state. |
 | Reader presentation | `ReaderPlaybackPresentation` owns chapter/media traversal shared by Sasayaki/TTS. Reader interaction cancels pending presentation for both; TTS presentation is a child of playback, so abandoning an image/restore resumes speech while pausing playback cancels both. Late Reader callbacks require the presentation to remain active. TTS document restoration only highlights without navigating or revealing; playback and foreground resume may follow the sentence. Image holds require auto-scroll, including TTS background fallback. `ReaderLookupPauseState` owns lookup interruption/resume across popup replacement. |
 | Paragraph audio | `ReaderParagraphPlaybackState` rejects stale page queries by request/document/restore generation and retains manual cross-chapter direction. `SasayakiPlaybackController` owns the transient `SasayakiPageRange`, independent of audition stops. Every accepted page-cue query replaces the range, including chapter jumps, restore and reflow; passive updates neither seek nor change transport. Forward turns seek/play, backward turns seek paused, and empty pages pause without seeking. As on iOS, page range only defines a stop boundary: crossing its end pauses before cue dispatch; it must never filter cue display or following by membership or current time. Resuming after a page-end stop can follow into the next page. The boundary persists in the service when Reader detaches. Disabling page advance, leaving paragraph mode, changing books, clearing matches or seeking outside the range clears it. When Sasayaki following moves to another page, Reader refreshes that page's range without seeking or changing the playing/paused state; following within the same page adds no query. |

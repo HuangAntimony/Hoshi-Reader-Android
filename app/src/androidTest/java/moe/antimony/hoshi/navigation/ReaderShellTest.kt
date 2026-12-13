@@ -21,6 +21,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.WindowInsets as overrideInsets
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasAnySibling
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -66,13 +69,13 @@ class ReaderShellTest {
     fun sideRailAndReaderNeverResizeTheDepartingPage() = checkRoundTrip(840)
 
     @Test
-    fun railKeepsInkLibraryActionsAboveSystemButtons() = checkLibraryFabs(840, bottom = 48, right = 0)
+    fun railKeepsInkLibraryActionsAboveSystemButtons() = checkLibraryActions(840, bottom = 48, right = 0)
 
     @Test
-    fun railKeepsLibraryActionsClearOfSideButtons() = checkLibraryFabs(840, bottom = 0, right = 48)
+    fun railKeepsLibraryActionsClearOfSideButtons() = checkLibraryActions(840, bottom = 0, right = 48)
 
     @Test
-    fun bottomBarConsumesSystemButtonsOnlyOnce() = checkLibraryFabs(360, bottom = 48, right = 0)
+    fun bottomBarConsumesSystemButtonsOnlyOnce() = checkLibraryActions(360, bottom = 48, right = 0)
 
     @Test
     @OptIn(ExperimentalTestApi::class)
@@ -122,7 +125,7 @@ class ReaderShellTest {
     }
 
     @OptIn(ExperimentalTestApi::class)
-    private fun checkLibraryFabs(width: Int, bottom: Int, right: Int) {
+    private fun checkLibraryActions(width: Int, bottom: Int, right: Int) {
         compose.activityRule.scenario.onActivity { it.enableEdgeToEdge() }
         val bars = Insets.of(0, 0, right, bottom)
         val insets = WindowInsetsCompat.Builder()
@@ -148,7 +151,7 @@ class ReaderShellTest {
         }
         val page = compose.onNodeWithTag("library").fetchSemanticsNode().boundsInRoot
         val expectedBottom = page.bottom - 16f - if (width == 840) bottom else 0
-        val search = compose.onNodeWithText(compose.activity.getString(R.string.bookshelf_home_search))
+        val search = compose.onNodeWithContentDescription(compose.activity.getString(R.string.bookshelf_home_search))
         val loading = search.fetchSemanticsNode().boundsInRoot
         compose.runOnIdle { state.value = BookshelfUiState(hasLoadedBooks = true) }
         assertEquals(loading, search.fetchSemanticsNode().boundsInRoot)
@@ -158,16 +161,34 @@ class ReaderShellTest {
         assertEquals(page.right - right, grid.right, 1f)
         assertEquals(expectedBottom + 16f, grid.bottom, 1f)
         fun button(label: Int) = compose.onNodeWithContentDescription(compose.activity.getString(label))
-        val add = button(R.string.bookshelf_add_to_library)
+        // NavigationSuite also measures an unplaced copy of the rail header.
+        val add = if (width == 840) {
+            compose.onNode(
+                hasContentDescription(compose.activity.getString(R.string.bookshelf_add_to_library)) and
+                    hasAnySibling(hasText(compose.activity.getString(R.string.main_tab_books))),
+            )
+        } else button(R.string.bookshelf_add_to_library)
         val bounds = add.fetchSemanticsNode().boundsInRoot
-        assertEquals(expectedBottom, bounds.bottom, 1f)
-        assertEquals(page.right - right - 16f, bounds.right, 1f)
-        assertEquals(expectedBottom, button(R.string.action_more).fetchSemanticsNode().boundsInRoot.bottom, 1f)
+        val select = button(R.string.bookshelf_tool_select).fetchSemanticsNode().boundsInRoot
+        assertTrue(select.right <= page.right - right)
+        button(R.string.action_more).assertDoesNotExist()
+        if (width == 840) {
+            assertTrue(bounds.right <= page.left)
+            assertTrue(bounds.bottom <= expectedBottom)
+        } else {
+            assertEquals(expectedBottom, bounds.bottom, 1f)
+            assertEquals(page.right - right - 16f, bounds.right, 1f)
+        }
         add.performClick()
         val item = compose.onNodeWithText(compose.activity.getString(R.string.bookshelf_import_files))
-        assertEquals(bounds.right, item.fetchSemanticsNode().boundsInRoot.right, 1f)
+        if (width == 840) {
+            item.assertExists()
+            androidx.test.espresso.Espresso.pressBack()
+        } else {
+            assertEquals(bounds.right, item.fetchSemanticsNode().boundsInRoot.right, 1f)
+        }
         compose.runOnIdle { state.value = state.value.copy(isSelecting = true) }
-        assertEquals(bounds, button(R.string.bookshelf_finish_selection).fetchSemanticsNode().boundsInRoot)
+        assertEquals(select, button(R.string.bookshelf_finish_selection).fetchSemanticsNode().boundsInRoot)
     }
 
     private fun checkRoundTrip(width: Int) {

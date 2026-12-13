@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,15 +42,12 @@ internal fun DictionaryLookupHistoryContent(
     onClear: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
-    searchEntry: (@Composable () -> Unit)? = null,
 ) {
     if (!searchState.showLookupHistory) return
     val hasHistory = historyState.entries.isNotEmpty() || historyState.loadError != null
-    if (!hasHistory && searchEntry == null) return
+    if (!hasHistory) return
     var confirmClear by rememberSaveable { mutableStateOf(false) }
     LazyColumn(modifier) {
-        if (searchEntry != null) item { searchEntry() }
-        if (!hasHistory) return@LazyColumn
         item {
             Row(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
@@ -90,7 +87,7 @@ internal fun DictionaryLookupHistoryContent(
                 )
                 IconButton(onClick = { onDelete(text) }) {
                     Icon(
-                        Icons.Rounded.DeleteOutline,
+                        Icons.Rounded.Delete,
                         contentDescription = stringResource(R.string.action_delete),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

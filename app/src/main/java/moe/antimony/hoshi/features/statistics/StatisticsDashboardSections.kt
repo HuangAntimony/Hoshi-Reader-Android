@@ -2,7 +2,6 @@ package moe.antimony.hoshi.features.statistics
 
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
-import androidx.compose.material.icons.rounded.Settings
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -27,14 +26,11 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.clip
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,36 +51,6 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun StatisticsHeader(
-    onOpenSettings: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    CenterAlignedTopAppBar(
-        modifier = modifier.fillMaxWidth(),
-        title = {
-            Text(
-                text = stringResource(R.string.statistics_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-            )
-        },
-        actions = {
-            androidx.compose.material3.IconButton(onClick = onOpenSettings) {
-                androidx.compose.material3.Icon(
-                    androidx.compose.material.icons.Icons.Rounded.Settings,
-                    contentDescription = null,
-                )
-            }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = hoshiSurfaces.page,
-            scrolledContainerColor = hoshiSurfaces.page,
-        ),
-    )
-}
 
 @Composable
 internal fun TodayStatisticsSection(

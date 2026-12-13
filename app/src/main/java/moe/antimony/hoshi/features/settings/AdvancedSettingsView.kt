@@ -1,5 +1,6 @@
 package moe.antimony.hoshi.features.settings
 
+import moe.antimony.hoshi.ui.HoshiIcons
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -8,10 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.RecordVoiceOver
-import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -51,7 +50,7 @@ internal fun AdvancedSettingsView(
                         section.rows.forEach { row ->
                             SettingsNavigationRow(
                                 label = stringResource(row.titleRes),
-                                leadingContent = { Icon(row.icon.imageVector(), null) },
+                                leadingContent = { Icon(row.icon, null) },
                                 onClick = { onOpen(row.destination) },
                             )
                         }
@@ -86,19 +85,10 @@ internal enum class AdvancedDestination {
     BookCoverWallpaper,
 }
 
-internal enum class AdvancedSettingsIcon {
-    Speaker,
-    Voice,
-    Waveform,
-    Cloud,
-    ExternalDrive,
-    Wallpaper,
-}
-
 internal data class AdvancedSettingsRow(
     @param:StringRes val titleRes: Int,
     val destination: AdvancedDestination,
-    val icon: AdvancedSettingsIcon,
+    val icon: ImageVector,
 )
 
 internal data class AdvancedSettingsSection(
@@ -112,13 +102,13 @@ internal fun advancedSettingsSections(): List<AdvancedSettingsSection> =
                 AdvancedSettingsRow(
                     titleRes = R.string.advanced_audio,
                     destination = AdvancedDestination.Audio,
-                    icon = AdvancedSettingsIcon.Speaker,
+                    icon = Icons.AutoMirrored.Rounded.VolumeUp,
                 ),
-                AdvancedSettingsRow(titleRes = R.string.tts_title, destination = AdvancedDestination.Tts, icon = AdvancedSettingsIcon.Voice),
+                AdvancedSettingsRow(titleRes = R.string.tts_title, destination = AdvancedDestination.Tts, icon = HoshiIcons.TextToSpeech),
                 AdvancedSettingsRow(
                     titleRes = R.string.advanced_sasayaki_audiobooks,
                     destination = AdvancedDestination.Sasayaki,
-                    icon = AdvancedSettingsIcon.Waveform,
+                    icon = HoshiIcons.Audiobook,
                 ),
             ),
         ),
@@ -127,7 +117,12 @@ internal fun advancedSettingsSections(): List<AdvancedSettingsSection> =
                 AdvancedSettingsRow(
                     titleRes = R.string.sync_title,
                     destination = AdvancedDestination.Syncing,
-                    icon = AdvancedSettingsIcon.Cloud,
+                    icon = Icons.Rounded.CloudSync,
+                ),
+                AdvancedSettingsRow(
+                    titleRes = R.string.settings_backup,
+                    destination = AdvancedDestination.Backup,
+                    icon = Icons.Rounded.SettingsBackupRestore,
                 ),
             ),
         ),
@@ -136,27 +131,8 @@ internal fun advancedSettingsSections(): List<AdvancedSettingsSection> =
                 AdvancedSettingsRow(
                     titleRes = R.string.settings_book_cover_wallpaper,
                     destination = AdvancedDestination.BookCoverWallpaper,
-                    icon = AdvancedSettingsIcon.Wallpaper,
-                ),
-            ),
-        ),
-        AdvancedSettingsSection(
-            rows = listOf(
-                AdvancedSettingsRow(
-                    titleRes = R.string.settings_backup,
-                    destination = AdvancedDestination.Backup,
-                    icon = AdvancedSettingsIcon.ExternalDrive,
+                    icon = Icons.Rounded.Wallpaper,
                 ),
             ),
         ),
     )
-
-private fun AdvancedSettingsIcon.imageVector(): ImageVector =
-    when (this) {
-        AdvancedSettingsIcon.Speaker -> Icons.AutoMirrored.Rounded.VolumeUp
-        AdvancedSettingsIcon.Voice -> Icons.Rounded.RecordVoiceOver
-        AdvancedSettingsIcon.Waveform -> Icons.Rounded.GraphicEq
-        AdvancedSettingsIcon.Cloud -> Icons.Rounded.Cloud
-        AdvancedSettingsIcon.ExternalDrive -> Icons.Rounded.Storage
-        AdvancedSettingsIcon.Wallpaper -> Icons.Rounded.Wallpaper
-    }

@@ -17,12 +17,13 @@ class SettingsHomeTest {
                 R.string.settings_display,
                 R.string.settings_appearance,
                 R.string.settings_behavior,
+                R.string.reader_statistics,
                 R.string.settings_advanced,
             ),
             groups.first().map { it.labelRes },
         )
         assertEquals(
-            listOf(R.string.settings_report_issue, R.string.settings_diagnostics, R.string.settings_about),
+            listOf(R.string.settings_diagnostics, R.string.settings_about),
             groups.last().map { it.labelRes },
         )
     }

@@ -1,6 +1,5 @@
 package moe.antimony.hoshi.features.dictionary
 
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
@@ -173,19 +172,20 @@ private fun DictionaryRow(
             anchors = anchors,
         )
     }
+    val settleSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
     val flingBehavior = AnchoredDraggableDefaults.flingBehavior(
         state = revealState,
         positionalThreshold = { distance -> distance * 0.45f },
-        animationSpec = tween(durationMillis = 180),
+        animationSpec = settleSpec,
     )
 
-    LaunchedEffect(isRevealed) {
+    LaunchedEffect(isRevealed, settleSpec) {
         val target = if (isRevealed) {
             DictionarySwipeRevealValue.Revealed
         } else {
             DictionarySwipeRevealValue.Covered
         }
-        revealState.animateTo(target, tween(durationMillis = 180))
+        revealState.animateTo(target, settleSpec)
     }
 
     LaunchedEffect(revealState.currentValue) {

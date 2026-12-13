@@ -12,12 +12,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.BorderColor
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
@@ -32,7 +33,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +45,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
@@ -67,13 +68,14 @@ import moe.antimony.hoshi.content.ContentLanguageProfile
 import moe.antimony.hoshi.epub.EpubBook
 import moe.antimony.hoshi.epub.EpubContentsEntry
 import moe.antimony.hoshi.epub.ReaderHighlight
-import moe.antimony.hoshi.ui.HoshiSearchButton
-import moe.antimony.hoshi.ui.HoshiSearchField
+import moe.antimony.hoshi.ui.HoshiLoadingIndicator
+import moe.antimony.hoshi.ui.HoshiSearchHeader
+import moe.antimony.hoshi.ui.HoshiSearchInput
+import moe.antimony.hoshi.ui.SearchHeaderTransition
 import moe.antimony.hoshi.ui.rememberInitiallyCenteredLazyListState
 import moe.antimony.hoshi.ui.rememberSyncedTextFieldState
 import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
-import moe.antimony.hoshi.ui.HoshiLoadingIndicator
 import moe.antimony.hoshi.ui.withErrorDetails
 
 internal enum class ReaderGoToTab(@get:StringRes val labelRes: Int) {
@@ -103,36 +105,44 @@ internal fun ReaderGoToSheet(
     pageIndex: ReaderPageIndex? = null,
 ) {
     var showJumpDialog by remember { mutableStateOf(false) }
-    var searchOpen by remember(book) { mutableStateOf(false) }
     val searchEngine = remember(book) { ReaderSearchEngine(book) }
+    var search by remember(book) { mutableStateOf<ReaderSearchSheetState?>(null) }
 
     ReaderBottomPanel(
         onDismiss = onDismiss,
         allowHalfHeight = false,
     ) {
-        val contents = rememberSaveableStateHolder()
-        val searchModifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-        if (searchOpen) {
-            ReaderBookSearch(
-                searchEngine = searchEngine,
-                contentLanguageProfile = contentLanguageProfile,
-                progressDisplay = progressDisplay,
-                totalCharacters = book.bookInfo.characterCount,
-                pageIndex = pageIndex,
-                onJump = onSearchResultJump,
-                onClose = { searchOpen = false },
-                modifier = searchModifier,
-            )
-            return@ReaderBottomPanel
+        HoshiSearchHeader(
+            search = search,
+            // Keep the sheet header's measurement independent of the changing keyboard inset.
+            modifier = Modifier.wrapContentHeight(Alignment.Top, unbounded = true),
+        ) { state, transition ->
+            if (state == null) {
+                ReaderGoToBookHeader(
+                    book = book,
+                    currentPosition = currentPosition,
+                    progressDisplay = progressDisplay,
+                    onJumpToCharacter = { showJumpDialog = true },
+                    searchButton = {
+                        transition.SearchButton(stringResource(R.string.reader_search_in_book)) {
+                            search = ReaderSearchSheetState()
+                        }
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            } else {
+                ReaderBookSearchInput(
+                    searchState = state,
+                    contentLanguageProfile = contentLanguageProfile,
+                    onClose = { search = null },
+                    transition = transition,
+                )
+            }
         }
-        contents.SaveableStateProvider("contents") {
-            ReaderGoToBookHeader(
-                book = book,
-                currentPosition = currentPosition,
-                progressDisplay = progressDisplay,
-                onJumpToCharacter = { showJumpDialog = true },
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
+
+        // Keep the pager and its scroll positions, but skip measuring hidden lists as the IME moves.
+        val pagerModifier = if (search == null) Modifier.weight(1f) else Modifier.layout { _, _ -> layout(0, 0) {} }
+        Column(pagerModifier) {
             val tabs = ReaderGoToTab.entries
             val pager = rememberReaderSheetPager(tabs, selectedTab, onSelectedTabChange)
             ReaderSheetTabPager(
@@ -166,13 +176,16 @@ internal fun ReaderGoToSheet(
                 }
             }
         }
-        HoshiSearchButton(
-            placeholder = stringResource(R.string.reader_search_in_book),
-            onOpen = { searchOpen = true },
-            modifier = searchModifier,
-            compact = true,
-            containerColor = hoshiSurfaces.group,
-        )
+        search?.let { state ->
+            ReaderBookSearchResults(
+                searchState = state,
+                searchEngine = searchEngine,
+                progressDisplay = progressDisplay,
+                totalCharacters = book.bookInfo.characterCount,
+                pageIndex = pageIndex,
+                onJump = onSearchResultJump,
+            )
+        }
     }
 
     if (showJumpDialog) {
@@ -209,6 +222,8 @@ internal class ReaderSearchSheetState {
             return
         }
         submittedQuery = query
+        searching = true
+        failure = null
         searchNonce += 1
     }
 
@@ -221,17 +236,12 @@ internal class ReaderSearchSheetState {
 }
 
 @Composable
-private fun ColumnScope.ReaderBookSearch(
-    searchEngine: ReaderSearchEngine,
+private fun ReaderBookSearchInput(
+    searchState: ReaderSearchSheetState,
     contentLanguageProfile: ContentLanguageProfile,
-    progressDisplay: ReaderProgressDisplay,
-    totalCharacters: Int,
-    pageIndex: ReaderPageIndex?,
-    onJump: (ReaderSearchResult) -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier,
+    transition: SearchHeaderTransition,
 ) {
-    val searchState = remember(searchEngine) { ReaderSearchSheetState() }
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -258,12 +268,45 @@ private fun ColumnScope.ReaderBookSearch(
     }
     BackHandler(onBack = ::close)
     LaunchedEffect(Unit) { focusSearch() }
-    LaunchedEffect(searchEngine, searchState.searchNonce, searchState.submittedQuery) {
-        val captured = searchState.submittedQuery
-        if (captured.isEmpty()) return@LaunchedEffect
-        searchState.searching = true
-        searchState.failure = null
-        when (val searchResult = loadReaderSearchResults { withContext(Dispatchers.IO) { searchEngine.search(captured) } }) {
+
+    HoshiSearchInput(
+        state = field,
+        contentLanguageProfile = contentLanguageProfile,
+        placeholder = stringResource(R.string.reader_search_in_book),
+        onSubmit = ::submit,
+        onClear = {
+            searchState.updateQuery("")
+            focusSearch()
+        },
+        onClose = ::close,
+        containerColor = hoshiSurfaces.group,
+        scrollState = scrollState,
+        transition = transition,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+            .focusRequester(focusRequester)
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyUp && event.key == Key.Enter) {
+                    submit()
+                    true
+                } else false
+            },
+    )
+}
+
+@Composable
+private fun ColumnScope.ReaderBookSearchResults(
+    searchState: ReaderSearchSheetState,
+    searchEngine: ReaderSearchEngine,
+    progressDisplay: ReaderProgressDisplay,
+    totalCharacters: Int,
+    pageIndex: ReaderPageIndex?,
+    onJump: (ReaderSearchResult) -> Unit,
+) {
+    val query = searchState.submittedQuery
+    if (query.isEmpty()) return
+
+    LaunchedEffect(searchEngine, searchState.searchNonce, query) {
+        when (val searchResult = loadReaderSearchResults { withContext(Dispatchers.IO) { searchEngine.search(query) } }) {
             is ReaderSearchLoadResult.Success -> {
                 searchState.results = searchResult.value
                 searchState.searching = false
@@ -278,7 +321,6 @@ private fun ColumnScope.ReaderBookSearch(
 
     ReaderSearchResultsContent(
         pageIndex = pageIndex,
-        query = searchState.submittedQuery,
         searching = searchState.searching,
         failure = searchState.failure,
         results = searchState.results,
@@ -287,33 +329,10 @@ private fun ColumnScope.ReaderBookSearch(
         onJump = onJump,
         modifier = Modifier.weight(1f),
     )
-    HoshiSearchField(
-        state = field,
-        contentLanguageProfile = contentLanguageProfile,
-        placeholder = stringResource(R.string.reader_search_in_book),
-        onSubmit = ::submit,
-        onClear = {
-            searchState.updateQuery("")
-            focusSearch()
-        },
-        onClose = ::close,
-        modifier = modifier,
-        compact = true,
-        containerColor = hoshiSurfaces.group,
-        scrollState = scrollState,
-        inputModifier = Modifier.focusRequester(focusRequester)
-            .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyUp && event.key == Key.Enter) {
-                    submit()
-                    true
-                } else false
-            },
-    )
 }
 
 @Composable
 private fun ReaderSearchResultsContent(
-    query: String,
     searching: Boolean,
     failure: Throwable?,
     results: List<ReaderSearchResult>,
@@ -325,11 +344,6 @@ private fun ReaderSearchResultsContent(
 ) {
     val resultsByChapter = remember(results) { results.groupBy { it.chapterIndex } }
     when {
-        !readerSearchQueryHasMatchableText(query) -> ReaderGoToEmptyState(
-            icon = Icons.Rounded.Search,
-            text = stringResource(R.string.reader_search_empty_prompt),
-            modifier = modifier,
-        )
         searching -> ReaderGoToLoadingState(modifier = modifier)
         failure != null -> Box(
             modifier = modifier.fillMaxSize().padding(16.dp),
@@ -486,7 +500,7 @@ private fun ReaderGoToHighlightsTab(
     }
     if (highlights.isEmpty()) {
         ReaderGoToEmptyState(
-            icon = Icons.Rounded.Edit,
+            icon = Icons.Rounded.BorderColor,
             text = stringResource(R.string.reader_no_highlights),
             modifier = modifier,
         )

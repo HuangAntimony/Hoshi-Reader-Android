@@ -23,6 +23,8 @@ enum class BookshelfHomeLayout {
     Spines,
 }
 
+internal enum class BookSortDirection { Ascending, Descending }
+
 data class BookshelfSettings(
     val sortOption: BookSortOption = BookSortOption.Recent,
     val showReading: Boolean = false,
@@ -32,6 +34,16 @@ data class BookshelfSettings(
     val showSeries: Boolean = true,
     val sortReversed: Boolean = false,
 )
+
+// The stored flag reverses each criterion's native order (newest first or A–Z).
+internal val BookshelfSettings.sortDirection: BookSortDirection
+    get() = when (sortOption) {
+        BookSortOption.Recent -> if (sortReversed) BookSortDirection.Ascending else BookSortDirection.Descending
+        BookSortOption.Title -> if (sortReversed) BookSortDirection.Descending else BookSortDirection.Ascending
+    }
+
+internal fun BookshelfSettings.withSortDirection(direction: BookSortDirection): BookshelfSettings =
+    if (direction == sortDirection) this else copy(sortReversed = !sortReversed)
 
 class BookshelfSettingsRepository(
     private val dataStore: DataStore<Preferences>,

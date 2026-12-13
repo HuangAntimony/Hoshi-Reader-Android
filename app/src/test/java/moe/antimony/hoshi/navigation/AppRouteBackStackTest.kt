@@ -62,11 +62,14 @@ class AppRouteBackStackTest {
     }
 
     @Test
-    fun statisticsDetailsPopBackToTheirExistingDashboardEntry() {
-        listOf(AppRoute.StatisticsSettingsRoute, AppRoute.StatisticsBookRoute("folder")).forEach { route ->
-            val backStack = mutableListOf<NavKey>(AppRoute.StatisticsRoute, route)
+    fun statisticsDetailsPopBackToTheirOwnRoot() {
+        listOf(
+            AppRoute.StatisticsRoute to AppRoute.StatisticsBookRoute("folder"),
+            AppRoute.SettingsRoute to AppRoute.StatisticsSettingsRoute,
+        ).forEach { (root, route) ->
+            val backStack = mutableListOf<NavKey>(root, route)
             backStack.popAppRoute(onReaderRouteRemoved = { error("Statistics must not remove a reader") })
-            assertEquals(listOf(AppRoute.StatisticsRoute), backStack)
+            assertEquals(listOf(root), backStack)
         }
     }
 

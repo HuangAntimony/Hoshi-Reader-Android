@@ -23,7 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
@@ -44,11 +43,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
-import moe.antimony.hoshi.ui.HoshiInkMotion
 import moe.antimony.hoshi.ui.HoshiMenuChoices
 import moe.antimony.hoshi.ui.HoshiRemovalDialog
 import moe.antimony.hoshi.ui.HoshiVerticalMenu
-import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
@@ -87,12 +84,6 @@ internal fun SettingsSection(
     }
 }
 
-@Composable
-private fun SettingsListTheme(content: @Composable () -> Unit) {
-    val ink = LocalHoshiEInkMode.current
-    MaterialTheme(motionScheme = if (ink) HoshiInkMotion else MotionScheme.expressive(), content = content)
-}
-
 /**
  * The group clips the two outside ends. Each child uses Material's inner corners,
  * so optional rows can appear or disappear without tracking their indices.
@@ -103,14 +94,12 @@ internal fun SettingsGroup(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    SettingsListTheme {
-        val outline = ListItemDefaults.segmentedShapes(0, 1).shape
-        Column(
-            modifier.fillMaxWidth().hoshiContainerOutline(outline).clip(outline),
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-            content = content,
-        )
-    }
+    val outline = ListItemDefaults.segmentedShapes(0, 1).shape
+    Column(
+        modifier.fillMaxWidth().hoshiContainerOutline(outline).clip(outline),
+        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+        content = content,
+    )
 }
 
 /** Keep each row lazy and keyed, including when it moves between sections. */
@@ -131,9 +120,7 @@ internal fun LazyListScope.settingsItems(
 ) {
     items(count = count, key = key) { index ->
         if (index > 0) Spacer(Modifier.height(ListItemDefaults.SegmentedGap))
-        SettingsListTheme {
-            content(index, ListItemDefaults.segmentedShapes(index, count))
-        }
+        content(index, ListItemDefaults.segmentedShapes(index, count))
     }
 }
 

@@ -83,7 +83,7 @@ import moe.antimony.hoshi.features.reader.ReaderPopupHistoryCounts
 import moe.antimony.hoshi.features.reader.ReaderSettings
 import moe.antimony.hoshi.features.reader.androidPixelsToCssPixels
 import moe.antimony.hoshi.features.reader.readerLookupPopupIframeUrl
-import moe.antimony.hoshi.ui.HoshiSearchButton
+import moe.antimony.hoshi.navigation.LocalMainShellLayoutSpec
 import moe.antimony.hoshi.ui.HoshiSearchField
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.rememberSyncedTextFieldState
@@ -684,33 +684,32 @@ internal fun DictionarySearchView(
         // The overlay and WebView share the safe viewport. Keep all iframe coordinates
         // local to it, even when the system bars move to a different edge.
         Column(Modifier.fillMaxSize().onSizeChanged { viewportSize = it }) {
-            val browsingHistory = suppressAutomaticFocus && uiState.showLookupHistory
-            if (!browsingHistory) {
-                DictionarySearchTopBar(
-                    query = uiState.query,
-                    onQueryChange = searchViewModel::updateQuery,
-                    onClear = ::clearQueryAndFocus,
-                    onClose = {
-                        suppressAutomaticFocus = true
-                        focusManager.clearFocus(force = true)
-                        keyboardController?.hide()
-                        pullDistancePx = 0f
-                        session.clearLookup()
-                    },
-                    onSubmit = {
-                        session.allowRendererRetry()
-                        runLookup()
-                    },
-                    focusRequestKey = if (!isActive || suppressAutomaticFocus) {
-                        null
-                    } else {
-                        focusRequestKey to localFocusRequestKey
-                    },
-                    contentLanguageProfile = rootContentLanguageProfile,
-                    onHeightChanged = { searchBarHeightPx = it },
-                    modifier = Modifier.fillMaxWidth().background(hoshiSurfaces.page),
-                )
-            }
+            DictionarySearchTopBar(
+                active = !suppressAutomaticFocus || !uiState.showLookupHistory,
+                onOpen = { suppressAutomaticFocus = false },
+                query = uiState.query,
+                onQueryChange = searchViewModel::updateQuery,
+                onClear = ::clearQueryAndFocus,
+                onClose = {
+                    suppressAutomaticFocus = true
+                    focusManager.clearFocus(force = true)
+                    keyboardController?.hide()
+                    pullDistancePx = 0f
+                    session.clearLookup()
+                },
+                onSubmit = {
+                    session.allowRendererRetry()
+                    runLookup()
+                },
+                focusRequestKey = if (!isActive || suppressAutomaticFocus) {
+                    null
+                } else {
+                    focusRequestKey to localFocusRequestKey
+                },
+                contentLanguageProfile = rootContentLanguageProfile,
+                modifier = Modifier.fillMaxWidth().background(hoshiSurfaces.page)
+                    .onSizeChanged { searchBarHeightPx = it.height },
+            )
             DictionaryLookupHistoryContent(
                 searchState = uiState,
                 historyState = historyState,
@@ -727,17 +726,6 @@ internal fun DictionarySearchView(
                 onClear = searchViewModel::clearHistory,
                 onRetry = searchViewModel::retryHistoryLoad,
                 modifier = Modifier.fillMaxSize().imePadding(),
-                searchEntry = if (browsingHistory) ({
-                    HoshiSearchButton(
-                        compact = true,
-                        placeholder = stringResource(R.string.dictionary_search_placeholder),
-                        onOpen = {
-                            suppressAutomaticFocus = false
-                            requestSearchFocus()
-                        },
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    )
-                }) else null,
             )
         }
     }
@@ -949,6 +937,8 @@ private fun Modifier.observeDictionaryHistorySwipe(
 
 @Composable
 private fun DictionarySearchTopBar(
+    active: Boolean,
+    onOpen: () -> Unit,
     query: String,
     onQueryChange: (String) -> Unit,
     onClear: () -> Unit,
@@ -956,7 +946,6 @@ private fun DictionarySearchTopBar(
     onSubmit: () -> Unit,
     focusRequestKey: Any?,
     contentLanguageProfile: ContentLanguageProfile,
-    onHeightChanged: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val focusRequester = remember { FocusRequester() }
@@ -964,19 +953,22 @@ private fun DictionarySearchTopBar(
     val scrollState = rememberScrollState()
     val field = rememberSyncedTextFieldState(query, onQueryChange, scrollState)
 
+    val focusManager = LocalFocusManager.current
     HoshiSearchField(
         state = field,
+        expandOnFocus = LocalMainShellLayoutSpec.current?.expandSearchOnFocus == true,
+        modifier = modifier,
+        active = active,
+        onOpen = onOpen,
         contentLanguageProfile = contentLanguageProfile,
-        compact = true,
         placeholder = stringResource(R.string.dictionary_search_placeholder),
         onSubmit = onSubmit,
         onClear = onClear,
         onClose = onClose,
-        modifier = modifier.onSizeChanged { onHeightChanged(it.height) }
-            .padding(horizontal = 16.dp, vertical = 4.dp),
         inputModifier = Modifier.focusRequester(focusRequester)
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyUp && event.key == Key.Enter) {
+                    focusManager.clearFocus()
                     onSubmit()
                     true
                 } else false

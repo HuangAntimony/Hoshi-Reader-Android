@@ -2,11 +2,13 @@ package moe.antimony.hoshi.features.reader
 
 import android.view.KeyEvent
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -17,6 +19,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.content.ContentLanguageProfile
@@ -45,13 +50,14 @@ class ReaderContentsSearchTest {
         onHighlightJump: (ReaderHighlight) -> Unit = {},
         onHighlightDelete: (ReaderHighlight) -> Unit = {},
         eInkMode: Boolean = false,
+        title: String = "Nightfall",
     ) {
         val chapters = List(40) { index ->
             val text = if (index == 2) snippet else "A quiet night."
             EpubChapter("c$index", "$index.xhtml", "application/xhtml+xml", "<p>$text</p>")
         }
         val book = EpubBook(
-            title = "Nightfall", chapters = chapters,
+            title = title, chapters = chapters,
             toc = chapters.mapIndexed { index, chapter -> EpubTocItem("Chapter ${index + 1}", chapter.href) },
         )
         state.openGoToFromMenu()
@@ -114,18 +120,113 @@ class ReaderContentsSearchTest {
         }
     }
 
+    @Test fun titleSpansTheHeaderAndJumpStaysNextToSearch() {
+        val title = "Nightfall and the very long journey back across the mountains"
+        showContents(title = title)
+        val heading = compose.onNodeWithText(title).fetchSemanticsNode().boundsInRoot
+        val prefix = context.getString(R.string.reader_contents_book_progress, "")
+        val progress = compose.onNodeWithText(prefix, substring = true).fetchSemanticsNode().boundsInRoot
+        val chapterPrefix = context.getString(R.string.reader_contents_chapter_progress, "")
+        val chapter = compose.onNodeWithText(chapterPrefix, substring = true).fetchSemanticsNode().boundsInRoot
+        val jumpButton = compose.onNodeWithContentDescription(context.getString(R.string.reader_jump))
+        val jumpBounds = jumpButton.fetchSemanticsNode().touchBoundsInRoot
+        val search = compose.onNodeWithContentDescription(context.getString(R.string.reader_search_in_book))
+            .fetchSemanticsNode().touchBoundsInRoot
+        assertTrue(heading.bottom <= minOf(progress.top, jumpBounds.top, search.top))
+        assertEquals(heading.left, progress.left, 1f)
+        assertEquals(heading.right, search.right, 1f)
+        assertTrue(maxOf(progress.right, chapter.right) <= jumpBounds.left)
+        assertEquals(jumpBounds.right, search.left, 1f)
+        assertEquals(jumpBounds.center.y, search.center.y, 1f)
+        jumpButton.performClick()
+        compose.onNodeWithText(context.getString(R.string.reader_jump_to_word)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.action_cancel)).performClick()
+        compose.onNodeWithText(title).assertIsDisplayed()
+    }
+
+    @Test fun searchExpandsFromTheIcon() = checkSearchTransition(eInk = false)
+
+    @Test fun inkSearchSwitchesImmediately() = checkSearchTransition(eInk = true)
+
+    private fun checkSearchTransition(eInk: Boolean) {
+        showContents(eInkMode = eInk)
+        val entry = compose.onNodeWithContentDescription(context.getString(R.string.reader_search_in_book))
+        val iconBounds = entry.fetchSemanticsNode().touchBoundsInRoot
+        val iconWidth = iconBounds.width
+        val buttons = compose.onAllNodes(
+            hasContentDescription(context.getString(R.string.reader_search_in_book)) or
+                hasContentDescription(context.getString(R.string.search_close)),
+        )
+        val titleTop = compose.onNodeWithText("Nightfall").fetchSemanticsNode().boundsInRoot.top
+        val positions = mutableListOf<Float>()
+        fun measureTransition(): List<Float> = List(36) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.onAllNodesWithText("Nightfall").fetchSemanticsNodes().singleOrNull()?.let {
+                assertEquals("The header moved with the IME", titleTop, it.boundsInRoot.top, 1f)
+            }
+            compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().singleOrNull()?.let {
+                val left = it.positionInRoot.x
+                val centers = buttons.fetchSemanticsNodes().map { button -> button.positionInRoot.x + button.size.width / 2f }
+                assertTrue("Button left the leading slot: $centers", centers.all { x -> x in left..(left + iconWidth) })
+                assertEquals("Search and Back separated", centers.min(), centers.max(), 1f)
+                positions += it.positionInRoot.x
+                it.boundsInRoot.width
+            }
+        }.filterNotNull()
+
+        compose.mainClock.autoAdvance = false
+        try {
+            entry.performClick()
+            val opening = measureTransition()
+            val expanded = opening.last()
+            assertTrue(expanded > iconWidth)
+            if (!eInk) assertTrue("Expected spring overshoot: $positions", positions.min() < positions.last())
+            compose.onNodeWithContentDescription(context.getString(R.string.search_close)).performClick()
+            val closing = measureTransition()
+            for (widths in listOf(opening, closing)) {
+                if (eInk) assertTrue("Ink widths: $widths", widths.all { it == expanded })
+                else assertTrue("Search widths: $widths", widths.any { it > iconWidth && it < expanded })
+            }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        entry.assertIsDisplayed()
+        assertEquals(iconBounds, entry.fetchSemanticsNode().touchBoundsInRoot)
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+    }
+
     private fun search() {
-        val entry = compose.onNodeWithText(context.getString(R.string.reader_search_in_book)).assertIsDisplayed()
-        val entryTop = entry.fetchSemanticsNode().boundsInRoot.top
+        val entry = compose.onNodeWithContentDescription(context.getString(R.string.reader_search_in_book)).assertIsDisplayed()
+        val headingTop = compose.onNodeWithText("Nightfall").fetchSemanticsNode().boundsInRoot.top
         entry.performClick()
+        compose.onNodeWithContentDescription(context.getString(R.string.reader_jump)).assertDoesNotExist()
         val field = compose.onNode(hasSetTextAction())
-        field.assertIsDisplayed().assertIsFocused().performTextInput("moon")
+        field.assertIsDisplayed().assertIsFocused()
+        val fieldTop = field.fetchSemanticsNode().boundsInRoot.top
+        assertTrue("Search replaces the header", fieldTop <= headingTop + with(compose.density) { 12.dp.toPx() })
+        field.performTextInput("moon")
         compose.onNodeWithText(snippet).assertDoesNotExist()
         field.performImeAction()
         compose.waitUntil(5_000) { compose.onAllNodesWithText(snippet).fetchSemanticsNodes().isNotEmpty() }
-        compose.waitUntil(5_000) { field.fetchSemanticsNode().boundsInRoot.top >= entryTop }
         val result = compose.onNodeWithText(snippet).assertIsDisplayed()
-        assertTrue(result.fetchSemanticsNode().boundsInRoot.bottom <= field.fetchSemanticsNode().boundsInRoot.top)
+        assertTrue(result.fetchSemanticsNode().boundsInRoot.top >= field.fetchSemanticsNode().boundsInRoot.bottom)
+    }
+
+    @Test fun noResultsMessageOnlyAppearsAfterAnUnmatchedSearch() {
+        showContents()
+        val hint = context.getString(R.string.reader_search_in_book)
+        val noResults = context.getString(R.string.reader_no_search_results)
+        compose.onNodeWithContentDescription(hint).performClick()
+        compose.onNodeWithText(hint).assertIsDisplayed()
+        compose.onNodeWithText(noResults).assertDoesNotExist()
+        val field = compose.onNode(hasSetTextAction())
+        field.performTextInput("sunrise")
+        compose.onNodeWithText(noResults).assertDoesNotExist()
+        field.performImeAction()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(noResults).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription(context.getString(R.string.action_clear)).performClick()
+        compose.onNodeWithText(noResults).assertDoesNotExist()
+        compose.onNodeWithText(hint).assertIsDisplayed()
     }
 
     @Test fun clearKeepsSearchOpenAndCloseRestoresTheChapterList() {
@@ -138,7 +239,6 @@ class ReaderContentsSearchTest {
         compose.onNodeWithContentDescription(context.getString(R.string.action_clear)).performClick()
         compose.onNode(hasSetTextAction()).assertIsFocused()
         compose.onNodeWithText(snippet).assertDoesNotExist()
-        compose.onNodeWithText(context.getString(R.string.reader_search_empty_prompt)).assertIsDisplayed()
         compose.onNodeWithContentDescription(context.getString(R.string.action_clear)).assertDoesNotExist()
         compose.onNodeWithContentDescription(context.getString(R.string.search_close)).performClick()
         compose.onNode(hasSetTextAction()).assertDoesNotExist()
@@ -147,14 +247,19 @@ class ReaderContentsSearchTest {
 
     @Test fun hidingKeyboardKeepsSearchOpenUntilExplicitlyClosed() {
         showContents()
-        val entry = compose.onNodeWithText(context.getString(R.string.reader_search_in_book))
-        val entryTop = entry.fetchSemanticsNode().boundsInRoot.top
+        val entry = compose.onNodeWithContentDescription(context.getString(R.string.reader_search_in_book))
         entry.performClick()
         val field = compose.onNode(hasSetTextAction())
         field.performTextInput("moon")
-        compose.waitUntil(5_000) { field.fetchSemanticsNode().boundsInRoot.bottom < entryTop }
+        val view = (field.fetchSemanticsNode().root as ViewRootForTest).view
+        fun keyboardVisible() = compose.runOnIdle {
+            ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        }
+        compose.waitUntil(5_000) { keyboardVisible() }
+        val before = field.fetchSemanticsNode().boundsInRoot
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
-        compose.waitUntil(5_000) { field.fetchSemanticsNode().boundsInRoot.top >= entryTop }
+        compose.waitUntil(5_000) { !keyboardVisible() }
+        assertEquals(before, field.fetchSemanticsNode().boundsInRoot)
         compose.onNodeWithText("moon").assertIsDisplayed()
         compose.onNodeWithContentDescription(context.getString(R.string.search_close)).performClick()
         compose.onNodeWithText(context.getString(R.string.reader_chapters)).assertIsSelected()

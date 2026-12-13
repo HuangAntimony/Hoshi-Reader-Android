@@ -6,6 +6,14 @@ import org.junit.Test
 
 class AnkiFormatIconLayoutTest {
     @Test
+    fun onlyDiamondVariantsNeedTheirShapeLabelInsteadOfANativePreview() {
+        assertEquals(
+            listOf(AnkiFormatIcon.Diamond, AnkiFormatIcon.DiamondSmall),
+            AnkiFormatIcon.entries.filter { it.previewIcon == null },
+        )
+    }
+
+    @Test
     fun smallVariantsShrinkInsideTheSameStableSlot() {
         val layouts = AnkiFormatIcon.entries.associateWith(::ankiFormatIconLayout)
 

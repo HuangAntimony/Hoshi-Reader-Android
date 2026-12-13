@@ -58,7 +58,6 @@ import moe.antimony.hoshi.features.reader.ReaderBottomPanel
 import moe.antimony.hoshi.features.reader.ReaderColorChannelSlider
 import moe.antimony.hoshi.features.reader.ReaderColorPickerDialog
 import moe.antimony.hoshi.features.reader.ReaderColorSettingRow
-import moe.antimony.hoshi.features.reader.ReaderSheetTheme
 import moe.antimony.hoshi.features.reader.readerColorBlue
 import moe.antimony.hoshi.features.reader.readerColorFromHexInput
 import moe.antimony.hoshi.features.reader.readerColorGreen
@@ -96,27 +95,25 @@ internal fun DisplaySettingsScreen(
     } else {
         LaunchedEffect(viewModel) { viewModel.observeIfNeeded() }
     }
-    ReaderSheetTheme {
-        SettingsDetailScaffold(
-            state = host?.state ?: state.loadState,
-            title = stringResource(R.string.settings_display),
-            onClose = onClose,
-            modifier = modifier,
-            onRetry = host?.retry ?: viewModel::retryLoad,
-        ) { padding, settings ->
-            DisplaySettingsContent(
-                viewModel = viewModel,
-                state = state,
-                settings = settings,
-                contentPadding = PaddingValues(
-                    start = SettingsPageMargin,
-                    top = padding.calculateTopPadding() + 12.dp,
-                    end = SettingsPageMargin,
-                    bottom = padding.calculateBottomPadding() + 24.dp,
-                ),
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
+    SettingsDetailScaffold(
+        state = host?.state ?: state.loadState,
+        title = stringResource(R.string.settings_display),
+        onClose = onClose,
+        modifier = modifier,
+        onRetry = host?.retry ?: viewModel::retryLoad,
+    ) { padding, settings ->
+        DisplaySettingsContent(
+            viewModel = viewModel,
+            state = state,
+            settings = settings,
+            contentPadding = PaddingValues(
+                start = SettingsPageMargin,
+                top = padding.calculateTopPadding() + 12.dp,
+                end = SettingsPageMargin,
+                bottom = padding.calculateBottomPadding() + 24.dp,
+            ),
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }
 

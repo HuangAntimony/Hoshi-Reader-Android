@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,7 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -90,30 +89,28 @@ internal fun ReaderAppearanceScreen(
     modifier: Modifier = Modifier,
     viewModel: ReaderAppearanceViewModel = hiltViewModel(),
 ) {
-    ReaderSheetTheme {
-        SettingsDetailScaffold(
-            state = combineSettingsLoadStates(settings, sasayakiSettings) { reader, sasayaki -> reader to sasayaki },
-            onRetry = {
-                if (settings is SettingsLoadState.Failed) onRetrySettings()
-                if (sasayakiSettings is SettingsLoadState.Failed) onRetrySasayakiSettings()
-            },
-            title = stringResource(R.string.reader_settings_profile_title, profileName),
-            onClose = {
-                viewModel.cancelDownload()
-                onClose()
-            },
-            modifier = modifier.fillMaxSize(),
-        ) { padding, (confirmedSettings, confirmedSasayakiSettings) ->
-            ReaderAppearanceContent(
-                settings = confirmedSettings,
-                onSettingsChange = onSettingsChange,
-                sasayakiSettings = confirmedSasayakiSettings,
-                onSasayakiSettingsChange = onSasayakiSettingsChange,
-                fontManager = fontManager,
-                viewModel = viewModel,
-                modifier = Modifier.fillMaxSize().padding(padding).padding(top = 8.dp),
-            )
-        }
+    SettingsDetailScaffold(
+        state = combineSettingsLoadStates(settings, sasayakiSettings) { reader, sasayaki -> reader to sasayaki },
+        onRetry = {
+            if (settings is SettingsLoadState.Failed) onRetrySettings()
+            if (sasayakiSettings is SettingsLoadState.Failed) onRetrySasayakiSettings()
+        },
+        title = stringResource(R.string.reader_settings_profile_title, profileName),
+        onClose = {
+            viewModel.cancelDownload()
+            onClose()
+        },
+        modifier = modifier.fillMaxSize(),
+    ) { padding, (confirmedSettings, confirmedSasayakiSettings) ->
+        ReaderAppearanceContent(
+            settings = confirmedSettings,
+            onSettingsChange = onSettingsChange,
+            sasayakiSettings = confirmedSasayakiSettings,
+            onSasayakiSettingsChange = onSasayakiSettingsChange,
+            fontManager = fontManager,
+            viewModel = viewModel,
+            modifier = Modifier.fillMaxSize().padding(padding).padding(top = 8.dp),
+        )
     }
 }
 
@@ -313,7 +310,7 @@ private fun ReaderAppearanceContent(
                                 else R.string.reader_appearance_import_font,
                             ),
                             enabled = !fontUiState.isImporting,
-                            trailingIcon = Icons.Rounded.FileUpload,
+                            trailingIcon = Icons.Rounded.FileOpen,
                             onClick = { fontImporter.launch(ImportFileType.ReaderFont.mimeTypes) },
                         )
                     }
@@ -911,7 +908,7 @@ private fun ReaderFontRow(
                     HoshiVerticalMenu(
                         expanded = menuExpanded,
                         onDismissRequest = { onMenuExpandedChange(false) },
-                        modifier = Modifier.widthIn(min = 240.dp).heightIn(max = 480.dp),
+                        modifier = Modifier.widthIn(min = 240.dp),
                         content = menuContent,
                     )
                 }

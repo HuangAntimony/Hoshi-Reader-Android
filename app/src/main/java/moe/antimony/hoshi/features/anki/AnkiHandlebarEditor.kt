@@ -14,9 +14,9 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
@@ -37,12 +37,10 @@ import moe.antimony.hoshi.features.settings.SettingsItem
 import moe.antimony.hoshi.features.settings.SettingsMenuRow
 import moe.antimony.hoshi.features.settings.SettingsPageMargin
 import moe.antimony.hoshi.features.settings.settingsItems
-import moe.antimony.hoshi.ui.HoshiInkMotion
 import moe.antimony.hoshi.ui.HoshiFormDialog
-import moe.antimony.hoshi.ui.HoshiSearchField
+import moe.antimony.hoshi.ui.HoshiSearchInput
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
 import moe.antimony.hoshi.ui.insertAtSelection
-import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
 @Composable
@@ -122,11 +120,10 @@ private fun HandlebarPicker(
                 },
                 modifier = Modifier.onFocusChanged { focused = it.isFocused },
             )
-            HoshiSearchField(
+            HoshiSearchInput(
                 state = search,
-                modifier = Modifier.bringIntoViewRequester(searchField),
-                inputModifier = Modifier.onFocusChanged { searchFocused = it.isFocused },
-                compact = true,
+                modifier = Modifier.bringIntoViewRequester(searchField)
+                    .onFocusChanged { searchFocused = it.isFocused },
                 placeholder = stringResource(R.string.anki_template_search),
                 onSubmit = { focus.clearFocus() },
                 onClear = { search.clearText() },
@@ -204,7 +201,7 @@ private fun HandlebarTitle(choice: HandlebarChoice) {
         ) {
             IconButton(onClick = { scope.launch { tooltip.show() } }, modifier = Modifier.size(24.dp)) {
                 Icon(
-                    Icons.Outlined.Info,
+                    Icons.Rounded.Info,
                     contentDescription = help,
                     modifier = Modifier.size(18.dp),
                     tint = hoshiSurfaces.muted,
@@ -250,23 +247,20 @@ private fun TemplateInput(
 
 @Composable
 private fun HandlebarFilters(group: HandlebarGroup, onGroup: (HandlebarGroup) -> Unit) {
-    val ink = LocalHoshiEInkMode.current
-    MaterialTheme(motionScheme = if (ink) HoshiInkMotion else MotionScheme.expressive()) {
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            for (option in HandlebarGroup.entries) {
-                val selected = group == option
-                FilterChip(
-                    selected = selected,
-                    onClick = { onGroup(option) },
-                    label = { Text(stringResource(option.label)) },
-                    leadingIcon = if (selected) ({
-                        Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize))
-                    }) else null,
-                )
-            }
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (option in HandlebarGroup.entries) {
+            val selected = group == option
+            FilterChip(
+                selected = selected,
+                onClick = { onGroup(option) },
+                label = { Text(stringResource(option.label)) },
+                leadingIcon = if (selected) ({
+                    Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize))
+                }) else null,
+            )
         }
     }
 }

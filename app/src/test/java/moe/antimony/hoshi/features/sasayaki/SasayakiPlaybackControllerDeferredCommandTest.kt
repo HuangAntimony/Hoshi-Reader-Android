@@ -239,6 +239,24 @@ class SasayakiPlaybackControllerDeferredCommandTest {
     }
 
     @Test
+    fun skipControlsFollowLiveCuesWithoutOverridingAFixedInterval() {
+        val harness = controllerHarness()
+        val player = harness.controller
+        val cues = SasayakiMatchData(listOf(SasayakiMatch("a", 3.0, 4.0, "a", 0, 0, 1)), 0)
+        assertEquals(15, player.readerSkipSeconds)
+        player.updateMatchData(SasayakiMatchData(emptyList(), 0))
+        assertEquals(15, player.readerSkipSeconds)
+        player.updateMatchData(cues)
+        assertEquals(null, player.readerSkipSeconds)
+        player.readerSkipButtonAction = SasayakiReaderSkipButtonAction.Seconds10
+        assertEquals(10, player.readerSkipSeconds)
+        player.updateMatchData(null)
+        assertEquals(10, player.readerSkipSeconds)
+        player.readerSkipButtonAction = SasayakiReaderSkipButtonAction.Cue
+        assertEquals(15, player.readerSkipSeconds)
+    }
+
+    @Test
     fun nextCueFallsBackToFixedSkipWhenMatchDataIsMissing() {
         val harness = controllerHarness()
 

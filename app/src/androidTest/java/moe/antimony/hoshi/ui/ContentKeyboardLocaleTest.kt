@@ -9,9 +9,11 @@ import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -64,7 +66,7 @@ class ContentKeyboardLocaleTest {
         setContent {
             BookshelfFixture(BookshelfUiState(hasLoadedBooks = true), profileState = profileState)
         }
-        compose.onNodeWithText(text(R.string.bookshelf_home_search)).performClick()
+        compose.onNodeWithContentDescription(text(R.string.bookshelf_home_search)).performClick()
         assertEditor("zh-CN", EditorInfo.IME_ACTION_SEARCH)
 
         compose.runOnIdle { profileState = profileState.copy(globalActiveProfileId = "en") }
@@ -98,7 +100,7 @@ class ContentKeyboardLocaleTest {
                 onDismiss = {},
             )
         }
-        compose.onNodeWithText(text(R.string.reader_search_in_book)).performClick()
+        compose.onNodeWithContentDescription(text(R.string.reader_search_in_book)).performClick()
         assertEditor("ko-KR", EditorInfo.IME_ACTION_SEARCH)
     }
 
@@ -112,6 +114,13 @@ class ContentKeyboardLocaleTest {
         }
         compose.onNodeWithText(text(R.string.bookshelf_series_search_or_create)).performClick()
         assertEditor("zh-CN")
+        val clear = compose.onNodeWithContentDescription(text(R.string.action_clear))
+        clear.assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).performTextInput("系列")
+        compose.onNodeWithText(text(R.string.bookshelf_series_auto_recognize)).assertDoesNotExist()
+        clear.performClick()
+        clear.assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.bookshelf_series_auto_recognize)).assertExists()
     }
 
     @Test

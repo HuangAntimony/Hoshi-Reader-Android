@@ -3,9 +3,6 @@ package moe.antimony.hoshi.features.reader
 import android.app.Dialog
 import android.view.KeyEvent
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.material3.MaterialExpressiveTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -13,9 +10,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
-import moe.antimony.hoshi.ui.HoshiInkMotion
 import moe.antimony.hoshi.ui.HoshiModalBottomSheet
-import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 
 @Immutable
 internal data class ReaderSheetDensityMetrics(
@@ -37,17 +32,15 @@ internal fun ReaderBottomPanel(
     allowHalfHeight: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    ReaderSheetTheme {
-        HoshiModalBottomSheet(
-            onDismissRequest = onDismiss,
-            modifier = modifier,
-            dismissEnabled = dismissEnabled,
-            allowHalfHeight = allowHalfHeight,
-            fillHeight = true,
-            configureWindow = { ReaderSheetHardwareKeys() },
-        ) {
-            content()
-        }
+    HoshiModalBottomSheet(
+        onDismissRequest = onDismiss,
+        modifier = modifier,
+        dismissEnabled = dismissEnabled,
+        allowHalfHeight = allowHalfHeight,
+        fillHeight = true,
+        configureWindow = { ReaderSheetHardwareKeys() },
+    ) {
+        content()
     }
 }
 
@@ -69,14 +62,4 @@ private fun ReaderSheetHardwareKeys() {
         }
         onDispose { dialog.setOnKeyListener(null) }
     }
-}
-
-@Composable
-internal fun ReaderSheetTheme(content: @Composable () -> Unit) {
-    MaterialExpressiveTheme(
-        colorScheme = MaterialTheme.colorScheme,
-        motionScheme = if (LocalHoshiEInkMode.current) HoshiInkMotion else MotionScheme.expressive(),
-        typography = MaterialTheme.typography,
-        content = content,
-    )
 }

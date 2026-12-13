@@ -11,7 +11,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -35,6 +37,7 @@ import moe.antimony.hoshi.content.ContentLanguageProfile
 import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.hoshiContentKeyboardOptions
 import moe.antimony.hoshi.ui.hoshiOutlinedTextFieldColors
+import moe.antimony.hoshi.ui.hoshiPickerHeight
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
 private data class PickerSeries(val key: String, val name: String, val detail: String?) {
@@ -71,12 +74,17 @@ internal fun SeriesPickerDialog(
                     onValueChange = { query = it },
                     singleLine = true,
                     label = { Text(stringResource(R.string.bookshelf_series_search_or_create)) },
+                    trailingIcon = if (query.isEmpty()) null else ({
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Rounded.Close, stringResource(R.string.action_clear))
+                        }
+                    }),
                     keyboardOptions = hoshiContentKeyboardOptions(contentLanguageProfile),
                     colors = hoshiOutlinedTextFieldColors(),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 key(search) {
-                    LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                    LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).hoshiPickerHeight()) {
                         if (search.isEmpty()) {
                             item {
                                 SeriesPickerRow(stringResource(R.string.bookshelf_series_auto_recognize),
