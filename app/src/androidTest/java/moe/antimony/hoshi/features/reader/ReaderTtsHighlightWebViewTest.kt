@@ -86,7 +86,8 @@ class ReaderTtsHighlightWebViewTest {
                 assertTrue(description, loaded.await(15, TimeUnit.SECONDS))
                 composeRule.waitUntil(15_000) { evaluate(webView, "Boolean(window.testRestored)") == "true" }
                 evaluate(webView, "window.hoshiReader.buildNodeOffsets(); true")
-                evaluate(webView, ReaderPaginationScripts.highlightSasayakiCueInvocation(SasayakiCueRange("previous", 0, 3, chapterIndex = 0), true))
+                val previous = SasayakiCueRange("previous", 0, 3, chapterIndex = 0)
+                evaluate(webView, ReaderPaginationScripts.highlightSasayakiCueInvocation(previous, true))
                 val sentence = TtsSentence(0, 900, 3, "後です。", imageBefore = true)
                 val preparing = TtsPlaybackState(sentences = listOf(sentence), started = true, playing = true, preparing = true)
                 val cue = SasayakiCueRange("tts-image-next", 900, 3, chapterIndex = 0)
@@ -121,6 +122,18 @@ class ReaderTtsHighlightWebViewTest {
                     override suspend fun loadChapter(chapterIndex: Int): Boolean = error("Same chapter")
                     override suspend fun restoreTarget(inspectMedia: Boolean, fromChapter: Int): ReaderPlaybackTargetRestoreResult = error("Same chapter")
                     override suspend fun holdVisibleStop(progress: Double?) = error("Same chapter")
+                }
+                if (mode == ReaderViewMode.Paginated && !paragraph) {
+                    val forward = ReaderPaginationScripts.previewTurn(ReaderNavigationDirection.Forward, withPosition = false)
+                    assertEquals(description, "\"preview\"", evaluate(webView, forward))
+                    val result = revealReaderPlaybackWithMediaStops(0, true, SasayakiCueRevealSource.NaturalPlayback,
+                        300, { 0 }, actions, turningPage = true)
+                    assertEquals(ReaderPlaybackRevealResult(null, false), result)
+                    assertEquals(0, shown)
+                    assertEquals("\"tts-image-next\"", evaluate(webView, "window.hoshiReader.activeCueId"))
+                    assertEquals(description, "true", evaluate(webView, "!!window.hoshiReader.turnPreview"))
+                    evaluate(webView, ReaderPaginationScripts.cancelTurn)
+                    evaluate(webView, ReaderPaginationScripts.highlightSasayakiCueInvocation(previous, true))
                 }
                 revealReaderPlaybackWithMediaStops(0, true, SasayakiCueRevealSource.NaturalPlayback, 300, { 0 }, actions)
                 assertEquals("$description only the ordinary illustration holds", 1, shown)

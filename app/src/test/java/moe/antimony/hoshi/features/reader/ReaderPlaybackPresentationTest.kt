@@ -82,6 +82,19 @@ class ReaderPlaybackPresentationTest {
         assertEquals(ReaderPlaybackRevealResult(null, false), result)
     }
 
+    @Test fun manualTurnKeepsCueColorButDefersFollowingUntilTheNextCue() = runTest {
+        val reader = Reader()
+        suspend fun cue(chapter: Int, turning: Boolean) = revealReaderPlaybackWithMediaStops(
+            chapter, true, SasayakiCueRevealSource.NaturalPlayback, 1000,
+            { reader.chapter }, reader, turningPage = turning,
+        )
+        assertEquals(ReaderPlaybackRevealResult(null, false), cue(0, true))
+        assertEquals(ReaderPlaybackRevealResult(null, false), cue(1, true))
+        assertEquals(listOf("reveal:false"), reader.events)
+        assertEquals(ReaderPlaybackRevealResult(0.5, true), cue(0, false))
+        assertEquals(listOf("reveal:false", "image:1", "reveal:true"), reader.events)
+    }
+
     @Test fun passiveRestorationDoesNotInspectOrHoldImages() = runTest {
         val reader = Reader()
         val result = revealReaderPlaybackWithMediaStops(0, false,

@@ -30,9 +30,16 @@ internal suspend fun revealReaderPlaybackWithMediaStops(
     currentChapter: () -> Int,
     actions: ReaderPlaybackPresentationActions,
     canPresent: () -> Boolean = { true },
+    turningPage: Boolean = false,
 ): ReaderPlaybackRevealResult {
     val abandoned = ReaderPlaybackRevealResult(null, false)
     if (!canPresent()) return abandoned
+    // A manual turn owns the viewport. Keep coloring the current sentence,
+    // without visiting images, changing chapters or saving preview progress.
+    if (turningPage) {
+        if (chapterIndex == currentChapter()) actions.reveal(false)
+        return abandoned
+    }
     if (!reveal) return ReaderPlaybackRevealResult(actions.reveal(false), true)
     val initialChapter = currentChapter()
     var countStatistics = true

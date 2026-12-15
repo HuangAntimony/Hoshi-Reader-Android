@@ -399,7 +399,7 @@ class ReaderSettingsRepositoryTest {
             assertFalse(settings.showStatisticsToggle)
             assertFalse(settings.showReadingSpeed)
             assertFalse(settings.showReadingTime)
-            assertEquals(72, settings.pageSwipeThresholdPx)
+            assertFalse(settings.disablePageSwipes)
             assertEquals(5, settings.horizontalPadding)
             assertEquals(0, settings.verticalPadding)
             assertEquals(30, settings.topSafeAreaDp)
@@ -513,6 +513,24 @@ class ReaderSettingsRepositoryTest {
     }
 
     @Test
+    fun oldSwipeThresholdMigratesOnceAndNeverOverridesTheSwitch() = runBlocking {
+        for ((i, entry) in listOf(
+            "0" to true, "72" to false, "360" to false, "0,\"disablePageSwipes\":false" to false,
+        ).withIndex()) {
+            val profiles = ProfileRepository(tempFolder.newFolder("swipe-$i"))
+            val file = profiles.readerSettingsFile().apply { parentFile?.mkdirs() }
+            file.writeText("""{"pageSwipeThresholdPx":${entry.first},"fontSize":21}""")
+            repository(profileRepository = profiles, fileName = "swipe-$i.preferences_pb").use { handle ->
+                val settings = handle.settings.first()
+                assertEquals(entry.second, settings.disablePageSwipes)
+                assertEquals(21, settings.fontSize)
+                assertFalse("pageSwipeThresholdPx" in file.readText())
+                assertTrue("disablePageSwipes" in file.readText())
+            }
+        }
+    }
+
+    @Test
     fun profileClampsAppearanceAndIgnoresEmbeddedGlobalValues() = runBlocking {
         val profiles = ProfileRepository(tempFolder.newFolder("appearance-ranges"))
         val file = profiles.readerSettingsFile().apply { parentFile?.mkdirs() }
@@ -525,7 +543,7 @@ class ReaderSettingsRepositoryTest {
         repository(profileRepository = profiles).use { handle ->
             val settings = handle.settings.first()
             assertTrue(settings.continuousMode)
-            assertEquals(360, settings.pageSwipeThresholdPx)
+            assertFalse(settings.disablePageSwipes)
             assertEquals(72, settings.topSafeAreaDp)
             assertEquals(18, settings.bottomSafeAreaDp)
             assertEquals(10, settings.maxSentencesPerPage)
@@ -567,7 +585,7 @@ class ReaderSettingsRepositoryTest {
                     showStatisticsToggle = true,
                     showReadingSpeed = true,
                     showReadingTime = true,
-                    pageSwipeThresholdPx = 108,
+                    disablePageSwipes = true,
                     horizontalPadding = 12,
                     verticalPadding = 6,
                     topSafeAreaDp = 40,
@@ -625,7 +643,7 @@ class ReaderSettingsRepositoryTest {
             assertTrue(saved.showStatisticsToggle)
             assertTrue(saved.showReadingSpeed)
             assertTrue(saved.showReadingTime)
-            assertEquals(108, saved.pageSwipeThresholdPx)
+            assertTrue(saved.disablePageSwipes)
             assertEquals(12, saved.horizontalPadding)
             assertEquals(6, saved.verticalPadding)
             assertEquals(40, saved.topSafeAreaDp)
@@ -704,7 +722,7 @@ class ReaderSettingsRepositoryTest {
                     fontSize = 30,
                     furiganaMode = FuriganaMode.Toggle,
                     popupWidth = 440,
-                    pageSwipeThresholdPx = 96,
+                    disablePageSwipes = true,
                     topSafeAreaDp = 46,
                     bottomSafeAreaDp = 44,
                     paragraphMode = true,
@@ -728,7 +746,7 @@ class ReaderSettingsRepositoryTest {
             assertEquals(30, inherited.fontSize)
             assertEquals(FuriganaMode.Toggle, inherited.furiganaMode)
             assertEquals(440, inherited.popupWidth)
-            assertEquals(96, inherited.pageSwipeThresholdPx)
+            assertTrue(inherited.disablePageSwipes)
             assertEquals(46, inherited.topSafeAreaDp)
             assertEquals(44, inherited.bottomSafeAreaDp)
             assertTrue(inherited.paragraphMode)
@@ -749,7 +767,7 @@ class ReaderSettingsRepositoryTest {
                     fontSize = 18,
                     furiganaMode = FuriganaMode.Dimmed,
                     popupWidth = 280,
-                    pageSwipeThresholdPx = 120,
+                    disablePageSwipes = false,
                     topSafeAreaDp = 58,
                     bottomSafeAreaDp = 60,
                     paragraphMode = false,
@@ -772,7 +790,7 @@ class ReaderSettingsRepositoryTest {
             assertEquals(30, japanese.fontSize)
             assertEquals(FuriganaMode.Toggle, japanese.furiganaMode)
             assertEquals(440, japanese.popupWidth)
-            assertEquals(96, japanese.pageSwipeThresholdPx)
+            assertTrue(japanese.disablePageSwipes)
             assertEquals(46, japanese.topSafeAreaDp)
             assertEquals(44, japanese.bottomSafeAreaDp)
             assertTrue(japanese.paragraphMode)

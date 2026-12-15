@@ -918,9 +918,10 @@ fun ReaderWebView(
         }
         if (settled) saveReaderPosition(accepted)
     }
-    fun navigateReaderPage(direction: ReaderNavigationDirection): Boolean {
+    fun navigateReaderPage(direction: ReaderNavigationDirection, drag: ReaderPageTurnStart? = null): Boolean {
         pageMeasurementScheduler.onForegroundActivity()
         val currentWebView = webView ?: return false
+        val clearOverlays = !stateHolder.focusMode || stateHolder.lookupPopups.isNotEmpty()
         if (!stateHolder.beginReaderNavigationInput()) return false
         cancelReaderAutoPage()
         closeLookupPopupsAndSelection()
@@ -932,14 +933,20 @@ fun ReaderWebView(
             ReaderNavigationDirection.Forward -> ::goToNextChapter
             ReaderNavigationDirection.Backward -> ::goToPreviousChapter
         }
-        currentWebView.navigatePage(direction, onLimit, ::displayPagedTurnProgress, ::saveDisplayedProgress,
+        val epoch = stateHolder.webViewRestoreEpoch
+        return currentWebView.navigatePage(direction, onLimit, ::displayPagedTurnProgress, ::saveDisplayedProgress,
+            drag = drag,
+            clearOverlays = clearOverlays,
+            canCommit = {
+                webView === currentWebView && epoch == stateHolder.webViewRestoreEpoch &&
+                    stateHolder.canAcceptReaderNavigationInput()
+            },
             onTurnAccepted = {
                 stateHolder.clearForwardHistoryAfterManualMovement()
                 beginParagraphPageTurn(direction)
             },
             onTurnCompleted = { updateParagraphPageCues(currentWebView) },
         )
-        return true
     }
     fun pauseNarrationForLookupIfNeeded() {
         ttsLookupPause.pauseIfPlaying(
@@ -1273,6 +1280,7 @@ fun ReaderWebView(
     var pageLocation by remember(book, stateHolder.webViewRestoreEpoch) { mutableStateOf<Pair<Int, Int>?>(null) }
     val pageIndex = pageCounts.index.takeIf { effectiveSettings.usesPageCounts }
     val scrubIndex = remember(book) { ReaderScrubIndex(book) }
+    val pageSheet = rememberReaderPageSheet()
     val chromeState = remember(
         book,
         readerPosition.displayedPosition,
@@ -1304,6 +1312,22 @@ fun ReaderWebView(
                 )
             },
         )
+    }
+    // Only the safe-area labels preview the turned-to position. History,
+    // statistics, the scrubber and persistence still read the committed one.
+    val sheetPosition = pageSheet.position
+    val sheetChrome = remember(chromeState, sheetPosition, pageIndex, book) {
+        if (sheetPosition == null) chromeState else {
+            val chapter = sheetPosition.chapter
+            val character = book.characterCountAt(chapter.index, chapter.progress)
+            val range = book.tocRangeAt(chapter)
+            chromeState.copy(
+                currentCharacter = character,
+                chapterCurrentCharacter = range.currentCharacter(character),
+                chapterTotalCharacters = range.totalCharacters,
+                pageProgress = pageIndex?.progress(chapter, sheetPosition.page, range),
+            )
+        }
     }
     fun commitSasayakiRestoreLanding(progress: Double?) {
         val savedPosition = progress?.let(stateHolder::recordDisplayedProgress)
@@ -1586,6 +1610,8 @@ fun ReaderWebView(
         pageMeasurementScheduler.onForegroundActivity()
         val displayedChapter = stateHolder.readerPosition.displayedPosition.index
         val wholeBook = stateHolder.effectiveSettings.viewMode == ReaderViewMode.Continuous
+        val turningPage = webView?.pageTurnHost?.busy == true
+        if (turningPage && stateHolder.isWebViewRestoring) return ReaderPlaybackRevealResult(null, false)
         if (!canPresent() || !awaitReaderChapterReady(if (wholeBook) chapterIndex else displayedChapter)) {
             return ReaderPlaybackRevealResult(null, false)
         }
@@ -1650,7 +1676,8 @@ fun ReaderWebView(
                 return ReaderPlaybackRevealResult(null, false)
             }
             revealReaderPlaybackWithMediaStops(chapterIndex, reveal, source, imageHoldMillis,
-                currentChapter = { stateHolder.readerPosition.displayedPosition.index }, actions, canPresent)
+                currentChapter = { stateHolder.readerPosition.displayedPosition.index }, actions, canPresent,
+                turningPage = turningPage || webView?.pageTurnHost?.busy == true)
         } finally {
             if (shouldResume) sasayakiPlayer?.resumeAfterAutoPageHold()
         }
@@ -1663,7 +1690,8 @@ fun ReaderWebView(
         lastSasayakiCue = PendingSasayakiCue(cue, reveal, source)
         val targetWebView = webView
         if (targetWebView == null || stateHolder.isWebViewRestoring) {
-            pendingSasayakiCue = PendingSasayakiCue(cue = cue, reveal = reveal, source = source)
+            // A cue received under the chapter cover must not jump back after handoff.
+            pendingSasayakiCue = PendingSasayakiCue(cue, reveal && targetWebView?.pageTurnHost?.busy != true, source)
             return
         }
         pendingSasayakiCue = null
@@ -2176,6 +2204,7 @@ fun ReaderWebView(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .then(pageSheet.modifier)
             .background(Color(effectiveSettings.backgroundColor(systemDarkTheme))),
     ) {
         Box(
@@ -2253,6 +2282,7 @@ fun ReaderWebView(
                     }
                     key(generation) {
                         ChapterWebView(
+                            pageSheet = pageSheet,
                             book = book,
                             chapterPosition = readerPosition.loadPosition,
                             chapterFragment = readerPosition.loadFragment,
@@ -2326,7 +2356,13 @@ fun ReaderWebView(
                             chapterCuesReady = chapterCuesReady,
                             chapterCuesVersion = ttsCueVersion.takeIf { prepareTtsChapterCues },
                             // A local function reference compares equal even when its captured tracker changes.
-                            onNavigatePage = { direction -> navigateReaderPage(direction) },
+                            onNavigatePage = { direction, drag -> navigateReaderPage(direction, drag) },
+                            previewHighlights = remember(book, highlights) {
+                                val snapshot = highlights.orEmpty()
+                                return@remember { index: Int ->
+                                    ReaderHighlights.chapterHighlightsJson(snapshot, book.bookInfo, book.chapters[index])
+                                }
+                            },
                             onPageCuesReady = { readyView ->
                                 if (prepareTtsChapterCues && currentTtsCueVersion === ttsCueVersion) {
                                     installedTtsChapterCues = InstalledTtsChapterCues(ttsCueVersion, readyView.tag)
@@ -2372,11 +2408,11 @@ fun ReaderWebView(
                 )
             }
         }
-        if (stateHolder.isWebViewRestoring) {
+        if (stateHolder.isWebViewRestoring && webView?.pageTurnHost?.coveringChapter != true) {
             loadingPage(Color(effectiveSettings.backgroundColor(systemDarkTheme)), Modifier.fillMaxSize())
         }
         ReaderTopInfo(
-            state = chromeState,
+            state = sheetChrome,
             settings = effectiveSettings,
             progressDisplay = progressDisplay,
             colors = readerChromeColors(effectiveSettings, systemDarkTheme),
@@ -2421,7 +2457,7 @@ fun ReaderWebView(
         )
         if (!scrubbing) ReaderBottomSafeProgress(
             focusMode = focusMode,
-            state = chromeState,
+            state = sheetChrome,
             settings = effectiveSettings,
             progressDisplay = progressDisplay,
             colors = readerChromeColors(effectiveSettings, systemDarkTheme),
@@ -2439,6 +2475,7 @@ fun ReaderWebView(
         val scrubOrigin = readerPosition.displayedPosition
         val scrubRestoreEpoch = stateHolder.webViewRestoreEpoch
         ReaderBottomChrome(
+            pageSheet = pageSheet,
             visible = chromeVisibility.showBottomChrome,
             state = chromeState,
             settings = effectiveSettings,
@@ -2665,7 +2702,7 @@ fun ReaderWebView(
     }
 }
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
+internal tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null

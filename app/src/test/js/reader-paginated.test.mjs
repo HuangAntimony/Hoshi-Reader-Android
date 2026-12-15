@@ -499,6 +499,7 @@ function loadReader(body, sourceUrl = readerPaginatedUrl, options = {}) {
             };
         },
         querySelector(selector) {
+            if (selector === 'img') return this.querySelectorAll(selector)[0] ?? null;
             if (selector !== 'meta[name="viewport"]') return null;
             return head.childNodes.find((node) => node.tagName === 'META' && node.name === 'viewport') ?? null;
         },
@@ -803,6 +804,12 @@ for (const vertical of [true, false]) {
         scroll = 800;
 
         assert.equal(reader.calculateProgress(), 3 / 5);
+        reader.assignPagePosition = (_, position) => { scroll = position; };
+        assert.equal(reader.previewPageTurn('backward'), 'preview');
+        assert.equal(scroll, 0);
+        assert.equal(reader.calculateProgress(), 3 / 5, 'crossing text counts from the committed viewport');
+        reader.cancelPageTurn();
+        assert.equal(scroll, 800);
         assert.equal(outsideReads, 0, 'only crossing text needs character geometry');
     });
 }
@@ -1147,32 +1154,35 @@ test('measurement initializes without fetching playback image-reference counts',
     assert.equal(window.__measured, true);
 });
 
-test('measurement waits for image setup and fonts without an extra image timer', async () => {
-    const body = new TestElement('body');
-    body.appendChild(new TestElement('img'));
-    const timers = [];
-    const { reader, window, document } = loadReader(body, readerPaginatedUrl, {
-        mediaSemanticsScript: `window.hoshiReaderMediaSemantics = {
-            setupReaderImages() { return new Promise(resolve => window.__imagesReady = resolve); }
-        };`,
-        setTimeout: (callback, delay) => timers.push({ callback, delay }),
-        restoreScripts: 'window.__measured = true;',
+for (const measurement of [true, false]) {
+    test(`image chapters wait for resources without an extra timer (measurement=${measurement})`, async () => {
+        const body = new TestElement('body');
+        body.appendChild(new TestElement('img'));
+        const timers = [];
+        const { reader, window, document } = loadReader(body, readerPaginatedUrl, {
+            mediaSemanticsScript: `window.hoshiReaderMediaSemantics = {
+                loadImageReferenceCounts() { return Promise.resolve(); },
+                setupReaderImages() { return new Promise(resolve => window.__imagesReady = resolve); }
+            };`,
+            setTimeout: (callback, delay) => timers.push({ callback, delay }),
+            restoreScripts: 'window.__measured = true;',
+        });
+        let fontsReady;
+        document.fonts.ready = new Promise(resolve => { fontsReady = resolve; });
+        window.hoshiReaderMeasurement = measurement;
+        reader.measurementYield = () => Promise.resolve();
+        reader.initialize();
+        for (let i = 0; i < 20; i++) await Promise.resolve();
+        assert.equal(window.__measured, undefined);
+        window.__imagesReady();
+        for (let i = 0; i < 20; i++) await Promise.resolve();
+        assert.equal(window.__measured, undefined, 'font readiness still gates geometry');
+        fontsReady();
+        for (let i = 0; i < 20; i++) await Promise.resolve();
+        assert.deepEqual(timers, [], 'resource completion must not add a fixed delay');
+        assert.equal(window.__measured, true);
     });
-    let fontsReady;
-    document.fonts.ready = new Promise(resolve => { fontsReady = resolve; });
-    window.hoshiReaderMeasurement = true;
-    reader.measurementYield = () => Promise.resolve();
-    reader.initialize();
-    for (let i = 0; i < 20; i++) await Promise.resolve();
-    assert.equal(window.__measured, undefined);
-    window.__imagesReady();
-    for (let i = 0; i < 20; i++) await Promise.resolve();
-    assert.equal(window.__measured, undefined, 'font readiness still gates geometry');
-    fontsReady();
-    for (let i = 0; i < 20; i++) await Promise.resolve();
-    assert.deepEqual(timers, [], 'resource completion must not add a fixed delay');
-    assert.equal(window.__measured, true);
-});
+}
 
 for (const [firstText, secondText] of [['一二', '三四五'], ['가힣', 'ㄱㆎ한'], ['一𠮟', '三𠮟五']]) {
     test(`paginated restoreProgress lands on the page containing ${secondText}`, async () => {
@@ -1470,6 +1480,109 @@ for (const sourceUrl of [readerPaginatedUrl, readerContinuousUrl]) {
             reader.nativeSelectionActive = true;
             assert.equal(reader.paginateWithProgress('forward'), 'blocked');
         }
+    });
+}
+
+test('preview progress is reusable only for the same measurements and position', () => {
+    const body = new TestElement('body');
+    const { reader } = loadReader(body);
+    body.scrollTop = 0;
+    reader.getScrollContext = () => ({ vertical: true, scrollEl: body, pageSize: 800, maxScroll: 1600 });
+    reader.refreshSasayakiCuePresentation = () => {};
+    reader.paginationMetrics = {
+        minScroll: 0, maxScroll: 1600, totalChars: 3,
+        textRanges: [0, 800, 1600].map(start => ({ start, end: start + 40, count: 1 })),
+    };
+    let scans = 0;
+    const scan = reader.progressAtScroll.bind(reader);
+    reader.progressAtScroll = (...args) => { scans++; return scan(...args); };
+    assert.deepEqual([...reader.previewPageWithPosition('forward')], [1, 1 / 3]);
+    assert.equal(reader.commitPageTurn('forward'), 1 / 3);
+    assert.equal(scans, 1);
+    assert.deepEqual([...reader.previewPageWithPosition('forward')], [2, 2 / 3]);
+    reader.paginationMetrics = { ...reader.paginationMetrics, totalChars: 4 };
+    assert.equal(reader.commitPageTurn('forward'), 2 / 4);
+    assert.equal(scans, 3);
+    assert.deepEqual([...reader.previewPageWithPosition('backward')], [1, 1 / 4]);
+    reader.assignPagePosition = () => { body.scrollTop = 0; };
+    assert.equal(reader.commitPageTurn('backward'), 0);
+    assert.equal(scans, 5);
+});
+
+test('restoring a long chapter searches counted offsets across punctuation', async () => {
+    const body = new TestElement('body');
+    body.scrollHeight = 3_200;
+    for (let i = 0; i < 2048; ++i) {
+        const text = new TestText(i % 2 ? '。' : '𠮷');
+        text.rects = [testRect(i < 1024 ? 20 : 820, i < 1024 ? 40 : 840)];
+        body.appendChild(text);
+    }
+    const { reader } = loadReader(body);
+    reader.pageHeight = 800;
+    reader.buildNodeOffsets();
+    reader.refreshSasayakiCuePresentation = () => {};
+    reader.notifyRestoreComplete = () => {};
+    let reads = 0;
+    reader.indexedTextNodes = new Proxy(reader.indexedTextNodes, {
+        get(nodes, key) {
+            if (key !== 'length') reads++;
+            return nodes[key];
+        },
+    });
+    await reader.restoreProgress(.5);
+    assert.equal(body.scrollTop, 800);
+    assert.ok(reads <= 14, 'restoring a position must not traverse all text nodes');
+});
+
+for (const vertical of [true, false]) {
+    test(`page preview is reversible and reports a single committed page (vertical=${vertical})`, () => {
+        const body = new TestElement('body');
+        const axis = vertical ? 'scrollTop' : 'scrollLeft';
+        body[axis] = 0;
+        const { reader, window } = loadReader(body);
+        const context = { vertical, scrollEl: body, pageSize: 800, maxScroll: 1600 };
+        reader.getScrollContext = () => context;
+        reader.paginationMetrics = { minScroll: 0, maxScroll: 0 };
+        assert.equal(reader.previewPageTurn('forward'), 'limit');
+        assert.equal(reader.previewPageTurn('backward'), 'limit');
+        reader.paginationMetrics = {
+            minScroll: 0, maxScroll: 1600, totalChars: 3,
+            textRanges: [0, 800, 1600].map(start => ({ start, end: start + 40, count: 1 })),
+        };
+        const pages = [];
+        window.lastPageScroll = 0;
+        window.hoshiReaderPageReporting = true;
+        window.HoshiReaderPage = { postMessage: (token, page) => pages.push(page) };
+        reader.refreshSasayakiCuePresentation = () => {};
+        assert.equal(reader.previewPageTurn('backward'), 'limit');
+        assert.deepEqual([...reader.previewPageWithPosition('forward')], [1, 1 / 3]);
+        reader.handlePagedBodyScroll();
+        assert.equal(body[axis], 800);
+        assert.equal(window.lastPageScroll, 0);
+        assert.equal(reader.calculateProgress(), 0);
+        assert.equal(reader.currentPage(), 0);
+        assert.equal(reader.previewPageTurn('forward'), 'blocked');
+        assert.equal(reader.paginateWithProgress('forward'), 'blocked');
+        reader.cancelPageTurn();
+        assert.equal(body[axis], 0);
+        assert.equal(reader.commitPageTurn('forward'), 'blocked');
+        assert.deepEqual(pages, []);
+        assert.equal(reader.previewPageTurn('forward'), 'preview');
+        assert.equal(reader.commitPageTurn('forward'), 1 / 3);
+        assert.equal(reader.commitPageTurn('forward'), 'blocked');
+        assert.equal(window.lastPageScroll, 800);
+        assert.deepEqual(pages, [1]);
+        assert.equal(reader.previewPageTurn('backward'), 'preview');
+        reader.setPagePosition(context, 1600);
+        assert.equal(reader.commitPageTurn('backward'), 'blocked');
+        reader.cancelPageTurn();
+        assert.equal(body[axis], 1600);
+        assert.equal(reader.previewPageTurn('forward'), 'limit');
+        assert.equal(reader.previewPageTurn('backward'), 'preview');
+        reader.setNativeSelectionActive(true);
+        assert.equal(body[axis], 1600);
+        assert.equal(reader.previewPageTurn('backward'), 'blocked');
+        assert.deepEqual(pages, [1, 2]);
     });
 }
 

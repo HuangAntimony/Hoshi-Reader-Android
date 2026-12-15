@@ -23,6 +23,7 @@ Hoshi Reader Android 是使用 Kotlin 和 Jetpack Compose 开发的原生 Androi
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Agent 的当前代码地图、职责和实现契约，包括错误处理、状态/并发、存储、生命周期与安全边界 | owner、跨层约束、数据/API 契约或检索入口变化 |
 | [VALIDATION.md](docs/VALIDATION.md) | Agent 的验证入口、设备数据保护、证据判定和跨工具操作步骤 | 符合下方 [Validation 维护规则](#validation-维护规则) 时 |
 | [ARCHITECTURE_REFACTORING.md](docs/ARCHITECTURE_REFACTORING.md) | 尚未解决的架构债务与未来方向 | 确认新缺口，或已有目标完成/缩小 |
+| [NATIVE_RENDERING_RESEARCH.md](docs/NATIVE_RENDERING_RESEARCH.md) | Android 正文与词典弹窗原生渲染的可行性、兼容范围与实验依据 | 原生渲染选型、稳定性或覆盖范围有新的验证结论 |
 | [IOS_UPSTREAM_SYNC_QUEUE.md](docs/IOS_UPSTREAM_SYNC_QUEUE.md) | 当前 iOS upstream 对齐队列 | upstream 评估或切片状态变化 |
 | [TRANSLATING.md](docs/TRANSLATING.md) | 本地化贡献操作说明 | 翻译流程变化 |
 

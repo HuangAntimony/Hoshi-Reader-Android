@@ -7,7 +7,7 @@ import org.junit.Test
 class ReaderSwipeGestureTrackerTest {
     @Test
     fun horizontalMovePastThresholdTriggersBeforePointerUp() {
-        val tracker = ReaderSwipeGestureTracker(minDistance = 72f)
+        val tracker = ReaderSwipeGestureTracker(16f, 32f, true)
 
         tracker.onDown(240f, 100f, eventTime = 1_000L)
 
@@ -18,7 +18,7 @@ class ReaderSwipeGestureTrackerTest {
 
     @Test
     fun shortFastHorizontalMoveTriggersBeforePointerUp() {
-        val tracker = ReaderSwipeGestureTracker(minDistance = 72f)
+        val tracker = ReaderSwipeGestureTracker(16f, 32f, true)
 
         tracker.onDown(240f, 100f, eventTime = 1_000L)
 
@@ -28,24 +28,25 @@ class ReaderSwipeGestureTrackerTest {
     }
 
     @Test
-    fun configuredSwipeDistanceScalesFastFlickDistanceProportionally() {
-        val tracker = ReaderSwipeGestureTracker(minDistance = 120f)
-
-        tracker.onDown(240f, 100f, eventTime = 1_000L)
-        assertTrue(
-            tracker.onMove(196f, 104f, eventTime = 1_030L) ==
-                ReaderSwipeGestureTracker.Result.None,
-        )
-
-        assertTrue(
-            tracker.onMove(180f, 104f, eventTime = 1_040L) ==
-                ReaderSwipeGestureTracker.Result.LeftSwipe,
-        )
+    fun diagonalDragUsesHorizontalSlopAndAllowsTwiceTheVerticalTravel() {
+        for (sign in listOf(-1f, 1f)) {
+            assertTrue(!startsReaderSwipe(16f * sign, 0f, 16f))
+            assertTrue(startsReaderSwipe(17f * sign, -34f * sign, 16f))
+            assertTrue(!startsReaderSwipe(17f * sign, 35f * sign, 16f))
+        }
     }
 
     @Test
-    fun zeroSwipeDistanceDisablesSwipesWithoutDisablingTaps() {
-        val tracker = ReaderSwipeGestureTracker(minDistance = 0f)
+    fun aDragBackToTheTouchOriginIsNotATapEvenWithSwipesDisabled() {
+        val tracker = ReaderSwipeGestureTracker(16f, 32f, false)
+        tracker.onDown(30f, 100f, 0)
+        assertEquals(ReaderSwipeGestureTracker.Result.None, tracker.onMove(150f, 100f, 100))
+        assertEquals(ReaderSwipeGestureTracker.Result.None, tracker.onUp(30f, 100f, 200))
+    }
+
+    @Test
+    fun disablingSwipesKeepsTaps() {
+        val tracker = ReaderSwipeGestureTracker(16f, 32f, false)
 
         tracker.onDown(240f, 100f, eventTime = 1_000L)
         assertTrue(
@@ -66,7 +67,7 @@ class ReaderSwipeGestureTrackerTest {
 
     @Test
     fun additionalPointerCancelsGestureUntilEveryPointerIsReleased() {
-        val tracker = ReaderSwipeGestureTracker(minDistance = 72f)
+        val tracker = ReaderSwipeGestureTracker(16f, 32f, true)
 
         tracker.onDown(80f, 100f, eventTime = 1_000L)
         tracker.onAdditionalPointerDown()
@@ -83,7 +84,7 @@ class ReaderSwipeGestureTrackerTest {
 
     @Test
     fun tinyFastHorizontalMoveDoesNotTriggerPageSwipe() {
-        val tracker = ReaderSwipeGestureTracker(minDistance = 72f)
+        val tracker = ReaderSwipeGestureTracker(16f, 32f, true)
 
         tracker.onDown(240f, 100f, eventTime = 1_000L)
 
@@ -94,7 +95,7 @@ class ReaderSwipeGestureTrackerTest {
 
     @Test
     fun completedSwipeDoesNotTriggerAgainOnLaterMoveOrUp() {
-        val tracker = ReaderSwipeGestureTracker(minDistance = 72f)
+        val tracker = ReaderSwipeGestureTracker(16f, 32f, true)
 
         tracker.onDown(240f, 100f, eventTime = 1_000L)
 
@@ -105,7 +106,7 @@ class ReaderSwipeGestureTrackerTest {
 
     @Test
     fun verticalMovePastThresholdDoesNotTriggerPageSwipe() {
-        val tracker = ReaderSwipeGestureTracker(minDistance = 72f)
+        val tracker = ReaderSwipeGestureTracker(16f, 32f, true)
 
         tracker.onDown(240f, 100f, eventTime = 1_000L)
 
@@ -116,7 +117,7 @@ class ReaderSwipeGestureTrackerTest {
 
     @Test
     fun slowHorizontalDragDoesNotTriggerPageSwipe() {
-        val tracker = ReaderSwipeGestureTracker(minDistance = 72f)
+        val tracker = ReaderSwipeGestureTracker(16f, 32f, true)
 
         tracker.onDown(240f, 100f, eventTime = 1_000L)
 
@@ -127,7 +128,7 @@ class ReaderSwipeGestureTrackerTest {
 
     @Test
     fun nativeTextSelectionSuppressesCurrentReaderGesture() {
-        val tracker = ReaderSwipeGestureTracker(minDistance = 72f)
+        val tracker = ReaderSwipeGestureTracker(16f, 32f, true)
 
         tracker.onDown(240f, 100f, eventTime = 1_000L)
         tracker.suppressCurrentGesture()
@@ -138,7 +139,7 @@ class ReaderSwipeGestureTrackerTest {
 
     @Test
     fun horizontalDragPastThresholdCanPageEvenWhenDiagonal() {
-        val tracker = ReaderSwipeGestureTracker(minDistance = 72f)
+        val tracker = ReaderSwipeGestureTracker(16f, 32f, true)
 
         tracker.onDown(240f, 100f, eventTime = 1_000L)
 
@@ -149,7 +150,7 @@ class ReaderSwipeGestureTrackerTest {
 
     @Test
     fun shortTapIsReportedOnPointerUp() {
-        val tracker = ReaderSwipeGestureTracker(minDistance = 72f)
+        val tracker = ReaderSwipeGestureTracker(16f, 32f, true)
 
         tracker.onDown(240f, 100f, eventTime = 1_000L)
 
@@ -163,7 +164,7 @@ class ReaderSwipeGestureTrackerTest {
 
     @Test
     fun longPressIsNotReportedAsTapOnPointerUp() {
-        val tracker = ReaderSwipeGestureTracker(minDistance = 72f)
+        val tracker = ReaderSwipeGestureTracker(16f, 32f, true)
 
         tracker.onDown(240f, 100f, eventTime = 1_000L)
 

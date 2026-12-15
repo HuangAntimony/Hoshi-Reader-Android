@@ -441,10 +441,12 @@
     <string name="reader_appearance_hide_furigana">隐藏振假名</string>
     <string name="reader_appearance_mode" comment="Reader appearance setting label, intentionally matching dictionary mode.">模式</string>
     <string name="reader_appearance_paginated">分页</string>
+    <string name="reader_disable_page_swipes">禁用滑动翻页</string>
+    <string name="reader_page_turn_animation">翻页动画</string>
+    <string name="reader_page_turn_off" comment="关闭翻页动画，有意与其他关闭标签使用相同文案。">关闭</string>
+    <string name="reader_page_turn_curl">卷页</string>
+    <string name="reader_page_turn_card" comment="一页覆盖另一页的翻页动画。">卡片</string>
     <string name="reader_appearance_continuous">连续</string>
-    <string name="reader_appearance_page_swipe_threshold">翻页滑动阈值</string>
-    <string name="reader_appearance_page_swipe_threshold_value">%1$d px</string>
-    <string name="reader_appearance_page_swipe_disabled" comment="分页阅读器的滑动阈值状态；有意与其他关闭标签使用相同文案。">关闭</string>
     <string name="reader_appearance_horizontal_padding">水平边距</string>
     <string name="reader_appearance_vertical_padding">垂直边距</string>
     <string name="reader_appearance_top_safe_area">顶部安全区</string>

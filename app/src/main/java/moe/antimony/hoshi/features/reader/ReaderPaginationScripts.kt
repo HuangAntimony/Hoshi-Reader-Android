@@ -30,6 +30,15 @@ internal object ReaderPaginationScripts {
     fun paginateInvocation(direction: ReaderNavigationDirection): String =
         "window.hoshiReader.paginateWithProgress('${direction.jsValue}')"
 
+    fun previewTurn(direction: ReaderNavigationDirection, withPosition: Boolean): String =
+        if (withPosition) "window.hoshiReader.previewPageWithPosition('${direction.jsValue}')"
+        else "window.hoshiReader.previewPageTurn('${direction.jsValue}')"
+
+    fun commitTurn(direction: ReaderNavigationDirection): String =
+        "window.hoshiReader.commitPageTurn('${direction.jsValue}')"
+
+    const val cancelTurn = "window.hoshiReader?.cancelPageTurn?.()"
+
     fun configureContinuousViewportInvocation(settings: ReaderSettings): String {
         val layout = ReaderGeneratedLayout.from(settings)
         val arguments = listOf(

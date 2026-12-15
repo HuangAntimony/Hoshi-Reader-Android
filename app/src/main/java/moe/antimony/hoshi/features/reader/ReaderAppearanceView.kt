@@ -329,6 +329,25 @@ private fun ReaderAppearanceContent(
                     )
                     if (settings.viewMode == ReaderViewMode.Paginated) {
                         SettingsSwitchRow(
+                            label = stringResource(R.string.reader_disable_page_swipes),
+                            checked = settings.disablePageSwipes,
+                            onCheckedChange = { checked -> onSettingsChange { it.copy(disablePageSwipes = checked) } },
+                        )
+                        if (settings.supportsPageTurnAnimation) {
+                            AppearanceChoiceRow(
+                                label = stringResource(R.string.reader_page_turn_animation),
+                                options = listOf(
+                                    stringResource(R.string.reader_page_turn_off),
+                                    stringResource(R.string.reader_page_turn_curl),
+                                    stringResource(R.string.reader_page_turn_card),
+                                ),
+                                selectedIndex = settings.pageTurnAnimation.ordinal,
+                                onSelected = { index ->
+                                    onSettingsChange { it.copy(pageTurnAnimation = ReaderPageTurnAnimation.entries[index]) }
+                                },
+                            )
+                        }
+                        SettingsSwitchRow(
                             label = stringResource(R.string.reader_paragraph_mode),
                             checked = settings.paragraphMode,
                             onCheckedChange = { checked -> onSettingsChange { it.copy(paragraphMode = checked) } },
@@ -370,30 +389,6 @@ private fun ReaderAppearanceContent(
                                 onCheckedChange = { checked -> onSettingsChange { it.copy(paragraphClickAdvance = checked) } },
                             )
                         }
-                    }
-                    if (readerAppearanceShowsPageSwipeThreshold(settings.viewMode)) {
-                        ReaderSheetSliderRow(
-                            label = stringResource(R.string.reader_appearance_page_swipe_threshold),
-                            valueText = if (settings.pageSwipeThresholdPx == 0) {
-                                stringResource(R.string.reader_appearance_page_swipe_disabled)
-                            } else {
-                                stringResource(
-                                    R.string.reader_appearance_page_swipe_threshold_value,
-                                    settings.pageSwipeThresholdPx,
-                                )
-                            },
-                            value = settings.pageSwipeThresholdPx.toFloat(),
-                            range = ReaderPageSwipeThresholdMinPx.toFloat()..
-                                ReaderPageSwipeThresholdMaxPx.toFloat(),
-                            steps = readerAppearancePageSwipeThresholdSliderSteps(),
-                            onValueChange = { value ->
-                                onSettingsChange { current ->
-                                    current.copy(
-                                        pageSwipeThresholdPx = readerAppearancePageSwipeThresholdFromSlider(value),
-                                    )
-                                }
-                            },
-                        )
                     }
                     ReaderSheetIntegerSliderRow(
                         label = stringResource(R.string.reader_appearance_horizontal_padding),
@@ -791,18 +786,6 @@ internal fun readerAppearanceBottomSafeAreaFromSlider(value: Float): Int =
     (round(value / ReaderBottomSafeAreaStepDp) * ReaderBottomSafeAreaStepDp)
         .toInt()
         .coerceReaderBottomSafeAreaDp()
-
-internal fun readerAppearanceShowsPageSwipeThreshold(viewMode: ReaderViewMode): Boolean =
-    viewMode == ReaderViewMode.Paginated
-
-internal fun readerAppearancePageSwipeThresholdSliderSteps(): Int =
-    (ReaderPageSwipeThresholdMaxPx - ReaderPageSwipeThresholdMinPx) /
-        ReaderPageSwipeThresholdStepPx - 1
-
-internal fun readerAppearancePageSwipeThresholdFromSlider(value: Float): Int =
-    (round(value / ReaderPageSwipeThresholdStepPx) * ReaderPageSwipeThresholdStepPx)
-        .toInt()
-        .coerceReaderPageSwipeThresholdPx()
 
 internal fun readerAppearanceStatisticsRows(): List<ReaderAppearanceStatisticsRow> =
     ReaderAppearanceStatisticsRow.entries

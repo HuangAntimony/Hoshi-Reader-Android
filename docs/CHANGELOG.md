@@ -10,6 +10,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - In **Diagnostics**, tap **Copy all** to copy one record and its full saved stack trace, even when the preview is shortened.
 - Diagnostic details and exports show the recorded app and device versions for crashes and runtime errors when available, and the current versions for other process exits.
 - Hold and drag the reader’s progress bar to preview destinations and chapter titles, including illustrated chapter openers, or hide it under **Appearance → Progress**.
+- In paginated reading, choose **Curl**, **Card** or **Off** under **Appearance → Layout** for page turns within and between chapters, flick again to speed up a turn, or swipe back to reverse it. ([#91](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/91))
 - In Anki card formats, search and insert handlebars into fields and tags, replace selected text, and tap an info icon to see what a handlebar adds to the card.
 - Use `{furigana}` to show readings above kanji on Anki cards, or keep `{furigana-plain}` for readings in brackets.
 - In **Settings → Anki → Advanced**, choose what `{popup-selection-text}` inserts when you haven’t selected text in the lookup popup.
@@ -25,6 +26,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Changed
 
+- In **Appearance → Layout**, the **Disable Swipe Page Turns** switch replaces the distance slider and keeps swipes off if you previously set the distance to zero.
 - Books now uses the EPUB and cover paths saved with each book and no longer repacks unpacked EPUBs or generates missing book IDs during upgrades.
 - Direct upgrades no longer import Android preferences from before v0.3.0 or move pre-v1.2.0 reading, dictionary and Anki settings into profiles.
 - If your Anki settings still use the single-format layout from before v1.3.3, you’ll need to set up your card format again.

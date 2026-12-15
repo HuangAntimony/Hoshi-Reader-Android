@@ -476,9 +476,11 @@ internal fun BoxScope.ReaderBottomChrome(
     onTts: (() -> Unit)? = null,
     metrics: ReaderBottomChromeMetrics,
     visible: Boolean = true,
+    pageSheet: ReaderPageSheet? = null,
     scrubbing: Boolean = false,
     scrubber: (@Composable (inputEnabled: Boolean, bottomInfo: (@Composable () -> Unit)?) -> Unit)? = null,
 ) {
+    if (pageSheet?.hideBottomChrome == true) return
     val controlsHeight = readerBottomChromeControlsHeight(layout, metrics, scrubber != null, settings.eInkMode)
     val buttonSize = metrics.buttonSizeDp.dp
     val fabScheme = rememberReaderFabColorScheme(settings)

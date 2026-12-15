@@ -21,17 +21,17 @@ details against official documentation when implementing platform-facing slices.
 
 Status: Open
 
-**Commits** `09db21b`, `3e03eed`
+**Commits** `09db21b`, `3e03eed`, `333549b`
 
 **Dependency and value** This establishes visible page geometry for wide displays and foldables. Isolated-image centering can land before spread-specific placement.
 
 **iOS behavior** Paginated reading can show two pages with a center gap, spread turns and separate progress labels. A lone image centers within its page. Wide images can span both sides, and portrait images from adjacent spine items can form a pair.
 
-**Android current gap** `ReaderChapterWebView.readerViewportCssLayout`, `reader/reader-paginated.js` and `ReaderPageIndex` use one viewport/page and have no spread or hinge geometry. `reader/reader-media-semantics.js::setupReaderImages` and `reader/reader.css` scale illustrations but do not assign physical-page bounds to isolated images or group facing illustrations. `LookupPopupLayout` has viewport bounds only, with no hinge exclusion.
+**Android current gap** `ReaderChapterWebView.readerViewportCssLayout`, `reader/reader-paginated.js` and `ReaderPageIndex` use one viewport/page and have no spread or hinge geometry. `ReaderPageTurnHost` animates only single pages. `reader/reader-media-semantics.js::setupReaderImages` and `reader/reader.css` scale illustrations but do not assign physical-page bounds to isolated images or group facing illustrations. `LookupPopupLayout` has viewport bounds only, with no hinge exclusion.
 
-**Suggested slice** Establish page bounds, direction, hinge-aware popup constraints and measurement identity. Add isolated, wide and paired illustration layouts using the EPUB image facts and existing position model.
+**Suggested slice** Establish page bounds, direction, hinge-aware popup constraints and measurement identity. Extend Curl and Card to facing pages using those bounds. Add isolated, wide and paired illustration layouts using the EPUB image facts and existing position model.
 
-**Validation** Use the Reader pagination and viewport fixtures and a wide/foldable device. Check LTR, RTL and vertical writing, seams, fold changes on resume, first/last pages, image ordering, popup occlusion, page counts and bookmark restore.
+**Validation** Use the Reader pagination and viewport fixtures and a wide/foldable device. Check LTR, RTL and vertical writing, seams, fold changes on resume, first/last pages, image ordering, popup occlusion, page counts and bookmark restore. Check painted spreads when completing and cancelling turns across chapter boundaries.
 
 ### 2. Sasayaki highlight persistence and appearance
 
@@ -129,23 +129,7 @@ Status: Open
 
 **Validation** Verify matched terms, consumed UTF-16 spans and deinflection traces with `DictionaryLanguagesNativeTest`.
 
-### 8. Paginated page-turn animations
-
-Status: Open
-
-**Commits** `3e03eed`, `333549b`
-
-**Dependency and value** Use the page and spread geometry from slice 1 before adding transitions that animate both layouts.
-
-**iOS behavior** Paginated reading offers optional Curl and Card effects with adjacent page snapshots, including across chapters.
-
-**Android current gap** `ReaderWebView.navigateReaderPage` and `ReaderPaginationScripts` jump to the page or chapter directly. `ReaderSettings` has no animation option or adjacent-page presentation.
-
-**Suggested slice** Add optional animation around settled navigation while keeping one committed Reader position. Respect reduced motion and E-ink settings.
-
-**Validation** Use real WebView paint evidence for gestures, cancellation, chapter boundaries, single pages and spreads, and verify progress persistence and selection after animation.
-
-### 9. Anki collection snapshots and sync-server media
+### 8. Anki collection snapshots and sync-server media
 
 Status: Open
 
@@ -165,26 +149,26 @@ Status: Open
 
 | Slice | Open commits | Remaining Android behavior |
 | --- | --- | --- |
-| 1 | `09db21b`, `3e03eed` | Wide spreads, hinge-aware popup placement and physical-page illustration layout. |
+| 1 | `09db21b`, `3e03eed`, `333549b` | Wide spreads with Curl and Card turns, hinge-aware popup placement and physical-page illustration layout. |
 | 2 | `9ae0d20`, `6ee15df` | Repaint unchanged Sasayaki cues after regular reloads and offer underline styling. |
 | 3 | `7168179`, `0d77652`, `e74cd74` | Media chapter titles, image-hold cue timing, and ambiguous opening probe handling. |
 | 4 | `09db21b`, `2a4cf23`, `1c6ac11` | Wide dashboard, newest-first session days, and completed-book autostart suppression. |
 | 5 | `cd0b514`, `10a0d7b` | Adaptive Reader panels and optional inline paragraph centering. |
 | 6 | `d7bdfdc`, `b6b6a6d` | Dated search history and missing Yomitan theme variables. |
 | 7 | `a2b0199` | Additional historical kana and Japanese negative deinflections. |
-| 8 | `3e03eed`, `333549b` | Optional Curl/Card visual transitions using adjacent pages. |
-| 9 | `a1297ae`, `0660cba` | Anki snapshot duplicate checks and optional sync-server updates and media. |
+| 8 | `a1297ae`, `0660cba` | Anki snapshot duplicate checks and optional sync-server updates and media. |
 
 ## Suggested Implementation Order
 
 1. Prioritize Reader spreads and illustration placement in slice 1.
 2. Follow with Sasayaki, statistics, Reader appearance and dictionary work in slices 2–7.
-3. Build the visual page turns in slice 8 after slice 1. Optional Anki sync-server integration in slice 9 can proceed independently.
+3. Optional Anki sync-server integration in slice 8 can proceed independently.
 
 ## Covered Or No Android Action
 
 | Upstream changes | Covered behavior or Android decision |
 | --- | --- |
+| `3e03eed`, `333549b` | `ReaderPageTurnHost` and `reader/reader-paginated.js` support optional single-page Curl and Card turns within and across chapters, verified by `ReaderPageTurnWebViewTest`. Spread turns remain in slice 1. |
 | `97b33ea` | `ReaderGalleryTab` shares paging, count and thumbnail selection. `ReaderFullscreenImageOverlay` keeps Contents open underneath, and `ReaderWebViewStateHolder` enters focus mode for images opened from the page. |
 | `09db21b`, `108c016`, `715775b`, `7824d9a` | `ReaderScrubber` previews TOC positions and commits one jump on release. Reader chrome honors top or bottom progress in focus mode. `ReaderWebViewStateHolder` clears forward history after movement, and `ContinuousScrollTouchListener` excludes taps after a pan. |
 | `ebb85c7`, `b087375` | `popup.js` exports escaped ruby alongside bracketed readings. `AnkiHandlebarRenderer` resolves the profile’s popup text fallback for fields, tags and duplicate previews on both backends. |

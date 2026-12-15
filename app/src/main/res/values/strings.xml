@@ -453,10 +453,12 @@
     <string name="reader_appearance_hide_furigana">Hide Furigana</string>
     <string name="reader_appearance_mode" comment="Reader appearance setting label, intentionally matching dictionary mode.">Mode</string>
     <string name="reader_appearance_paginated">Paginated</string>
+    <string name="reader_disable_page_swipes">Disable Swipe Page Turns</string>
+    <string name="reader_page_turn_animation">Page Turn Animation</string>
+    <string name="reader_page_turn_off" comment="Disables page turn animation; intentionally matches other off labels.">Off</string>
+    <string name="reader_page_turn_curl">Curl</string>
+    <string name="reader_page_turn_card" comment="Page turn animation that slides one page over another.">Card</string>
     <string name="reader_appearance_continuous">Continuous</string>
-    <string name="reader_appearance_page_swipe_threshold">Page Swipe Threshold</string>
-    <string name="reader_appearance_page_swipe_threshold_value">%1$d px</string>
-    <string name="reader_appearance_page_swipe_disabled" comment="Paginated Reader swipe-threshold value; intentionally matches other off labels.">Off</string>
     <string name="reader_appearance_horizontal_padding">Horizontal Padding</string>
     <string name="reader_appearance_vertical_padding">Vertical Padding</string>
     <string name="reader_appearance_top_safe_area">Top Safe Area</string>

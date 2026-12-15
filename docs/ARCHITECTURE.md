@@ -27,6 +27,7 @@ Names without an extension are searchable types, not necessarily filenames.
 | Bookshelf, covers | `features/bookshelf/`, `BookCoverThumbnailStore` | Shelf UI/repository and persistent cover derivatives |
 | Reading statistics | `epub/BookStatisticsStore.kt`, `features/statistics/` | Session transactions, archives, aggregation and dashboard state |
 | Reader lifecycle, progress, restore | `features/reader/ReaderWebView.kt`, `features/reader/ReaderChapterWebView.kt`, `features/reader/ReaderWebViewStateHolder.kt` | WebView attachment, document generations, navigation and accepted position |
+| Reader page turns | `ReaderPageTurnHost`, `ReaderPageTurnTouchListener`, `ReaderPageSheet`, `ReaderPageTurnRenderer`, `ReaderPageSnapshot`, `ReaderChapterPreview` in `features/reader/` | Single-page drag, reversible preview, drawing and handoff to navigation |
 | Reader page counts and position labels | `ReaderPageCounter`, `ReaderPageMeasurementCoordinator`, `ReaderPageMeasurementScheduler`, `ReaderPageMeasurer`, `ReaderPageMeasurementResources`, `ReaderPageIndex`, `ReaderPageCountRepository` in `features/reader/` | Reader-scoped measurement, layout cache and character/page conversion |
 | Reader commands and resources | `ReaderPaginationScripts.kt`, `ReaderScriptTemplate.kt`, `ReaderWebAssets.kt`, `ReaderWebResourceBridge.kt` in `features/reader/` | Typed commands, asset composition and safe resource loading |
 | Reader layout, paragraph mode, highlighting | Web `reader/` (ownership table below) | Mode runtimes and shared text/media semantics |
@@ -740,7 +741,7 @@ and copying an asset snapshot creates independent template caches.
 | `reader-dom-text.js` | Live DOM ruby normalization, selected body-text slices and Sasayaki structural boundaries | Paginated/continuous normalization; selection and Sasayaki adapters across modes |
 | `reader-media-semantics.js` | Image/gaiji setup, SVG ratio, blur/tint, tap bridge, scoped loading, asynchronous image-reference counts and image-hold eligibility | Paginated (including paragraph) and continuous |
 | `reader-document-preparation.js` | Defer initial publisher layout until reader viewport/styles and ruby/paragraph DOM are prepared | Chapter WebView document-start hook; all modes resume before content geometry, with selected reader fonts preloaded in both modes |
-| `reader-paginated.js` | Columns, snapping, page metrics, page-start measurement, current page and restore | Paginated |
+| `reader-paginated.js` | Columns, snapping, reversible page preview, page metrics, page-start measurement, current page and restore | Paginated |
 | `reader-continuous.js` | Book scrolling, visible section, chapter-local text indexes and position restore | Continuous |
 | `reader-paragraph.js` | iOS paragraph splitting/centering, cross-column fragments, Range reveal and current-page cue IDs | Paginated when paragraph mode is enabled |
 | `reader-sasayaki.js`, `highlights.js` | Live-DOM cue presentation and persistent/search highlight operations | Both modes |
@@ -828,6 +829,67 @@ and copying an asset snapshot creates independent template caches.
   chapter and segmentation and installed before presenting the target sentence.
   Repeated requests during installation share its completion and subsequent
   sentences reuse the prepared targets.
+- Ordinary single-page turns use the profile's `pageTurnAnimation` (Curl by
+  default, Card or Off). The profile's `disablePageSwipes` blocks animated
+  and direct swipes while keeping taps and hardware page keys. Neither setting
+  participates in layout or page-count keys.
+  Paragraph, continuous, E-ink and system-disabled animations retain direct
+  navigation. `ReaderPageTurnTouchListener` lets Chromium keep taps and native
+  selection. A claimed horizontal swipe and hardware page keys both enter
+  `ReaderWebView.navigateReaderPage`.
+- `ReaderPageTurnMotion` owns the Curl geometry and release rules. Pickup
+  starts at gesture claim. Slow drags use the release half of the screen
+  and flicks use the signed horizontal velocity. `ReaderCurlTiming` caps the
+  normal release animation while preserving shorter travel times.
+- `ReaderPageTurnHost` gives an unseen Curl or Card preview up to one scaled
+  settle duration after an accepted release or key press. Expiry commits the
+  accepted turn once, using the confirmed target if available. During a turn,
+  taps on the page and its margins stay blocked through finger lift. A reverse
+  swipe can take over a settling sheet at its current pose. Only its final
+  landing can commit. Card claims a same-direction drag on MOVE. Within a
+  chapter Curl queues a same-direction flick on release. Both can shorten
+  the remaining animation without shortening the preview deadline.
+  At a chapter edge both track a claimed drag through the expected adjacent
+  chapter and restore epoch, retaining its position and release velocity.
+  Only released swipes have an age limit. After a chapter handoff they must
+  start within one scaled settle limit of the original UP. A different restore
+  or a timeout of the chapter preview or cover discards queued turns.
+  Up to three swipes can wait without extra snapshots. Each re-enters normal
+  navigation after the previous commit.
+  For visible same-chapter previews on API 29+, a queued swipe or key press
+  can capture the first frame submitted after removing the outgoing sheet.
+- `ReaderPageSheet` draws the full page, including focus controls and progress,
+  while the WebView retains its inset viewport for layout and touch. The live
+  face reads a temporary `ReaderTurnPosition` for its labels. Within a chapter,
+  `previewPageWithPosition` reads the physical page and its character offset
+  without publishing either to the reader. The outgoing face keeps its own
+  labels in the window snapshot. When a turn clears overlays, the sheet
+  removes `ReaderBottomChrome` before capture so the buttons' exit animation
+  stays out of both page faces.
+- `ReaderPageSnapshot` serializes PixelCopy requests into one bounded buffer.
+  On eligible devices the host prepares the outgoing page at idle for animated
+  turns. Another window draw, a different document or bounds, or clearing
+  overlays requires a fresh capture. Memory pressure, focus loss and detach
+  release the idle copy. Card can keep its destination WebView in a temporary
+  hardware layer during movement, restoring its drawing mode on every exit.
+- Within a chapter, `previewPageTurn` moves the live DOM while its snap anchor,
+  progress and page reports stay at the origin. Cancellation restores the
+  viewport. An accepted turn consumes the target once through `commitPageTurn`,
+  reusing the preview progress only for the same measurements and scroll
+  position.
+- Only an animated turn that reaches the primary document's chapter limit can
+  create a `ReaderChapterPreview`. Loading and laying out a second document
+  while idle can block interaction with the visible WebView. Direct navigation
+  (including Off and E-ink) uses only the primary WebView for the turn.
+  The temporary WebView opens the adjacent chapter at its first or last page
+  with a restore-only bridge. A ready preview covers the primary WebView until
+  its normal chapter restore completes. A successful handoff detaches the
+  preview immediately and posts its disposal to the UI thread after traversal.
+  Only primary navigation publishes position, history, statistics and bookmarks.
+- `ReaderPageTurnRenderer` draws the captured and live faces in reading order.
+  Curl uses `ReaderCurlGeometry` and an Android 13+ runtime shader, with a
+  reflected Canvas fold on older APIs. Card uses translated, shaded layers.
+  No page capture or JavaScript runs on the animation frame loop.
 - Paragraph mode extends the ordinary paginated DOM: split only inside paragraphs,
   center blocks and mark cross-column fragments. Vertical
   Android pagination uses Y/page-height; horizontal pagination uses X/page-width.
@@ -847,9 +909,9 @@ and copying an asset snapshot creates independent template caches.
   boundary. Punctuation-only nodes participate in reveal, while ruby annotations
   stay outside the body-text index. `buildNodeOffsets()` invalidates the metrics
   and replaces the ordered node/text/count snapshot after cue/highlight wrapping
-  or unwrapping; content reflow replaces the document. Position restoration and
-  geometry scans reuse that snapshot instead of traversing/filtering/counting the
-  same DOM again. Geometry scans reuse one Range
+  or unwrapping. Content reflow replaces the document. Position restoration
+  uses the indexed character total and binary-searches cumulative node offsets.
+  Geometry scans reuse one Range
   and batch adjacent single-BMP Japanese text nodes only when their rectangles
   map unambiguously within one page, falling back to individual reads otherwise.
   Page boundaries binary-search UTF-16 code-point boundaries and count intervening
@@ -1045,8 +1107,9 @@ and copying an asset snapshot creates independent template caches.
   cannot reuse stale decoded resources. Ordinary root-absolute publisher URLs and
   remote-resource fallback retain `ReaderWebResourceBridge` behavior without added
   cache headers. This renderer cache is separate from the persisted page index.
-  Hidden initialization waits for image setup and font readiness, but skips the
-  visible image-settle timer and playback-only image-reference fetch.
+  Visible and hidden pagination both measure after image setup and font
+  readiness without a fixed delay. Hidden initialization skips the playback-only
+  image-reference fetch.
 - Page starts reuse `paginationMetrics` and normalized body-text offsets, querying
   individual character geometry only at page boundaries. Hidden pagination-metric and page-boundary
   scans yield between node batches (a 4 ms budget checked between batches) and consult
@@ -1220,7 +1283,7 @@ and copying an asset snapshot creates independent template caches.
 | Audiobook playback sliders | Delay, speed, and gain apply live as their sliders move. Delay and speed previews stay out of progress saves until the gesture ends, then use the existing playback save path. Playback starts through Media3, and the enhancement binds when Media3 reports a valid audio session. Completing the gain gesture saves the device-local gain to the book playback sidecar under the book storage lock. Progress saves and cloud reconciliation preserve that field without putting it on the sync wire. |
 | Audiobook media controls | Sasayaki publishes standard previous/next commands in its Media3 player state so connected controllers retain both commands when the single-item audiobook timeline changes. The system media card uses the standard skip slots to keep their platform actions advertised. Standard skips and notification rewind/fast-forward all follow the configured Skip Action. The reader and audiobook panel display the controller's resolved `readerSkipSeconds` (null for cue navigation), including its fallback when no cues are available. |
 | Media metadata | TTS and Sasayaki publish book titles, 512 px book-cover thumbnails and up to 160 characters of the current sentence. Cover source inspection and thumbnail reads run on IO, with file fingerprints, per-playback reuse and generation checks rejecting late artwork after book switches. Sasayaki resolves media sentences from audio position minus subtitle delay independently of Reader cue presentation, including paused seeks, match refreshes and detached Reader callbacks; gaps clear the sentence. Metadata-only Media3 item replacements preserve the audio source and transport state. |
-| Reader presentation | `ReaderPlaybackPresentation` owns chapter/media traversal shared by Sasayaki/TTS. Reader interaction cancels pending presentation for both; TTS presentation is a child of playback, so abandoning an image/restore resumes speech while pausing playback cancels both. Late Reader callbacks require the presentation to remain active. TTS document restoration only highlights without navigating or revealing; playback and foreground resume may follow the sentence. Image holds require auto-scroll, including TTS background fallback. `ReaderLookupPauseState` owns lookup interruption/resume across popup replacement. |
+| Reader presentation | `ReaderPlaybackPresentation` owns chapter/media traversal shared by Sasayaki/TTS. Reader interaction cancels pending presentation for both. During a manual page turn, a cue may update the current chapter's highlight only. The next cue can resume following. TTS presentation is a child of playback, so abandoning an image/restore resumes speech while pausing playback cancels both. Late Reader callbacks require the presentation to remain active. TTS document restoration only highlights without navigating or revealing. Playback and foreground resume may follow the sentence. Image holds require auto-scroll, including TTS background fallback. `ReaderLookupPauseState` owns lookup interruption/resume across popup replacement. |
 | Paragraph audio | `ReaderParagraphPlaybackState` rejects stale page queries by request/document/restore generation and retains manual cross-chapter direction. `SasayakiPlaybackController` owns the transient `SasayakiPageRange`, independent of audition stops. Every accepted page-cue query replaces the range, including chapter jumps, restore and reflow; passive updates neither seek nor change transport. Forward turns seek/play, backward turns seek paused, and empty pages pause without seeking. As on iOS, page range only defines a stop boundary: crossing its end pauses before cue dispatch; it must never filter cue display or following by membership or current time. Resuming after a page-end stop can follow into the next page. The boundary persists in the service when Reader detaches. Disabling page advance, leaving paragraph mode, changing books, clearing matches or seeking outside the range clears it. When Sasayaki following moves to another page, Reader refreshes that page's range without seeking or changing the playing/paused state; following within the same page adds no query. |
 | Transcription | `SasayakiTranscriptionCoordinator` serializes recognition, checkpoints and matching. Live matches stay in memory and take precedence over synced matches in the active reader. Completion, pause and failure finalize the latest successful match under the storage lock; only changed persisted matches notify sync. Deletion/replacement joins the task and suppresses final writes. Its work is process-bound; the reader-route VM pauses/saves on disposal. Process death retains the previous persisted match and transcript checkpoints for resumption and realignment. |
 | TTS text | `TtsBookRepository` extracts full chapter source. `TtsText`/dialogue/replacement transforms preserve source offsets and original Anki text. Block boundaries delimit quote pairing; inline nodes, line breaks and images retain the current paragraph context. Paragraph-local paired outer Japanese, curly and ASCII double quotes create separate playback units alongside existing sentence/block boundaries; nested quotes and ruby spans remain intact, unmatched openers are discarded at paragraph boundaries and cannot leak dialogue roles, and Latin-word apostrophes do not close dialogue. Optional clause splitting handles commas, semicolons, ellipses and clause dashes with short-fragment protection in TTS only; Sasayaki transcription and stored matches are independent. The immutable segmentation setting travels through chapter/selection/navigation reads and chapter cache keys. All units share navigation, prefetch and sentence-pause behavior. Replacements operate per playback unit; full selections/Anki exports retain their selected text across units. Synthesis/cache is owned by `TtsAudioRepository`; distinct playback requests share a two-slot budget, identical audio identities serialize through reference-counted key locks, and cache clearing drains writers while a generation/barrier rejects obsolete work. |
