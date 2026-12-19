@@ -18,8 +18,8 @@ import org.junit.rules.TemporaryFolder
 
 class TtsAudioRepositoryTest {
     @get:Rule val folder = TemporaryFolder()
-    private val preferences = TtsPreferences(TtsSettings(engine = TtsOnlineSource.GoogleCloud.id,
-        online = mapOf(TtsOnlineSource.GoogleCloud.id to TtsOnlineConfig(encryptedKey = "fixture")))
+    private val preferences = TtsPreferences(TtsSettings(online = mapOf(TtsOnlineSource.GoogleCloud.id to TtsOnlineConfig(encryptedKey = "fixture")))
+        .selectSource(TtsOnlineSource.GoogleCloud.id)
         .withOptions(TtsSynthesisOptions(format = TtsAudioFormat.Wav)))
     private val next = TtsSentence(0, 0, 3, "次です。")
     private val later = TtsSentence(0, 4, 4, "三つです。")
@@ -30,7 +30,8 @@ class TtsAudioRepositoryTest {
         val repository = repository(client)
         try {
             val japanese = repository.audio(next, "book", preferences)
-            val englishConfig = preferences.copy(settings = preferences.settings.copy(languageId = "en"))
+            val englishConfig = preferences.copy(settings = preferences.settings.copy(languageId = "en")
+                .selectSource(preferences.settings.engine).withOptions(preferences.settings.options()))
             val english = repository.audio(next, "book", englishConfig)
             assertNotEquals(japanese, english)
             assertEquals(english, repository.audio(next, "book", englishConfig))
@@ -132,11 +133,11 @@ class TtsAudioRepositoryTest {
         val repository = repository(client)
         try {
             val first = repository.audio(next, "book", preferences)
-            val deeper = preferences.copy(settings = preferences.settings.copy(prefetchSentences = 6))
+            val deeper = preferences.copy(settings = preferences.settings.updateSource { it.copy(prefetchSentences = 6) })
             assertEquals(first, repository.audio(next, "book", deeper))
-            assertEquals(first, repository.audio(next, "book", deeper.copy(settings = deeper.settings.copy(playbackRate = 3f))))
+            assertEquals(first, repository.audio(next, "book", deeper.copy(settings = deeper.settings.updateSource { it.copy(playbackRate = 3f) })))
             assertEquals(1, syntheses.get())
-            val newPitch = repository.audio(next, "book", deeper.copy(settings = deeper.settings.copy(pitch = 2f)))
+            val newPitch = repository.audio(next, "book", deeper.copy(settings = deeper.settings.updateSource { it.copy(pitch = 2f) }))
             assertNotEquals(first, newPitch)
             assertEquals(2, syntheses.get())
         } finally { repository.clearPlaybackCache(); close(client) }
@@ -148,7 +149,7 @@ class TtsAudioRepositoryTest {
         val repository = repository(client)
         try {
             val normal = repository.export(next, "book", preferences)
-            val fast = repository.export(next, "book", preferences.copy(settings = preferences.settings.copy(playbackRate = 3f)))
+            val fast = repository.export(next, "book", preferences.copy(settings = preferences.settings.updateSource { it.copy(playbackRate = 3f) }))
             try {
                 assertEquals(2, requests.size)
                 assertEquals(requests.first(), requests.last())
@@ -163,7 +164,7 @@ class TtsAudioRepositoryTest {
         val repository = repository(client)
         try {
             val first = repository.audio(next, "book", preferences)
-            val changed = preferences.copy(settings = preferences.settings.copy(sentencePauseMs = 700))
+            val changed = preferences.copy(settings = preferences.settings.updateSource { it.copy(sentencePauseMs = 700) })
             assertEquals(first, repository.audio(next, "book", changed))
             assertEquals(1, syntheses.get())
         } finally { repository.clearPlaybackCache(); close(client) }

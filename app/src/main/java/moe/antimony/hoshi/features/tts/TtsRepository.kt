@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.distinctUntilChanged
 import moe.antimony.hoshi.profiles.ProfileRepository
-import kotlinx.serialization.Transient
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,27 +22,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.json.Json
-
-@Serializable
-data class TtsSettings(
-    val enabled: Boolean = false,
-    val engine: String = "", @SerialName("rate") val sharedRate: Float = 1f,
-    val customSources: List<TtsCustomSource> = emptyList(),
-    val online: Map<String, TtsOnlineConfig> = emptyMap(), val pitch: Float = 0f,
-    val parameters: Map<String, TtsSynthesisOptions> = emptyMap(), val sentencePauseMs: Long = 0,
-    val prefetchSentences: Int = 5, val playbackRate: Float = 1f, val useRubyReadings: Boolean = true,
-    @Transient val languageId: String = "ja",
-    val splitAtClausePunctuation: Boolean = false,
-    val routingByLanguageAndSource: Map<String, Map<String, TtsVoiceRouting>> = emptyMap(),
-    // Decode-only legacy routing; normalized before every write.
-    val routingBySource: Map<String, TtsVoiceRouting> = emptyMap(),
-) {
-    val voice: String get() = routing().narration
-    val rate: Float get() = customSource()?.rate ?: sharedRate
-}
-typealias TtsSettingsUpdate = (TtsSettings) -> TtsSettings
 
 internal val ttsPlaybackRateRange = .5f..3f
 internal fun normalizeTtsPlaybackRate(rate: Float): Float = if (rate.isFinite()) rate.coerceIn(ttsPlaybackRateRange) else 1f
@@ -91,39 +70,19 @@ class TtsRepository internal constructor(
             try { work.await() } finally { watcher.cancel() }
         }
     } catch (_: TtsDisabledCancellation) { null }
-    private fun decode(value: String?): TtsPreferences {
-        val preferences = value?.let { json.decodeFromString<TtsPreferences>(it) } ?: TtsPreferences()
-        return preferences.copy(settings = preferences.settings.migrateRouting().copy(
-            playbackRate = normalizeTtsPlaybackRate(preferences.settings.playbackRate),
-            sentencePauseMs = preferences.settings.sentencePauseMs.coerceIn(0, ttsSentencePauseMaxMs)))
-    }
+    private fun decode(value: String?) = json.decodeTtsPreferences(value)
 
-    suspend fun settings(update: TtsSettingsUpdate): Pair<TtsSettings, TtsSettings> = settings(language.first(), update)
+    suspend fun settings(update: TtsSettingsUpdate) = settings(language.first(), update)
 
     /** The caller captures the displayed language before launching its write coroutine. */
-    suspend fun settings(languageId: String, update: TtsSettingsUpdate): Pair<TtsSettings, TtsSettings> {
-        var result: Pair<TtsSettings, TtsSettings>? = null
+    suspend fun settings(languageId: String, update: TtsSettingsUpdate) {
         store.edit {
             val current = decode(it[key])
-            val previous = current.settings.copy(languageId = languageId)
-            val next = normalizeSettings(update(previous)).migrateRouting().copy(languageId = languageId)
+            val next = update(current.settings.copy(languageId = languageId))
             it[key] = json.encodeToString(current.copy(settings = next))
-            result = previous to next
         }
-        return checkNotNull(result)
     }
 
-    private fun normalizeSettings(settings: TtsSettings): TtsSettings {
-        val custom = settings.customSource()
-        val rate = custom?.normalizeRate(settings.rate, settings.voice) ?: TtsOnlineSource.from(settings.engine)?.normalizeRate(settings.rate)
-            ?: settings.rate.takeIf { it.isFinite() }?.coerceIn(.5f, 3f) ?: 1f
-        val pitchRange = if (settings.isCustomSource()) null else ttsPitchRange(TtsOnlineSource.from(settings.engine), settings.voice.ifBlank { "automatic" })
-        val pitch = if (pitchRange != null && settings.pitch.isFinite()) settings.pitch.coerceIn(pitchRange) else 0f
-        return settings.withRate(rate).copy(pitch = pitch, sentencePauseMs = settings.sentencePauseMs.coerceIn(0, ttsSentencePauseMaxMs),
-            prefetchSentences = settings.prefetchSentences.coerceIn(ttsPrefetchRange),
-            playbackRate = normalizeTtsPlaybackRate(settings.playbackRate),
-            parameters = settings.parameters.mapValues { (source, options) -> options.normalized(TtsOnlineSource.from(source)) })
-    }
     suspend fun useRubyReadings(enabled: Boolean) {
         store.edit {
             val current = decode(it[key])
@@ -144,24 +103,22 @@ class TtsRepository internal constructor(
                 online = current.settings.online + (source.id to config.copy(encryptedKey = "")))))
         }
     }
-    suspend fun saveSource(source: TtsCustomSource) {
+    suspend fun saveSource(source: TtsCustomSource) = saveSource(source, language.first())
+
+    suspend fun saveSource(source: TtsCustomSource, languageId: String) {
         val value = source.validate()
-        store.edit {
-            val current = decode(it[key])
-            val settings = current.settings
-            val created = settings.customSources.none { profile -> profile.id == value.id }
-            val protocolChanged = settings.customSources.any { it.id == value.id && it.protocol != value.protocol }
-            val sources = settings.customSources.filterNot { profile -> profile.id == value.id } + value
-            val updated = (if (protocolChanged) settings.withoutSourceRouting(value.id) else settings).copy(customSources = sources)
-            val next = if (created || updated.engine == value.id) updated.selectSource(value.id) else updated
-            it[key] = json.encodeToString(current.copy(settings = next))
-        }
+        settings(languageId) { it.withCustomSource(value) }
     }
+
     suspend fun deleteSource(id: String) {
         store.edit {
             val current = decode(it[key])
-            val selected = if (current.settings.engine == id) current.settings.selectSource("") else current.settings
-            val next = selected.withoutSourceRouting(id).copy(customSources = selected.customSources.filterNot { source -> source.id == id })
+            val next = current.settings.copy(
+                customSources = current.settings.customSources.filterNot { source -> source.id == id },
+                languages = current.settings.languages.mapValues { (_, language) ->
+                    language.copy(engine = if (language.engine == id) "" else language.engine, sources = language.sources - id)
+                },
+            )
             it[key] = json.encodeToString(current.copy(settings = next))
         }
     }

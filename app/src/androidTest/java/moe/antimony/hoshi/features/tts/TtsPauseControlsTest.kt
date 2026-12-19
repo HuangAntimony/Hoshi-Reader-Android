@@ -27,7 +27,9 @@ class TtsPauseControlsTest {
         compose.setContent {
             HoshiReaderTheme(darkTheme = false, dynamicColor = false) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    TtsSynthesisControls(state.value, TtsVoiceInfo("ja-JP-NanamiNeural", true)) { update -> state.value = update(state.value) }
+                    TtsSynthesisControls(state.value, TtsVoiceInfo("ja-JP-NanamiNeural", true)) { update ->
+                        state.value = state.value.updateSource(update = update)
+                    }
                 }
             }
         }
@@ -38,7 +40,7 @@ class TtsPauseControlsTest {
     private fun setProvider(value: Float) = providerSlider().performSemanticsAction(SemanticsActions.SetProgress) { it(value) }
 
     @Test fun allProviderPausesAllowTenMillisecondChangesAndClampAtOneSecond() {
-        val state = controls(TtsSettings(engine = TtsOnlineSource.MicrosoftTranslator.id))
+        val state = controls(TtsSettings().selectSource(TtsOnlineSource.MicrosoftTranslator.id))
         val options = listOf(TtsSynthesisOptions(leadingMs = 300), TtsSynthesisOptions(trailingMs = 300),
             TtsSynthesisOptions(commaMs = 300), TtsSynthesisOptions(semicolonMs = 300),
             TtsSynthesisOptions(enumerationCommaMs = 300), TtsSynthesisOptions(sentenceBoundaryMs = 300))
@@ -52,7 +54,7 @@ class TtsPauseControlsTest {
     }
 
     @Test fun extraSentencePauseAllowsTenMillisecondChangesAndClampsAtTwoSeconds() {
-        val state = controls(TtsSettings(sentencePauseMs = 300))
+        val state = controls(TtsSettings().updateSource { it.copy(sentencePauseMs = 300) })
         // Installed engines expose only prefetch and the extra sentence pause here.
         setProvider(310f)
         compose.runOnIdle { assertEquals(310L, state.value.sentencePauseMs) }

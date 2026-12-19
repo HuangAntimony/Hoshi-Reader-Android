@@ -35,7 +35,7 @@ class TtsEmptyAudioDeviceTest {
             OnlineTtsEngine(transport, { _, _ -> error("No subscription key expected") }, Dispatchers.IO),
             CustomTtsEngine(transport, { _, _ -> error("No custom source expected") }, Dispatchers.IO))
         val audio = TtsAudioRepository(router, directory, Dispatchers.IO, AndroidTtsExportFallback(context))
-        val preferences = TtsPreferences(TtsSettings(engine = TtsOnlineSource.MicrosoftTranslator.id)
+        val preferences = TtsPreferences(TtsSettings().selectSource(TtsOnlineSource.MicrosoftTranslator.id)
             .withRouting(TtsVoiceRouting(true, "ja-JP-NanamiNeural", "ja-JP-MayuNeural")))
         val sentences = TtsText.chapter(0, "<p>──『肉の塊』がそこに居た。</p>")
         try {

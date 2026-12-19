@@ -25,7 +25,7 @@ class AndroidTtsEngineTest {
         val backend = DeviceEngine()
         val engine = AndroidTtsEngine(backend)
         for (id in listOf("", "device.one")) for (language in listOf("ja", "en", "zh", "ko")) {
-            val settings = TtsSettings(engine = id, languageId = language)
+            val settings = TtsSettings(languageId = language).selectSource(id)
             assertNull(engine.cachedCatalog(settings))
             val catalog = engine.catalog(settings)
             assertSame(catalog, engine.cachedCatalog(settings.withVoice("changed")))
@@ -79,7 +79,7 @@ class AndroidTtsEngineTest {
     }
 
     @get:Rule val folder = TemporaryFolder()
-    private val settings = TtsSettings(engine = "device.one")
+    private val settings = TtsSettings().selectSource("device.one")
 
     @Test fun cachedDialogueAudioReturnsWhileLaterSystemSynthesisIsPending() = runTest {
         val backend = DeviceEngine()
@@ -121,7 +121,7 @@ class AndroidTtsEngineTest {
         engine.catalog(settings)
         engine.catalog(settings.withVoice("dialogue").withRate(2f))
         assertEquals(1, backend.discoveries)
-        assertEquals("device.two", engine.catalog(settings.copy(engine = "device.two")).selectedEngine)
+        assertEquals("device.two", engine.catalog(settings.selectSource("device.two")).selectedEngine)
         assertEquals("system.default", engine.catalog(TtsSettings()).selectedEngine)
         assertEquals("device.one", engine.catalog(settings).selectedEngine)
         assertEquals(3, backend.discoveries)

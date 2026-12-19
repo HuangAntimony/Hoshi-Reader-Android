@@ -101,22 +101,37 @@ class TtsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            var languageId: String? = null
+            var previous: TtsSettings? = null
             preferencesLoadState.collect { state ->
                 val settings = (state as? SettingsLoadState.Loaded)?.value?.settings
-                val languageChanged = languageId != null && settings != null && languageId != settings.languageId
-                languageId = settings?.languageId
-                if (languageChanged) {
-                    stopPreview()
-                    mutableCatalog.value = null
-                    mutableError.value = null
-                    refresh()
-                }
+                val old = previous
+                previous = settings
                 if (settings?.enabled != true) {
                     stopPreview()
                     catalogGeneration++
                     refreshJob?.cancel()
                     catalogBusy.value = false
+                    mutableCatalog.value = null
+                    return@collect
+                }
+                if (old?.enabled != true) return@collect
+                val switched = old.languageId != settings.languageId || old.engine != settings.engine
+                val synthesisChanged = old.synthesisSettings() != settings.synthesisSettings()
+                if (synthesisChanged) {
+                    stopPreview()
+                    dismissError()
+                } else if (old.playbackRate != settings.playbackRate) {
+                    previewPlayer?.setPlaybackSpeed(settings.playbackRate)
+                }
+                val custom = settings.customSource()
+                val previousCustom = old.customSource()
+                val customChanged = custom != null && previousCustom != custom && previousCustom?.copy(name = custom.name) != custom
+                if (switched || customChanged) {
+                    mutableCatalog.value = null
+                    refresh()
+                } else if (synthesisChanged && catalog.value == null && old.online[old.engine] == settings.online[settings.engine]) {
+                    // Saving credentials already forces a refresh, including when the key was unchanged.
+                    refresh()
                 }
             }
         }
@@ -159,11 +174,7 @@ class TtsViewModel @Inject constructor(
     }
     fun settings(languageId: String, update: TtsSettingsUpdate) {
         viewModelScope.launch { try {
-            val (previous, value) = repository.settings(languageId, update)
-            val playbackOnly = previous.synthesisSettings() == value.synthesisSettings()
-            if (!playbackOnly) { stopPreview(); dismissError() }
-            previewPlayer?.setPlaybackSpeed(normalizeTtsPlaybackRate(value.playbackRate))
-            if (!playbackOnly && (previous.engine != value.engine || previous.voiceCatalogKey() != value.voiceCatalogKey() || catalog.value == null)) refresh()
+            repository.settings(languageId, update)
         } catch (error: CancellationException) { throw error } catch (error: Exception) { mutableError.value = error.toTtsError(TtsFailure.Storage) } }
     }
     private suspend fun configuration(source: TtsOnlineSource, region: String, key: String): TtsOnlineConfig {
@@ -202,8 +213,9 @@ class TtsViewModel @Inject constructor(
         val loaded = repository.preferences.first()
         val current = loaded.copy(settings = loaded.settings.copy(languageId = languageId ?: loaded.settings.languageId))
         val config = configuration(source, region, key)
-        val draft = current.copy(settings = current.settings.copy(engine = source.id, sharedRate = 1f, pitch = 0f,
-            online = current.settings.online + (source.id to config), parameters = emptyMap(), routingBySource = emptyMap(), routingByLanguageAndSource = emptyMap()))
+        val draft = current.copy(settings = current.settings.copy(
+            online = current.settings.online + (source.id to config), languages = emptyMap(),
+        ).selectSource(source.id))
         exportWhileEnabled(null, draft) { TtsSentence(0, 0, 0, sample) }?.delete()
         null
     } catch (error: TimeoutCancellationException) { error.toTtsError(TtsFailure.Timeout) }
@@ -213,16 +225,8 @@ class TtsViewModel @Inject constructor(
         val encrypted = cipher.update(key, source.id, source.encryptedKey, removeKey)
         return source.copy(encryptedKey = encrypted).validate()
     }
-    suspend fun saveSource(source: TtsCustomSource, key: String, removeKey: Boolean): TtsError? = try {
-        val draft = customDraft(source, key, removeKey)
-        val current = repository.preferences.first().settings
-        val created = current.customSources.none { it.id == draft.id }
-        val previous = current.customSource()
-        val changed = previous?.copy(name = "", voiceIds = emptyList()) != draft.copy(name = "", voiceIds = emptyList())
-        if (current.engine == draft.id && changed) stopPreview()
-        repository.saveSource(draft)
-        if (created) stopPreview()
-        if (created || current.engine == draft.id && (changed || previous.voiceIds != draft.voiceIds)) refresh()
+    suspend fun saveSource(source: TtsCustomSource, key: String, removeKey: Boolean, languageId: String): TtsError? = try {
+        repository.saveSource(customDraft(source, key, removeKey), languageId)
         null
     } catch (error: CancellationException) { throw error }
     catch (error: Exception) { error.toTtsError(TtsFailure.Storage) }
@@ -230,7 +234,7 @@ class TtsViewModel @Inject constructor(
         val loaded = repository.preferences.first()
         val current = loaded.copy(settings = loaded.settings.copy(languageId = languageId ?: loaded.settings.languageId))
         val draft = customDraft(source, key, removeKey)
-        val settings = current.settings.copy(customSources = current.settings.customSources.filterNot { it.id == draft.id } + draft).selectSource(draft.id)
+        val settings = current.settings.withCustomSource(draft).selectSource(draft.id)
         exportWhileEnabled(null, current.copy(settings = settings.forVoice(settings.voice))) { TtsSentence(0, 0, 0, sample) }?.delete()
         null
     } catch (error: TimeoutCancellationException) { error.toTtsError(TtsFailure.Timeout) }
@@ -240,7 +244,6 @@ class TtsViewModel @Inject constructor(
         val current = repository.preferences.first().settings
         if (current.engine == id) { stopPreview(); playback.pause() }
         repository.deleteSource(id)
-        if (current.engine == id) refresh()
         null
     } catch (error: CancellationException) { throw error }
     catch (error: Exception) { error.toTtsError(TtsFailure.Storage) }

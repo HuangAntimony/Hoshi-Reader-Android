@@ -32,7 +32,7 @@ class TtsLanguageTest {
 
     @Test fun requestLanguageComesFromSelectedVoiceAndOptionsAreNormalizedLocally() {
         val voice = TtsVoiceInfo("uk", true, languages = listOf("en-GB"))
-        val settings = TtsSettings(engine = TtsOnlineSource.Azure.id, languageId = "en")
+        val settings = TtsSettings(languageId = "en").selectSource(TtsOnlineSource.Azure.id)
             .withVoice("uk").withOptions(TtsSynthesisOptions(style = "cheerful", role = "Girl"))
         val request = settings.withCompatibleVoiceOptions(listOf(voice))
         val xml = OnlineTtsProtocol.azureSsml("hello", voice, 1f, 0f, request.options(), voice.localeFor(settings.languageId))

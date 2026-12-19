@@ -5,22 +5,6 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class TtsVoiceRouting(val enabled: Boolean = false, val narration: String = "", val dialogue: String = "", val initialized: Boolean = enabled)
 
-internal fun TtsSettings.migrateRouting(): TtsSettings = if (routingBySource.isEmpty()) this else copy(
-    routingBySource = emptyMap(),
-    routingByLanguageAndSource = routingByLanguageAndSource + ("ja" to (routingBySource + routingByLanguageAndSource["ja"].orEmpty())),
-)
-internal fun TtsSettings.withoutSourceRouting(id: String): TtsSettings = migrateRouting().let { settings ->
-    settings.copy(routingByLanguageAndSource = settings.routingByLanguageAndSource.mapValues { (_, routes) -> routes - id })
-}
-internal fun TtsSettings.routing(source: String = engine) = routingByLanguageAndSource[languageId]?.get(source)
-    ?: routingBySource[source]?.takeIf { languageId == "ja" } ?: TtsVoiceRouting()
-internal fun TtsSettings.withRouting(value: TtsVoiceRouting): TtsSettings {
-    val routing = if (value.enabled && !value.initialized) value.copy(dialogue = value.narration, initialized = true) else value
-    val settings = migrateRouting()
-    return settings.copy(routingByLanguageAndSource = settings.routingByLanguageAndSource +
-        (languageId to (settings.routingByLanguageAndSource[languageId].orEmpty() + (engine to routing))))
-}
-
 internal data class TtsSynthesisPart(val text: String, val settings: TtsSettings)
 
 /** Effective voice overrides are request-local and leave persisted source selections untouched. */
@@ -56,7 +40,7 @@ internal fun TtsSettings.withCompatibleVoiceOptions(voices: List<TtsVoiceInfo>):
     val options = options()
     val style = options.style.takeIf { it in available?.styles.orEmpty() }.orEmpty()
     return withOptions(options.copy(style = style, role = options.role.takeIf { style.isNotBlank() && it in available?.roles.orEmpty() }.orEmpty()))
-        .copy(pitch = sharedPitchRange(voices)?.let { pitch.coerceIn(it) } ?: 0f)
+        .updateSource { it.copy(pitch = sharedPitchRange(voices)?.let { range -> pitch.coerceIn(range) } ?: 0f) }
 }
 
 internal fun ttsSynthesisPlan(

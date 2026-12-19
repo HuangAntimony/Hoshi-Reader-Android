@@ -51,7 +51,7 @@ class TtsLookupPauseDeviceTest {
                 }
                 val repository = TtsRepository(store)
                 // Keep an intentional boundary so this test exercises completion, not a queued transition.
-                repository.settings { it.copy(enabled = true, sentencePauseMs = 100) }
+                repository.settings { it.copy(enabled = true).updateSource { source -> source.copy(sentencePauseMs = 100) } }
                 val controller = TtsPlaybackController(TtsBookRepository(Dispatchers.IO), repository, audio, connected, scope)
                 val lookupPaused = CompletableDeferred<Unit>()
                 val nextPlaying = CompletableDeferred<Unit>()

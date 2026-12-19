@@ -25,7 +25,7 @@ class OnlineTtsEngineTest {
             requests++
             200 to """[{"Locale":"en-US","ShortName":"english","FriendlyName":"English voice"}]""".toByteArray()
         }
-        val settings = TtsSettings(engine = TtsOnlineSource.Edge.id, languageId = "en")
+        val settings = TtsSettings(languageId = "en").selectSource(TtsOnlineSource.Edge.id)
         for (previous in listOf("\u0000", "languages-v2\u0000\u0000")) {
             val hash = java.security.MessageDigest.getInstance("SHA-256").digest(previous.toByteArray())
                 .joinToString("") { "%02x".format(it) }
@@ -52,11 +52,11 @@ class OnlineTtsEngineTest {
                 200 to wav
             }
         }
-        val settings = TtsSettings(engine = TtsOnlineSource.Azure.id, online = mapOf(TtsOnlineSource.Azure.id to TtsOnlineConfig("eastasia", "key")))
+        val settings = TtsSettings(online = mapOf(TtsOnlineSource.Azure.id to TtsOnlineConfig("eastasia", "key"))).selectSource(TtsOnlineSource.Azure.id)
             .withOptions(TtsSynthesisOptions(format = TtsAudioFormat.Wav, style = "unsupported", role = "Girl"))
         for ((language, voice, locale) in listOf(Triple("ja", "japanese", "ja-JP"), Triple("en", "british", "en-GB"),
             Triple("zh", "cantonese", "yue-HK"), Triple("ko", "korean", "ko-KR"))) {
-            val config = settings.copy(languageId = language)
+            val config = settings.copy(languageId = language).selectSource(settings.engine).withOptions(settings.options())
             assertEquals(voice, engine.catalog(config).voices.single().id)
             engine.synthesize("sample", config, folder.root)
             assertTrue(requests.last().contains("xml:lang=\"$locale\""))
@@ -64,7 +64,7 @@ class OnlineTtsEngineTest {
         }
         assertEquals(1, catalogs)
         assertEquals("unsupported", settings.options().style)
-        val invalid = settings.copy(languageId = "en").withVoice("japanese")
+        val invalid = settings.copy(languageId = "en").selectSource(settings.engine).withVoice("japanese")
         assertEquals(TtsFailure.MissingLanguage, (runCatching { engine.synthesize("text", invalid, folder.root) }.exceptionOrNull() as TtsException).failure)
         assertEquals(4, requests.size)
     }
@@ -78,7 +78,7 @@ class OnlineTtsEngineTest {
             else 403 to ByteArray(0)
         }
         val error = runCatching {
-            engine.synthesize("接続テスト。", TtsSettings(engine = TtsOnlineSource.Edge.id), folder.root)
+            engine.synthesize("接続テスト。", TtsSettings().selectSource(TtsOnlineSource.Edge.id), folder.root)
         }.exceptionOrNull() as TtsException
         assertEquals(TtsFailure.Authentication, error.failure)
         assertEquals(listOf("/consumer/speech/synthesize/readaloud/voices/list",
@@ -119,9 +119,10 @@ class OnlineTtsEngineTest {
                     else """[{"Locale":"ja-JP","ShortName":"ja-JP-NanamiNeural"}]""").toByteArray()
                 }
             }
-            val settings = TtsSettings(engine = source.id, online = mapOf(source.id to TtsOnlineConfig("eastasia", "fixture")))
+            val settings = TtsSettings(online = mapOf(source.id to TtsOnlineConfig("eastasia", "fixture"))).selectSource(source.id)
             val first = engine.catalog(settings)
-            assertEquals(first, engine.catalog(settings.copy(playbackRate = 2f).withRate(1.5f).withVoice(first.voices.first().id)))
+            val tuned = settings.updateSource { it.copy(playbackRate = 2f, rate = 1.5f) }.withVoice(first.voices.first().id)
+            assertEquals(first, engine.catalog(tuned))
             assertEquals(first, engine.catalog(settings))
             assertEquals(if (source == TtsOnlineSource.GoogleTranslate) 0 else 1, catalogs)
             assertEquals(if (source == TtsOnlineSource.MicrosoftTranslator) 1 else 0, authorizations)
@@ -131,7 +132,7 @@ class OnlineTtsEngineTest {
     @Test fun concurrentCatalogRequestsShareOneSuccessfulLoad() = runBlocking {
         val calls = java.util.concurrent.atomic.AtomicInteger()
         val engine = engine { calls.incrementAndGet(); 200 to """[{"Locale":"ja-JP","ShortName":"ja-JP-NanamiNeural"}]""".toByteArray() }
-        val settings = TtsSettings(engine = TtsOnlineSource.Edge.id)
+        val settings = TtsSettings().selectSource(TtsOnlineSource.Edge.id)
         val results = (1..12).map { async { engine.catalog(settings) } }.awaitAll()
         assertTrue(results.all { it == results.first() })
         assertEquals(1, calls.get())
@@ -141,7 +142,7 @@ class OnlineTtsEngineTest {
         var calls = 0
         val engine = engine { if (++calls == 1) 503 to "temporary".toByteArray()
             else 200 to """[{"Locale":"ja-JP","ShortName":"ja-JP-NanamiNeural"}]""".toByteArray() }
-        val settings = TtsSettings(engine = TtsOnlineSource.Edge.id)
+        val settings = TtsSettings().selectSource(TtsOnlineSource.Edge.id)
         try { engine.catalog(settings); fail("Expected failure") } catch (_: TtsException) { }
         val recovered = engine.catalog(settings)
         assertEquals(recovered, engine.catalog(settings))
@@ -151,7 +152,7 @@ class OnlineTtsEngineTest {
     @Test fun storedCatalogSurvivesEngineRecreationAndOnlyExplicitRefreshFetchesAgain() = runBlocking {
         var calls = 0
         val directory = folder.newFolder("voice-catalogs")
-        val settings = TtsSettings(engine = TtsOnlineSource.Edge.id)
+        val settings = TtsSettings().selectSource(TtsOnlineSource.Edge.id)
         val firstEngine = engine(TtsVoiceCatalogStore(directory)) {
             calls++
             200 to """[{"Locale":"ja-JP","ShortName":"ja-JP-NanamiNeural"}]""".toByteArray()
@@ -178,9 +179,8 @@ class OnlineTtsEngineTest {
             calls += it.url.host
             200 to """[{"Locale":"ja-JP","ShortName":"ja-JP-NanamiNeural"}]""".toByteArray()
         }
-        val edge = TtsSettings(engine = TtsOnlineSource.Edge.id)
-        val azure = TtsSettings(engine = TtsOnlineSource.Azure.id,
-            online = mapOf(TtsOnlineSource.Azure.id to TtsOnlineConfig("eastasia", "first")))
+        val edge = TtsSettings().selectSource(TtsOnlineSource.Edge.id)
+        val azure = TtsSettings(online = mapOf(TtsOnlineSource.Azure.id to TtsOnlineConfig("eastasia", "first"))).selectSource(TtsOnlineSource.Azure.id)
         engine.catalog(edge); engine.catalog(azure)
         val changed = azure.copy(online = mapOf(TtsOnlineSource.Azure.id to TtsOnlineConfig("eastus", "second")))
         assertNull(engine.cachedCatalog(changed))
@@ -195,7 +195,7 @@ class OnlineTtsEngineTest {
         File(directory, "Edge.json").writeText("incomplete")
         var calls = 0
         val engine = engine(TtsVoiceCatalogStore(directory)) { calls++; 200 to """[{"Locale":"ja-JP","ShortName":"ja-JP-NanamiNeural"}]""".toByteArray() }
-        val settings = TtsSettings(engine = TtsOnlineSource.Edge.id)
+        val settings = TtsSettings().selectSource(TtsOnlineSource.Edge.id)
         assertNull(engine.cachedCatalog(settings))
         val voices = engine.catalog(settings)
         assertEquals(1, calls)
@@ -230,8 +230,9 @@ class OnlineTtsEngineTest {
                 }
             }
         }
-        val settings = TtsSettings(engine = "online:microsoft-translator", pitch = 2f,
-            parameters = mapOf("online:microsoft-translator" to TtsSynthesisOptions(style = "cheerful", commaMs = 300, format = TtsAudioFormat.Wav))).withRate(1.5f)
+        val settings = TtsSettings().selectSource(TtsOnlineSource.MicrosoftTranslator.id)
+            .updateSource { it.copy(pitch = 2f, rate = 1.5f) }
+            .withOptions(TtsSynthesisOptions(style = "cheerful", commaMs = 300, format = TtsAudioFormat.Wav))
         assertArrayEquals(wav, engine.synthesize(text, settings, folder.root).single().readBytes())
         assertArrayEquals(wav, engine.synthesize(text, settings, folder.root).single().readBytes())
         assertEquals(1, authentications)
@@ -255,7 +256,9 @@ class OnlineTtsEngineTest {
                 }
             }
         }
-        assertArrayEquals(wav, engine.synthesize("日本語。", TtsSettings(engine = "online:microsoft-translator").withOptions(TtsSynthesisOptions(format = TtsAudioFormat.Wav)), folder.root).single().readBytes())
+        val settings = TtsSettings().selectSource(TtsOnlineSource.MicrosoftTranslator.id)
+            .withOptions(TtsSynthesisOptions(format = TtsAudioFormat.Wav))
+        assertArrayEquals(wav, engine.synthesize("日本語。", settings, folder.root).single().readBytes())
         assertEquals(2, authentications)
         assertEquals(2, syntheses)
     }
@@ -270,8 +273,8 @@ class OnlineTtsEngineTest {
             if (request.url.encodedPath.endsWith("list")) 200 to """[{"Locale":"ja-JP","ShortName":"ja-JP-NanamiNeural"}]""".toByteArray()
             else 200 to wav
         }
-        val settings = TtsSettings(engine = TtsOnlineSource.Azure.id, pitch = 2f,
-            online = mapOf(TtsOnlineSource.Azure.id to TtsOnlineConfig("eastus", "encrypted"))).withRate(1.5f)
+        val settings = TtsSettings(online = mapOf(TtsOnlineSource.Azure.id to TtsOnlineConfig("eastus", "encrypted")))
+            .selectSource(TtsOnlineSource.Azure.id).updateSource { it.copy(pitch = 2f, rate = 1.5f) }
             .withOptions(TtsSynthesisOptions(format = TtsAudioFormat.Wav))
         val text = "東京……へ‥‥行く...。<x>"
         val files = engine.synthesize(text, settings, folder.root)
@@ -295,8 +298,8 @@ class OnlineTtsEngineTest {
             if (request.url.encodedPath.endsWith("voices")) 200 to """{"voices":[{"name":"ja-JP-Neural2-B","languageCodes":["ja-JP"]}]}""".toByteArray()
             else 200 to buildJsonObject { put("audioContent", Base64.getEncoder().encodeToString(wav)) }.toString().toByteArray()
         }
-        val settings = TtsSettings(engine = TtsOnlineSource.GoogleCloud.id,
-            online = mapOf(TtsOnlineSource.GoogleCloud.id to TtsOnlineConfig(encryptedKey = "encrypted")))
+        val settings = TtsSettings(online = mapOf(TtsOnlineSource.GoogleCloud.id to TtsOnlineConfig(encryptedKey = "encrypted")))
+            .selectSource(TtsOnlineSource.GoogleCloud.id)
             .withOptions(TtsSynthesisOptions(format = TtsAudioFormat.Wav))
         assertArrayEquals(wav, engine.synthesize("日本", settings, folder.root).single().readBytes())
     }
@@ -308,8 +311,8 @@ class OnlineTtsEngineTest {
             else if (++calls == 1) 200 to buildJsonObject { put("audioContent", Base64.getEncoder().encodeToString(wav)) }.toString().toByteArray()
             else 429 to "quota".toByteArray()
         }
-        val settings = TtsSettings(engine = TtsOnlineSource.GoogleCloud.id,
-            online = mapOf(TtsOnlineSource.GoogleCloud.id to TtsOnlineConfig(encryptedKey = "encrypted")))
+        val settings = TtsSettings(online = mapOf(TtsOnlineSource.GoogleCloud.id to TtsOnlineConfig(encryptedKey = "encrypted")))
+            .selectSource(TtsOnlineSource.GoogleCloud.id)
             .withOptions(TtsSynthesisOptions(format = TtsAudioFormat.Wav))
         try { engine.synthesize("日本語。".repeat(400), settings, folder.root); fail("Expected quota error") }
         catch (error: TtsException) { assertEquals(TtsFailure.RateLimited, error.failure) }
@@ -320,7 +323,7 @@ class OnlineTtsEngineTest {
     @Test fun missingConfigurationDoesNotMakeNetworkRequests() = runBlocking {
         val engine = engine { error("No network request allowed") }
         for (source in listOf(TtsOnlineSource.Azure, TtsOnlineSource.GoogleCloud)) {
-            try { engine.catalog(TtsSettings(engine = source.id)); fail("Expected configuration error") }
+            try { engine.catalog(TtsSettings().selectSource(source.id)); fail("Expected configuration error") }
             catch (error: TtsException) { assertEquals(TtsFailure.Configuration, error.failure) }
         }
     }

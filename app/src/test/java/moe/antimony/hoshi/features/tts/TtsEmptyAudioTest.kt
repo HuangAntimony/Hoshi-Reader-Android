@@ -31,7 +31,7 @@ class TtsEmptyAudioTest(private val source: Source) {
         var emptyMetadata = false
         private val custom = TtsCustomSource("custom:empty", "Fixture",
             protocol = if (source == Source.Vits) TtsCustomProtocol.Vits else TtsCustomProtocol.OpenAi,
-            baseUrl = "http://127.0.0.1:18799/", model = "fixture", format = format)
+            baseUrl = "http://127.0.0.1:18799/", model = "fixture")
         private val online = when (source) {
             Source.Translator -> TtsOnlineSource.MicrosoftTranslator
             Source.Azure -> TtsOnlineSource.Azure
@@ -53,8 +53,8 @@ class TtsEmptyAudioTest(private val source: Source) {
             else -> "ja-JP-MayuNeural"
         }
         val settings = (if (source in listOf(Source.OpenAi, Source.Vits))
-            TtsSettings(engine = custom.id, customSources = listOf(custom))
-        else TtsSettings(engine = online.id, online = mapOf(online.id to TtsOnlineConfig("eastasia", "fixture"))))
+            TtsSettings(customSources = listOf(custom)).selectSource(custom.id)
+        else TtsSettings(online = mapOf(online.id to TtsOnlineConfig("eastasia", "fixture"))).selectSource(online.id))
             .withVoice(voice).withOptions(TtsSynthesisOptions(format = format))
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()

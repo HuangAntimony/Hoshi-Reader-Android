@@ -45,7 +45,7 @@ class CustomTtsDeviceTest {
         val custom = CustomTtsEngine(transport, cipher, Dispatchers.IO, TtsVoiceCatalogCache(TtsVoiceCatalogStore(File(directory, "voices"))))
         val router = TtsEngineRouter(AndroidTtsEngine(context), OnlineTtsEngine(transport, cipher, Dispatchers.IO), custom)
         val audio = TtsAudioRepository(router, directory, Dispatchers.IO, AndroidTtsExportFallback(context))
-        val settings = TtsSettings(engine = initial.id, customSources = listOf(initial))
+        val settings = TtsSettings(customSources = listOf(initial)).selectSource(initial.id)
         val sentence = TtsText.chapter(0, "<p><ruby>今日<rt>きょう</rt></ruby>は晴れです。</p>").single()
         try {
             assertTrue(router.catalog(settings).voices.isNotEmpty())
@@ -53,8 +53,9 @@ class CustomTtsDeviceTest {
             assertTrue(catalog.voices.isNotEmpty())
             assertEquals(catalog, router.cachedCatalog(settings))
             for (format in listOf(TtsAudioFormat.Wav, TtsAudioFormat.Mp3)) {
-                val source = initial.copy(rate = 1.5f, format = format)
-                val preferences = TtsPreferences(TtsSettings(engine = source.id, customSources = listOf(source), playbackRate = 2f))
+                val preferences = TtsPreferences(settings.updateSource {
+                    it.copy(rate = 1.5f, playbackRate = 2f, options = TtsSynthesisOptions(format = format))
+                })
                 val parts = audio.audio(sentence, "fixture", preferences)
                 assertEquals(parts, audio.audio(sentence, "fixture", preferences))
                 val exported = audio.export(sentence, "fixture", preferences)

@@ -28,7 +28,7 @@ class TtsVoiceSettingsTest {
         var starts = 0
         compose.setContent {
             HoshiReaderTheme(darkTheme = false, dynamicColor = false) {
-                TtsVoiceSettings(TtsSettings(engine = TtsOnlineSource.Azure.id), null, emptyList(), false,
+                TtsVoiceSettings(TtsSettings().selectSource(TtsOnlineSource.Azure.id), null, emptyList(), false,
                     TtsPreviewState.Idle, null, {}, { starts++ }, {}, {}, {}, { _, _ -> }, {}, Modifier.height(360.dp))
             }
         }
@@ -43,9 +43,10 @@ class TtsVoiceSettingsTest {
     }
 
     @Test fun customFormatSelectionPreservesOtherServersAndVoice() {
-        val first = TtsCustomSource("custom:first", "Local", TtsCustomProtocol.Vits, "http://127.0.0.1:8080", format = TtsAudioFormat.Wav)
+        val first = TtsCustomSource("custom:first", "Local", TtsCustomProtocol.Vits, "http://127.0.0.1:8080")
         val other = first.copy(id = "custom:other", name = "Other")
-        val settings = mutableStateOf(TtsSettings(engine = first.id, customSources = listOf(first, other)).withVoice("VITS:3"))
+        val settings = mutableStateOf(TtsSettings(customSources = listOf(first, other)).selectSource(first.id)
+            .withVoice("VITS:3").withOptions(TtsSynthesisOptions(format = TtsAudioFormat.Wav)))
         compose.setContent {
             HoshiReaderTheme(darkTheme = false, dynamicColor = false) {
                 TtsVoiceSettings(settings.value, null, emptyList(), false, TtsPreviewState.Idle, null,
@@ -55,7 +56,7 @@ class TtsVoiceSettingsTest {
         compose.onNodeWithText(text(R.string.tts_output_format)).performScrollTo().performClick()
         compose.onNodeWithText(text(R.string.tts_format_mp3)).performClick()
         compose.runOnIdle {
-            assertEquals(TtsAudioFormat.Mp3, settings.value.customSource()?.format)
+            assertEquals(TtsAudioFormat.Mp3, settings.value.options().format)
             assertEquals(other, settings.value.customSources.last())
             assertEquals("VITS:3", settings.value.voice)
         }
@@ -66,7 +67,7 @@ class TtsVoiceSettingsTest {
         compose.setContent {
             HoshiReaderTheme(darkTheme = false, eInkMode = true, dynamicColor = false) {
                 if (picker.value) TtsVoicePicker("Fixture", emptyList(), "", true, null, {}, {}, {}, {})
-                else TtsVoiceSettings(TtsSettings(engine = TtsOnlineSource.Edge.id), null, emptyList(), true,
+                else TtsVoiceSettings(TtsSettings().selectSource(TtsOnlineSource.Edge.id), null, emptyList(), true,
                     TtsPreviewState.Idle, null, {}, {}, {}, {}, {}, { _, _ -> }, {})
             }
         }
@@ -78,7 +79,7 @@ class TtsVoiceSettingsTest {
     }
 
     @Test fun playbackSpeedRemainsIndependentOfTwoStateEngineRate() {
-        val settings = mutableStateOf(TtsSettings(engine = TtsOnlineSource.GoogleTranslate.id).withRate(.5f))
+        val settings = mutableStateOf(TtsSettings().selectSource(TtsOnlineSource.GoogleTranslate.id).withRate(.5f))
         compose.setContent {
             HoshiReaderTheme(darkTheme = false, dynamicColor = false) {
                 TtsVoiceSettings(settings.value, null, emptyList(), false, TtsPreviewState.Idle, null,
@@ -97,7 +98,7 @@ class TtsVoiceSettingsTest {
     }
 
     @Test fun providerPickerGroupsInstalledThirdPartyAndOnlineSourcesAndPreservesSelectionIds() {
-        val settings = mutableStateOf(TtsSettings(engine = TtsOnlineSource.Edge.id).withVoice("ja-JP-NanamiNeural"))
+        val settings = mutableStateOf(TtsSettings().selectSource(TtsOnlineSource.Edge.id).withVoice("ja-JP-NanamiNeural"))
         compose.setContent {
             HoshiReaderTheme(darkTheme = false, dynamicColor = false) {
                 TtsVoiceSettings(settings.value, TtsCatalog(settings.value.engine, listOf(TtsVoiceInfo("ja-JP-NanamiNeural", true))),
@@ -136,7 +137,7 @@ class TtsVoiceSettingsTest {
     }
 
     @Test fun installedVoiceSelectionUpdatesItsNetworkRequirement() {
-        val settings = mutableStateOf(TtsSettings(engine = "fixture.engine").withVoice("offline-voice"))
+        val settings = mutableStateOf(TtsSettings().selectSource("fixture.engine").withVoice("offline-voice"))
         val voices = listOf(TtsVoiceInfo("offline-voice", false), TtsVoiceInfo("online-voice", true))
         compose.setContent {
             HoshiReaderTheme(darkTheme = false, dynamicColor = false) {

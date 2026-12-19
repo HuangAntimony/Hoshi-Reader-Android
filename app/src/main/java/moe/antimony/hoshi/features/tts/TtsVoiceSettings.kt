@@ -36,9 +36,10 @@ internal fun TtsVoiceSettings(
     onSystemSettings: () -> Unit, modifier: Modifier = Modifier,
     catalogLoading: Boolean = busy && preview == TtsPreviewState.Idle,
 ) {
-    var sourcePicker by remember { mutableStateOf(false) }
-    var editor by remember { mutableStateOf<TtsSourceEditor?>(null) }
+    var sourcePicker by remember(settings.languageId) { mutableStateOf(false) }
+    var editor by remember(settings.languageId) { mutableStateOf<TtsSourceEditor?>(null) }
     var voicePicker by remember(settings.languageId, settings.engine) { mutableStateOf<TtsTextRole?>(null) }
+    val edit: (TtsSourceSettingsUpdate) -> Unit = { onSettings(settings.sourceEdit(it)) }
     val routing = settings.routing()
     val source = TtsOnlineSource.from(settings.engine)
     val custom = settings.customSource()
@@ -68,7 +69,7 @@ internal fun TtsVoiceSettings(
             ReaderAudioSettingsGroup(stringResource(R.string.tts_profile_language, stringResource(language.displayNameRes))) {
                 TtsCurrentVoiceRow(stringResource(R.string.tts_source), sourceTitle, null, Icons.Rounded.GraphicEq) { sourcePicker = true }
                 SettingsSwitchRow(stringResource(R.string.tts_dialogue_routing), routing.enabled, onCheckedChange = { enabled ->
-                    onSettings { it.withRouting(it.routing().copy(enabled = enabled)) }
+                    edit { it.withRouting(it.routing.copy(enabled = enabled)) }
                 })
                 TtsCurrentVoiceRow(stringResource(if (routing.enabled) R.string.tts_narration_voice else R.string.tts_voice), voiceTitle, connection) {
                     voicePicker = TtsTextRole.Narration
@@ -89,31 +90,33 @@ internal fun TtsVoiceSettings(
                     }
                 }
             }
-            ReaderAudioSettingsGroup {
-                var rate by remember(settings.engine, settings.rate) { mutableFloatStateOf(settings.rate) }
-                if (source == TtsOnlineSource.GoogleTranslate) {
-                    TtsChoice(stringResource(R.string.tts_rate_label), stringResource(if (rate < 1f) R.string.tts_rate_slow else R.string.tts_rate_normal),
-                        if (rate < 1f) "slow" else "normal",
-                        listOf(TtsChoiceOption("normal", stringResource(R.string.tts_rate_normal)), TtsChoiceOption("slow", stringResource(R.string.tts_rate_slow))),
-                    ) { value -> onSettings { it.withRate(if (value == "slow") .5f else 1f) } }
-                } else if (settings.supportsSharedRate(voices)) {
-                    val range = custom?.rateRange ?: (if (source == TtsOnlineSource.GoogleCloud) .25f else .5f)..(if (source == TtsOnlineSource.GoogleCloud || source?.usesAzureRest == true) 2f else 3f)
-                    ReaderSheetSliderRow(stringResource(R.string.tts_rate_label), stringResource(R.string.tts_rate_value, rate), rate, range,
-                        steps = if (custom != null) ((range.endInclusive - range.start) * 20).toInt() - 1 else when (source) { TtsOnlineSource.GoogleCloud -> 34; TtsOnlineSource.Azure, TtsOnlineSource.MicrosoftTranslator -> 29; else -> 49 },
-                        onValueChange = { rate = it }, onValueChangeFinished = { val value = rate; onSettings { it.withRate(value) } })
+            key(settings.languageId, settings.engine) {
+                ReaderAudioSettingsGroup {
+                    var rate by remember(settings.rate) { mutableFloatStateOf(settings.rate) }
+                    if (source == TtsOnlineSource.GoogleTranslate) {
+                        TtsChoice(stringResource(R.string.tts_rate_label), stringResource(if (rate < 1f) R.string.tts_rate_slow else R.string.tts_rate_normal),
+                            if (rate < 1f) "slow" else "normal",
+                            listOf(TtsChoiceOption("normal", stringResource(R.string.tts_rate_normal)), TtsChoiceOption("slow", stringResource(R.string.tts_rate_slow))),
+                        ) { value -> edit { it.copy(rate = if (value == "slow") .5f else 1f) } }
+                    } else if (settings.supportsSharedRate(voices)) {
+                        val range = custom?.rateRange ?: (if (source == TtsOnlineSource.GoogleCloud) .25f else .5f)..(if (source == TtsOnlineSource.GoogleCloud || source?.usesAzureRest == true) 2f else 3f)
+                        ReaderSheetSliderRow(stringResource(R.string.tts_rate_label), stringResource(R.string.tts_rate_value, rate), rate, range,
+                            steps = if (custom != null) ((range.endInclusive - range.start) * 20).toInt() - 1 else when (source) { TtsOnlineSource.GoogleCloud -> 34; TtsOnlineSource.Azure, TtsOnlineSource.MicrosoftTranslator -> 29; else -> 49 },
+                            onValueChange = { rate = it }, onValueChangeFinished = { val value = rate; edit { it.copy(rate = value) } })
+                    }
+                    var playbackRate by remember(settings.playbackRate) { mutableFloatStateOf(settings.playbackRate) }
+                    ReaderSheetSliderRow(stringResource(R.string.tts_playback_rate), stringResource(R.string.tts_rate_value, playbackRate),
+                        playbackRate, ttsPlaybackRateRange, steps = 49, onValueChange = { playbackRate = it },
+                        onValueChangeFinished = { val value = playbackRate; edit { it.copy(playbackRate = value) } })
+                    settings.sharedPitchRange(voices)?.let { range ->
+                        var pitch by remember(settings.pitch) { mutableFloatStateOf(settings.pitch) }
+                        ReaderSheetSliderRow(stringResource(R.string.tts_pitch), pitchLabel(source, pitch.toInt()), pitch, range,
+                            steps = (range.endInclusive - range.start).toInt() - 1, onValueChange = { pitch = it },
+                            onValueChangeFinished = { val value = pitch; edit { it.copy(pitch = value) } })
+                    }
                 }
-                var playbackRate by remember(settings.playbackRate) { mutableFloatStateOf(settings.playbackRate) }
-                ReaderSheetSliderRow(stringResource(R.string.tts_playback_rate), stringResource(R.string.tts_rate_value, playbackRate),
-                    playbackRate, ttsPlaybackRateRange, steps = 49, onValueChange = { playbackRate = it },
-                    onValueChangeFinished = { val value = playbackRate; onSettings { it.copy(playbackRate = value) } })
-                settings.sharedPitchRange(voices)?.let { range ->
-                    var pitch by remember(settings.engine, settings.pitch) { mutableFloatStateOf(settings.pitch) }
-                    ReaderSheetSliderRow(stringResource(R.string.tts_pitch), pitchLabel(source, pitch.toInt()), pitch, range,
-                        steps = (range.endInclusive - range.start).toInt() - 1, onValueChange = { pitch = it },
-                        onValueChangeFinished = { val value = pitch; onSettings { it.copy(pitch = value) } })
-                }
+                ReaderAudioSettingsGroup { TtsSynthesisControls(settings, settings.sharedVoice(voices), edit) }
             }
-            ReaderAudioSettingsGroup { TtsSynthesisControls(settings, settings.sharedVoice(voices), onSettings) }
             source?.let {
                 Text(stringResource(if (it.needsKey) R.string.tts_cloud_source_hint else R.string.tts_unofficial_hint),
                     style = MaterialTheme.typography.bodySmall, color = hoshiSurfaces.muted, modifier = Modifier.padding(horizontal = SettingsPageMargin))
@@ -150,7 +153,10 @@ internal fun TtsVoiceSettings(
             selected = settings.engine,
             onSelected = { id ->
                 sourcePicker = false
-                onSettings { it.selectSource(id) }
+                onSettings { current ->
+                    if (id.startsWith("custom:") && current.customSource(id) == null) current
+                    else current.selectSource(id)
+                }
             },
             onConfigure = { editor = TtsSourceEditor.Cloud(it) },
             onCustom = { id ->
@@ -165,10 +171,9 @@ internal fun TtsVoiceSettings(
     voicePicker?.let { role -> TtsVoicePicker(sourceTitle, voices, if (role == TtsTextRole.Narration) settings.voice else routing.dialogue, catalogLoading, failure,
         onSelected = { id ->
             voicePicker = null
-            onSettings { current ->
-                val next = if (role == TtsTextRole.Dialogue) current.withRouting(current.routing().copy(dialogue = id))
-                    else current.withVoice(id)
-                next
+            edit { current ->
+                current.withRouting(if (role == TtsTextRole.Dialogue) current.routing.copy(dialogue = id)
+                    else current.routing.copy(narration = id))
             }
         }, onPreviewVoice = onPreviewVoice, onRefresh = onRetry, onDismiss = { voicePicker = null }) }
 }

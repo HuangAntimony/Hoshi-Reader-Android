@@ -151,7 +151,8 @@ internal fun TtsTabbedPanel(
                             TtsCustomSourceEditor(
                                 source, settings.customSources.any { it.id == source.id },
                                 onTest = { draft, key, remove -> viewModel.testSource(draft, key, remove, sample, settings.languageId) },
-                                onSave = viewModel::saveSource, onDelete = { viewModel.deleteSource(source.id) },
+                                onSave = { draft, key, remove -> viewModel.saveSource(draft, key, remove, settings.languageId) },
+                                onDelete = { viewModel.deleteSource(source.id) },
                                 onModels = viewModel::sourceModels, onDismiss = onBack,
                                 selectedVoice = settings.routing(source.id).narration,
                             )

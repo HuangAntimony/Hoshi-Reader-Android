@@ -70,7 +70,7 @@ class TtsPlaybackControllerTest {
             controller.play(); runCurrent()
             val tokens = output.queued.keys.toList()
             output.enterNext(notify = false)
-            repository.settings { it.copy(splitAtClausePunctuation = true, sentencePauseMs = 300) }; runCurrent()
+            repository.settings { it.copy(splitAtClausePunctuation = true).updateSource { source -> source.copy(sentencePauseMs = 300) } }; runCurrent()
             tokens.forEach(output.onTransition)
             assertFalse(controller.state.value.playing)
             assertEquals("次句、", controller.state.value.sentence?.text)
@@ -309,7 +309,7 @@ class TtsPlaybackControllerTest {
             oldTokens.forEach(output.onTransition)
             assertEquals(0, controller.state.value.index)
             val beforePauseChange = output.queued.keys.toList()
-            repository.settings { it.copy(sentencePauseMs = 700) }; runCurrent()
+            repository.settings { it.updateSource { source -> source.copy(sentencePauseMs = 700) } }; runCurrent()
             assertTrue(output.queued.isEmpty())
             beforePauseChange.forEach(output.onTransition)
             assertEquals(0, controller.state.value.index)
@@ -326,7 +326,7 @@ class TtsPlaybackControllerTest {
             controller.play(); runCurrent()
             output.enterNext(notify = false)
             val current = requireNotNull(output.currentToken)
-            repository.settings { it.copy(sentencePauseMs = 100) }; runCurrent()
+            repository.settings { it.updateSource { source -> source.copy(sentencePauseMs = 100) } }; runCurrent()
             assertEquals(1, controller.state.value.index)
             output.onTransition(current)
             assertEquals(1, controller.state.value.index)
@@ -482,7 +482,7 @@ class TtsPlaybackControllerTest {
 
     @Test fun silentSentencesAdvanceWithoutPlayingEmptyAudioOrAddingPauses() = runTest {
         fixture { controller, output, audio, repository ->
-            repository.settings { TtsSettings(enabled = true, sentencePauseMs = 1000) }; runCurrent()
+            repository.settings { TtsSettings(enabled = true).updateSource { it.copy(sentencePauseMs = 1000) } }; runCurrent()
             val sentences = controller.state.value.sentences
             audio.silent = { it != sentences.last() }
             val presented = mutableListOf<Pair<TtsSentence, Boolean>>()
@@ -532,7 +532,7 @@ class TtsPlaybackControllerTest {
 
     @Test fun lookupDuringSentenceDelayResumesNextSentence() = runTest {
         fixture { controller, output, _, repository ->
-            repository.settings { TtsSettings(enabled = true, sentencePauseMs = 1000) }; runCurrent()
+            repository.settings { TtsSettings(enabled = true).updateSource { it.copy(sentencePauseMs = 1000) } }; runCurrent()
             controller.play(); runCurrent()
             output.onEnded(); runCurrent()
             advanceTimeBy(100); runCurrent()
@@ -614,7 +614,7 @@ class TtsPlaybackControllerTest {
         fixture { controller, output, audio, repository ->
             controller.play(); runCurrent()
             val original = repository.preferences.first().settings
-            repository.settings { original.copy(routingBySource = mapOf("unselected" to TtsVoiceRouting(true, "a", "b"))) }; runCurrent()
+            repository.settings { original.updateSource("unselected") { it.withRouting(TtsVoiceRouting(true, "a", "b")) } }; runCurrent()
             assertTrue(controller.state.value.playing)
             controller.pause()
             val release = CompletableDeferred<Unit>()
@@ -869,10 +869,12 @@ class TtsPlaybackControllerTest {
     }
     private class Audio : TtsAudioSource {
         val requests = mutableListOf<String>()
+        val configurations = mutableListOf<TtsSynthesisConfiguration>()
         var synthesize: suspend (TtsSentence) -> Unit = {}
         var silent: (TtsSentence) -> Boolean = { false }
         override suspend fun audio(sentence: TtsSentence, bookId: String?, preferences: TtsPreferences): List<File> {
             requests += TtsText.spoken(sentence, bookId, preferences.words, preferences.settings.useRubyReadings)
+            configurations += preferences.settings.synthesisSettings()
             synthesize(sentence)
             return if (silent(sentence)) emptyList() else listOf(File("${sentence.start}.wav"))
         }
@@ -880,11 +882,15 @@ class TtsPlaybackControllerTest {
     }
     private val book = EpubBook("Fixture", chapters = listOf(EpubChapter("one", "one.xhtml", "application/xhtml+xml", "<p>東京です。次です。三つです。四つです。</p>")))
     private val imageBook = book.copy(chapters = listOf(book.chapters.single().copy(html = "<p>東京です。</p><img src='image.png'/><p>次です。三つです。四つです。</p>")))
-    private suspend fun TestScope.fixture(store: MemoryStore = MemoryStore(), fixtureBook: EpubBook = book, bookDispatcher: CoroutineDispatcher? = null, body: suspend (TtsPlaybackController, Output, Audio, TtsRepository) -> Unit) {
+    private suspend fun TestScope.fixture(
+        store: MemoryStore = MemoryStore(), fixtureBook: EpubBook = book, bookDispatcher: CoroutineDispatcher? = null,
+        language: MutableStateFlow<String> = MutableStateFlow("ja"),
+        body: suspend (TtsPlaybackController, Output, Audio, TtsRepository) -> Unit,
+    ) {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         val fixtureScope = CoroutineScope(backgroundScope.coroutineContext + SupervisorJob(backgroundScope.coroutineContext[Job]))
         try {
-            val repository = TtsRepository(store)
+            val repository = TtsRepository(store, language)
             val output = Output()
             val audio = Audio()
             val controller = TtsPlaybackController(TtsBookRepository(bookDispatcher ?: UnconfinedTestDispatcher(testScheduler)), repository, audio, output, fixtureScope)
@@ -899,6 +905,40 @@ class TtsPlaybackControllerTest {
     private fun prefetchPreferences(count: Int) = preferencesOf(preferencesKey to """{"settings":{"enabled":true,"prefetchSentences":$count}}""")
     private val shortSentencesBook = EpubBook("Short sentences", chapters = listOf(EpubChapter("one", "one.xhtml",
         "application/xhtml+xml", "<p>一。二。三。四。五。六。七。八。九。十。</p>")))
+
+    @Test fun playbackUsesOnlyTheCurrentLanguageAndRestoresItsSourceAndPrefetchDepth() = runTest {
+        val language = MutableStateFlow("ja")
+        fixture(fixtureBook = shortSentencesBook, language = language) { controller, output, audio, repository ->
+            repository.settings { it.selectSource("device.ja").withVoice("ja-voice").updateSource { source ->
+                source.copy(playbackRate = 1.75f, rate = 1.25f, prefetchSentences = 2)
+            } }
+            controller.play(); runCurrent()
+            assertEquals(1.75f, output.appliedRate)
+            assertEquals(3, audio.requests.size)
+            assertTrue(audio.configurations.all { it.engine == "device.ja" && it.voice == "ja-voice" && it.rate == 1.25f })
+            repository.settings("en") { it.selectSource("device.en").withVoice("en-voice").updateSource { source ->
+                source.copy(playbackRate = .75f, prefetchSentences = 1, sentencePauseMs = 400)
+            } }
+            runCurrent()
+            assertTrue(controller.state.value.playing)
+            assertEquals(1.75f, output.appliedRate)
+            assertEquals(3, audio.requests.size)
+            language.value = "en"; runCurrent()
+            assertFalse(controller.state.value.playing)
+            assertTrue(output.queued.isEmpty())
+            assertEquals(.75f, output.appliedRate)
+            controller.play(); runCurrent()
+            assertEquals(5, audio.requests.size)
+            assertTrue(audio.configurations.takeLast(2).all { it.engine == "device.en" && it.voice == "en-voice" && it.rate == 1f })
+            output.onEnded(); advanceTimeBy(399); runCurrent()
+            assertEquals(0, controller.state.value.index)
+            advanceTimeBy(1); runCurrent()
+            assertEquals(1, controller.state.value.index)
+            language.value = "ja"; runCurrent()
+            assertFalse(controller.state.value.playing)
+            assertEquals(1.75f, output.appliedRate)
+        }
+    }
 
     @Test fun editingUnusedSourceDoesNotInterruptPlayback() = runTest {
         fixture { controller, output, _, repository ->
@@ -972,7 +1012,7 @@ class TtsPlaybackControllerTest {
             }
             controller.play(); runCurrent()
             val prepared = output.prepared
-            repository.settings { it.copy(playbackRate = 3f) }; runCurrent()
+            repository.settings { it.updateSource { source -> source.copy(playbackRate = 3f) } }; runCurrent()
             assertEquals(3f, output.appliedRate)
             assertTrue(controller.state.value.playing)
             assertFalse(controller.state.value.preparing)
@@ -982,7 +1022,7 @@ class TtsPlaybackControllerTest {
             release.complete(Unit); runCurrent()
             assertEquals(listOf("東京です。", "次です。", "三つです。", "四つです。"), audio.requests)
             controller.pause()
-            repository.settings { it.copy(playbackRate = .5f) }; runCurrent()
+            repository.settings { it.updateSource { source -> source.copy(playbackRate = .5f) } }; runCurrent()
             assertEquals(.5f, output.appliedRate)
             assertFalse(controller.state.value.playing)
             assertEquals(prepared, output.prepared)
@@ -997,7 +1037,7 @@ class TtsPlaybackControllerTest {
             val release = CompletableDeferred<Unit>()
             audio.synthesize = { if (it.text == "東京です。") release.await() }
             controller.play(); runCurrent()
-            repository.settings { it.copy(playbackRate = 2f) }; runCurrent()
+            repository.settings { it.updateSource { source -> source.copy(playbackRate = 2f) } }; runCurrent()
             assertTrue(controller.state.value.playing)
             assertTrue(controller.state.value.preparing)
             assertEquals(0, output.playCount)
@@ -1027,7 +1067,7 @@ class TtsPlaybackControllerTest {
     @Test fun changingSentencePauseKeepsPlaybackAndAppliesAtNextBoundary() = runTest {
         fixture { controller, output, _, repository ->
             controller.play(); runCurrent()
-            repository.settings { it.copy(sentencePauseMs = 700) }; runCurrent()
+            repository.settings { it.updateSource { source -> source.copy(sentencePauseMs = 700) } }; runCurrent()
             assertTrue(controller.state.value.playing)
             assertEquals(1, output.playCount)
             output.onEnded(); runCurrent()
@@ -1045,7 +1085,7 @@ class TtsPlaybackControllerTest {
             EpubChapter("two", "two.xhtml", "application/xhtml+xml", "<p>次。</p>"),
         ))
         fixture(store = MemoryStore(prefetchPreferences(3)), fixtureBook = quotedBook) { controller, output, audio, repository ->
-            repository.settings { it.copy(sentencePauseMs = 700) }; runCurrent()
+            repository.settings { it.updateSource { source -> source.copy(sentencePauseMs = 700) } }; runCurrent()
             controller.play(); runCurrent()
             assertEquals(listOf("彼は", "「はい」", "と言った。", "次。"), audio.requests)
             output.onEnded(); runCurrent()
@@ -1335,7 +1375,7 @@ class TtsPlaybackControllerTest {
     }
     @Test fun sentencePauseWaitsBetweenAutomaticSentencesAndStopCancelsIt() = runTest {
         fixture { controller, output, _, repository ->
-            repository.settings { TtsSettings(enabled = true, sentencePauseMs = 1000) }; runCurrent()
+            repository.settings { TtsSettings(enabled = true).updateSource { it.copy(sentencePauseMs = 1000) } }; runCurrent()
             controller.play(); runCurrent()
             output.onEnded(); runCurrent()
             assertEquals(1, output.playCount)
@@ -1352,7 +1392,7 @@ class TtsPlaybackControllerTest {
     }
     @Test fun resumingDuringSentencePauseStartsNextSentenceAndManualNavigationDoesNotWait() = runTest {
         fixture { controller, output, _, repository ->
-            repository.settings { TtsSettings(enabled = true, sentencePauseMs = 1000) }; runCurrent()
+            repository.settings { TtsSettings(enabled = true).updateSource { it.copy(sentencePauseMs = 1000) } }; runCurrent()
             controller.play(); runCurrent()
             output.onEnded(); runCurrent()
             controller.pause(); controller.play(); runCurrent()
@@ -1404,7 +1444,7 @@ class TtsPlaybackControllerTest {
     @Test fun synthesisOptionsPauseAndInvalidatePreparedAudio() = runTest {
         fixture { controller, output, _, repository ->
             controller.play(); runCurrent()
-            repository.settings { TtsSettings(enabled = true, pitch = 3f, parameters = mapOf("" to TtsSynthesisOptions(volume = -10f))) }; runCurrent()
+            repository.settings { TtsSettings(enabled = true).updateSource { it.copy(pitch = 3f, options = TtsSynthesisOptions(volume = -10f)) } }; runCurrent()
             assertFalse(controller.state.value.playing)
             assertTrue(output.prepared.isEmpty())
             controller.play(); runCurrent()

@@ -20,11 +20,11 @@ class TtsSourceNavigationTest {
     private var deletes = 0
 
     private fun showVoice(ink: Boolean = false, failed: Boolean = false) {
-        val settings = TtsSettings(engine = TtsOnlineSource.Edge.id, customSources = listOf(service))
+        val settings = TtsSettings(customSources = listOf(service)).selectSource(TtsOnlineSource.Edge.id)
         compose.setContent {
             HoshiReaderTheme(eInkMode = ink, dynamicColor = false) {
                 TtsVoiceSettings(
-                    if (failed) settings.copy(engine = service.id) else settings,
+                    if (failed) settings.selectSource(service.id) else settings,
                     null, List(12) { TtsEngineInfo("engine-$it", "Engine $it") }, false,
                     TtsPreviewState.Idle, if (failed) TtsFailure.Configuration.toError() else null,
                     onSettings = { error("Configuring a source must not select it") },

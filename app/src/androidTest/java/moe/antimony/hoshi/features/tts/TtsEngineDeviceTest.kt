@@ -59,12 +59,12 @@ class TtsEngineDeviceTest {
                 val country = raw.isLanguageAvailable(Locale.JAPAN)
                 Log.i("HoshiTtsTest", "Engine=${installed.id} ja=$language ja_JP=$country")
                 if (language >= TextToSpeech.LANG_AVAILABLE || country >= TextToSpeech.LANG_AVAILABLE) {
-                    val voices = engine.catalog(TtsSettings(engine = installed.id)).voices
+                    val voices = engine.catalog(TtsSettings().selectSource(installed.id)).voices
                     assertTrue("${installed.id} supports Japanese but no voices were recognized", voices.isNotEmpty())
                     val directory = File(context.cacheDir, "tts-installed-voices-device-test")
                     try {
                         voices.filterNot { it.network }.forEach { voice ->
-                            val files = engine.synthesize("日本語の音声です。", TtsSettings(engine = installed.id).withVoice(voice.id), directory)
+                            val files = engine.synthesize("日本語の音声です。", TtsSettings().selectSource(installed.id).withVoice(voice.id), directory)
                             assertTrue(files.isNotEmpty() && files.all { it.length() > 44 })
                             Log.i("HoshiTtsTest", "Synthesized ${installed.id}/${voice.id}")
                         }
@@ -105,7 +105,7 @@ class TtsEngineDeviceTest {
         Log.i("HoshiTtsTest", "Selected ${catalog.selectedEngine}: ${catalog.voices}")
         val directory = File(context.cacheDir, "tts-engine-device-test")
         try {
-            val files = engine.synthesize("東京へ行きます。日本語の読み上げです。", TtsSettings(engine = catalog.selectedEngine), directory)
+            val files = engine.synthesize("東京へ行きます。日本語の読み上げです。", TtsSettings().selectSource(catalog.selectedEngine), directory)
             assertTrue(files.isNotEmpty())
             files.forEach { file ->
                 val extractor = MediaExtractor()
@@ -123,7 +123,7 @@ class TtsEngineDeviceTest {
     @Test fun removedEngineIsExplicitlyRejected() = runBlocking {
         val engine = AndroidTtsEngine(ApplicationProvider.getApplicationContext<Context>())
         try {
-            engine.catalog(TtsSettings(engine = "moe.antimony.hoshi.nonexistent.tts"))
+            engine.catalog(TtsSettings().selectSource("moe.antimony.hoshi.nonexistent.tts"))
             fail("A missing selected engine must not silently use the default")
         } catch (error: TtsException) {
             assertEquals(TtsFailure.EngineUnavailable, error.failure)

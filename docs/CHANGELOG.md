@@ -41,6 +41,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Simple edit dialogs use a filled **Save** button and a text **Cancel** button, with destructive actions in the theme’s warning color.
 - Anki templates and TTS pronunciation rules open full screen on narrow screens or in a centered dialog on wider screens, with **✓** to save and **×** to close.
 - In **TTS**, choose sources and voices from grouped lists, preview voices without selecting them, and tap a pronunciation rule to edit it.
+- **TTS** remembers your last source for each language and restores that source’s voices, speech rate, playback speed, pitch, preloading and pauses when you switch back.
 - If you close a TTS rule with unsaved edits, you can return to the form or discard the changes.
 - In **TTS → Source**, edit cloud providers and self-hosted services in the same panel and return to your place in the list after saving or going back.
 - Choose **Cancel** or **Delete** before removing a dictionary, a custom pronunciation rule, a reading session or a saved highlight from **Contents → Highlights**.

@@ -40,9 +40,35 @@ import org.junit.rules.TemporaryFolder
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TtsViewModelConfigurationTest {
+    @Test fun inactiveEditsLeavePreviewAloneAndSwitchingSourcesDiscardsTheOldCatalog() = runTest {
+        fixture(TtsOnlineSource.MicrosoftTranslator) { model, repository ->
+            val initial = repository.preferences.first().settings
+            val catalog = model.catalog.value
+            startPreview(model)
+            model.settings("en") { it.selectSource(TtsOnlineSource.Edge.id).withVoice("english") }
+            model.settings { it.updateSource(TtsOnlineSource.Edge.id) { source -> source.copy(playbackRate = 2f) } }
+            runCurrent()
+            assertSame(catalog, model.catalog.value)
+            assertEquals(TtsPreviewState.Preparing, model.previewState.value)
+            model.settings { it.selectSource(TtsOnlineSource.Edge.id) }
+            runCurrent()
+            assertEquals(TtsPreviewState.Idle, model.previewState.value)
+            assertNull(model.catalog.value)
+            assertTrue(model.catalogLoading.value)
+            assertEquals(2f, model.preferences.value!!.settings.playbackRate)
+            model.settings(initial.languageId, initial.sourceEdit { it.copy(rate = 1.5f) })
+            runCurrent()
+            val current = model.preferences.value!!.settings
+            assertEquals(TtsOnlineSource.Edge.id, current.engine)
+            assertEquals(1f, current.rate)
+            assertEquals(1.5f, current.selectSource(initial.engine).rate)
+        }
+    }
+
     @Test fun languageChangeCancelsPreviewClearsOldCatalogAndCapturesTheLanguageOfEdits() = runTest {
         val language = MutableStateFlow("ja")
         fixture(TtsOnlineSource.MicrosoftTranslator, language = language) { model, repository ->
+            repository.settings("en") { it.selectSource(TtsOnlineSource.MicrosoftTranslator.id) }
             startPreview(model)
             model.settings { it.withVoice("japanese-edited") }
             language.value = "en"
@@ -232,7 +258,7 @@ class TtsViewModelConfigurationTest {
     private fun TestScope.startPreview(model: TtsViewModel) {
         // A request-local device source keeps synthesis pending without platform audio or network.
         model.preview(TtsSentence(0, 0, 0, "日本語です。"), null,
-            TtsPreferences(settings = TtsSettings(engine = "fixture-device")))
+            TtsPreferences(settings = TtsSettings().selectSource("fixture-device")))
         runCurrent()
         assertEquals(TtsPreviewState.Preparing, model.previewState.value)
     }

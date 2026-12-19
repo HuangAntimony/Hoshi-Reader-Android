@@ -20,8 +20,8 @@ class TtsDialogueUiTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     @Test fun profileLanguageChangesTheLabelAndRestoresItsOwnVoice() {
-        val settings = mutableStateOf(TtsSettings(engine = TtsOnlineSource.Edge.id).withVoice("nanami")
-            .copy(languageId = "en").withVoice("british"))
+        val settings = mutableStateOf(TtsSettings().selectSource(TtsOnlineSource.Edge.id).withVoice("nanami")
+            .copy(languageId = "en").selectSource(TtsOnlineSource.Edge.id).withVoice("british"))
         compose.setContent {
             HoshiReaderTheme(darkTheme = false, dynamicColor = false) {
                 TtsVoiceSettings(settings.value, TtsCatalog(settings.value.engine, listOf(
@@ -40,7 +40,7 @@ class TtsDialogueUiTest {
     private fun voiceLabel(resource: Int) = context.getString(R.string.tts_voice_status, context.getString(resource), context.getString(R.string.tts_online))
 
     private fun verify(eink: Boolean) {
-        val settings = mutableStateOf(TtsSettings(engine = TtsOnlineSource.Azure.id))
+        val settings = mutableStateOf(TtsSettings().selectSource(TtsOnlineSource.Azure.id))
         var refreshes = 0
         val voices = listOf(TtsVoiceInfo("n", true, listOf("sad", "cheerful")), TtsVoiceInfo("d", true, listOf("sad")))
         compose.setContent {

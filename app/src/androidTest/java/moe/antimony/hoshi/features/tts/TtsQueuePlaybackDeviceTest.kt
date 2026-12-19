@@ -74,7 +74,7 @@ class TtsQueuePlaybackDeviceTest {
                 transform(data.value).also { data.value = it }
         }
         val repository = TtsRepository(store)
-        repository.settings { TtsSettings(enabled = true, prefetchSentences = 8, splitAtClausePunctuation = splitClauses) }
+        repository.settings { TtsSettings(enabled = true, splitAtClausePunctuation = splitClauses).updateSource { it.copy(prefetchSentences = 8) } }
         val audio = object : TtsAudioSource {
             override suspend fun audio(sentence: TtsSentence, bookId: String?, preferences: TtsPreferences) =
                 if (sentence.text == "一。") listOf(file, file) else listOf(file)

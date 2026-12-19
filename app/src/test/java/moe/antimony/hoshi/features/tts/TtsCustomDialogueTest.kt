@@ -25,8 +25,9 @@ class TtsCustomDialogueTest {
     @Test fun openAiUsesRequestLocalVoicesWithoutCatalogOrChangingTheSavedProfile() = runBlocking {
         MockWebServer().use { server ->
             repeat(3) { server.enqueue(MockResponse().setBody(Buffer().write(wav))) }
-            val profile = TtsCustomSource("custom:dialogue", "Local", baseUrl = server.url("/v1/").toString(), model = "tts", format = TtsAudioFormat.Wav)
-            val preferences = TtsPreferences(TtsSettings(engine = profile.id, customSources = listOf(profile)).withRouting(TtsVoiceRouting(true, "n", "d")))
+            val profile = TtsCustomSource("custom:dialogue", "Local", baseUrl = server.url("/v1/").toString(), model = "tts")
+            val preferences = TtsPreferences(TtsSettings(customSources = listOf(profile)).selectSource(profile.id)
+                .withOptions(TtsSynthesisOptions(format = TtsAudioFormat.Wav)).withRouting(TtsVoiceRouting(true, "n", "d")))
             val client = OkHttpClient()
             val transport = OnlineTtsTransport(client, client)
             val router = TtsEngineRouter(AndroidTtsEngine(ContextWrapper(null)), OnlineTtsEngine(transport, { _, _ -> "" }, Dispatchers.IO),
@@ -53,8 +54,9 @@ class TtsCustomDialogueTest {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody(Buffer().write(wav)))
             server.enqueue(MockResponse().setResponseCode(401))
-            val profile = TtsCustomSource("custom:failure", "Local", baseUrl = server.url("/v1/").toString(), model = "tts", format = TtsAudioFormat.Wav)
-            val preferences = TtsPreferences(TtsSettings(engine = profile.id, customSources = listOf(profile)).withRouting(TtsVoiceRouting(true, "n", "d")))
+            val profile = TtsCustomSource("custom:failure", "Local", baseUrl = server.url("/v1/").toString(), model = "tts")
+            val preferences = TtsPreferences(TtsSettings(customSources = listOf(profile)).selectSource(profile.id)
+                .withOptions(TtsSynthesisOptions(format = TtsAudioFormat.Wav)).withRouting(TtsVoiceRouting(true, "n", "d")))
             val client = OkHttpClient()
             val transport = OnlineTtsTransport(client, client)
             val audio = TtsAudioRepository(TtsEngineRouter(AndroidTtsEngine(ContextWrapper(null)), OnlineTtsEngine(transport, { _, _ -> "" }, Dispatchers.IO),

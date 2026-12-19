@@ -79,7 +79,7 @@ class TtsDialogueTest {
     @Test fun onlySharedStyleAndRoleCapabilitiesSurviveVoiceChanges() {
         val voices = listOf(TtsVoiceInfo("n", true, listOf("cheerful", "sad"), listOf("Girl")),
             TtsVoiceInfo("d", true, listOf("sad"), emptyList()))
-        val settings = TtsSettings(engine = TtsOnlineSource.Azure.id).withRouting(TtsVoiceRouting(true, "n", "d"))
+        val settings = TtsSettings().selectSource(TtsOnlineSource.Azure.id).withRouting(TtsVoiceRouting(true, "n", "d"))
             .withOptions(TtsSynthesisOptions(style = "cheerful", role = "Girl"))
         assertEquals(listOf("sad"), settings.sharedVoice(voices)?.styles)
         assertTrue(settings.sharedVoice(voices)?.roles.isNullOrEmpty())
@@ -90,7 +90,7 @@ class TtsDialogueTest {
     @Test fun automaticGptSovitsVoiceSuppressesSharedEngineRateControls() {
         val source = TtsCustomSource("custom:vits", protocol = TtsCustomProtocol.Vits)
         val voices = listOf(TtsVoiceInfo("GPT-SOVITS:0", true), TtsVoiceInfo("VITS:0", true))
-        val settings = TtsSettings(engine = source.id, customSources = listOf(source)).withRouting(TtsVoiceRouting(true, "VITS:0", ""))
+        val settings = TtsSettings(customSources = listOf(source)).selectSource(source.id).withRouting(TtsVoiceRouting(true, "VITS:0", ""))
         assertFalse(settings.supportsSharedRate(voices))
     }
 }

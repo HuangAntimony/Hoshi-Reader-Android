@@ -21,7 +21,7 @@ class CustomTtsEngineTest {
             val source = profile(server, TtsCustomProtocol.Vits)
             val adapter = engine()
             for ((index, language) in listOf("ja", "en", "zh", "ko").withIndex()) {
-                val config = settings(source, "").copy(languageId = language)
+                val config = settings(source, "", language = language)
                 assertEquals(listOf("VITS:$index"), adapter.catalog(config).voices.map { it.id })
                 server.enqueue(MockResponse().setBody(Buffer().write(wav)))
                 adapter.synthesize("sample", config, folder.root)
@@ -32,7 +32,7 @@ class CustomTtsEngineTest {
                 val body = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
                 assertEquals(language, body.getValue("lang").jsonPrimitive.content)
             }
-            val missing = settings(source, "").copy(languageId = "en").withVoice("VITS:99")
+            val missing = settings(source, "", language = "en").withVoice("VITS:99")
             assertEquals(listOf("VITS:1"), adapter.catalog(missing).voices.map { it.id })
             val failure = runCatching { adapter.synthesize("text", missing, folder.root) }.exceptionOrNull() as TtsException
             assertEquals(TtsFailure.MissingLanguage, failure.failure)
@@ -45,7 +45,7 @@ class CustomTtsEngineTest {
             server.enqueue(MockResponse().setBody("""{"voices":["unknown",{"id":"british","locale":"en-GB"},{"id":"japanese","language":"ja-JP"}]}"""))
             val source = profile(server).copy(voiceIds = listOf("manual"))
             val adapter = engine()
-            val config = settings(source, "").copy(languageId = "en").withVoice("saved-manual")
+            val config = settings(source, "", language = "en").withVoice("saved-manual")
             assertEquals(listOf("british", "unknown", "manual", "saved-manual"), adapter.catalog(config).voices.map { it.id })
             server.takeRequest()
             server.enqueue(MockResponse().setBody(Buffer().write(wav)))
@@ -91,14 +91,16 @@ class CustomTtsEngineTest {
         CustomTtsEngine(OnlineTtsTransport(client, client), { _, _ -> "test-key" }, Dispatchers.IO, TtsVoiceCatalogCache(store, 32))
     private fun profile(server: MockWebServer, protocol: TtsCustomProtocol = TtsCustomProtocol.OpenAi) =
         TtsCustomSource(id = "custom:fixture", name = "Fixture", protocol = protocol, baseUrl = server.url("/proxy/v1/").toString(),
-            model = "irodori-tts", encryptedKey = "ciphertext", format = TtsAudioFormat.Wav)
-    private fun settings(source: TtsCustomSource, voice: String = "sample") = TtsSettings(engine = source.id, customSources = listOf(source)).withVoice(voice)
+            model = "irodori-tts", encryptedKey = "ciphertext")
+    private fun settings(source: TtsCustomSource, voice: String = "sample", language: String = "ja", format: TtsAudioFormat = TtsAudioFormat.Wav) =
+        TtsSettings(customSources = listOf(source), languageId = language).selectSource(source.id)
+            .withVoice(voice).withOptions(TtsSynthesisOptions(format = format))
 
     @Test fun openAiSynthesisDoesNotRequireCatalogAndPreservesPrefixAndFullJapaneseText() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody(Buffer().write(wav)))
-            val profile = profile(server).copy(rate = 3.5f)
-            val files = engine().synthesize("今日……です。", settings(profile), folder.root)
+            val profile = profile(server)
+            val files = engine().synthesize("今日……です。", settings(profile).withRate(3.5f), folder.root)
             assertArrayEquals(wav, files.single().readBytes())
             val request = server.takeRequest()
             assertEquals("/proxy/v1/audio/speech", request.path)
@@ -155,8 +157,8 @@ class CustomTtsEngineTest {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("""{"BERT-VITS2":[{"id":3,"lang":["ja"]}]}"""))
             server.enqueue(MockResponse().setBody(Buffer().write(wav)))
-            val source = profile(server, TtsCustomProtocol.Vits).copy(baseUrl = server.url("/prefix/").toString(), rate = 2f)
-            engine().synthesize("こんにちは。", settings(source, "BERT-VITS2:3"), folder.root)
+            val source = profile(server, TtsCustomProtocol.Vits).copy(baseUrl = server.url("/prefix/").toString())
+            engine().synthesize("こんにちは。", settings(source, "BERT-VITS2:3").withRate(2f), folder.root)
             server.takeRequest() // Speaker catalog verifies the saved ID and language.
             val request = server.takeRequest()
             assertEquals("/prefix/voice/bert-vits2", request.path)
@@ -186,8 +188,8 @@ class CustomTtsEngineTest {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("""{"GPT-SOVITS":[{"id":2,"lang":["ja"]}]}"""))
             server.enqueue(MockResponse().setBody(Buffer().write(wav)))
-            val source = profile(server, TtsCustomProtocol.Vits).copy(preset = "narrator", rate = 2f)
-            engine().synthesize("日本語。", settings(source, "GPT-SOVITS:2"), folder.root)
+            val source = profile(server, TtsCustomProtocol.Vits).copy(preset = "narrator")
+            engine().synthesize("日本語。", settings(source, "GPT-SOVITS:2").withRate(2f), folder.root)
             server.takeRequest() // Speaker catalog verifies the saved ID and language.
             val request = server.takeRequest()
             assertEquals("/proxy/v1/voice/gpt-sovits", request.path)
@@ -232,7 +234,7 @@ class CustomTtsEngineTest {
             server.enqueue(MockResponse().setBody("""{"voices":[{"id":"alice","name":"Alice"}]}"""))
             val first = engine(store = store).catalog(settings(source))
             val next = engine(store = store)
-            assertEquals(first, next.cachedCatalog(settings(source.copy(name = "Renamed", rate = 2f))))
+            assertEquals(first, next.cachedCatalog(settings(source.copy(name = "Renamed")).withRate(2f)))
             assertNull(next.cachedCatalog(settings(source.copy(baseUrl = server.url("/other/").toString()))))
             assertNull(next.cachedCatalog(settings(source.copy(encryptedKey = "new-key"))))
             assertEquals(1, server.requestCount)
@@ -291,7 +293,7 @@ class CustomTtsEngineTest {
         MockWebServer().use { server ->
             for (bytes in listOf("not audio".toByteArray(), wav)) {
                 server.enqueue(MockResponse().setBody(Buffer().write(bytes)))
-                try { engine().synthesize("日本語。", settings(profile(server).copy(format = TtsAudioFormat.Mp3)), folder.root); fail("Expected invalid response") }
+                try { engine().synthesize("日本語。", settings(profile(server), format = TtsAudioFormat.Mp3), folder.root); fail("Expected invalid response") }
                 catch (error: TtsException) { assertEquals(TtsFailure.InvalidResponse, error.failure) }
             }
             assertTrue(folder.root.listFiles().orEmpty().isEmpty())
@@ -301,13 +303,13 @@ class CustomTtsEngineTest {
     @Test fun mp3IsPreservedAndLaterChunkFailureRemovesEarlierFiles() = runBlocking {
         MockWebServer().use { server ->
             val mp3 = ByteArray(417).apply { this[0] = 0xff.toByte(); this[1] = 0xfb.toByte(); this[2] = 0x90.toByte() }
-            val source = profile(server).copy(format = TtsAudioFormat.Mp3)
+            val source = settings(profile(server), format = TtsAudioFormat.Mp3)
             server.enqueue(MockResponse().setBody(Buffer().write(mp3)))
-            val first = engine().synthesize("日本語。", settings(source), folder.root).single()
+            val first = engine().synthesize("日本語。", source, folder.root).single()
             assertEquals("mp3", first.extension); assertArrayEquals(mp3, first.readBytes()); first.delete()
             server.enqueue(MockResponse().setBody(Buffer().write(mp3)))
             server.enqueue(MockResponse().setResponseCode(503))
-            try { engine().synthesize("日本語。".repeat(400), settings(source), folder.root); fail("Expected later chunk failure") }
+            try { engine().synthesize("日本語。".repeat(400), source, folder.root); fail("Expected later chunk failure") }
             catch (error: TtsException) { assertEquals(TtsFailure.Network, error.failure) }
             assertTrue(folder.root.listFiles().orEmpty().isEmpty())
         }
@@ -327,7 +329,7 @@ class CustomTtsEngineTest {
         val transport = OnlineTtsTransport(OkHttpClient())
         val router = TtsEngineRouter(AndroidTtsEngine(android.content.ContextWrapper(null)),
             OnlineTtsEngine(transport, { _, _ -> "unused" }, Dispatchers.IO), engine())
-        try { router.synthesize("日本語。", TtsSettings(engine = "custom:deleted"), folder.root); fail("Expected configuration error") }
+        try { router.synthesize("日本語。", TtsSettings().selectSource("custom:deleted"), folder.root); fail("Expected configuration error") }
         catch (error: TtsException) { assertEquals(TtsFailure.Configuration, error.failure) }
     }
 
@@ -340,7 +342,11 @@ class CustomTtsEngineTest {
             val audio = TtsAudioRepository(router, folder.root, Dispatchers.IO, TtsExportFallback { _, _ -> throw AssertionError("Unexpected format normalization") })
             val source = profile(server)
             val other = source.copy(id = "custom:other", name = "Other")
-            val preferences = TtsPreferences(TtsSettings(engine = source.id, customSources = listOf(source, other)),
+            val preferences = TtsPreferences(TtsSettings(customSources = listOf(source, other), languageId = "en")
+                .selectSource(source.id).withVoice("english").withRate(2f)
+                .copy(languageId = "ja")
+                .selectSource(other.id).withOptions(TtsSynthesisOptions(format = TtsAudioFormat.Wav))
+                .selectSource(source.id).withVoice("japanese").withRate(1.5f).withOptions(TtsSynthesisOptions(format = TtsAudioFormat.Wav)),
                 listOf(TtsWord("replace", "晴れ", "はれ")))
             val sentence = TtsText.chapter(0, "<p><ruby>今日<rt>きょう</rt></ruby>は晴れです。</p>").single()
             try {
@@ -352,9 +358,14 @@ class CustomTtsEngineTest {
                 assertNotEquals(first, audio.audio(sentence, "book", changed))
                 assertNotEquals(first, audio.audio(sentence, "book", preferences.copy(settings = preferences.settings.selectSource(other.id))))
                 audio.export(sentence, "book", preferences).also { assertArrayEquals(wav, it.readBytes()); it.delete() }
-                repeat(4) {
+                repeat(4) { index ->
                     val body = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
                     assertEquals("きょうははれです。", body.getValue("input").jsonPrimitive.content)
+                    if (index == 3) {
+                        assertEquals("japanese", body.getValue("voice").jsonPrimitive.content)
+                        assertEquals(1.5, body.getValue("speed").jsonPrimitive.double, .001)
+                        assertEquals("wav", body.getValue("response_format").jsonPrimitive.content)
+                    }
                 }
                 assertEquals("今日は晴れです。", sentence.text)
             } finally { audio.clearPlaybackCache() }

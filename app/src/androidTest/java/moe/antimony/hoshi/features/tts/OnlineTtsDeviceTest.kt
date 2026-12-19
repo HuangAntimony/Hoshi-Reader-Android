@@ -25,12 +25,12 @@ class OnlineTtsDeviceTest {
         val engine = OnlineTtsEngine(OnlineTtsTransport(), TtsCredentialCipher(Dispatchers.IO), Dispatchers.IO)
         val router = TtsEngineRouter(AndroidTtsEngine(context), engine, CustomTtsEngine(OnlineTtsTransport(), { _, _ -> throw TtsException(TtsFailure.Configuration) }, kotlinx.coroutines.Dispatchers.IO))
         val repository = TtsAudioRepository(router, directory, Dispatchers.IO, AndroidTtsExportFallback(context))
-        val initial = TtsSettings(engine = TtsOnlineSource.MicrosoftTranslator.id)
+        val initial = TtsSettings().selectSource(TtsOnlineSource.MicrosoftTranslator.id)
         val voice = router.catalog(initial).voices.first { "cheerful" in it.styles }
         try {
             for (format in listOf(TtsAudioFormat.Wav, TtsAudioFormat.Mp3)) {
                 val sampleRate = if (format == TtsAudioFormat.Wav) 16000 else 48000
-                val settings = initial.copy(pitch = 2f).withVoice(voice.id).withRate(1.25f).withOptions(
+                val settings = initial.updateSource { source -> source.copy(pitch = 2f) }.withVoice(voice.id).withRate(1.25f).withOptions(
                     TtsSynthesisOptions(style = "cheerful", styleDegree = 1.5f, commaMs = 300,
                         format = format, sampleRate = sampleRate))
                 val sentence = TtsSentence(0, 0, 0, "こんにちは、日本語の音声です。")
@@ -64,8 +64,9 @@ class OnlineTtsDeviceTest {
         val online = OnlineTtsEngine(OnlineTtsTransport(), TtsCredentialCipher(Dispatchers.IO), Dispatchers.IO)
         val router = TtsEngineRouter(AndroidTtsEngine(context), online, CustomTtsEngine(OnlineTtsTransport(), { _, _ -> throw TtsException(TtsFailure.Configuration) }, kotlinx.coroutines.Dispatchers.IO))
         val repository = TtsAudioRepository(router, directory, Dispatchers.IO, AndroidTtsExportFallback(context))
-        val settings = TtsSettings(engine = source.id, pitch = if (source == TtsOnlineSource.Edge) 10f else 0f,
-            parameters = mapOf(source.id to TtsSynthesisOptions(volume = -10f, format = TtsAudioFormat.Mp3)))
+        val settings = TtsSettings().selectSource(source.id)
+            .updateSource { it.copy(pitch = if (source == TtsOnlineSource.Edge) 10f else 0f) }
+            .withOptions(TtsSynthesisOptions(volume = -10f, format = TtsAudioFormat.Mp3))
         val voices = router.catalog(settings).voices
         assertTrue(voices.isNotEmpty())
         val sentence = TtsSentence(0, 0, 0, "今日は日本語の音声をテストしています。長い文章も最後まで正しく読み上げます。")

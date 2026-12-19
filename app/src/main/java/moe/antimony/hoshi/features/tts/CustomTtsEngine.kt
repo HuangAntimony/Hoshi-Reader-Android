@@ -63,6 +63,7 @@ class CustomTtsEngine internal constructor(
         try {
             return withContext(io) { synthesis.withPermit {
                 val source = source(settings)
+                val format = settings.options().format
                 if (text.isBlank()) throw TtsException(TtsFailure.EmptyText)
                 val speaker = if (source.protocol == TtsCustomProtocol.Vits) {
                     val voices = catalog(settings).voices
@@ -77,10 +78,10 @@ class CustomTtsEngine internal constructor(
                         if (source.protocol == TtsCustomProtocol.OpenAi) {
                             put("model", source.model); put("input", part)
                             if (settings.voice.isNotBlank()) put("voice", settings.voice)
-                            put("speed", source.normalizeRate(settings.rate, settings.voice)); put("response_format", source.format.name.lowercase())
+                            put("speed", source.normalizeRate(settings.rate, settings.voice)); put("response_format", format.name.lowercase())
                         } else {
                             put("text", part); put("id", speaker!!.second); put("lang", settings.languageId)
-                            put("format", source.format.name.lowercase()); put("streaming", false)
+                            put("format", format.name.lowercase()); put("streaming", false)
                             if (speaker.first != "GPT-SOVITS") put("length", 1f / source.normalizeRate(settings.rate, settings.voice))
                             else if (source.preset.isNotBlank()) put("preset", source.preset)
                         }
@@ -89,8 +90,8 @@ class CustomTtsEngine internal constructor(
                     val bytes = requestResponse(source, path, body).synthesisAudio()
                     currentCoroutineContext().ensureActive()
                     if (bytes == null) continue
-                    validateTtsAudio(bytes, source.format)
-                    File(directory, "${UUID.randomUUID()}.${source.format.name.lowercase()}").also {
+                    validateTtsAudio(bytes, format)
+                    File(directory, "${UUID.randomUUID()}.${format.name.lowercase()}").also {
                         files += it; it.writeBytes(bytes)
                     }
                 }

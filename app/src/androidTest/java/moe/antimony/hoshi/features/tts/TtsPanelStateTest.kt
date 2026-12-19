@@ -68,6 +68,7 @@ class TtsPanelStateTest {
     private val discoveryStarted = AtomicBoolean(false)
     private lateinit var model: TtsViewModel
     private lateinit var speech: MemoryStore
+    private val language = MutableStateFlow("ja")
     private val configMessage get() = context.getString(R.string.tts_configuration_error)
 
     private fun panel(system: Boolean = false, reader: Boolean = false, online: Boolean = false, discovery: CountDownLatch? = null, storageGate: CompletableDeferred<Unit>? = null, editor: Boolean = false, home: Boolean = false, enabled: Boolean = true, device: TtsDeviceEngine? = null) {
@@ -75,7 +76,7 @@ class TtsPanelStateTest {
         val profiles = if (discovery == null) "" else """, "routingBySource":{"custom:manual":{"narration":"sample"}}, "customSources":[{"id":"custom:manual","name":"Local","baseUrl":"http://127.0.0.1:8088/v1","model":"irodori-tts","voiceIds":["neutral","bright"]}]"""
         speech = MemoryStore(preferencesOf(stringPreferencesKey("preferences") to """{"settings":{"enabled":$enabled,"engine":"$source"$profiles}}"""))
         speech.readGate = storageGate
-        val repository = TtsRepository(speech)
+        val repository = TtsRepository(speech, language)
         val cipher = TtsCredentialCipher(Dispatchers.IO)
         val transport = OnlineTtsTransport(OkHttpClient.Builder().addInterceptor {
             if (discovery != null) {
@@ -135,6 +136,48 @@ class TtsPanelStateTest {
     private fun ttsTab(label: Int) = compose.onNode(
         hasText(context.getString(label)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab),
     )
+
+    // The underlying horizontal settings pager also supports scrolling to an index.
+    private val sourceList = hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+
+    @Test fun settingsRestoreSourceAndSpeedForEachLanguage() = verifySourceAndSpeed(home = true)
+    @Test fun readerRestoresSourceAndSpeedForEachLanguage() = verifySourceAndSpeed(home = false)
+
+    private fun verifySourceAndSpeed(home: Boolean) {
+        panel(home = home, reader = !home)
+        val google = context.getString(R.string.tts_source_google_cloud)
+        val azure = context.getString(R.string.tts_source_azure)
+        val speed = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo) and
+            hasAnyAncestor(hasContentDescription(context.getString(R.string.tts_playback_rate))))
+        fun verify(label: String, value: Float) {
+            compose.onNodeWithText(label).performScrollTo().assertIsDisplayed()
+            val range = speed.performScrollTo().fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+            Assert.assertEquals(value, range.current, .001f)
+        }
+        fun setSpeed(value: Float) {
+            speed.performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(value) }
+            compose.waitUntil(5_000) { model.preferences.value?.settings?.playbackRate == value }
+        }
+        fun select(from: String, to: String) {
+            compose.onNodeWithText(from).performScrollTo().performClick()
+            compose.onNode(sourceList).performScrollToNode(hasText(to))
+            compose.onNodeWithText(to).performClick()
+        }
+        verify(google, 1f)
+        setSpeed(1.75f)
+        compose.runOnIdle { language.value = "en" }
+        verify(google, 1f)
+        setSpeed(1.25f)
+        select(google, azure)
+        verify(azure, 1f)
+        setSpeed(2f)
+        compose.runOnIdle { language.value = "ja" }
+        verify(google, 1.75f)
+        compose.runOnIdle { language.value = "en" }
+        verify(azure, 2f)
+        select(azure, google)
+        verify(google, 1.25f)
+    }
 
     @Test fun settingsGlobalSwitchControlsTabsAndVoiceDiscovery() {
         panel(home = true, enabled = false, online = true)
@@ -335,9 +378,7 @@ class TtsPanelStateTest {
     @Test fun savingNewSourceSelectsItAndLoadsItsVoicesWithoutStartingPlayback() {
         panel(online = true)
         compose.onNodeWithText(context.getString(R.string.tts_source_edge)).performClick()
-        // The underlying settings pager also supports scrolling to an index.
-        compose.onNode(hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
-            .performScrollToNode(hasText(context.getString(R.string.tts_add_service)))
+        compose.onNode(sourceList).performScrollToNode(hasText(context.getString(R.string.tts_add_service)))
         compose.onNodeWithText(context.getString(R.string.tts_add_service)).performClick()
         compose.onNodeWithText(context.getString(R.string.tts_service_name)).performTextReplacement("New local server")
         compose.onNodeWithText(context.getString(R.string.tts_service_url)).performTextReplacement("http://127.0.0.1:8088/v1")
@@ -345,6 +386,11 @@ class TtsPanelStateTest {
         compose.onNodeWithText(context.getString(R.string.tts_service_voice_ids)).performScrollTo().performTextReplacement("neutral\nbright")
         compose.onNodeWithText(context.getString(R.string.action_save)).performClick()
         compose.waitUntil(5_000) { model.preferences.value?.settings?.engine?.startsWith("custom:") == true && model.catalog.value?.voices?.any { it.id == "neutral" } == true }
+        compose.onNodeWithText(context.getString(R.string.tts_choose_source)).assertIsDisplayed()
+        compose.onNode(sourceList).performScrollToNode(hasText("New local server"))
+        compose.onNode(hasText("New local server") and hasAnyAncestor(sourceList)).assertIsDisplayed()
+        androidx.test.espresso.Espresso.pressBack()
+        compose.onNodeWithText(context.getString(R.string.tts_choose_source)).assertDoesNotExist()
         compose.onNodeWithText("New local server").assertIsDisplayed()
         compose.runOnIdle { Assert.assertEquals(0, playCount); Assert.assertEquals(TtsPreviewState.Idle, model.previewState.value) }
     }
@@ -400,7 +446,7 @@ class TtsPanelStateTest {
         compose.runOnIdle { model.preview(TtsSentence(0, 0, 0, "こんにちは。日本語の読み上げです。こんにちは。日本語の読み上げです。"), null) }
         compose.waitUntil(15_000) { model.previewState.value == TtsPreviewState.Playing || model.error.value != null }
         compose.runOnIdle { Assert.assertNull(model.error.value); Assert.assertEquals(TtsPreviewState.Playing, model.previewState.value) }
-        compose.runOnIdle { model.settings { it.copy(playbackRate = 1.5f) } }
+        compose.runOnIdle { model.settings { it.updateSource { source -> source.copy(playbackRate = 1.5f) } } }
         compose.waitUntil(5_000) { model.preferences.value?.settings?.playbackRate == 1.5f }
         compose.runOnIdle { Assert.assertEquals(TtsPreviewState.Playing, model.previewState.value) }
         compose.onNodeWithText(context.getString(R.string.tts_stop_preview)).performClick()

@@ -14,16 +14,16 @@ class TtsCustomSourceTest {
         override val data = MutableStateFlow(emptyPreferences())
         override suspend fun updateData(transform: suspend (Preferences) -> Preferences) = transform(data.value).also { data.value = it }
     }
-    private val first = TtsCustomSource("custom:one", "Irodori", baseUrl = "http://192.168.50.147:8088/v1", model = "irodori-tts", rate = 3.5f, format = TtsAudioFormat.Mp3)
-    private val second = TtsCustomSource("custom:two", "VITS", TtsCustomProtocol.Vits, "http://192.168.50.147:23456", rate = 2f, format = TtsAudioFormat.Wav)
+    private val first = TtsCustomSource("custom:one", "Irodori", baseUrl = "http://192.168.50.147:8088/v1", model = "irodori-tts")
+    private val second = TtsCustomSource("custom:two", "VITS", TtsCustomProtocol.Vits, "http://192.168.50.147:23456")
 
-    @Test fun profilesRestoreIndependentVoiceRateAndFormatWithoutChangingPlayerSpeed() = runTest {
+    @Test fun sourcesRestoreIndependentVoiceRateFormatAndPlayerSpeed() = runTest {
         val store = Store()
         val repository = TtsRepository(store)
-        repository.saveSource(first); repository.settings { it.withVoice("alice") }
-        repository.saveSource(second); repository.settings { it.withVoice("VITS:0") }
+        repository.saveSource(first); repository.settings { it.withVoice("alice").withRate(3.5f) }
+        repository.saveSource(second); repository.settings { it.withVoice("VITS:0").withRate(2f).withOptions(TtsSynthesisOptions(format = TtsAudioFormat.Wav)) }
         var settings = repository.preferences.first().settings
-        repository.settings { settings.selectSource(first.id).copy(playbackRate = 2.5f) }
+        repository.settings { settings.selectSource(first.id).updateSource { source -> source.copy(playbackRate = 2.5f) } }
         settings = repository.preferences.first().settings
         assertEquals(3.5f, settings.rate)
         assertEquals("alice", settings.voice)
@@ -32,6 +32,7 @@ class TtsCustomSourceTest {
         settings = TtsRepository(store).preferences.first().settings
         assertEquals("VITS:5", settings.voice)
         assertEquals(1.5f, settings.rate)
+        assertEquals(1f, settings.playbackRate)
         assertEquals("wav", settings.audioExtension())
         repository.settings { settings.selectSource(first.id) }
         settings = repository.preferences.first().settings
@@ -62,7 +63,7 @@ class TtsCustomSourceTest {
         assertEquals(first.id, repository.preferences.first().settings.engine)
         repository.deleteSource(first.id)
         assertEquals("", repository.preferences.first().settings.engine)
-        assertEquals(3f, repository.preferences.first().settings.rate)
+        assertEquals(1f, repository.preferences.first().settings.rate)
         assertTrue(repository.preferences.first().settings.customSources.isEmpty())
     }
 

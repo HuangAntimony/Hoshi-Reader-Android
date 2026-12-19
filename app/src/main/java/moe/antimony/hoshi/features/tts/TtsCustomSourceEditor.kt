@@ -68,7 +68,7 @@ internal fun TtsCustomSourceEditor(
                 if (!busy) {
                     val protocol = TtsCustomProtocol.valueOf(it)
                     if (protocol != source.protocol) {
-                        update(source.copy(protocol = protocol, model = "", rate = 1f, preset = "", encryptedKey = "", voiceIds = emptyList()))
+                        update(source.copy(protocol = protocol, model = "", preset = "", encryptedKey = "", voiceIds = emptyList()))
                         key = ""; removeKey = false; models = emptyList(); modelsLoaded = false; voiceIds = ""
                     }
                 }

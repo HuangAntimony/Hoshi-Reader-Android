@@ -29,6 +29,6 @@ internal fun TtsSettings.synthesisSettings(): TtsSynthesisConfiguration {
     return TtsSynthesisConfiguration(languageId, engine, voice, rate,
         if (isCustomSource()) 0f else pitch,
         online[engine].takeIf { onlineSource != null }, options().takeIf { onlineSource != null },
-        custom?.let { TtsCustomSynthesisConfiguration(it.protocol, it.baseUrl, it.encryptedKey, it.model, it.format, it.preset) },
+        custom?.let { TtsCustomSynthesisConfiguration(it.protocol, it.baseUrl, it.encryptedKey, it.model, options().format, it.preset) },
         useRubyReadings, routing().dialogue.takeIf { routing().enabled })
 }

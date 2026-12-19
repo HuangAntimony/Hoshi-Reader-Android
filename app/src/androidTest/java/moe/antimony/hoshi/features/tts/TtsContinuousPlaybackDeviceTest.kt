@@ -39,9 +39,9 @@ class TtsContinuousPlaybackDeviceTest {
         val audio = TtsAudioRepository(router, directory, Dispatchers.IO, AndroidTtsExportFallback(context))
         val repository = TtsRepository(MemoryStore())
         repository.settings {
-            if (quoteUnits) TtsSettings(enabled = true, prefetchSentences = prefetchSentences, sentencePauseMs = 150)
-            else TtsSettings(enabled = true, engine = source.id,
-                prefetchSentences = prefetchSentences).withVoice("ja-JP-NanamiNeural").withRate(2f)
+            if (quoteUnits) TtsSettings(enabled = true).updateSource { it.copy(prefetchSentences = prefetchSentences, sentencePauseMs = 150) }
+            else TtsSettings(enabled = true).selectSource(source.id).withVoice("ja-JP-NanamiNeural")
+                .updateSource { it.copy(prefetchSentences = prefetchSentences, rate = 2f) }
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         try {

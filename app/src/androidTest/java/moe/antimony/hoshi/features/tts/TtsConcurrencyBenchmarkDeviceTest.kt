@@ -24,7 +24,7 @@ class TtsConcurrencyBenchmarkDeviceTest {
         val session = MicrosoftTranslatorSession(transport)
         val catalogs = TtsVoiceCatalogCache()
         fun engine() = OnlineTtsEngine(transport, { _, _ -> error("No account credentials") }, Dispatchers.IO, session, catalogs)
-        val settings = TtsSettings(engine = TtsOnlineSource.MicrosoftTranslator.id).withVoice("ja-JP-NanamiNeural")
+        val settings = TtsSettings().selectSource(TtsOnlineSource.MicrosoftTranslator.id).withVoice("ja-JP-NanamiNeural")
         val shortSamples = listOf("彼女は", "「こんにちは」", "と笑顔で言った。", "「はい」", "「わかりました」", "私はうなずいて、静かに窓の外を見た。", "「明日も会える？」", "彼はゆっくりと答えた。")
         val profile = InstrumentationRegistry.getArguments().getString("ttsBenchmarkProfile") ?: "short"
         val medium = "駅を出ると、冷たい風が吹いていた。私は鞄を持ち直し、約束の場所へゆっくり歩き始めた。"

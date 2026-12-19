@@ -15,11 +15,11 @@ import moe.antimony.hoshi.features.settings.SettingsSwitchRow
 import moe.antimony.hoshi.features.settings.settingsSegment
 
 @Composable
-internal fun TtsSynthesisControls(settings: TtsSettings, voice: TtsVoiceInfo?, onChange: (TtsSettingsUpdate) -> Unit) {
+internal fun TtsSynthesisControls(settings: TtsSettings, voice: TtsVoiceInfo?, onChange: (TtsSourceSettingsUpdate) -> Unit) {
     val source = TtsOnlineSource.from(settings.engine)
     val options = settings.options()
     val update: ((TtsSynthesisOptions) -> TtsSynthesisOptions) -> Unit = { change ->
-        onChange { current -> current.withOptions(change(current.options())) }
+        onChange { current -> current.copy(options = change(current.options)) }
     }
     TtsParameterSlider(R.string.tts_prefetch_sentences, settings.prefetchSentences.coerceIn(ttsPrefetchRange).toFloat(),
         ttsPrefetchRange.first.toFloat()..ttsPrefetchRange.last.toFloat(), ttsPrefetchRange.last - ttsPrefetchRange.first - 1,
@@ -33,12 +33,8 @@ internal fun TtsSynthesisControls(settings: TtsSettings, voice: TtsVoiceInfo?, o
     }
     Text(stringResource(R.string.tts_sentence_pause_hint), style = MaterialTheme.typography.bodySmall,
         color = hoshiSurfaces.muted, modifier = Modifier.settingsSegment().padding(horizontal = 16.dp, vertical = 8.dp))
-    settings.customSource()?.let { custom ->
-        TtsAudioFormatChoice(custom.format) { format ->
-            onChange { current -> current.copy(customSources = current.customSources.map { profile ->
-                if (profile.id == custom.id) profile.copy(format = format) else profile
-            }) }
-        }
+    if (settings.isCustomSource()) {
+        TtsAudioFormatChoice(options.format) { format -> update { it.copy(format = format) } }
     }
     if (source == null || source == TtsOnlineSource.GoogleTranslate) return
 

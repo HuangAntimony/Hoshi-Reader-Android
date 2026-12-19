@@ -19,13 +19,11 @@ data class TtsCustomSource(
     val baseUrl: String = "",
     val encryptedKey: String = "",
     val model: String = "",
-    val rate: Float = 1f,
-    val format: TtsAudioFormat = TtsAudioFormat.Mp3,
     val preset: String = "",
     val voiceIds: List<String> = emptyList(),
 ) {
     fun normalized(): TtsCustomSource = copy(name = name.trim(), baseUrl = customTtsBaseUrl(baseUrl).toString(),
-        model = model.trim(), preset = preset.trim(), rate = normalizeRate(rate),
+        model = model.trim(), preset = preset.trim(),
         voiceIds = voiceIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct())
     fun validate(): TtsCustomSource {
         val value = normalized()
@@ -54,7 +52,7 @@ internal fun customTtsBaseUrl(value: String): HttpUrl {
     return if (url.encodedPath.endsWith('/')) url else url.newBuilder().addPathSegment("").build()
 }
 
-internal fun TtsSettings.customSource(): TtsCustomSource? = customSources.firstOrNull { it.id == engine }
+internal fun TtsSettings.customSource(id: String = engine): TtsCustomSource? = customSources.firstOrNull { it.id == id }
 internal fun TtsSettings.isCustomSource(): Boolean = engine.startsWith("custom:")
 
 internal fun TtsCustomSource.voiceChoices(discovered: List<TtsVoiceInfo>, voice: String): List<TtsVoiceInfo> {
@@ -63,15 +61,21 @@ internal fun TtsCustomSource.voiceChoices(discovered: List<TtsVoiceInfo>, voice:
     return if (protocol == TtsCustomProtocol.OpenAi && voice.isNotBlank() && choices.none { it.id == voice }) choices + TtsVoiceInfo(voice, true) else choices
 }
 
-internal fun TtsSettings.selectSource(id: String): TtsSettings {
-    val custom = customSources.firstOrNull { it.id == id }
-    val selectedRate = custom?.rate ?: TtsOnlineSource.from(id)?.normalizeRate(rate)
-        ?: rate.takeIf { it.isFinite() }?.coerceIn(.5f, 3f) ?: 1f
-    return copy(engine = id, pitch = 0f).withRate(selectedRate)
+/** Apply the same protocol change to connection-test drafts and saved services. */
+internal fun TtsSettings.withCustomSource(value: TtsCustomSource): TtsSettings {
+    val previous = customSource(value.id)
+    val updated = copy(customSources = customSources.filterNot { it.id == value.id } + value)
+    if (previous == null) return updated.selectSource(value.id)
+    if (previous.protocol == value.protocol) return updated
+    return updated.copy(languages = languages.mapValues { (_, language) ->
+        val old = language.sources[value.id] ?: return@mapValues language
+        // Both custom protocols support the same audio formats and playback controls.
+        val reset = TtsSourceSettings(
+            playbackRate = old.playbackRate,
+            prefetchSentences = old.prefetchSentences,
+            sentencePauseMs = old.sentencePauseMs,
+            options = TtsSynthesisOptions(format = old.options.format),
+        )
+        language.copy(sources = language.sources + (value.id to reset))
+    })
 }
-
-internal fun TtsSettings.withRate(value: Float): TtsSettings = if (customSource() != null)
-    copy(customSources = customSources.map { if (it.id == engine) it.copy(rate = value) else it })
-else copy(sharedRate = value)
-
-internal fun TtsSettings.withVoice(value: String): TtsSettings = withRouting(routing().copy(narration = value))
