@@ -2223,6 +2223,17 @@ function createEntryHeader(entry, idx) {
         const expressionScroll = el('div', { className: 'expression-scroll' });
         expressionScroll.appendChild(expressionSpan);
         header.appendChild(expressionScroll);
+        // WebView stops checking touch-action at this nested scroll container,
+        // even when the whole word fits. Fonts and header buttons can resize either side.
+        const popupTouchAction = document.documentElement.style.touchAction;
+        if (popupTouchAction && typeof ResizeObserver === 'function') {
+            const observer = new ResizeObserver(() => {
+                const overflows = expressionScroll.scrollWidth > expressionScroll.clientWidth;
+                expressionScroll.style.touchAction = overflows ? '' : popupTouchAction;
+            });
+            observer.observe(expressionScroll);
+            observer.observe(expressionSpan);
+        }
     } else {
         header.appendChild(expressionSpan);
     }

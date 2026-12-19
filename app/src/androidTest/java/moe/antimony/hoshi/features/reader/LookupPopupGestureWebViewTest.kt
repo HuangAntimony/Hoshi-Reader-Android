@@ -48,6 +48,24 @@ class LookupPopupGestureWebViewTest {
         compose.waitUntil(3_000) { evaluate(web, "fixtureDismissals").toInt() == 1 }
     }
 
+    @Test fun swipeBesideHeaderButtonsDismissesWhenHeadwordFits() = withWebView { web ->
+        for (reducedMotion in listOf(false, true)) {
+            load(web, reducedMotion, headwordRepeats = 1)
+            swipe(web, horizontal = true, parentTouch = false, onHeadword = true)
+            compose.waitUntil(3_000) { evaluate(web, "fixtureDismissals").toInt() == 1 }
+        }
+    }
+
+    @Test fun overflowingHeadwordStillScrollsHorizontally() = withWebView { web ->
+        load(web, reducedMotion = false, headwordRepeats = 40)
+        swipe(web, horizontal = true, parentTouch = false, onHeadword = true)
+        val scrolled = """
+            document.getElementById('fixture')?.contentDocument.querySelector('.expression-scroll').scrollLeft > 0
+        """.trimIndent()
+        compose.waitUntil(3_000) { evaluate(web, scrolled) == "true" }
+        assertEquals("0", evaluate(web, "fixtureDismissals"))
+    }
+
     @Test fun retainedParentTouchDoesNotBreakRootOrChildPopup() = withWebView { web ->
         for (childPopup in listOf(false, true)) {
             load(web, reducedMotion = true, childPopup = childPopup)
@@ -78,7 +96,7 @@ class LookupPopupGestureWebViewTest {
         }
     }
 
-    private fun load(web: WebView, reducedMotion: Boolean, childPopup: Boolean = false) {
+    private fun load(web: WebView, reducedMotion: Boolean, childPopup: Boolean = false, headwordRepeats: Int = 0) {
         val popup = LookupPopupAssets.load(instrumentation.targetContext)
         val html = LookupPopupHtml.renderIframeDocument(
             swipeToDismiss = true, swipeThreshold = 30,
@@ -109,6 +127,14 @@ class LookupPopupGestureWebViewTest {
         }
         evaluate(web, """
             (()=>{const w=document.getElementById('fixture').contentWindow,d=w.document;
+                if ($headwordRepeats > 0) {
+                    w.ankiFormats = [{id:'word', icon:'square', isValid:true}];
+                    w.replacePopupResults(1, [{
+                        expression: '不在'.repeat($headwordRepeats),
+                        reading: 'ふざい'.repeat($headwordRepeats),
+                        glossaries: []
+                    }]);
+                }
                 const content=d.createElement('div');content.style.height='4000px';d.body.appendChild(content);
                 w.fixtureTouchStarts=0;w.fixtureNonPrimaryPointer=false;
                 d.addEventListener('touchstart',()=>w.fixtureTouchStarts++,{passive:true});
@@ -141,8 +167,16 @@ class LookupPopupGestureWebViewTest {
 
     private data class Point(val id: Int, val x: Float, val y: Float)
 
-    private fun swipe(web: WebView, horizontal: Boolean, parentTouch: Boolean) {
-        val rect = JSONObject(evaluate(web, "document.getElementById('fixture').getBoundingClientRect().toJSON()"))
+    private fun swipe(web: WebView, horizontal: Boolean, parentTouch: Boolean, onHeadword: Boolean = false) {
+        val rect = JSONObject(evaluate(web, """
+            (() => {
+                const frame = document.getElementById('fixture');
+                const bounds = frame.getBoundingClientRect();
+                if (!$onHeadword) return bounds.toJSON();
+                const word = frame.contentDocument.querySelector('.expression-scroll').getBoundingClientRect();
+                return {left: bounds.left + word.left, top: bounds.top + word.top, width: word.width, height: word.height};
+            })()
+        """.trimIndent()))
         val scale = web.width / evaluate(web, "innerWidth").toFloat()
         val x = ((rect.getDouble("left") + rect.getDouble("width") * 0.65) * scale).toFloat()
         val y = ((rect.getDouble("top") + rect.getDouble("height") * 0.65) * scale).toFloat()
