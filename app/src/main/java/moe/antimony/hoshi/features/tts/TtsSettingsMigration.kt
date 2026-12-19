@@ -26,7 +26,7 @@ private data class LegacyTtsSettings(
     fun migrate(settings: TtsSettings): TtsSettings {
         val custom = customSources.associateBy { it.id }
         val definitions = settings.customSources.associateBy { it.id }
-        val shared = parameters.keys + custom.keys + engine
+        val shared = parameters.keys + settings.online.keys + custom.keys + engine
         return settings.copy(languages = ContentLanguageProfile.Supported.associate { profile ->
             val saved = routingByLanguageAndSource[profile.id].orEmpty()
             val routes = if (profile == ContentLanguageProfile.Japanese) routingBySource + saved else saved

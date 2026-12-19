@@ -40,11 +40,41 @@ import org.junit.rules.TemporaryFolder
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TtsViewModelConfigurationTest {
-    @Test fun inactiveEditsLeavePreviewAloneAndSwitchingSourcesDiscardsTheOldCatalog() = runTest {
+    @Test fun switchingSourcesCancelsSynthesisAndRejectsDelayedPreviews() = runTest {
         fixture(TtsOnlineSource.MicrosoftTranslator) { model, repository ->
+            repository.settings { it.selectSource("fixture-device") }
+            runCurrent()
+            val previous = requireNotNull(model.preferences.value)
+            val sentence = TtsSentence(0, 0, 0, "日本語です。")
+            model.preview(sentence, null, previous)
+            runCurrent()
+            assertEquals(TtsPreviewState.Preparing, model.previewState.value)
+            repository.settings { it.selectSource(TtsOnlineSource.MicrosoftTranslator.id) }
+            runCurrent()
+            assertEquals(TtsPreviewState.Idle, model.previewState.value)
+
+            model.preview(sentence, null, previous)
+            runCurrent()
+            assertEquals(TtsPreviewState.Idle, model.previewState.value)
+            assertNull(model.error.value)
+        }
+    }
+
+    @Test fun connectionTestsCanStillUseUnselectedDraftsWithoutSavingThem() = runTest {
+        fixture(TtsOnlineSource.MicrosoftTranslator) { model, repository ->
+            val initial = repository.preferences.first()
+            val draft = TtsCustomSource("custom:draft", "Draft", baseUrl = "https://example.com", model = "tts")
+            // An empty sample reaches the exporter without making a network request.
+            assertEquals(TtsFailure.EmptyText, model.testConfiguration(TtsOnlineSource.Azure, "japaneast", "", "")?.failure)
+            assertEquals(TtsFailure.EmptyText, model.testSource(draft, "", false, "")?.failure)
+            assertEquals(initial, repository.preferences.first())
+        }
+    }
+
+    @Test fun inactiveEditsLeavePreviewAloneAndSwitchingSourcesDiscardsTheOldCatalog() = runTest {
+        fixture(TtsOnlineSource.MicrosoftTranslator, preview = true) { model, repository ->
             val initial = repository.preferences.first().settings
             val catalog = model.catalog.value
-            startPreview(model)
             model.settings("en") { it.selectSource(TtsOnlineSource.Edge.id).withVoice("english") }
             model.settings { it.updateSource(TtsOnlineSource.Edge.id) { source -> source.copy(playbackRate = 2f) } }
             runCurrent()
@@ -67,9 +97,8 @@ class TtsViewModelConfigurationTest {
 
     @Test fun languageChangeCancelsPreviewClearsOldCatalogAndCapturesTheLanguageOfEdits() = runTest {
         val language = MutableStateFlow("ja")
-        fixture(TtsOnlineSource.MicrosoftTranslator, language = language) { model, repository ->
+        fixture(TtsOnlineSource.MicrosoftTranslator, language = language, preview = true) { model, repository ->
             repository.settings("en") { it.selectSource(TtsOnlineSource.MicrosoftTranslator.id) }
-            startPreview(model)
             model.settings { it.withVoice("japanese-edited") }
             language.value = "en"
             runCurrent()
@@ -165,8 +194,7 @@ class TtsViewModelConfigurationTest {
     }
 
     @Test fun disablingCancelsPreviewAndRejectsFurtherPreviewAndExport() = runTest {
-        fixture(TtsOnlineSource.MicrosoftTranslator) { model, repository ->
-            startPreview(model)
+        fixture(TtsOnlineSource.MicrosoftTranslator, preview = true) { model, repository ->
             repository.enabled(false); runCurrent()
             assertEquals(TtsPreviewState.Idle, model.previewState.value)
             model.preview(TtsSentence(0, 0, 0, "猫。"), null); runCurrent()
@@ -179,9 +207,8 @@ class TtsViewModelConfigurationTest {
     @get:Rule val files = TemporaryFolder()
 
     @Test fun savingUnselectedCloudConfigurationsKeepsTheCurrentCatalogReady() = runTest {
-        fixture(TtsOnlineSource.MicrosoftTranslator) { model, repository ->
+        fixture(TtsOnlineSource.MicrosoftTranslator, preview = true) { model, repository ->
             val catalog = model.catalog.value
-            startPreview(model)
             val loading = mutableListOf<Boolean>()
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                 model.catalogLoading.collect { loading += it }
@@ -206,9 +233,8 @@ class TtsViewModelConfigurationTest {
     }
 
     @Test fun deletingUnselectedCloudKeysKeepsTheCurrentCatalogReady() = runTest {
-        fixture(TtsOnlineSource.MicrosoftTranslator) { model, repository ->
+        fixture(TtsOnlineSource.MicrosoftTranslator, preview = true) { model, repository ->
             val catalog = model.catalog.value
-            startPreview(model)
             val loading = mutableListOf<Boolean>()
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                 model.catalogLoading.collect { loading += it }
@@ -232,8 +258,7 @@ class TtsViewModelConfigurationTest {
 
     @Test fun savingSelectedCloudCredentialsStillRefreshesTheCatalog() = runTest {
         for (source in listOf(TtsOnlineSource.Azure, TtsOnlineSource.GoogleCloud)) {
-            fixture(source) { model, _ ->
-                startPreview(model)
+            fixture(source, preview = true) { model, _ ->
                 assertNull(model.configure(source, if (source == TtsOnlineSource.Azure) "japaneast" else "", ""))
                 runCurrent()
                 assertTrue(model.catalogLoading.value)
@@ -244,8 +269,7 @@ class TtsViewModelConfigurationTest {
 
     @Test fun deletingSelectedCloudCredentialsStillRefreshesTheCatalog() = runTest {
         for (source in listOf(TtsOnlineSource.Azure, TtsOnlineSource.GoogleCloud)) {
-            fixture(source) { model, repository ->
-                startPreview(model)
+            fixture(source, preview = true) { model, repository ->
                 assertNull(model.removeKey(source))
                 runCurrent()
                 assertTrue(model.catalogLoading.value)
@@ -255,18 +279,11 @@ class TtsViewModelConfigurationTest {
         }
     }
 
-    private fun TestScope.startPreview(model: TtsViewModel) {
-        // A request-local device source keeps synthesis pending without platform audio or network.
-        model.preview(TtsSentence(0, 0, 0, "日本語です。"), null,
-            TtsPreferences(settings = TtsSettings().selectSource("fixture-device")))
-        runCurrent()
-        assertEquals(TtsPreviewState.Preparing, model.previewState.value)
-    }
-
     private suspend fun TestScope.fixture(
         selected: TtsOnlineSource,
         store: MemoryStore = MemoryStore(),
         refresh: Boolean = true,
+        preview: Boolean = false,
         language: MutableStateFlow<String> = MutableStateFlow("ja"),
         beforeModel: () -> Unit = {},
         onSecondModel: ((TtsViewModel) -> Unit)? = null,
@@ -329,6 +346,14 @@ class TtsViewModelConfigurationTest {
             assertFalse(model.catalogLoading.value)
             // Hold any subsequent discovery so a spurious refresh remains observable.
             discoveryGate = CompletableDeferred()
+            if (preview) {
+                // Suspend this preview's initial read, leaving later settings reads and existing observers live.
+                store.readGate = CompletableDeferred()
+                model.preview(TtsSentence(0, 0, 0, "日本語です。"), null)
+                runCurrent()
+                store.readGate = null
+                assertEquals(TtsPreviewState.Preparing, model.previewState.value)
+            }
             test(model, repository)
         } finally {
             secondModel?.viewModelScope?.coroutineContext?.get(Job)?.cancelAndJoin()

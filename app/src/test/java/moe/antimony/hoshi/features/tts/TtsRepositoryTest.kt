@@ -57,12 +57,22 @@ class TtsRepositoryTest {
         assertEquals(.75f, repository.preferences.first().settings.playbackRate)
     }
 
+    @Test fun savingSharedSettingsWithNoLanguageSlotsDoesNotTriggerLegacyMigration() = runTest {
+        val store = MemoryStore(preferencesOf())
+        val repository = TtsRepository(store)
+        repository.enabled(true)
+        repository.configure(TtsOnlineSource.GoogleCloud, TtsOnlineConfig(encryptedKey = "google-cipher"))
+        val reloaded = TtsRepository(store).preferences.first().settings
+        assertTrue(reloaded.languages.isEmpty())
+        assertEquals("google-cipher", reloaded.online.getValue(TtsOnlineSource.GoogleCloud.id).encryptedKey)
+    }
+
     @Test fun migratingLegacySettingsRetainsEachVoiceAndSeedsOnlyKnownSources() = runTest {
         val key = stringPreferencesKey("preferences")
         val legacy = """{"settings":{
             "enabled":true,"engine":"online:edge","rate":1.75,"pitch":35,"playbackRate":1.5,
             "prefetchSentences":11,"sentencePauseMs":450,"useRubyReadings":false,
-            "online":{"online:azure":{"encryptedKey":"azure-cipher"}},
+            "online":{"online:azure":{"encryptedKey":"azure-cipher"},"online:google-cloud":{"encryptedKey":"google-cipher"}},
             "parameters":{"online:azure":{"volume":-15,"format":"Wav","style":"sad"}},
             "customSources":[{"id":"custom:one","name":"Local","rate":3.5,"format":"Wav","encryptedKey":"local-cipher"}],
             "routingBySource":{"online:edge":{"narration":"old"},"device":{"narration":"legacy"}},
@@ -90,6 +100,13 @@ class TtsRepositoryTest {
             assertEquals("sad", azure.options().style)
             assertEquals(-15f, azure.options().volume)
             assertEquals("wav", azure.audioExtension())
+            val google = settings.selectSource(TtsOnlineSource.GoogleCloud.id)
+            assertEquals("", google.voice)
+            assertEquals(1.75f, google.rate)
+            assertEquals(1.5f, google.playbackRate)
+            assertEquals(0f, google.pitch)
+            assertEquals(11, google.prefetchSentences)
+            assertEquals(450L, google.sentencePauseMs)
             val custom = settings.selectSource("custom:one")
             assertEquals(3.5f, custom.rate)
             assertEquals("wav", custom.audioExtension())
@@ -112,6 +129,8 @@ class TtsRepositoryTest {
         val japanese = reloaded.preferences.first().settings
         assertEquals("nanami", japanese.voice)
         assertEquals("azure-cipher", japanese.online.getValue(TtsOnlineSource.Azure.id).encryptedKey)
+        assertEquals("google-cipher", japanese.online.getValue(TtsOnlineSource.GoogleCloud.id).encryptedKey)
+        assertEquals(1.75f, japanese.selectSource(TtsOnlineSource.GoogleCloud.id).rate)
         assertEquals(3.5f, japanese.selectSource("custom:one").rate)
         assertEquals("wav", japanese.selectSource("custom:one").audioExtension())
     }

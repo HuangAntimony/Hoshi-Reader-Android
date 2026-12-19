@@ -216,7 +216,7 @@ class TtsViewModel @Inject constructor(
         val draft = current.copy(settings = current.settings.copy(
             online = current.settings.online + (source.id to config), languages = emptyMap(),
         ).selectSource(source.id))
-        exportWhileEnabled(null, draft) { TtsSentence(0, 0, 0, sample) }?.delete()
+        exportWhileEnabled(null, draft, testingSource = true) { TtsSentence(0, 0, 0, sample) }?.delete()
         null
     } catch (error: TimeoutCancellationException) { error.toTtsError(TtsFailure.Timeout) }
     catch (error: CancellationException) { throw error }
@@ -235,7 +235,8 @@ class TtsViewModel @Inject constructor(
         val current = loaded.copy(settings = loaded.settings.copy(languageId = languageId ?: loaded.settings.languageId))
         val draft = customDraft(source, key, removeKey)
         val settings = current.settings.withCustomSource(draft).selectSource(draft.id)
-        exportWhileEnabled(null, current.copy(settings = settings.forVoice(settings.voice))) { TtsSentence(0, 0, 0, sample) }?.delete()
+        val audition = current.copy(settings = settings.forVoice(settings.voice))
+        exportWhileEnabled(null, audition, testingSource = true) { TtsSentence(0, 0, 0, sample) }?.delete()
         null
     } catch (error: TimeoutCancellationException) { error.toTtsError(TtsFailure.Timeout) }
     catch (error: CancellationException) { throw error }
@@ -259,7 +260,16 @@ class TtsViewModel @Inject constructor(
         null
     } catch (error: CancellationException) { throw error }
     catch (error: Exception) { error.toTtsError(TtsFailure.Storage) }
+
+    // Voice auditions and replacement drafts may override the voice or words within the active source.
+    private fun TtsSettings.matchesPreviewSource(current: TtsSettings) =
+        languageId == current.languageId && engine == current.engine &&
+            online[engine] == current.online[engine] && customSource() == current.customSource()
+
     fun preview(sentence: TtsSentence, bookId: String?, snapshot: TtsPreferences? = null) {
+        val displayed = preferences.value ?: return
+        val request = snapshot ?: displayed
+        if (!displayed.settings.enabled || !request.settings.matchesPreviewSource(displayed.settings)) return
         stopPreview()
         playback.pause()
         mutableError.value = null
@@ -267,10 +277,11 @@ class TtsViewModel @Inject constructor(
         previewJob = viewModelScope.launch {
             mutablePreviewState.value = TtsPreviewState.Preparing
             try {
-                val file = exportWhileEnabled(bookId, snapshot) { sentence } ?: return@launch
+                val file = exportWhileEnabled(bookId, request) { sentence } ?: return@launch
                 previewFile = file
                 val current = repository.preferences.first().settings
-                if (!current.enabled || generation != previewGeneration) { stopPreview(); return@launch }
+                if (generation != previewGeneration) return@launch
+                if (!current.enabled || !request.settings.matchesPreviewSource(current)) { stopPreview(); return@launch }
                 val playbackRate = current.playbackRate
                 previewPlayer = ExoPlayer.Builder(context).build().apply {
                     setPlaybackSpeed(playbackRate)
@@ -310,12 +321,19 @@ class TtsViewModel @Inject constructor(
     suspend fun sentenceAudio(bookId: String?, sentence: suspend () -> TtsSentence): java.io.File? =
         exportWhileEnabled(bookId, sentence = sentence)
 
-    private suspend fun exportWhileEnabled(bookId: String?, snapshot: TtsPreferences? = null, sentence: suspend () -> TtsSentence): java.io.File? {
+    private suspend fun exportWhileEnabled(
+        bookId: String?, snapshot: TtsPreferences? = null, testingSource: Boolean = false,
+        sentence: suspend () -> TtsSentence,
+    ): java.io.File? {
         var file: java.io.File? = null
         var delivered = false
         try {
             val result = repository.whileEnabled { current ->
-                if (snapshot != null && snapshot.settings.languageId != current.settings.languageId) return@whileEnabled null
+                if (snapshot != null) {
+                    val valid = if (testingSource) snapshot.settings.languageId == current.settings.languageId
+                        else snapshot.settings.matchesPreviewSource(current.settings)
+                    if (!valid) return@whileEnabled null
+                }
                 audio.export(sentence(), bookId, snapshot ?: current).also { file = it }
             }
             delivered = result != null
