@@ -178,7 +178,7 @@ class DictionarySearchUnmatchedSourceTest {
             assertEquals(JsonPrimitive(sourceText).toString(), evaluate(webView, "$frame.document.querySelector('#search-text').textContent"))
             composeRule.runOnIdle {
                 assertEquals(4, viewModel.uiState.value.sentenceOffset)
-                assertEquals(listOf(sourceText), history.state.value.entries)
+                assertEquals(listOf(sourceText), history.state.value.entries.map { it.text })
                 viewModel.updateQuery("")
                 assertTrue(viewModel.uiState.value.hasLookupContent)
                 assertFalse(viewModel.uiState.value.showLookupHistory)

@@ -1263,8 +1263,12 @@ and copying an asset snapshot creates independent template caches.
   history in `dictionary-lookup-history` DataStore. Only explicit Dictionary
   submissions and fresh external lookup requests write it; Reader lookup, popup
   selection/redirects and recreation/profile refreshes do not. Application-scoped
-  serialized operations retain the latest 100 exact, trimmed texts and publish
-  only persisted changes. Resetting a search or opening a book preserves this
+  serialized operations retain the latest 1,000 distinct trimmed texts and publish
+  only persisted changes. Each submission replaces any exact match with its new
+  submission timestamp. The first successful edit converts the previous string
+  list atomically, keeping unknown dates null. `DictionaryLookupHistoryContent`
+  groups entries by local calendar day and lists undated entries under Earlier.
+  Resetting a search or opening a book preserves this
   history; only the empty Dictionary page displays it. Storage failures retain
   confirmed entries and report original diagnostics without blocking lookup.
 

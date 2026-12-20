@@ -8,16 +8,23 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onRoot
 import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
@@ -38,6 +45,49 @@ import org.junit.Test
 /** Isolated history fixtures: never reads or modifies the installed app's history. */
 class DictionaryLookupHistoryViewTest {
     @get:Rule val composeRule = createComposeRule()
+
+    @Test fun showsLocalDayHeadingsAndMovesReplayedLegacyEntryToToday() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        fun daysAgo(days: Long) = today.minusDays(days).atStartOfDay(zone).toInstant().toEpochMilli()
+        val entries = mutableStateOf(listOf(
+            LookupHistoryEntry("first", daysAgo(0)),
+            LookupHistoryEntry("second", daysAgo(0)),
+            LookupHistoryEntry("past", daysAgo(1)),
+            LookupHistoryEntry("dated", daysAgo(5)),
+            LookupHistoryEntry("legacy", null),
+        ))
+        composeRule.setContent {
+            HoshiReaderTheme {
+                DictionaryLookupHistoryContent(
+                    searchState = DictionarySearchUiState(),
+                    historyState = DictionaryLookupHistoryState(entries.value, isLoaded = true),
+                    onSelect = { text ->
+                        entries.value = listOf(LookupHistoryEntry(text, daysAgo(0))) + entries.value.filterNot { it.text == text }
+                    },
+                    onDelete = {}, onClear = {}, onRetry = {},
+                )
+            }
+        }
+        val list = composeRule.onNode(hasScrollToIndexAction())
+        val earlier = context.getString(R.string.dictionary_history_earlier)
+        val formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(context.resources.configuration.locales[0])
+        for (label in listOf(
+            context.getString(R.string.dictionary_history_today),
+            context.getString(R.string.dictionary_history_yesterday),
+            formatter.format(today.minusDays(5)),
+            earlier,
+        )) {
+            list.performScrollToNode(hasText(label))
+            composeRule.onNodeWithText(label).assertIsDisplayed()
+        }
+        list.performScrollToNode(hasText("legacy"))
+        composeRule.onNodeWithText("legacy").performClick()
+        composeRule.onNodeWithText(earlier).assertDoesNotExist()
+        list.performScrollToNode(hasText("legacy"))
+        composeRule.onNodeWithText("legacy").assertIsDisplayed()
+    }
 
     @Test fun historyReplaysFullTextAndSupportsDeleteAndConfirmedClear() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -66,13 +116,13 @@ class DictionaryLookupHistoryViewTest {
             composeRule.runOnIdle { assertEquals(listOf(fullText), selected) }
             composeRule.onNodeWithText(context.getString(R.string.dictionary_history_title)).assertDoesNotExist()
             composeRule.runOnIdle { search.value = DictionarySearchUiState() }
-            composeRule.runOnIdle { assertEquals(listOf(fullText, "later"), history.state.value.entries) }
+            composeRule.runOnIdle { assertEquals(listOf(fullText, "later"), history.state.value.entries.map { it.text }) }
             composeRule.onAllNodesWithContentDescription(context.getString(R.string.action_delete))[0].performClick()
-            composeRule.runOnIdle { assertEquals(listOf("later"), history.state.value.entries) }
+            composeRule.runOnIdle { assertEquals(listOf("later"), history.state.value.entries.map { it.text }) }
             composeRule.onNodeWithText(context.getString(R.string.action_clear)).performClick()
             composeRule.onNodeWithText(context.getString(R.string.dictionary_history_clear_confirm)).assertIsDisplayed()
             composeRule.onNodeWithText(context.getString(R.string.action_cancel)).performClick()
-            composeRule.runOnIdle { assertEquals(listOf("later"), history.state.value.entries) }
+            composeRule.runOnIdle { assertEquals(listOf("later"), history.state.value.entries.map { it.text }) }
             composeRule.onNodeWithText(context.getString(R.string.action_clear)).performClick()
             composeRule.onAllNodesWithText(context.getString(R.string.action_clear))[1].performClick()
             composeRule.runOnIdle { assertTrue(history.state.value.entries.isEmpty()) }
@@ -88,7 +138,10 @@ class DictionaryLookupHistoryViewTest {
                 DictionaryLookupHistoryContent(
                     searchState = DictionarySearchUiState(),
                     historyState = DictionaryLookupHistoryState(
-                        entries = listOf("窓の向こうに、猫がいる。", "A complete original sentence.\nIts second line stays intact."),
+                        entries = listOf(
+                            LookupHistoryEntry("窓の向こうに、猫がいる。", System.currentTimeMillis()),
+                            LookupHistoryEntry("A complete original sentence.\nIts second line stays intact.", null),
+                        ),
                         isLoaded = true,
                     ),
                     onSelect = {}, onDelete = {}, onClear = {}, onRetry = {},
@@ -112,7 +165,7 @@ class DictionaryLookupHistoryViewTest {
             HoshiReaderTheme(eInkMode = true) {
                 DictionaryLookupHistoryContent(
                     searchState = search.value,
-                    historyState = DictionaryLookupHistoryState(entries = listOf("saved sentence"), isLoaded = true),
+                    historyState = DictionaryLookupHistoryState(entries = listOf(LookupHistoryEntry("saved sentence", null)), isLoaded = true),
                     onSelect = {}, onDelete = {}, onClear = {}, onRetry = {},
                 )
             }

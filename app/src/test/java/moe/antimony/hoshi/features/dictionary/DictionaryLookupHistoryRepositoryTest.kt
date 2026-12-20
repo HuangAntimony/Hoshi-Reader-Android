@@ -7,6 +7,9 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import java.io.IOException
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +33,55 @@ import org.junit.rules.TemporaryFolder
 class DictionaryLookupHistoryRepositoryTest {
     @get:Rule val temporaryFolder = TemporaryFolder()
 
+    @Test fun legacyEntriesKeepTheirOrderAndUnknownDatesUntilReplayed() = runTest {
+        val legacyKey = stringPreferencesKey("entries")
+        val legacy = """["猫","犬","狐"]"""
+        val store = HistoryMemoryStore(preferencesOf(legacyKey to legacy))
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        var now = 1234L
+        val repository = DictionaryLookupHistoryRepository(store, backgroundScope, dispatcher) { now }
+        runCurrent()
+        val original = listOf("猫", "犬", "狐").map { LookupHistoryEntry(it, null) }
+        assertEquals(original, repository.state.value.entries)
+        store.writeFailure = IOException("read only")
+        repository.record(" 犬 ")
+        runCurrent()
+        assertEquals(legacy, store.snapshot.value[legacyKey])
+        assertEquals(original, repository.state.value.entries)
+        store.writeFailure = null
+        repository.record(" 犬 ")
+        now = 5678L
+        runCurrent()
+        assertNull(store.snapshot.value[legacyKey])
+        assertEquals(listOf(LookupHistoryEntry("犬", 1234L), original[0], original[2]), repository.state.value.entries)
+        repository.delete("狐")
+        repository.record("犬")
+        runCurrent()
+        val restored = DictionaryLookupHistoryRepository(store, backgroundScope, dispatcher)
+        runCurrent()
+        assertEquals(listOf(LookupHistoryEntry("犬", 5678L), original[0]), restored.state.value.entries)
+        restored.clear()
+        runCurrent()
+        assertTrue(restored.state.value.entries.isEmpty())
+    }
+
+    @Test fun groupDatesUseLocalMidnightAndPreserveRecencyWithinEachDay() {
+        val midnight = Instant.parse("2026-11-01T15:00:00Z").toEpochMilli()
+        val entries = listOf(
+            LookupHistoryEntry("new", midnight + 1),
+            LookupHistoryEntry("midnight", midnight),
+            LookupHistoryEntry("previous", midnight - 1),
+            LookupHistoryEntry("undated", null),
+        )
+        val tokyo = groupLookupHistory(entries, ZoneId.of("Asia/Tokyo"))
+        assertEquals(listOf(LocalDate.of(2026, 11, 2), LocalDate.of(2026, 11, 1), null), tokyo.keys.toList())
+        assertEquals(entries.take(2), tokyo.values.first())
+        assertEquals(entries, tokyo.values.flatten())
+        val utc = groupLookupHistory(entries, ZoneId.of("UTC"))
+        assertEquals(listOf(LocalDate.of(2026, 11, 1), null), utc.keys.toList())
+        assertEquals(entries.take(3), utc.values.first())
+    }
+
     @Test fun preservesFullTextAndMovesExactDuplicatesToFront() = runTest {
         val repository = DictionaryLookupHistoryRepository(HistoryMemoryStore(), backgroundScope, StandardTestDispatcher(testScheduler))
         repository.record(" \n前𠮟る、 猫。\n次の行。 \n")
@@ -37,27 +89,27 @@ class DictionaryLookupHistoryRepositoryTest {
         repository.record("前𠮟る、 猫。\n次の行。")
         repository.record(" \n ")
         runCurrent()
-        assertEquals(listOf("前𠮟る、 猫。\n次の行。", "猫"), repository.state.value.entries)
+        assertEquals(listOf("前𠮟る、 猫。\n次の行。", "猫"), repository.state.value.entries.map { it.text })
         assertTrue(repository.state.value.isLoaded)
     }
 
     @Test fun boundsHistoryAndSerializesDeleteClearAndNewSubmissions() = runTest {
         val repository = DictionaryLookupHistoryRepository(HistoryMemoryStore(), backgroundScope, StandardTestDispatcher(testScheduler))
-        repeat(101) { repository.record("sentence $it") }
+        repeat(1001) { repository.record("sentence $it") }
         runCurrent()
-        assertEquals(100, repository.state.value.entries.size)
-        assertEquals("sentence 100", repository.state.value.entries.first())
-        assertEquals("sentence 1", repository.state.value.entries.last())
+        assertEquals(1_000, repository.state.value.entries.size)
+        assertEquals("sentence 1000", repository.state.value.entries.first().text)
+        assertEquals("sentence 1", repository.state.value.entries.last().text)
         repository.delete("sentence 50")
         repository.record("sentence 1")
         runCurrent()
-        assertEquals(99, repository.state.value.entries.size)
-        assertEquals("sentence 1", repository.state.value.entries.first())
-        assertFalse(repository.state.value.entries.contains("sentence 50"))
+        assertEquals(999, repository.state.value.entries.size)
+        assertEquals("sentence 1", repository.state.value.entries.first().text)
+        assertFalse(repository.state.value.entries.any { it.text == "sentence 50" })
         repository.clear()
         repository.record("after clear")
         runCurrent()
-        assertEquals(listOf("after clear"), repository.state.value.entries)
+        assertEquals(listOf("after clear"), repository.state.value.entries.map { it.text })
     }
 
     @Test fun failedReadDoesNotOverwriteDataAndRetryRestoresHistory() = runTest {
@@ -72,7 +124,7 @@ class DictionaryLookupHistoryRepositoryTest {
         store.readFailure = null
         repository.retryLoad()
         runCurrent()
-        assertEquals(listOf("saved"), repository.state.value.entries)
+        assertEquals(listOf("saved"), repository.state.value.entries.map { it.text })
         assertNull(repository.state.value.loadError)
     }
 
@@ -84,11 +136,11 @@ class DictionaryLookupHistoryRepositoryTest {
         store.writeFailure = IOException("disk full", IOException("original cause"))
         repository.delete("saved")
         runCurrent()
-        assertEquals(listOf("saved"), repository.state.value.entries)
+        assertEquals(listOf("saved"), repository.state.value.entries.map { it.text })
         assertTrue(repository.state.value.operationError.toString().contains("original cause"))
         repository.clear()
         runCurrent()
-        assertEquals(listOf("saved"), repository.state.value.entries)
+        assertEquals(listOf("saved"), repository.state.value.entries.map { it.text })
         store.writeFailure = null
         repository.delete("saved")
         runCurrent()
@@ -118,11 +170,11 @@ class DictionaryLookupHistoryRepositoryTest {
         runCurrent()
         caller.join()
         callerJob.cancelAndJoin()
-        assertEquals(listOf("saved"), repository.state.value.entries)
+        assertEquals(listOf("saved"), repository.state.value.entries.map { it.text })
         repository.delete("saved")
         gate.complete(Unit)
         runCurrent()
-        assertEquals(listOf("accepted before close"), repository.state.value.entries)
+        assertEquals(listOf("accepted before close"), repository.state.value.entries.map { it.text })
     }
 
     @Test fun restoresHistoryFromDiskAfterRepositoryAndScopeRestart() = runBlocking {
@@ -131,7 +183,7 @@ class DictionaryLookupHistoryRepositoryTest {
         val firstScope = CoroutineScope(Dispatchers.IO + firstJob)
         val firstStore = PreferenceDataStoreFactory.create(scope = firstScope) { file }
         try {
-            val repository = DictionaryLookupHistoryRepository(firstStore, firstScope, Dispatchers.IO)
+            val repository = DictionaryLookupHistoryRepository(firstStore, firstScope, Dispatchers.IO) { 1234L }
             repository.record("完整句子。\n次行")
             repository.state.first { it.entries.isNotEmpty() }
         } finally { firstJob.cancelAndJoin() }
@@ -140,7 +192,7 @@ class DictionaryLookupHistoryRepositoryTest {
         val secondStore = PreferenceDataStoreFactory.create(scope = secondScope) { file }
         try {
             val restored = DictionaryLookupHistoryRepository(secondStore, secondScope, Dispatchers.IO)
-            assertEquals(listOf("完整句子。\n次行"), restored.state.first { it.isLoaded }.entries)
+            assertEquals(listOf(LookupHistoryEntry("完整句子。\n次行", 1234L)), restored.state.first { it.isLoaded }.entries)
         } finally { secondJob.cancelAndJoin() }
     }
 }

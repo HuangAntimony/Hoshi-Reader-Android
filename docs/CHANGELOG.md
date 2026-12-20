@@ -131,6 +131,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - The library uses tighter rows, stacked covers for shelves and series, and three grid columns on more mid-sized screens.
 - E-ink mode uses flat covers and outlined spine progress bars, and previews dragged shelves and books in their destination slots.
 - Long-press a book to see its full preview and action menu even when it’s partly offscreen, with both the angled cover and spine visible in **Spines** view.
+- **Dictionary** groups your last 1,000 distinct searches by day and lists older searches without dates under **Earlier**.
 - Clear the Dictionary query to type again while keeping the definition, or close search to return to lookup history.
 - Long-press and drag shelves, dictionaries, or word audio sources to reorder them, and swipe a dictionary to reveal **Delete**.
 - Tap anywhere on **Import android.db** in Word audio to choose how to import the database.

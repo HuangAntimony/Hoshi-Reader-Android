@@ -37,10 +37,10 @@ class ProcessTextLookupHistoryDeviceTest {
                 }
             }
             ActivityScenario.launch<ProcessTextLookupActivity>(intent).use { scenario ->
-                assertEquals(sentence, history.state.value.entries.first())
+                assertEquals(sentence, history.state.value.entries.first().text)
                 history.record("newer entry")
                 scenario.recreate()
-                assertEquals(listOf("newer entry", sentence), history.state.value.entries)
+                assertEquals(listOf("newer entry", sentence), history.state.value.entries.map { it.text })
             }
         }
     }

@@ -1409,6 +1409,9 @@
     <string name="sync_queue_waiting_section" comment="Drive file transfer queue">Waiting</string>
     <string name="sync_queue_failed_section" comment="Drive file transfer queue">Failed</string>
     <string name="dictionary_history_title">Lookup history</string>
+    <string name="dictionary_history_today" comment="Day heading in lookup history.">Today</string>
+    <string name="dictionary_history_yesterday">Yesterday</string>
+    <string name="dictionary_history_earlier" comment="Lookup history from versions that did not record dates.">Earlier</string>
     <string name="dictionary_history_clear_confirm">Clear all lookup history?</string>
     <string name="dictionary_history_load_failed">Failed to load lookup history</string>
     <string name="dictionary_history_save_failed">Failed to save lookup history</string>

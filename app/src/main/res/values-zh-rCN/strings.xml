@@ -1337,6 +1337,9 @@
     <string name="sync_queue_waiting_section" comment="Drive file transfer queue">等待中</string>
     <string name="sync_queue_failed_section" comment="Drive file transfer queue">失败</string>
     <string name="dictionary_history_title">查词历史</string>
+    <string name="dictionary_history_today" comment="Day heading in lookup history.">今天</string>
+    <string name="dictionary_history_yesterday">昨天</string>
+    <string name="dictionary_history_earlier" comment="Lookup history from versions that did not record dates.">更早</string>
     <string name="dictionary_history_clear_confirm">清空全部查词历史？</string>
     <string name="dictionary_history_load_failed">读取查词历史失败</string>
     <string name="dictionary_history_save_failed">保存查词历史失败</string>

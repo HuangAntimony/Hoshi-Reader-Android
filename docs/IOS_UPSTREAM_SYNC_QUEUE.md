@@ -81,21 +81,21 @@ Status: Open
 
 **Validation** Extend statistics and Reader tracker fixtures for custom reset boundaries, tied timestamps and editing/deleting by ID. Verify both autostart settings with read/unread books and exercise the wide and narrow dashboard on-device.
 
-### 5. Dictionary search history and Yomitan colors
+### 5. Yomitan colors
 
 Status: Open
 
-**Commits** `d7bdfdc`, `b6b6a6d`
+**Commits** `b6b6a6d`
 
-**Dependency and value** Independent of the popup transport. Use the existing history store and semantic theme.
+**Dependency and value** Independent of the popup transport. Use the existing semantic theme.
 
-**iOS behavior** Search history records dates, displays day sections and retains up to 1,000 terms. Dictionary CSS can use seven additional Yomitan color variables in light and dark themes.
+**iOS behavior** Dictionary CSS can use seven additional Yomitan color variables in light and dark themes.
 
-**Android current gap** `DictionaryLookupHistoryRepository` stores an undated `List<String>` capped at 100, and `DictionaryLookupHistoryView` has a flat list. `popup/popup-theme.css` omits the accent, link, headword reading, light/medium border, dictionary tag and active danger-button variables.
+**Android current gap** `popup/popup-theme.css` omits the accent, link, headword reading, light/medium border, dictionary tag and active danger-button variables.
 
-**Suggested slice** Migrate existing search entries without assigning them fictional dates, preserving the Android history submission rules and delete action. Map the added variables to the current Android palettes.
+**Suggested slice** Map the added variables to the current Android palettes.
 
-**Validation** Extend `DictionaryLookupHistoryRepositoryTest`, `DictionaryLookupHistoryViewTest` and `LookupPopupThemeWebViewTest`. Verify migration, deduplication, day grouping, deletion and rendered dictionary CSS in light, dark and E-ink.
+**Validation** Extend `LookupPopupThemeWebViewTest` to verify rendered dictionary CSS in light, dark and E-ink.
 
 ### 6. Japanese lookup rules
 
@@ -137,7 +137,7 @@ Status: Open
 | 2 | `9ae0d20`, `6ee15df` | Repaint unchanged Sasayaki cues after regular reloads and offer underline styling. |
 | 3 | `7168179`, `0d77652`, `e74cd74` | Media chapter titles, image-hold cue timing, and ambiguous opening probe handling. |
 | 4 | `09db21b`, `2a4cf23`, `1c6ac11` | Wide dashboard, newest-first session days, and completed-book autostart suppression. |
-| 5 | `d7bdfdc`, `b6b6a6d` | Dated search history and missing Yomitan theme variables. |
+| 5 | `b6b6a6d` | Missing Yomitan theme variables. |
 | 6 | `a2b0199` | Additional historical kana and Japanese negative deinflections. |
 | 7 | `a1297ae`, `0660cba` | Anki snapshot duplicate checks and optional sync-server updates and media. |
 
@@ -176,7 +176,7 @@ Status: Open
 | `2014698`, `259dfdc`, `4fd9b01`, `94afa31`, `09d8b60` | Android's iframe host stages first entry and progressive glossary rendering, prewarms the reusable frame and renders popup content separately. `popup.js` toggles an existing glossary section without replacing it when lower entries arrive. The exact iOS frame budget and pool behavior need no port to this host. |
 | `62ee37c`, `4bbe749`, `2d71a00` | `DictionarySearchRootContent` memoizes entries on demand. The shared popup bridge stages redirects with the first entry, matches entry reads to the committed result key and takes history counts from the iframe. `DictionarySearchSession` replaces the exited renderer and restores the latest root lookup when the tab is active. |
 | `ccd71fc`, `d68f1e2`, `7feff96` | `LookupPopupLayout` clamps height, `LookupPopupStack` opens a nested popup only on a hit, and `shared/selection.js::findParagraph` already bounds selections within list items. |
-| `d7bdfdc`, `185bcf5` | `DictionaryLookupHistoryRepository` already records original submissions and supports individual deletion, which the history view exposes directly. `DictionarySearchViewModel` propagates source offsets and `AnkiHandlebarRenderer.clozeParts` verifies them before falling back to text search. |
+| `d7bdfdc`, `185bcf5` | `DictionaryLookupHistoryRepository` retains 1,000 distinct submissions. `DictionaryLookupHistoryContent` groups them by local day, separates undated entries and supports individual deletion. `DictionarySearchViewModel` propagates source offsets and `AnkiHandlebarRenderer.clozeParts` verifies them before falling back to text search. |
 | `fc5fc58`, `0dd8185`, `fdf0a95` | The width threshold belongs to the previously excluded two-column popup redesign. Android uses its existing popup navigation and transitions. |
 | `98ecb20`, `a2b0199`, `261ebb1`, `d37dc95` | The Android bridge already includes the earlier native revision. The later CLI fix has no app entry point. The iOS in-place database option was reverted. `LocalAudioRepository` has Android copy and SAF link paths. |
 | `6d5ac68` | `LocalAudioResolver` already ranks an exact nonempty reading ahead of a same-source NULL-reading candidate for the same spelling, as checked by `AudioSourceResolverTest`. |

@@ -48,6 +48,7 @@ import moe.antimony.hoshi.features.bookshelf.BookshelfHomeGridTag
 import moe.antimony.hoshi.features.bookshelf.BookshelfUiState
 import moe.antimony.hoshi.features.dictionary.DictionaryLookupHistoryContent
 import moe.antimony.hoshi.features.dictionary.DictionaryLookupHistoryState
+import moe.antimony.hoshi.features.dictionary.LookupHistoryEntry
 import moe.antimony.hoshi.features.dictionary.DictionarySearchUiState
 import moe.antimony.hoshi.features.settings.SettingsTab
 import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
@@ -99,7 +100,7 @@ class ReaderShellTest {
                                     MainTabScaffold {
                                         DictionaryLookupHistoryContent(
                                             searchState = DictionarySearchUiState(),
-                                            historyState = DictionaryLookupHistoryState(listOf("Test"), isLoaded = true),
+                                            historyState = DictionaryLookupHistoryState(listOf(LookupHistoryEntry("Test", null)), isLoaded = true),
                                             onSelect = {}, onDelete = {}, onClear = {}, onRetry = {},
                                             modifier = Modifier.fillMaxSize().testTag("history"),
                                         )

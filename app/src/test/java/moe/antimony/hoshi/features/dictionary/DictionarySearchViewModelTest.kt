@@ -558,7 +558,7 @@ class DictionarySearchViewModelTest {
         viewModel.onEffectiveProfileChanged("second")
         viewModel.resetSearch()
         runCurrent()
-        assertEquals(listOf("前猫、 後。\n次行"), history.state.value.entries)
+        assertEquals(listOf("前猫、 後。\n次行"), history.state.value.entries.map { it.text })
         repository.lookupResults = emptyList()
         viewModel.applyExternalLookup("missing")
         runCurrent()
@@ -567,7 +567,7 @@ class DictionarySearchViewModelTest {
         runCurrent()
         viewModel.applyExternalLookup(" ")
         runCurrent()
-        assertEquals(listOf("failed", "missing", "前猫、 後。\n次行"), history.state.value.entries)
+        assertEquals(listOf("failed", "missing", "前猫、 後。\n次行"), history.state.value.entries.map { it.text })
     }
 
     @Test
@@ -581,7 +581,7 @@ class DictionarySearchViewModelTest {
         viewModel.updateQuery("")
         assertEquals(before.copy(query = ""), viewModel.uiState.value)
         assertFalse(viewModel.uiState.value.showLookupHistory)
-        assertEquals(listOf("猫のいる文章。"), viewModel.historyState.value.entries)
+        assertEquals(listOf("猫のいる文章。"), viewModel.historyState.value.entries.map { it.text })
     }
 
     @Test
@@ -596,7 +596,7 @@ class DictionarySearchViewModelTest {
         runCurrent()
         assertEquals("full sentence。\nnext line", viewModel.uiState.value.query)
         assertEquals(listOf("full sentence。\nnext line:16:16"), repository.lookupCalls)
-        assertEquals(listOf("full sentence。\nnext line", "later"), history.state.value.entries)
+        assertEquals(listOf("full sentence。\nnext line", "later"), history.state.value.entries.map { it.text })
         viewModel.resetSearch()
         assertTrue(viewModel.uiState.value.showLookupHistory)
         assertEquals(2, history.state.value.entries.size)
@@ -635,7 +635,7 @@ class DictionarySearchViewModelTest {
         assertEquals("──今、猫がいる。", viewModel.uiState.value.lastQuery)
         assertEquals(4, viewModel.rootMiningContext().sentenceOffset)
         assertEquals(styles, viewModel.uiState.value.dictionaryStyles)
-        assertEquals(listOf("──今、猫がいる。"), viewModel.historyState.value.entries)
+        assertEquals(listOf("──今、猫がいる。"), viewModel.historyState.value.entries.map { it.text })
         viewModel.resetSearch()
         assertFalse(viewModel.uiState.value.hasLookupContent)
         repository.error = IllegalStateException("query failed")
