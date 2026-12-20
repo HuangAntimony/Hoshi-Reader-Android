@@ -136,7 +136,7 @@ internal class ReaderPageTurnHost(
     }
 
     val repeatDirection get() = active?.takeIf { it.released.isCompleted && it.accepted }?.direction
-        ?: queued?.direction ?: cover?.direction
+        ?: queued?.direction ?: coverDirection
 
     fun handingOffFrom(token: Any?): Boolean = cover?.let { it.origin == token } == true
 
@@ -180,7 +180,8 @@ internal class ReaderPageTurnHost(
         pending.clear()
         dismissCover()
     }
-    val coveringChapter get() = cover != null
+    val coverDirection get() = cover?.direction
+    val coveringChapter get() = coverDirection != null
     val busy: Boolean get() = active != null || coveringChapter || queued != null
     val drawingTurn: Boolean get() = active?.renderer != null
     val canAnimate: Boolean get() = style != ReaderPageTurnAnimation.Off &&

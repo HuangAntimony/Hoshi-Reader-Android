@@ -758,26 +758,87 @@ class ReaderPageTurnWebViewTest {
     @Test fun staleCurlNeverReplaysAfterSlowRestore() = checkCoveredRelease(ReaderPageTurnAnimation.Curl, expire = true)
     @Test fun staleCardNeverReplaysAfterSlowRestore() = checkCoveredRelease(ReaderPageTurnAnimation.Card, expire = true)
 
-    private fun checkCoveredRelease(style: ReaderPageTurnAnimation, expire: Boolean) {
-        assumeTrue(ValueAnimator.areAnimatorsEnabled())
-        open(style, vertical = true, singlePages = true)
-        var showPrimary: (() -> Unit)? = null
-        main { beforeVisible = { show, complete -> showPrimary = { show(complete) } } }
-        startChapterPair()
-        compose.waitUntil(4_000) { main { showPrimary != null && host.coveringChapter } }
+    @Test fun curlAcceptsSwipeStartingUnderChapterCover() =
+        checkCoveredRelease(ReaderPageTurnAnimation.Curl, expire = false, startUnderCover = true)
+    @Test fun cardAcceptsSwipeStartingUnderChapterCover() =
+        checkCoveredRelease(ReaderPageTurnAnimation.Card, expire = false, startUnderCover = true)
+    @Test fun swipeStartingUnderCoverExpiresFromLift() =
+        checkCoveredRelease(ReaderPageTurnAnimation.Curl, expire = true, startUnderCover = true)
+
+    private fun checkCoveredRelease(style: ReaderPageTurnAnimation, expire: Boolean, startUnderCover: Boolean = false) {
+        val show = holdChapterCover(style, startUnderCover = startUnderCover)
+        if (startUnderCover) drag(true, .48f)
         main {
             send(MotionEvent.ACTION_MOVE, .58f)
             finish(.58f)
         }
         if (expire) SystemClock.sleep(650)
-        main {
-            assertEquals(1, saved.size)
-            beforeVisible = null
-            requireNotNull(showPrimary)()
-        }
+        show()
         idle(if (expire) 1 else 2)
         painted("released-during-restore", if (expire) GREEN else BLUE)
         assertEquals(if (expire) listOf(1) else listOf(1, 2), saved.map { it.index })
+    }
+
+    // Hold the primary behind the visible preview so the second DOWN can
+    // reliably land on either side of the first animation's final frame.
+    private fun holdChapterCover(style: ReaderPageTurnAnimation, startUnderCover: Boolean = true): () -> Unit {
+        assumeTrue(ValueAnimator.areAnimatorsEnabled())
+        open(style, vertical = true, singlePages = true)
+        var showPrimary: (() -> Unit)? = null
+        main { beforeVisible = { show, complete -> showPrimary = { show(complete) } } }
+        if (startUnderCover) {
+            drag(true, .55f)
+            painted("first-drag", RED or GREEN)
+            finish(.55f)
+        } else {
+            startChapterPair()
+        }
+        compose.waitUntil(4_000) { main { showPrimary != null && host.coveringChapter && state.isWebViewRestoring } }
+        painted("covered", GREEN)
+        return {
+            main {
+                assertEquals(1, saved.size)
+                beforeVisible = null
+                requireNotNull(showPrimary)()
+            }
+        }
+    }
+
+    @Test fun tapStartingUnderCoverDoesNotReachRestoredChapter() {
+        val show = holdChapterCover(ReaderPageTurnAnimation.Curl)
+        js("window.taps = 0; window.hoshiSelection.selectText = () => { window.taps++; return null; }")
+        down = SystemClock.uptimeMillis()
+        send(MotionEvent.ACTION_DOWN, 0f, start = .5f)
+        show()
+        idle(1)
+        send(MotionEvent.ACTION_UP, 0f, start = .5f)
+        assertEquals("0", js("window.taps"))
+        assertEquals(0, taps)
+        tapWindow(.5f, .5f)
+        assertEquals("1", js("window.taps"))
+    }
+
+    @Test fun heldSwipeStartingUnderCoverCanBeCancelled() {
+        val show = holdChapterCover(ReaderPageTurnAnimation.Card)
+        drag(true, .48f)
+        show()
+        compose.waitUntil(4_000) { main { !state.isWebViewRestoring && host.drawingTurn } }
+        painted("held-after-cover", GREEN or BLUE)
+        finish(.48f, cancel = true)
+        idle(1)
+        painted("cancelled-after-cover", GREEN)
+    }
+
+    @Test fun reverseSwipeStartingUnderCoverStaysBlocked() {
+        val show = holdChapterCover(ReaderPageTurnAnimation.Curl)
+        drag(false, .46f)
+        show()
+        idle(1)
+        send(MotionEvent.ACTION_MOVE, .58f)
+        finish(.58f)
+        idle(1)
+        painted("blocked-reverse", GREEN)
+        assertEquals(0, taps)
     }
 
     @Test fun independentRestoreDropsAHeldChapterSwipe() {

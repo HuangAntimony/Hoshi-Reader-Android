@@ -16,6 +16,7 @@ internal class ReaderPageTurnTouchListener(
     private var watching = false
     private var claimed = false
     private var blocked = false
+    private var coverDirectionAtDown: ReaderNavigationDirection? = null
     private var repeat: ReaderNavigationDirection? = null
     private var startX = 0f
     private var startY = 0f
@@ -33,6 +34,7 @@ internal class ReaderPageTurnTouchListener(
             blocked = host.busy
             watching = ordinary.swipesEnabled && host.canAnimate && !ordinary.shouldIgnoreReaderGesture(event)
             if (watching) {
+                coverDirectionAtDown = host.coverDirection
                 startX = event.x
                 startY = event.y
                 token = view.tag
@@ -46,7 +48,7 @@ internal class ReaderPageTurnTouchListener(
         val handingOff = blocked && host.handingOffFrom(token)
         val changedDocument = view.tag != token && !handingOff && queuedStart?.let(host::ownsDrag) != true
         if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN ||
-            changedDocument || (!claimed && !handingOff && ordinary.shouldIgnoreReaderGesture(event))) {
+            changedDocument || (!claimed && ordinary.shouldIgnoreReaderGesture(event))) {
             val consume = claimed || blocked || changedDocument
             if (claimed) host.releaseDrag(0f, event.eventTime, cancelled = true)
             else if (changedDocument && !blocked) cancelTouch(view, event)
@@ -65,6 +67,13 @@ internal class ReaderPageTurnTouchListener(
             val direction = readerNavigationDirectionForSwipe(
                 vertical, if (dx < 0) ReaderSwipeDirection.Left else ReaderSwipeDirection.Right,
             )
+            // The cover may disappear between DOWN and the first horizontal MOVE.
+            // Only a continuation of the committed turn can start under it.
+            if (coverDirectionAtDown != null && direction != coverDirectionAtDown) {
+                reset()
+                blocked = true
+                return true
+            }
             if (blocked && host.busy) {
                 val start = ReaderPageTurnStart(startX, startY, event.eventTime)
                 val reversing = host.takeOver(direction, ReaderPageTurnStart(event.x, event.y, event.eventTime), startY)
@@ -121,6 +130,7 @@ internal class ReaderPageTurnTouchListener(
         velocity = null
         watching = false
         blocked = false
+        coverDirectionAtDown = null
         repeat = null
         claimed = false
         token = null

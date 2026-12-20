@@ -856,6 +856,9 @@ and copying an asset snapshot creates independent template caches.
   the remaining animation without shortening the preview deadline.
   At a chapter edge both track a claimed drag through the expected adjacent
   chapter and restore epoch, retaining its position and release velocity.
+  While the adjacent chapter covers the restoring document, a new swipe in
+  the same direction can join the queue. Taps and reverse swipes that start
+  under the cover stay blocked through finger lift. Other restores block input.
   Only released swipes have an age limit. After a chapter handoff they must
   start within one scaled settle limit of the original UP. A different restore
   or a timeout of the chapter preview or cover discards queued turns.

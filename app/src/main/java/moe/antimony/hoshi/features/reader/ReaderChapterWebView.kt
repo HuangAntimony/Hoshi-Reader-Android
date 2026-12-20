@@ -390,7 +390,9 @@ internal fun ChapterWebView(
                 }
             }
             fun shouldIgnoreReaderGestureEvent(event: MotionEvent): Boolean {
-                if (currentIsWebViewRestoring.value || webView.isNativeSelectionActive()) {
+                // A visible chapter cover owns input until the primary is ready.
+                // Its swipe listener can track the next drag without touching the DOM.
+                if ((currentIsWebViewRestoring.value && !host.coveringChapter) || webView.isNativeSelectionActive()) {
                     return true
                 }
                 val density = webView.resources.displayMetrics.density
