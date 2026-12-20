@@ -56,6 +56,47 @@ class LookupPopupGestureWebViewTest {
         }
     }
 
+    @Test fun termNavigationStepsThroughDictionariesAfterTappingKanji() = withWebView { web ->
+        load(web, reducedMotion = false)
+        val frame = "document.getElementById('fixture').contentWindow"
+        evaluate(web, """
+            (() => {
+                const w = $frame;
+                w.replacePopupResults(2, [
+                    {expression: '星空', reading: 'ほしぞら', glossaries: [
+                        {dictionary: 'First', content: 'starry sky'}, {dictionary: 'Second', content: 'stars'}
+                    ]},
+                    {expression: '星', reading: 'ほし', glossaries: []}
+                ]);
+                w.webkit.messageHandlers.kanjiRedirect.postMessage = character => ({
+                    character, entries: [
+                        {dictName: 'First', meanings: ['one', 'two']},
+                        {dictName: 'Second', meanings: ['three']}
+                    ]
+                });
+                w.document.querySelector('.kanji-char').click();
+            })()
+        """.trimIndent())
+        compose.waitUntil(3_000) {
+            evaluate(web, "$frame.document.querySelectorAll('.kanji-entry > .glossary-group').length") == "2"
+        }
+        fun navigate(direction: String, target: String) {
+            evaluate(web, "$frame.postMessage({type: 'navigateTerm', direction: '$direction'}, location.origin)")
+            compose.waitUntil(3_000) {
+                evaluate(web, "Math.abs($frame.document.querySelector('$target').getBoundingClientRect().top) <= 1") == "true"
+            }
+        }
+        navigate("next", ".glossary-group:first-of-type")
+        navigate("next", ".glossary-group:last-of-type")
+        navigate("previous", ".glossary-group:first-of-type")
+        navigate("previous", ".kanji-entry")
+
+        evaluate(web, "$frame.navigateBack()")
+        navigate("next", ".entry[data-entry-index=\"1\"]")
+        evaluate(web, "$frame.navigateForward()")
+        navigate("next", ".glossary-group:first-of-type")
+    }
+
     @Test fun overflowingHeadwordStillScrollsHorizontally() = withWebView { web ->
         load(web, reducedMotion = false, headwordRepeats = 40)
         swipe(web, horizontal = true, parentTouch = false, onHeadword = true)

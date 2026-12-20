@@ -112,6 +112,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Swipe across a settings slider inside a tab to switch tabs, drag its handle to adjust the value, or tap its track to set it directly.
 - In **Appearance**, + and − adjust font size and margins one step at a time.
 - When you tap a word in the reader, the first dictionary definition appears while the rest of the entry loads, and tapping another word while the popup is open switches to it sooner.
+- With **Volume Keys Navigate Popup Terms** on, you can also jump between dictionary definitions after tapping a kanji in the reader’s lookup popup.
 - In **Books**, tap the magnifying glass at the top left to search the library and see matches grouped by shelf or series in your chosen layout.
 - Get a keyboard language suggestion from your profile when searching the library or inside a book, naming books or shelves, or editing custom pronunciations.
 - The **Dictionary** search bar stays at the top and expands on focus in narrow windows.

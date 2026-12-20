@@ -1762,6 +1762,28 @@ test('kanji touch redirect renders in place and suppresses its duplicate click',
     assert.equal(setup.entriesContainer.children[0].className, 'entry kanji-entry');
 });
 
+test('entering a kanji page positions it before the first navigation and preserves that move', () => {
+    const { context, document } = popupContext();
+    const frames = [];
+    context.requestAnimationFrame = callback => frames.push(callback);
+    const root = document.scrollingElement;
+    root.scrollTop = 180;
+    context.redirectKanji({ character: '星', entries: [{ dictName: 'First', meanings: ['star'] }] });
+    assert.equal(root.scrollTop, 0);
+    root.scrollTop = 130;
+    frames.splice(0).forEach(callback => callback());
+    assert.equal(root.scrollTop, 130);
+
+    context.window.navigateBack();
+    frames.splice(0).forEach(callback => callback());
+    assert.equal(root.scrollTop, 180);
+    context.window.navigateForward();
+    assert.equal(root.scrollTop, 130);
+    root.scrollTop = 0;
+    frames.splice(0).forEach(callback => callback());
+    assert.equal(root.scrollTop, 0);
+});
+
 test('kanji history resumes entries that were still loading when redirect started', async () => {
     let resolveSecondEntry;
     const secondEntry = new Promise((resolve) => { resolveSecondEntry = resolve; });
