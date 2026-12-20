@@ -1306,28 +1306,43 @@ class BookshelfHomeTest {
     }
 
     @Test
-    fun eInkSelectionToolbarKeepsCountAndDeleteVisibleOnTheInvertedSurface() {
+    fun eInkSelectionToolbarUsesOutlinedPaperForBothOrientations() {
         var dark by mutableStateOf(false)
+        var layout by mutableStateOf(MainShellLayoutSpec.forWidthDp(360))
         val state = BookshelfUiState(
             hasLoadedBooks = true,
             bookEntries = listOf(testBook("book", "Title")),
+            bookReadingStateById = mapOf("book" to BookReadingState(canMarkRead = true)),
             isSelecting = true,
             selectedBookIds = setOf("book"),
         )
         compose.setContent {
-            HoshiReaderTheme(darkTheme = dark, eInkMode = true) { BookshelfFixture(state) }
+            HoshiReaderTheme(darkTheme = dark, eInkMode = true) {
+                CompositionLocalProvider(LocalMainShellLayoutSpec provides layout) {
+                    BookshelfFixture(state, layoutSpec = layout)
+                }
+            }
         }
         val count = compose.onNode(hasText("1") and hasAnyAncestor(hasTestTag(BookshelfSelectionToolbarTag)), useUnmergedTree = true)
-        val delete = compose.onNodeWithContentDescription(text(R.string.action_delete), useUnmergedTree = true)
-        for (darkTheme in listOf(false, true)) {
-            compose.runOnIdle { dark = darkTheme }
-            val fill = if (darkTheme) Color.WHITE else Color.BLACK
-            for (node in listOf(count, delete)) {
+        val actions = listOf(R.string.bookshelf_move, R.string.bookshelf_set_series, R.string.bookshelf_mark, R.string.action_delete)
+            .associate { text(it) to compose.onNodeWithContentDescription(text(it)) }
+        for (width in listOf(360, 840)) for (darkTheme in listOf(false, true)) {
+            compose.runOnIdle {
+                layout = MainShellLayoutSpec.forWidthDp(width)
+                dark = darkTheme
+            }
+            val fill = if (darkTheme) Color.BLACK else Color.WHITE
+            val ink = if (darkTheme) Color.WHITE else Color.BLACK
+            val bar = compose.onNodeWithTag(BookshelfSelectionToolbarTag).captureToImage().asAndroidBitmap()
+            assertEquals(width == 840, bar.height > bar.width)
+            assertEquals(ink, bar.getPixel(bar.width / 2, 0))
+            for ((name, node) in actions + ("count" to count)) {
                 val image = node.assertIsDisplayed().captureToImage().asAndroidBitmap()
                 val pixels = IntArray(image.width * image.height)
                 image.getPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
-                assertTrue(pixels.count { it == fill } > pixels.size / 2)
-                assertTrue(pixels.any { ColorUtils.calculateContrast(it, fill) >= 4.5 })
+                val label = "$name in ${width}dp toolbar (dark=$darkTheme)"
+                assertTrue("Background of $label", pixels.count { it == fill } > pixels.size / 2)
+                assertTrue("Contrast of $label", pixels.any { ColorUtils.calculateContrast(it, fill) >= 4.5 })
             }
         }
     }

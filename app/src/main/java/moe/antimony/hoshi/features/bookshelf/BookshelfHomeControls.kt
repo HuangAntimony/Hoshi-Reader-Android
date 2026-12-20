@@ -212,8 +212,9 @@ internal fun BookshelfSelectionToolbar(
     val canMarkUnread = selected.any { BookshelfMarkAction.Unread.appliesTo(state.bookReadingStateById[it]) }
     val editDate = selected.singleOrNull()?.let { id -> state.bookEntries.find { it.metadata.id == id }?.metadata?.completed?.value } != null
     val menuAnchor = if (vertical) MenuAnchorPosition.Start else MenuAnchorPosition.Above
-    val colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors()
     val eInk = LocalHoshiEInkMode.current
+    val colors = if (eInk) FloatingToolbarDefaults.standardFloatingToolbarColors()
+        else FloatingToolbarDefaults.vibrantFloatingToolbarColors()
     val dividerColor = if (eInk) colors.toolbarContentColor else MaterialTheme.colorScheme.outline
     val deleteColor = if (eInk) colors.toolbarContentColor else MaterialTheme.colorScheme.error
     val actions: @Composable () -> Unit = {

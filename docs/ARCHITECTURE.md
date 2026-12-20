@@ -304,7 +304,8 @@ Names without an extension are searchable types, not necessarily filenames.
   the menu or sheet. Appearance uses `ReaderFontManager.resolveFont`
   for the selected family and variant. Only rendering needs `resolveRenderSpec`
   and its local file URLs. Book and shelf previews embed the same menu group
-  in their gesture-owned popup. The selection toolbar uses its own vibrant palette.
+  in their gesture-owned popup. Both orientations of the Books selection toolbar
+  use the outlined page colors in E-ink mode and Material's vibrant palette otherwise.
 - New/replacement icons use Material Icons, Material vector assets or established
   brand assets. `ui/HoshiIcons.kt` shares icons for destinations and actions
   used across screens. `MainTab.icon(selected)` supplies both navigation layouts.

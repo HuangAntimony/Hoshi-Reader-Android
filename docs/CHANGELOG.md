@@ -131,7 +131,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - When you page through **Books** with the volume keys, the floating **+** stays hidden until you reach the top or scroll back by touch.
 - If your library fits on one screen but the floating **+** covers the last row, swipe up or use the next-page volume key to hide it.
 - At the end of **Books**, the last row stays in place when the selection toolbar replaces the bottom navigation bar.
-- Once you select a book, a floating toolbar shows the selected count and batch actions at the bottom or opposite the side rail on wide screens.
+- Once you select a book, a floating toolbar shows the selected count and batch actions at the bottom or opposite the side rail on wide screens, with an outlined, page-colored background in E-ink mode.
 - Select books across shelves and search results to move them, set a series, mark them as read or unread, or delete them together.
 - Import files or folders directly into a custom shelf with **+**, or create a destination shelf from **Move**.
 - **Library view** settings apply immediately, with buttons for ascending or descending order and switches to hide the **Series** and **Completed** sections.
