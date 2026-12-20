@@ -126,7 +126,7 @@ internal class ReaderPageTurnHost(
     }
 
     private fun continueTurn(next: Pending) {
-        // Re-enter normal navigation with the newly committed reader position.
+        // Navigate from the page that landed, including a return to the origin.
         resuming = next
         try {
             navigateAgain(next.direction)
@@ -135,8 +135,7 @@ internal class ReaderPageTurnHost(
         }
     }
 
-    val repeatDirection get() = active?.takeIf { it.released.isCompleted && it.accepted }?.direction
-        ?: queued?.direction ?: coverDirection
+    val repeatDirection get() = active?.settleDirection ?: queued?.direction ?: coverDirection
 
     fun handingOffFrom(token: Any?): Boolean = cover?.let { it.origin == token } == true
 
@@ -269,8 +268,18 @@ internal class ReaderPageTurnHost(
         var chapter: ReaderChapterPreview? = null
         var renderer: ReaderPageTurnRenderer? = null
         var accepted = false
+        // A returning sheet moves opposite to the original navigation request.
+        // A rejected gesture without a visible sheet has nothing to follow.
+        val settleDirection: ReaderNavigationDirection?
+            get() = when {
+                !released.isCompleted -> null
+                accepted -> direction
+                renderer == null -> null
+                forward -> ReaderNavigationDirection.Backward
+                else -> ReaderNavigationDirection.Forward
+            }
         var repeatedFlick = false
-        var committed = false
+        var canContinue = false
         val primaryCommit = CompletableDeferred<Boolean>()
         var pendingPreview = false
         var fingerX = start?.x ?: 0f
@@ -359,7 +368,7 @@ internal class ReaderPageTurnHost(
         clearOverlays: Boolean,
         commit: (ReaderTurnCommit) -> Boolean,
     ): Boolean {
-        if (start == null && active != null && repeatDirection != null) {
+        if (start == null && active?.let { it.released.isCompleted && it.accepted } == true) {
             if (heldDrag != null) return false
             pending.clear()
             pending.addLast(Pending(direction))
@@ -396,7 +405,7 @@ internal class ReaderPageTurnHost(
                 sheet.clear()
                 turn.chapter?.close()
                 active = null
-                if (!turn.committed) pending.clear()
+                if (!turn.canContinue) pending.clear()
                 else if (!coveringChapter) scheduleNext(turn)
                 invalidate()
                 snapshots.schedule()
@@ -410,7 +419,7 @@ internal class ReaderPageTurnHost(
     fun takeOver(direction: ReaderNavigationDirection, grip: ReaderPageTurnStart, downY: Float = grip.y): Boolean {
         val turn = active ?: return false
         val animator = turn.animator ?: return false
-        if ((direction == turn.direction) == turn.accepted) return false
+        if (direction == turn.settleDirection) return false
         pending.clear()
         if (style == ReaderPageTurnAnimation.Curl) {
             turn.curl.regrip(downY + turn.inset)
@@ -586,7 +595,7 @@ internal class ReaderPageTurnHost(
             if (destination == null) waitingForSettledFrame = true
             if (turn.commit(target)) {
                 turn.pendingPreview = false
-                turn.committed = when (target) {
+                turn.canContinue = when (target) {
                     ReaderTurnCommit.Preview -> withTimeoutOrNull(1_000L) { turn.primaryCommit.await() } == true
                     ReaderTurnCommit.Chapter -> destination != null
                     ReaderTurnCommit.Direct -> false
@@ -600,8 +609,11 @@ internal class ReaderPageTurnHost(
         }
         if (turn.pendingPreview) {
             turn.revert()
-            withTimeoutOrNull(300L) { reader.awaitTurnPaint() }
+            withTimeoutOrNull(300L) { reader.awaitTurnPaint() } ?: return
         }
+        // A chapter preview never moved the primary. An in-document preview
+        // must paint the original page again before the next snapshot.
+        turn.canContinue = !turn.accepted && turn.renderer != null && current(turn)
     }
 
     private fun current(turn: Turn): Boolean = active === turn && turn.token == reader.tag &&

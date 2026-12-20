@@ -441,6 +441,56 @@ class ReaderPageTurnWebViewTest {
     @Test fun curlReversesOnTheSameSheet() = checkRegrab(ReaderPageTurnAnimation.Curl)
     @Test fun cardReversesOnTheSameSheet() = checkRegrab(ReaderPageTurnAnimation.Card)
 
+    @Test fun curlContinuesAfterReversingAPage() = checkReturnFlick(ReaderPageTurnAnimation.Curl, crossing = false)
+    @Test fun cardContinuesAfterReversingAPage() = checkReturnFlick(ReaderPageTurnAnimation.Card, crossing = false)
+    @Test fun curlContinuesAfterReversingAChapter() = checkReturnFlick(ReaderPageTurnAnimation.Curl, crossing = true)
+    @Test fun cardContinuesAfterReversingAChapter() = checkReturnFlick(ReaderPageTurnAnimation.Card, crossing = true)
+
+    private fun checkReturnFlick(style: ReaderPageTurnAnimation, crossing: Boolean) {
+        reverseAndContinue(style, crossing)
+        compose.waitUntil(4_000) { main { !host.busy && !state.isWebViewRestoring } }
+        assertEquals(listOf(if (crossing) 0 else 1), saved.map { it.index })
+        painted("continued", if (crossing) RED else BLUE)
+        assertEquals("null", js("hoshiReader.turnPreview"))
+    }
+
+    @Test fun heldCardAfterReversalStartsOnTheRestoredPage() {
+        reverseAndContinue(ReaderPageTurnAnimation.Card, crossing = false, hold = true)
+        painted("held-after-return", GREEN or BLUE)
+        assertTrue(saved.isEmpty())
+        finish(.44f, cancel = true)
+        idle()
+        painted("return-cancelled", GREEN)
+        assertEquals("1", js("hoshiReader.currentPage()"))
+    }
+
+    private fun reverseAndContinue(style: ReaderPageTurnAnimation, crossing: Boolean, hold: Boolean = false) {
+        assumeTrue(ValueAnimator.areAnimatorsEnabled())
+        // Start on green. Blue is in the next chapter and red is on the previous page.
+        open(style, vertical = true, paragraphs = 0)
+        painted("return-origin", GREEN)
+        drag(crossing, .6f)
+        painted("return-outbound", if (crossing) GREEN or BLUE else RED or GREEN)
+        SystemClock.sleep(150)
+        main {
+            // Deliver both flicks in one batch so even a short Curl is still
+            // returning when the second flick finishes.
+            val now = SystemClock.uptimeMillis()
+            send(MotionEvent.ACTION_UP, .6f, time = now - 90)
+            sign = -sign
+            fun flick(start: Long, keepDown: Boolean = false) {
+                down = start
+                send(MotionEvent.ACTION_DOWN, 0f, time = start)
+                for (step in 1..4) send(MotionEvent.ACTION_MOVE, step * .06f, time = start + step * 8)
+                if (keepDown) send(MotionEvent.ACTION_MOVE, .44f, time = start + 40)
+                else send(MotionEvent.ACTION_UP, .3f, time = start + 40)
+                assertTrue(host.drawingTurn && saved.isEmpty())
+            }
+            flick(now - 85)
+            flick(now - 40, keepDown = hold)
+        }
+    }
+
     @Test fun aHeldReverseDragPicksUpTheCurlAtTheNewFinger() {
         assumeTrue(ValueAnimator.areAnimatorsEnabled())
         open(ReaderPageTurnAnimation.Curl, vertical = true, blockHeightVh = 90, margins = true)

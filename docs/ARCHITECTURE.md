@@ -851,9 +851,13 @@ and copying an asset snapshot creates independent template caches.
   accepted turn once, using the confirmed target if available. During a turn,
   taps on the page and its margins stay blocked through finger lift. A reverse
   swipe can take over a settling sheet at its current pose. Only its final
-  landing can commit. Card claims a same-direction drag on MOVE. Within a
-  chapter Curl queues a same-direction flick on release. Both can shorten
-  the remaining animation without shortening the preview deadline.
+  landing can commit. During a return to the original page, a swipe along
+  the returning sheet's motion queues a turn from that page. An in-chapter
+  preview must repaint the original page before the queue resumes. A failed
+  restore or interrupted animation clears the queue.
+  Card claims a same-direction drag on MOVE. Within a chapter Curl queues
+  a same-direction flick on release. Both can shorten the remaining animation
+  without shortening the preview deadline.
   At a chapter edge both track a claimed drag through the expected adjacent
   chapter and restore epoch, retaining its position and release velocity.
   While the adjacent chapter covers the restoring document, a new swipe in
@@ -863,7 +867,7 @@ and copying an asset snapshot creates independent template caches.
   start within one scaled settle limit of the original UP. A different restore
   or a timeout of the chapter preview or cover discards queued turns.
   Up to three swipes can wait without extra snapshots. Each re-enters normal
-  navigation after the previous commit.
+  navigation after the previous sheet lands.
   For visible same-chapter previews on API 29+, a queued swipe or key press
   can capture the first frame submitted after removing the outgoing sheet.
 - `ReaderPageSheet` draws the full page, including focus controls and progress,
