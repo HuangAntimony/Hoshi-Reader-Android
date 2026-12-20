@@ -17,23 +17,7 @@ details against official documentation when implementing platform-facing slices.
 
 ## Current Queue
 
-### 1. Reader spreads and illustration placement
-
-Status: Open
-
-**Commits** `09db21b`, `3e03eed`, `333549b`
-
-**Dependency and value** This establishes visible page geometry for wide displays and foldables. Isolated-image centering can land before spread-specific placement.
-
-**iOS behavior** Paginated reading can show two pages with a center gap, spread turns and separate progress labels. A lone image centers within its page. Wide images can span both sides, and portrait images from adjacent spine items can form a pair.
-
-**Android current gap** `ReaderChapterWebView.readerViewportCssLayout`, `reader/reader-paginated.js` and `ReaderPageIndex` use one viewport/page and have no spread or hinge geometry. `ReaderPageTurnHost` animates only single pages. `reader/reader-media-semantics.js::setupReaderImages` and `reader/reader.css` scale illustrations but do not assign physical-page bounds to isolated images or group facing illustrations. `LookupPopupLayout` has viewport bounds only, with no hinge exclusion.
-
-**Suggested slice** Establish page bounds, direction, hinge-aware popup constraints and measurement identity. Extend Curl and Card to facing pages using those bounds. Add isolated, wide and paired illustration layouts using the EPUB image facts and existing position model.
-
-**Validation** Use the Reader pagination and viewport fixtures and a wide/foldable device. Check LTR, RTL and vertical writing, seams, fold changes on resume, first/last pages, image ordering, popup occlusion, page counts and bookmark restore. Check painted spreads when completing and cancelling turns across chapter boundaries.
-
-### 2. Sasayaki highlight persistence and appearance
+### 1. Sasayaki highlight persistence and appearance
 
 Status: Open
 
@@ -49,7 +33,7 @@ Status: Open
 
 **Validation** Check paused and playing cue restore after font, margin and direction changes. Verify light, dark, E-ink, ruby and vertical glyph rendering with painted WebView evidence.
 
-### 3. Sasayaki timing and media controls
+### 2. Sasayaki timing and media controls
 
 Status: Open
 
@@ -65,7 +49,7 @@ Status: Open
 
 **Validation** Use `SasayakiAudioRepositoryTest`, `ReaderPlaybackPresentationTest` and `NakuruTranscriptAlignerTest`. Cover embedded and TOC fallback titles, seeks, early/late image holds across chapters, and repeated openings with and without reliable anchors.
 
-### 4. Reading statistics detail and completed-book tracking
+### 3. Reading statistics detail and completed-book tracking
 
 Status: Open
 
@@ -81,26 +65,43 @@ Status: Open
 
 **Validation** Extend statistics and Reader tracker fixtures for custom reset boundaries, tied timestamps and editing/deleting by ID. Verify both autostart settings with read/unread books and exercise the wide and narrow dashboard on-device.
 
+### 4. Reader two-page spreads
+
+Status: Deferred until the iOS 2.0.0 reader source is available.
+
+**Commits** `09db21b`, `3e03eed`, `333549b`
+
+**Dependency and value** Review the native iOS layout before choosing how to display facing pages on wide and foldable Android devices.
+
+**iOS behavior** Paginated reading can show two pages with a center gap, spread turns and separate progress labels. Wide images can span both sides, and portrait images from adjacent spine items can form a pair.
+
+**Android current gap** `ReaderChapterWebView.readerViewportCssLayout`, `reader/reader-paginated.js` and `ReaderPageIndex` use one page per viewport. `ReaderPageTurnHost` animates only single pages. The reader does not pair images across spine items or place wide images across a spread. `LookupPopupLayout` has no hinge exclusion.
+
+**Suggested slice** Establish page bounds, direction, hinge-aware popup constraints and measurement identity. Extend Curl and Card to facing pages and use the same bounds for wide and paired illustrations.
+
+**Validation** Use the Reader pagination and viewport fixtures and a wide/foldable device. Check LTR, RTL and vertical writing, seams, fold changes on resume, first/last pages, image ordering, popup occlusion, page counts and bookmark restore. Check painted spreads when completing and cancelling turns across chapter boundaries.
+
 ## Open Commit Inventory
 
 | Slice | Open commits | Remaining Android behavior |
 | --- | --- | --- |
-| 1 | `09db21b`, `3e03eed`, `333549b` | Wide spreads with Curl and Card turns, hinge-aware popup placement and physical-page illustration layout. |
-| 2 | `9ae0d20`, `6ee15df` | Repaint unchanged Sasayaki cues after regular reloads and offer underline styling. |
-| 3 | `7168179`, `0d77652`, `e74cd74` | Media chapter titles, image-hold cue timing, and ambiguous opening probe handling. |
-| 4 | `09db21b`, `2a4cf23`, `1c6ac11` | Wide dashboard, newest-first session days, and completed-book autostart suppression. |
+| 1 | `9ae0d20`, `6ee15df` | Repaint unchanged Sasayaki cues after regular reloads and offer underline styling. |
+| 2 | `7168179`, `0d77652`, `e74cd74` | Media chapter titles, image-hold cue timing, and ambiguous opening probe handling. |
+| 3 | `09db21b`, `2a4cf23`, `1c6ac11` | Wide dashboard, newest-first session days, and completed-book autostart suppression. |
+| 4 | `09db21b`, `3e03eed`, `333549b` | Deferred two-page spreads, Curl and Card turns, hinge-aware popups, wide and paired illustrations. |
 
 ## Suggested Implementation Order
 
-1. Prioritize Reader spreads and illustration placement in slice 1.
-2. Follow with Sasayaki and statistics in slices 2–4.
+1. Address Sasayaki highlights and timing in slices 1–2, then statistics in slice 3.
+2. Revisit slice 4 once the iOS 2.0.0 reader source is available.
 
 ## Covered Or No Android Action
 
 | Upstream changes | Covered behavior or Android decision |
 | --- | --- |
 | `cd0b514` | `ReaderBottomPanel` skips half height in short windows. Contents always opens fully expanded. Appearance and Sasayaki retain Material's half-height stop in taller windows. |
-| `3e03eed`, `333549b` | `ReaderPageTurnHost` and `reader/reader-paginated.js` support optional single-page Curl and Card turns within and across chapters, verified by `ReaderPageTurnWebViewTest`. Spread turns remain in slice 1. |
+| `3e03eed`, `333549b` | `ReaderPageTurnHost` and `reader/reader-paginated.js` support optional single-page Curl and Card turns within and across chapters, verified by `ReaderPageTurnWebViewTest`. Spread turns remain in slice 4. |
+| `3e03eed` | `reader-paginated.js::centerIsolatedIllustrations` centers an illustration alone on its page in both writing directions. `EpubImageFallbackDeviceTest` and `ReaderViewportWebViewTest` cover mixed pages, taps and painting. |
 | `97b33ea` | `ReaderGalleryTab` shares paging, count and thumbnail selection. `ReaderFullscreenImageOverlay` keeps Contents open underneath, and `ReaderWebViewStateHolder` enters focus mode for images opened from the page. |
 | `09db21b`, `108c016`, `715775b`, `7824d9a` | `ReaderScrubber` previews TOC positions and commits one jump on release. Reader chrome honors top or bottom progress in focus mode. `ReaderWebViewStateHolder` clears forward history after movement, and `ContinuousScrollTouchListener` excludes taps after a pan. |
 | `ebb85c7`, `b087375` | `popup.js` exports escaped ruby alongside bracketed readings. `AnkiHandlebarRenderer` resolves the profile’s popup text fallback for fields, tags and duplicate previews on both backends. |

@@ -221,7 +221,7 @@ class ReaderViewportWebViewTest {
                 assertEquals("$label body height", height * heightRatio,
                     geometry.getDouble("bodyHeight"), 1.0)
                 if (picture) {
-                    assertImagePainted(webView, label, color)
+                    assertImagePainted(webView, label, color, centered = mode == ReaderViewMode.Paginated)
                 } else {
                     assertEquals("$label descendant max-width", "73px", geometry.getString("boundedWidth"))
                     assertEquals("$label descendant max-height", "51px", geometry.getString("boundedHeight"))
@@ -235,15 +235,20 @@ class ReaderViewportWebViewTest {
         }
     }
 
-    private fun assertImagePainted(webView: WebView, label: String, color: Int) {
+    private fun assertImagePainted(webView: WebView, label: String, color: Int, centered: Boolean) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val rect = JSONObject(evaluate(webView, """
             (() => { const image = [...document.images].find(img => img.getBoundingClientRect().width > 0);
                 const r = image.getBoundingClientRect(); return {left:r.left, top:r.top, width:r.width, height:r.height,
+                    dx:r.left + r.width / 2 - innerWidth / 2, dy:r.top + r.height / 2 - innerHeight / 2,
                     visible:image.naturalWidth > 0 && r.width > 0 && r.height > 0 && r.left >= -1 && r.top >= -1 &&
                         r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1}; })()
         """.trimIndent()))
         assertTrue("$label image bounds $rect", rect.getBoolean("visible"))
+        if (centered) {
+            assertEquals("$label horizontal center $rect", 0.0, rect.getDouble("dx"), 1.0)
+            assertEquals("$label vertical center $rect", 0.0, rect.getDouble("dy"), 1.0)
+        }
         val ready = CountDownLatch(1)
         instrumentation.runOnMainSync {
             webView.postVisualStateCallback(0, object : WebView.VisualStateCallback() {

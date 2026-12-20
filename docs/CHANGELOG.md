@@ -97,6 +97,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Tap a full-screen illustration to hide or show the buttons, which also hide automatically when you zoom in.
 - Double-tapping a full-screen image now animates the zoom unless E-ink mode is on.
 - Drag any edge of a zoomed image toward the center to read text near a camera cutout or curved screen edge.
+- In paginated reading, illustrations are now centered when they have a page to themselves.
 - Tap an illustration on the reading page to open it full screen and return to the page in focus mode.
 - Scroll through the current session, today’s totals and all-time totals in a single reader Statistics panel.
 - Contents opens full screen with a shorter pause for long chapter lists, and Gallery previews keep their size as you drag the panel down.

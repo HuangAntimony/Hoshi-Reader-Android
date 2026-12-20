@@ -811,6 +811,9 @@ and copying an asset snapshot creates independent template caches.
   containing only one block illustration has no default block margins. The
   visible reader and hidden measurement honor publisher and user margins and
   fit the illustration within the remaining page width before measuring pages.
+  After paragraph fragmentation, `reader-paginated.js` centers an illustration
+  alone on its page in either writing direction. It moves the illustration
+  and its hit target together without changing page breaks or text offsets.
   Image counts must settle before cues/highlights and
   position restore so media holds use the correct counts. Unknown counts preserve
   ordinary holds. No counts request blocks structural DOM preparation.

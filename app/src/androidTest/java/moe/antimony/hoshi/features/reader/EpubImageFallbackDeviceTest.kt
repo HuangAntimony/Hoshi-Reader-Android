@@ -136,6 +136,52 @@ class EpubImageFallbackDeviceTest {
         }
     }
 
+    @Test fun onlyTheIllustrationAloneOnItsPageMovesToTheCenter() {
+        withWebView { webView ->
+            for (vertical in listOf(true, false)) {
+                val settings = ReaderSettings(verticalWriting = vertical, horizontalPadding = 8, verticalPadding = 12)
+                val label = "vertical=$vertical"
+                val width = if (vertical) 60 else 300
+                val height = if (vertical) 300 else 60
+                val svg = """<svg xmlns="http://www.w3.org/2000/svg" width="$width" height="$height">
+                    <rect width="100%" height="100%" fill="blue"/></svg>"""
+                val image = "<img src='data:image/svg+xml;base64,${Base64.encodeToString(svg.toByteArray(), Base64.NO_WRAP)}'>"
+                val page = "<div style='break-after:column'>"
+                val content = "${page}前</div>$page<a id='art'></a>$image</div><div>後</div>"
+                for (blur in listOf(false, true)) {
+                    loadFixture(webView, content, settings.copy(blurImages = blur), "$label blur=$blur")
+                    assertEquals(label, "[0,1,1]", evaluate(webView, "hoshiReader.calculatePageStarts()"))
+                    assertEquals(label, "\"scrolled\"", evaluate(webView, "hoshiReader.paginate('forward')"))
+                    val result = JSONObject(evaluate(webView, """
+                        (() => {
+                            const image = document.images[0], rect = image.getBoundingClientRect();
+                            const tapped = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+                            tapped.click();
+                            if ($blur) tapped.click();
+                            return { dx: rect.left + rect.width / 2 - innerWidth / 2,
+                                dy: rect.top + rect.height / 2 - innerHeight / 2, opened: !!window.testImageTapped };
+                        })()
+                    """.trimIndent()))
+                    assertEquals("$label $result", 0.0, result.getDouble("dx"), 1.0)
+                    assertEquals("$label $result", 0.0, result.getDouble("dy"), 1.0)
+                    assertTrue("$label $result", result.getBoolean("opened"))
+                }
+
+                // A neighboring caption or a second image must keep the publisher's flow.
+                for (shared in listOf("前$image", "${image}後", image + image)) {
+                    loadFixture(webView, "<div>$shared</div>", settings, label)
+                    val distance = evaluate(webView, """
+                        (() => {
+                            const r = document.images[0].getBoundingClientRect();
+                            return $vertical ? r.left + r.width / 2 - innerWidth / 2 : innerHeight / 2 - r.top - r.height / 2;
+                        })()
+                    """.trimIndent()).toDouble()
+                    assertTrue("$label shared page distance=$distance", distance > 1)
+                }
+            }
+        }
+    }
+
     @Test fun verticalStandaloneImageUsesFullPageWidthUnlessItsMarginsWereSet() {
         val bitmap = Bitmap.createBitmap(1200, 1600, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
         val bytes = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()

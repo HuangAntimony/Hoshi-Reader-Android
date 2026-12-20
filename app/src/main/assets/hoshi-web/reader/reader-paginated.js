@@ -296,6 +296,53 @@ __HOSHI_READER_SASAYAKI_SCRIPT__
       if (widths[index] < pageImageLimit) image.style.setProperty('--hoshi-image-max-width', widths[index] + 'px');
     });
   },
+  centerIsolatedIllustrations: function() {
+    if (!document.querySelector('img.block-img, body svg')) return;
+    const context = this.getScrollContext();
+    const scroll = this.getPagePosition(context);
+    const pageOf = rect => {
+      const midpoint = context.vertical ? (rect.top + rect.bottom) / 2 : (rect.left + rect.right) / 2;
+      return this.alignToPage(context, midpoint + scroll);
+    };
+    // A second image (including a gaiji), or other visible media, rules out a solo page.
+    const pages = new Map();
+    for (const element of document.body.querySelectorAll('img, svg, video, canvas, .hoshi-gaiji-fallback')) {
+      const rect = element.getBoundingClientRect();
+      if (!rect.width || !rect.height) continue;
+      const page = pageOf(rect);
+      pages.set(page, !pages.has(page) && element.matches('img.block-img, svg') ? { element, rect } : null);
+    }
+
+    // Check the closest painted text in each direction without measuring the whole chapter.
+    const walker = this.createWalker();
+    const range = document.createRange();
+    const adjacentTextPage = (element, forward) => {
+      walker.currentNode = element;
+      let node;
+      while ((node = forward ? walker.nextNode() : walker.previousNode())) {
+        if (!node.textContent.trim()) continue;
+        range.selectNodeContents(node);
+        const rects = range.getClientRects();
+        for (let i = 0; i < rects.length; i++) {
+          const rect = rects[forward ? i : rects.length - 1 - i];
+          if (rect.width && rect.height) return pageOf(rect);
+        }
+      }
+    };
+    const moves = [];
+    for (const [page, illustration] of pages) {
+      if (!illustration) continue;
+      const { element, rect } = illustration;
+      if (adjacentTextPage(element, false) === page || adjacentTextPage(element, true) === page) continue;
+      const x = (context.vertical ? 0 : page - scroll) + this.pageWidth / 2 - (rect.left + rect.right) / 2;
+      const y = (context.vertical ? page - scroll : 0) + this.pageHeight / 2 - (rect.top + rect.bottom) / 2;
+      moves.push({ target: element.closest('.blur-wrapper') || element, x, y });
+    }
+    // Move the hit target and its clipping wrapper together, without reflowing page breaks.
+    for (const { target, x, y } of moves) {
+      target.style.translate = x + 'px ' + y + 'px';
+    }
+  },
   getScrollContext: function() {
     var vertical = this.isVertical();
     var scrollEl = document.body;
@@ -937,6 +984,7 @@ window.hoshiReader.initialize = function() {
     if (window.hoshiParagraph.enabled) {
       window.hoshiParagraph.fragmentBlocks();
     }
+    window.hoshiReader.centerIsolatedIllustrations();
     var installHighlights = __HOSHI_INITIAL_HIGHLIGHTS__;
     if (installHighlights) {
       await imageReferencesReady;
