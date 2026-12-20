@@ -29,6 +29,7 @@ body {
     font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif !important;
     overscroll-behavior-y: contain;
     touch-action: pan-y;
+    -webkit-text-size-adjust: none;
 }
 
 body {
@@ -535,6 +536,13 @@ a {
         --danger-color-transparent25: rgba(200, 60, 40, 0.25);
         --success-color: #51ab30;
         --pronunciation-annotation-color: #000000;
+        --accent-color: #1a73e8;
+        --link-color: var(--accent-color);
+        --headword-reading-text-color: var(--text-color);
+        --light-border-color: #eeeeee;
+        --medium-border-color: #dddddd;
+        --tag-dictionary-background-color: #aa66cc;
+        --sidebar-button-danger-background-color-active: #bb2222;
     }
 }
 
@@ -559,6 +567,13 @@ a {
         --danger-color-transparent25: rgba(221, 103, 85, 0.25);
         --success-color: #75cf54;
         --pronunciation-annotation-color: #ffffff;
+        --accent-color: #4a91ed;
+        --link-color: var(--accent-color);
+        --headword-reading-text-color: var(--text-color);
+        --light-border-color: #2f2f2f;
+        --medium-border-color: #3f3f3f;
+        --tag-dictionary-background-color: #9057ad;
+        --sidebar-button-danger-background-color-active: #bb2222;
     }
     
     .overlay {

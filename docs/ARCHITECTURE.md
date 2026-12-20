@@ -1199,7 +1199,11 @@ and copying an asset snapshot creates independent template caches.
   including non-primary popup pointers when another document retains a touch.
   Reduced-motion scrolling sets `touch-action: none` on the popup root and its
   embedding iframe; ordinary scrolling keeps `pan-y`. Theme-only changes preserve
-  popup DOM/history.
+  popup DOM/history. `popup/popup-theme.css` provides shared Yomitan color
+  variables for dictionary styles. The app's light or dark palette supplies
+  the defaults, with E-ink overrides for text, borders and backgrounds.
+  `LookupPopupThemeWebViewTest` compares the standard palettes with the pinned
+  iOS CSS in `app/src/androidTest/assets/ios-reference/`.
 - Popup entry requests use the current result key in addition to the frame ID.
   A term redirect prepares a result set with its first entry and publishes it
   after the iframe commits that key. Back and Forward report the iframe's

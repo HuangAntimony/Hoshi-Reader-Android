@@ -162,6 +162,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - You can now swipe across the top of a lookup popup to close it when the word fits beside the buttons.
 - Going back after a dictionary link opens another word keeps each lookup's entries with the correct word.
 - The Dictionary tab reloads the latest lookup if Android stops its WebView renderer.
+- Some Yomitan dictionaries showed links in the same color as body text or lost their tag backgrounds and borders.
 - Hoshi Drive setup recognizes empty shelves as library data and protects a newly connected library from old local deletion records during automatic setup.
 - The library stays visible while you import, export or delete books, and shelf edits, downloads and local-copy removals update in place.
 - EPUB imports prefer creators tagged as authors, and older local books recover missing authors where possible.

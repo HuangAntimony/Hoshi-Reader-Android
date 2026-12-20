@@ -1,10 +1,10 @@
 iOS popup CSS reference fixture
 
 Source repository: https://github.com/Manhhao/Hoshi-Reader
-Source commit: d24b2fa6e5fc559c7d4032b4db355eecdd669b29
+Source commit: b6b6a6d004cc840b6647330203675a7db3cde455
 Source path: Features/Popup/popup.css
-Source URL: https://github.com/Manhhao/Hoshi-Reader/blob/d24b2fa6e5fc559c7d4032b4db355eecdd669b29/Features/Popup/popup.css
-SHA-256: dd3ad54bcee33c49dfb8982e7319be25268ed9615937945437f6d0e107b61a53
+Source URL: https://github.com/Manhhao/Hoshi-Reader/blob/b6b6a6d004cc840b6647330203675a7db3cde455/Features/Popup/popup.css
+SHA-256: 9657e0e4f8e5498aece81106d56825c9d6ec92eb31dac15534984fe6af02df8d
 License: GPL-3.0-or-later; original copyright and SPDX notices remain in popup.css.
 
 This is an unmodified snapshot used only by LookupPopupThemeWebViewTest.

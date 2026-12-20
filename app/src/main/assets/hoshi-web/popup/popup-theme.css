@@ -22,6 +22,13 @@
         --danger-color-transparent25: rgba(200, 60, 40, 0.25);
         --success-color: #51ab30;
         --pronunciation-annotation-color: #000000;
+        --accent-color: #1a73e8;
+        --link-color: var(--accent-color);
+        --headword-reading-text-color: var(--text-color);
+        --light-border-color: #eeeeee;
+        --medium-border-color: #dddddd;
+        --tag-dictionary-background-color: #aa66cc;
+        --sidebar-button-danger-background-color-active: #bb2222;
         --hoshi-button-color: #000;
         --hoshi-button-disabled-color: #999;
     color-scheme: light;
@@ -46,6 +53,13 @@
         --danger-color-transparent25: rgba(221, 103, 85, 0.25);
         --success-color: #75cf54;
         --pronunciation-annotation-color: #ffffff;
+        --accent-color: #4a91ed;
+        --link-color: var(--accent-color);
+        --headword-reading-text-color: var(--text-color);
+        --light-border-color: #2f2f2f;
+        --medium-border-color: #3f3f3f;
+        --tag-dictionary-background-color: #9057ad;
+        --sidebar-button-danger-background-color-active: #bb2222;
         --hoshi-button-color: #fff;
         --hoshi-button-disabled-color: #666;
     color-scheme: dark;
@@ -75,6 +89,11 @@ html[data-hoshi-eink-mode="true"] body {
     --text-color-light3: #000;
     --text-color-light4: #000;
     --background-color-dark1: #fff;
+    --accent-color: var(--text-color);
+    --light-border-color: var(--text-color);
+    --medium-border-color: var(--text-color);
+    --tag-dictionary-background-color: var(--background-color);
+    --sidebar-button-danger-background-color-active: var(--background-color);
     color-scheme: light;
 }
 

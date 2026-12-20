@@ -146,10 +146,58 @@ class LookupPopupThemeWebViewTest {
             }
             withPopup(dark, dark) { web ->
                 val keys = reference.keys().asSequence().toList()
-                assertTrue("iOS contract must include its palette", keys.size >= 17)
+                assertTrue("iOS contract must include its extended palette", keys.size >= 24)
                 val actual = evaluate(web, "Object.fromEntries(" + org.json.JSONArray(keys).toString() +
                     ".map(key => [key, getComputedStyle(document.body).getPropertyValue(key).trim()]))")
                 for (key in keys) assertEquals("dark=$dark $key", reference.getString(key), actual.getString(key))
+            }
+        }
+    }
+
+    @Test fun dictionaryColorsFollowLiveThemeChangesIncludingEInk() {
+        withPopup(nativeDark = false, appDark = false) { web ->
+            evaluate(web, """
+                (() => {
+                    window.dictionaryStyles = {fixture: `
+                        .glossary-content {
+                            color: var(--headword-reading-text-color);
+                            border-top: 1px solid var(--light-border-color);
+                            border-bottom: 1px solid var(--medium-border-color);
+                        }
+                        .fixture-link { color: var(--link-color); }
+                        .fixture-tag { background-color: var(--tag-dictionary-background-color); }
+                        .fixture-active { background-color: var(--sidebar-button-danger-background-color-active); }
+                    `};
+                    const section = createGlossarySection('fixture', [{content:'reading', termTags:'', definitionTags:''}], true, 0);
+                    document.getElementById('entries-container').append(section);
+                    section.querySelector('.glossary-content').insertAdjacentHTML('beforeend',
+                        '<span class="gloss-image-link">image</span><a class="fixture-link">link</a>' +
+                        '<span class="fixture-tag">tag</span><span class="fixture-active">button</span>');
+                    return {};
+                })()
+            """)
+            for ((dark, ink) in listOf(false to false, true to false, true to true, false to true, false to false)) {
+                val colors = evaluate(web, """
+                    (() => {
+                        setHoshiPopupTheme({darkMode:$dark, eInkMode:$ink});
+                        const css = cls => getComputedStyle(document.querySelector('[data-dictionary="fixture"] .' + cls));
+                        const reading = css('glossary-content');
+                        return {reading:reading.color, light:reading.borderTopColor, medium:reading.borderBottomColor,
+                            accent:css('gloss-image-link').color, link:css('fixture-link').color,
+                            tag:css('fixture-tag').backgroundColor, active:css('fixture-active').backgroundColor};
+                    })()
+                """)
+                val label = "dark=$dark eink=$ink $colors"
+                val text = if (dark) "rgb(255, 255, 255)" else "rgb(0, 0, 0)"
+                val paper = if (dark) "rgb(0, 0, 0)" else "rgb(255, 255, 255)"
+                val accent = if (ink) text else if (dark) "rgb(74, 145, 237)" else "rgb(26, 115, 232)"
+                assertEquals(label, text, colors.getString("reading"))
+                assertEquals(label, accent, colors.getString("accent"))
+                assertEquals(label, accent, colors.getString("link"))
+                assertEquals(label, if (ink) text else if (dark) "rgb(47, 47, 47)" else "rgb(238, 238, 238)", colors.getString("light"))
+                assertEquals(label, if (ink) text else if (dark) "rgb(63, 63, 63)" else "rgb(221, 221, 221)", colors.getString("medium"))
+                assertEquals(label, if (ink) paper else if (dark) "rgb(144, 87, 173)" else "rgb(170, 102, 204)", colors.getString("tag"))
+                assertEquals(label, if (ink) paper else "rgb(187, 34, 34)", colors.getString("active"))
             }
         }
     }
