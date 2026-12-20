@@ -81,23 +81,7 @@ Status: Open
 
 **Validation** Extend statistics and Reader tracker fixtures for custom reset boundaries, tied timestamps and editing/deleting by ID. Verify both autostart settings with read/unread books and exercise the wide and narrow dashboard on-device.
 
-### 5. Japanese lookup rules
-
-Status: Open
-
-**Commits** `a2b0199`
-
-**Dependency and value** Independent of popup presentation. The current Android bridge owns multilingual lookup.
-
-**iOS behavior** The engine recognizes more historical kana and Japanese emphatic negative forms.
-
-**Android current gap** The pinned `hoshidicts-kotlin-bridge` Japanese `src/language/ja/deinflector.cpp` lacks the upstream historical kana and `-やしない`/`-やしません` rules.
-
-**Suggested slice** Port the missing Japanese rules through the current bridge.
-
-**Validation** Verify matched terms, consumed UTF-16 spans and deinflection traces with `DictionaryLanguagesNativeTest`.
-
-### 6. Anki collection snapshots and sync-server media
+### 5. Anki collection snapshots and sync-server media
 
 Status: Open
 
@@ -121,14 +105,13 @@ Status: Open
 | 2 | `9ae0d20`, `6ee15df` | Repaint unchanged Sasayaki cues after regular reloads and offer underline styling. |
 | 3 | `7168179`, `0d77652`, `e74cd74` | Media chapter titles, image-hold cue timing, and ambiguous opening probe handling. |
 | 4 | `09db21b`, `2a4cf23`, `1c6ac11` | Wide dashboard, newest-first session days, and completed-book autostart suppression. |
-| 5 | `a2b0199` | Additional historical kana and Japanese negative deinflections. |
-| 6 | `a1297ae`, `0660cba` | Anki snapshot duplicate checks and optional sync-server updates and media. |
+| 5 | `a1297ae`, `0660cba` | Anki snapshot duplicate checks and optional sync-server updates and media. |
 
 ## Suggested Implementation Order
 
 1. Prioritize Reader spreads and illustration placement in slice 1.
-2. Follow with Sasayaki, statistics and Japanese lookup rules in slices 2–5.
-3. Optional Anki sync-server integration in slice 6 can proceed independently.
+2. Follow with Sasayaki and statistics in slices 2–4.
+3. Optional Anki sync-server integration in slice 5 can proceed independently.
 
 ## Covered Or No Android Action
 
@@ -162,7 +145,8 @@ Status: Open
 | `d7bdfdc`, `185bcf5` | `DictionaryLookupHistoryRepository` retains 1,000 distinct submissions. `DictionaryLookupHistoryContent` groups them by local day, separates undated entries and supports individual deletion. `DictionarySearchViewModel` propagates source offsets and `AnkiHandlebarRenderer.clozeParts` verifies them before falling back to text search. |
 | `b6b6a6d` | `popup/popup-theme.css` supplies the seven additional Yomitan colors. `LookupPopupThemeWebViewTest` verifies dictionary styles across light, dark and E-ink themes. |
 | `fc5fc58`, `0dd8185`, `fdf0a95` | The width threshold belongs to the previously excluded two-column popup redesign. Android uses its existing popup navigation and transitions. |
-| `98ecb20`, `a2b0199`, `261ebb1`, `d37dc95` | The Android bridge already includes the earlier native revision. The later CLI fix has no app entry point. The iOS in-place database option was reverted. `LocalAudioRepository` has Android copy and SAF link paths. |
+| `98ecb20`, `a2b0199` | The multilingual bridge includes the upstream Japanese rules for historical kana and emphatic negatives. `DictionaryLanguagesNativeTest` checks matched text, headwords, ordering and traces. The CLI keeps language-specific preprocessing. |
+| `261ebb1`, `d37dc95` | The iOS in-place database option was reverted. `LocalAudioRepository` has Android copy and SAF link paths. |
 | `6d5ac68` | `LocalAudioResolver` already ranks an exact nonempty reading ahead of a same-source NULL-reading candidate for the same spelling, as checked by `AudioSourceResolverTest`. |
 | `a084728`, `855bbe5`, `23c50af`, `0106bae`, `3537a56`, `8a2bac8` | Android settings migration recognizes the current card-format schema. `AnkiView` and `AnkiConnectView` expose formats and force-sync settings while disconnected and display connection errors. AnkiDroid and AnkiConnect browse the live collection with the scoped query, which includes unsynced notes. The iOS settings wording, local-network permissions and issue badges have no additional Android behavior to port. |
 | `f8eeb96`, `78ce79f`, `0bbdfc2`, `bd431c8`, `4d476b9`, `330df45`, `c13498a`, `82487db`, `4b2f900`, `836b15e` | iOS documentation, release metadata and the 1.5.0 merge. Android's setup and privacy copy already describe its own integration paths. |

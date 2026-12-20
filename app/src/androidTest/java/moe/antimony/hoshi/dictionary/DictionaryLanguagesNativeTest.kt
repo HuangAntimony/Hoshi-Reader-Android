@@ -61,6 +61,71 @@ class DictionaryLanguagesNativeTest {
         }
     }
 
+    @Test fun historicalKanaResolveToModernHeadwordsWithTheOriginalSpan() = withScratch { root ->
+        val terms = dictionary(root, "Historical", """[
+            ["思う","おもう","","v5",0,["think"],1,""],
+            ["美しい","うつくしい","","adj-i",0,["beautiful"],2,""],
+            ["読む","よむ","","v5",0,["read"],3,""],
+            ["食べる","たべる","","v1",0,["eat"],4,""]
+        ]""")
+        withSession("ja", arrayOf(terms)) { session ->
+            assertJapaneseMatch(session, "思ふ", "思う", "-ふ")
+            assertJapaneseMatch(session, "思へば", "思う", "-ば")
+            assertJapaneseMatch(session, "思はない", "思う", "negative")
+            assertJapaneseMatch(session, "思ひたい", "思う", "-たい")
+            assertJapaneseMatch(session, "美しさう", "美しい", "-そう")
+            assertJapaneseMatch(session, "食べやう", "食べる", "volitional")
+            assertJapaneseMatch(session, "読んでゐる", "読む", "-いる", "-て")
+            assertJapaneseMatch(session, "読みませう", "読む", "volitional", "-ます")
+            assertJapaneseMatch(session, "読んでいる", "読む", "-いる", "-て")
+        }
+    }
+
+    @Test fun emphaticNegativesMatchTheEntireVerbBeforeShorterCandidates() = withScratch { root ->
+        val terms = dictionary(root, "Negatives", """[
+            ["聞く","きく","","v5",0,["listen"],1,""],
+            ["聞き","きき","","",0,["listening"],2,""],
+            ["食べる","たべる","","v1",0,["eat"],3,""],
+            ["来る","くる","","vk",0,["come"],4,""],
+            ["する","する","","vs",0,["do"],5,""],
+            ["𠮟る","しかる","","v5",0,["scold"],6,""],
+            ["思う","おもう","","v5",0,["think"],7,""]
+        ]""")
+        withSession("ja", arrayOf(terms)) { session ->
+            assertJapaneseMatch(session, "聞きやしない", "聞く", "-やしない")
+            assertJapaneseMatch(session, "食べやしません", "食べる", "-やしません")
+            assertJapaneseMatch(session, "来やしない", "来る", "-やしない")
+            assertJapaneseMatch(session, "しやしません", "する", "-やしません")
+            assertJapaneseMatch(session, "思ひやしない", "思う", "-やしない")
+            assertJapaneseMatch(session, "𠮟りやしません", "𠮟る", "-やしません")
+        }
+    }
+
+    @Test fun historicalEndingsRespectExactMatchesAndPartOfSpeech() = withScratch { root ->
+        val terms = dictionary(root, "Ambiguous", """[
+            ["思ふ","おもふ","","",0,["original"],1,""],
+            ["思う","おもう","","v5",0,["think"],2,""],
+            ["違う","ちがう","","adj-i",0,["incompatible"],3,""]
+        ]""")
+        withSession("ja", arrayOf(terms)) { session ->
+            assertEquals(listOf("思ふ", "思う"), lookup(session, "思ふ").map { it.term.expression })
+            assertTrue(lookup(session, "違ふ").none { it.term.expression == "違う" })
+        }
+    }
+
+    private fun assertJapaneseMatch(session: Long, surface: String, headword: String, vararg trace: String) {
+        val source = surface + "。次"
+        val results = lookup(session, source)
+        assertTrue("No match for $surface", results.isNotEmpty())
+        val first = results.first()
+        assertEquals(surface, headword, first.term.expression)
+        assertEquals(surface, first.matched)
+        assertEquals(surface, source.indexOf('。'), first.matched.length)
+        assertTrue("Missing trace for $surface: ${trace.toList()}", first.traceCandidates.any { candidate ->
+            candidate.deinflected == headword && candidate.trace.map { it.name } == trace.toList()
+        })
+    }
+
     @Test fun japanesePosFilteringSharesTaggedConditionsOnlyWithUntaggedEntries() = withScratch { root ->
         val verb = dictionary(root, "Verb", """[["食べる","たべる","","v1",0,["verb"],1,""]]""")
         val untagged = dictionary(root, "Untagged", """[["食べる","たべる","","",0,["untagged"],1,""]]""")
