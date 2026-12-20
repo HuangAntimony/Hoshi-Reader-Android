@@ -137,7 +137,7 @@ class ReaderSettingsRepositoryTest {
         val file = profiles.readerSettingsFile()
         repository(profileRepository = profiles).use { handle ->
             handle.settings.first()
-            handle.update { it.copy(statisticsResetMinutes = 105, volumeKeysTurnPages = true) }
+            handle.update { it.copy(statisticsResetMinutes = 105, volumeKeysTurnPages = true, volumeKeysNavigateLibrary = true) }
             assertFalse(file.exists())
             handle.update { it.copy(fontSize = 29, viewMode = ReaderViewMode.Continuous) }
             val text = file.readText()
@@ -147,6 +147,7 @@ class ReaderSettingsRepositoryTest {
             assertFalse(text.contains("continuousMode"))
             assertFalse(text.contains("displaySettings"))
             assertFalse(text.contains("volumeKeysTurnPages"))
+            assertFalse(text.contains("volumeKeysNavigateLibrary"))
             assertFalse(text.contains("statisticsResetMinutes"))
             assertTrue(handle.settings.first().volumeKeysTurnPages)
             assertEquals(105, handle.settings.first().statisticsResetMinutes)
@@ -428,6 +429,7 @@ class ReaderSettingsRepositoryTest {
             assertEquals(30, settings.popupSwipeThreshold)
             assertFalse(settings.volumeKeysTurnPages)
             assertFalse(settings.volumeKeysNavigatePopupTerms)
+            assertFalse(settings.volumeKeysNavigateLibrary)
             assertFalse(settings.volumeKeysSeekSasayaki)
             assertFalse(settings.reverseVolumeKeyDirection)
             assertFalse(settings.keepScreenOnWhileReading)
@@ -615,6 +617,7 @@ class ReaderSettingsRepositoryTest {
                     popupSwipeThreshold = 35,
                     volumeKeysTurnPages = true,
                     volumeKeysNavigatePopupTerms = true,
+                    volumeKeysNavigateLibrary = true,
                     volumeKeysSeekSasayaki = true,
                     reverseVolumeKeyDirection = true,
                     keepScreenOnWhileReading = true,
@@ -673,6 +676,7 @@ class ReaderSettingsRepositoryTest {
             assertEquals(35, saved.popupSwipeThreshold)
             assertTrue(saved.volumeKeysTurnPages)
             assertTrue(saved.volumeKeysNavigatePopupTerms)
+            assertTrue(saved.volumeKeysNavigateLibrary)
             assertTrue(saved.volumeKeysSeekSasayaki)
             assertTrue(saved.reverseVolumeKeyDirection)
             assertTrue(saved.keepScreenOnWhileReading)
@@ -736,6 +740,7 @@ class ReaderSettingsRepositoryTest {
                     textAnimation = true,
                     volumeKeysTurnPages = true,
                     volumeKeysNavigatePopupTerms = true,
+                    volumeKeysNavigateLibrary = true,
                     volumeKeysSeekSasayaki = true,
                     lockCurrentOrientation = true,
                     openLastReadBookOnLaunch = true,
@@ -761,6 +766,7 @@ class ReaderSettingsRepositoryTest {
             assertTrue(inherited.textAnimation)
             assertTrue(inherited.volumeKeysTurnPages)
             assertTrue(inherited.volumeKeysNavigatePopupTerms)
+            assertTrue(inherited.volumeKeysNavigateLibrary)
             assertTrue(inherited.volumeKeysSeekSasayaki)
             assertTrue(inherited.lockCurrentOrientation)
             assertTrue(inherited.openLastReadBookOnLaunch)
@@ -783,6 +789,7 @@ class ReaderSettingsRepositoryTest {
                     textAnimation = false,
                     volumeKeysTurnPages = false,
                     volumeKeysNavigatePopupTerms = false,
+                    volumeKeysNavigateLibrary = false,
                     volumeKeysSeekSasayaki = false,
                     lockCurrentOrientation = false,
                     openLastReadBookOnLaunch = false,
@@ -807,6 +814,7 @@ class ReaderSettingsRepositoryTest {
             assertTrue(japanese.textAnimation)
             assertFalse(japanese.volumeKeysTurnPages)
             assertFalse(japanese.volumeKeysNavigatePopupTerms)
+            assertFalse(japanese.volumeKeysNavigateLibrary)
             assertFalse(japanese.volumeKeysSeekSasayaki)
             assertFalse(japanese.lockCurrentOrientation)
             assertFalse(japanese.openLastReadBookOnLaunch)

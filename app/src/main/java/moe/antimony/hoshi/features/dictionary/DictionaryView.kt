@@ -33,10 +33,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
-import androidx.compose.material3.FloatingToolbarDefaults.floatingToolbarVerticalNestedScroll
 import moe.antimony.hoshi.ui.HoshiAddFab
-import moe.antimony.hoshi.ui.HoshiFabVisibility
-import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
+import moe.antimony.hoshi.ui.fabScroll
+import moe.antimony.hoshi.ui.rememberFabScrollState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -54,7 +53,6 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -575,7 +573,6 @@ private val DictionaryType.displayNameRes: Int
         DictionaryType.Kanji -> R.string.dictionary_type_kanji
     }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DictionaryImportLayout(
     listState: LazyListState,
@@ -584,33 +581,17 @@ internal fun DictionaryImportLayout(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    var expanded by remember(listState) { mutableStateOf(true) }
-    val visible = !listState.canScrollBackward || (listState.canScrollForward && expanded)
-    // Keep the edge state when leaving it, even after a jump or a very short scroll.
-    if (visible != expanded) SideEffect { expanded = visible }
-    Box(
-        modifier.floatingToolbarVerticalNestedScroll(
-            expanded = visible,
-            onExpand = { expanded = true },
-            onCollapse = { expanded = false },
-        ),
-    ) {
+    val fab = rememberFabScrollState(listState)
+    Box(modifier.fabScroll(fab)) {
         content()
         if (showImport) {
-            DictionaryImportFab(visible, Modifier.align(Alignment.BottomEnd), onImport)
+            HoshiAddFab(
+                label = R.string.dictionary_import_action,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                visible = fab.visible,
+                onClick = onImport,
+            )
         }
-    }
-}
-
-@Composable
-private fun DictionaryImportFab(visible: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    HoshiFabVisibility(
-        visible = visible,
-        eInkMode = LocalHoshiEInkMode.current,
-        alignment = Alignment.BottomEnd,
-        modifier = modifier.padding(16.dp),
-    ) {
-        HoshiAddFab(R.string.dictionary_import_action) { if (visible) onClick() }
     }
 }
 

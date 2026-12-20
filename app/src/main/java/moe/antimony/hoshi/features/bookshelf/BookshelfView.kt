@@ -18,6 +18,7 @@ import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import androidx.compose.runtime.produceState
 import android.content.Intent
 import android.net.Uri
+import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -104,8 +105,11 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.foundation.text.input.clearText
 import moe.antimony.hoshi.navigation.BooksRailAction
 import moe.antimony.hoshi.navigation.BooksSelectionMode
+import moe.antimony.hoshi.navigation.LocalBottomBarHeight
 import moe.antimony.hoshi.navigation.LocalMainShellLayoutSpec
 import moe.antimony.hoshi.ui.HoshiFabAction
+import moe.antimony.hoshi.ui.fabScroll
+import moe.antimony.hoshi.ui.rememberFabScrollState
 import moe.antimony.hoshi.ui.hoshiContentKeyboardOptions
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.runtime.State
@@ -208,6 +212,7 @@ internal fun BookshelfViewModel.collectBookshelfState(
 internal fun BookshelfView(
     booksViewModel: BookshelfViewModel,
     readerSettings: ReaderSettings,
+    onHardwareKeyEventHandlerChange: (((KeyEvent) -> Boolean)?) -> Unit,
     playback: SettingsLoadState<SasayakiSettings>,
     profileState: ProfileState,
     homeRequests: Flow<Unit>,
@@ -333,6 +338,8 @@ internal fun BookshelfView(
 
     BooksTab(
         homeRequests = homeRequests,
+        readerSettings = readerSettings,
+        onHardwareKeyEventHandlerChange = onHardwareKeyEventHandlerChange,
         modifier = modifier,
         snackbarHostState = snackbarHostState,
         layoutSpec = layoutSpec,
@@ -842,6 +849,8 @@ private fun LazyGridScope.googleDriveSection(
 @Composable
 internal fun BooksTab(
     homeRequests: Flow<Unit>,
+    readerSettings: ReaderSettings,
+    onHardwareKeyEventHandlerChange: (((KeyEvent) -> Boolean)?) -> Unit,
     layoutSpec: MainShellLayoutSpec,
     state: BookshelfUiState,
     onViewSettingsChange: ((BookshelfSettings) -> BookshelfSettings) -> Unit,
@@ -930,7 +939,15 @@ internal fun BooksTab(
     val emptyLibrary = state.bookEntries.isEmpty() && state.remoteBookEntries.isEmpty() && home.shelves.isEmpty()
     val fileTaskBlocked = state.blockingProgressMessage != null || state.isMarkingBooks
     val homeGridState = rememberLazyGridState()
+    val homeFab = rememberFabScrollState(homeGridState)
     val searchGridState = rememberLazyGridState()
+
+    // A refresh can remove the menu's anchor without calling onDismiss.
+    remoteContextMenuTarget?.let { target ->
+        LaunchedEffect(target, state.remoteBookEntries) {
+            if (state.remoteBookEntries.none { it.id == target.remoteBookId }) onRemoteContextMenuTargetChange(null)
+        }
+    }
 
     fun openSearch() {
         addExpanded = false
@@ -997,6 +1014,8 @@ internal fun BooksTab(
     val canAdd = !searchVisible && !dragging && !fileTaskBlocked
     val showAdd = !state.isSelecting && canAdd
     val showSelectionToolbar = state.isSelecting && state.selectedBookIds.isNotEmpty()
+    val hasBottomToolbar = showSelectionToolbar && !inRail
+    val gridBottomPadding = bookshelfGridBottomPadding(LocalBottomBarHeight.current, inRail)
     // The shell toggles the registered rail action in the same frame as selection.
     if (inRail && canAdd) {
         BooksRailAction {
@@ -1037,12 +1056,25 @@ internal fun BooksTab(
         }
         val libraryContent: @Composable (Boolean, LazyGridState) -> Unit = { searching, gridState ->
             val detail = if (searching) null else openedSection
+            val fab = if (atHome) homeFab else rememberFabScrollState(gridState)
+            val floating = !inRail && !searching
+            val hideInPlace = floating && !state.isSelecting && gridState.canHideFabInPlace()
+            val fabScroll = when {
+                !floating -> Modifier
+                hideInPlace -> Modifier.singlePageFabScroll(fab)
+                else -> Modifier.fabScroll(fab)
+            }
+            val fabVisible = when {
+                addExpanded || emptyLibrary || !state.hasLoadedBooks -> true
+                hideInPlace -> fab.expanded
+                else -> fab.visible
+            }
             var shelfMenu by remember { mutableStateOf<BookshelfHomeShelfMenu?>(null) }
             LaunchedEffect(home.shelves) {
                 if (home.shelves.none { it.section.layoutKey == shelfMenu?.key }) shelfMenu = null
             }
             var heldBookId by remember(detail?.layoutKey, state.homeLayout) { mutableStateOf<String?>(null) }
-            BoxWithConstraints(Modifier.fillMaxSize().then(dismissKeyboard)) {
+            BoxWithConstraints(Modifier.fillMaxSize().then(dismissKeyboard).then(fabScroll)) {
                 val searchImePadding = if (searchVisible) Modifier.imePadding() else Modifier
                 val contentWidthDp = layoutSpec.constrainedContentWidthDp(maxWidth.value.toInt())
                 when {
@@ -1079,6 +1111,20 @@ internal fun BooksTab(
                             fileTaskBlocked = fileTaskBlocked,
                         )
                         val spineGestures = remember(gridState, detail?.layoutKey) { BookshelfSpineGestures() }
+                        if (readerSettings.volumeKeysNavigateLibrary) {
+                            BookshelfVolumeKeys(
+                                gridState = gridState,
+                                reverseDirection = readerSettings.reverseVolumeKeyDirection,
+                                hasBottomToolbar = hasBottomToolbar,
+                                onHandlerChange = onHardwareKeyEventHandlerChange,
+                                onPage = { forward -> if (floating) fab.expanded = hideInPlace && !forward },
+                                canPage = {
+                                    !fileTaskBlocked && !dragging && !addExpanded && !showViewSettings &&
+                                        shelfMenu == null && heldBookId == null && contextMenuTarget == null &&
+                                        remoteContextMenuTarget == null && spineGestures.revealedBookId == null
+                                },
+                            )
+                        }
                         val spineShelf = if (state.homeLayout == BookshelfHomeLayout.Spines) {
                             val width = (contentWidthDp - layoutSpec.pageHorizontalPaddingDp * 2).coerceAtLeast(1)
                             val titleSize = with(LocalDensity.current) { SpineTitleSize.toDp() }
@@ -1321,12 +1367,6 @@ internal fun BooksTab(
                             }
                         }
 
-                        val extraWidth = maxWidth - contentWidthDp.dp
-                        val endGutter = if (libraryAlignment == Alignment.TopCenter) extraWidth / 2 else extraWidth
-                        val gridBottomPadding = if (showSelectionToolbar && !inRail) BookshelfToolbarClearance else bookshelfGridBottomPadding(
-                            trailingSpace = endGutter + layoutSpec.pageHorizontalPaddingDp.dp,
-                            hasFloatingButton = !inRail && !state.isSelecting && !searchVisible,
-                        )
                         Box(libraryWidth.align(libraryAlignment).fillMaxHeight().then(searchImePadding)) {
                             ReorderableLazyGrid(
                                 groups = listOfNotNull(shelfGroup, bookGroup),
@@ -1478,6 +1518,7 @@ internal fun BooksTab(
                 if (showAdd) {
                     BookshelfAddMenu(
                         inRail = inRail,
+                        visible = fabVisible,
                         expanded = addExpanded,
                         onExpandedChange = { addExpanded = it },
                         onImportFiles = { onImportFiles(openedSection?.shelfName) },
@@ -1488,8 +1529,8 @@ internal fun BooksTab(
                 SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter).then(searchImePadding).padding(
                     start = 16.dp, end = 16.dp,
                     bottom = when {
-                        showSelectionToolbar && !inRail -> BookshelfToolbarClearance
-                        showAdd && !inRail -> 96.dp
+                        hasBottomToolbar -> BookshelfToolbarClearance
+                        showAdd && floating && fabVisible -> BookshelfFabClearance
                         else -> 16.dp
                     },
                 ))

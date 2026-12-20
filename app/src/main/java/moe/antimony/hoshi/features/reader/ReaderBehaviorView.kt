@@ -94,6 +94,13 @@ internal fun ReaderBehaviorContent(
                     },
                 )
                 SettingsSwitchRow(
+                    label = stringResource(R.string.reader_behavior_volume_keys_navigate_library),
+                    checked = settings.volumeKeysNavigateLibrary,
+                    onCheckedChange = {
+                        onSettingsChange { current -> current.copy(volumeKeysNavigateLibrary = it) }
+                    },
+                )
+                SettingsSwitchRow(
                     label = stringResource(R.string.reader_behavior_volume_keys_seek_sasayaki),
                     checked = settings.volumeKeysSeekSasayaki,
                     onCheckedChange = {

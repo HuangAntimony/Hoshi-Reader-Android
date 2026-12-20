@@ -60,8 +60,11 @@ class ProfileLanguagesViewTest {
                 assertEquals(profile.id, repository.state.value.primaryProfileIdsByLanguage[id])
             }
             val initialBounds = create.getUnclippedBoundsInRoot()
-            compose.onNode(hasScrollToIndexAction()).performScrollToKey("ko")
-            assertEquals(initialBounds, create.assertIsDisplayed().getUnclippedBoundsInRoot())
+            val list = compose.onNode(hasScrollToIndexAction())
+            list.performTouchInput { swipeUp() }
+            create.assertDoesNotExist()
+            list.performScrollToKey("ko")
+            create.assertDoesNotExist()
             fun tapLastAction(action: Int) {
                 val lastAction = compose.onAllNodesWithContentDescription(context.getString(action)).onLast()
                 assertTrue(lastAction.assertIsDisplayed().getUnclippedBoundsInRoot().bottom <= initialBounds.top)
@@ -73,6 +76,8 @@ class ProfileLanguagesViewTest {
             tapLastAction(R.string.action_delete)
             compose.onNodeWithText(context.getString(R.string.profiles_delete_title_format, "Fixture ko")).assertIsDisplayed()
             cancel.performClick()
+            list.performTouchInput { swipeDown() }
+            assertEquals(initialBounds, create.assertIsDisplayed().getUnclippedBoundsInRoot())
         } finally {
             runBlocking { viewModel.viewModelScope.coroutineContext[Job]?.cancelAndJoin() }
         }

@@ -1,5 +1,6 @@
 package moe.antimony.hoshi.features.bookshelf
 
+import android.view.KeyEvent
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.SeriesLibrary
+import moe.antimony.hoshi.features.reader.ReaderSettings
 import moe.antimony.hoshi.features.sync.SyncSettings
 import moe.antimony.hoshi.navigation.MainShellLayoutSpec
 import moe.antimony.hoshi.profiles.HoshiProfile
@@ -74,13 +76,18 @@ internal fun BookshelfFixture(
     onRenameShelf: (moe.antimony.hoshi.epub.BookShelf) -> Unit = {},
     onDeleteShelf: (moe.antimony.hoshi.epub.BookShelf) -> Unit = {},
     layoutSpec: MainShellLayoutSpec = MainShellLayoutSpec.forWidthDp(400),
+    readerSettings: ReaderSettings = ReaderSettings(),
+    onHardwareKeyEventHandlerChange: (((KeyEvent) -> Boolean)?) -> Unit = {},
     profileState: ProfileState = ProfileState(
         listOf(HoshiProfile("fixture", "Fixture", "ja")), "fixture", "fixture", null, emptyMap(),
     ),
 ) {
     val contextTarget = remember { mutableStateOf<BookContextMenuTarget?>(null) }
+    val remoteTarget = remember { mutableStateOf<RemoteBookContextMenuTarget?>(null) }
     BooksTab(
         homeRequests = homeRequests,
+        readerSettings = readerSettings,
+        onHardwareKeyEventHandlerChange = onHardwareKeyEventHandlerChange,
         layoutSpec = layoutSpec,
         state = state,
         onViewSettingsChange = onViewSettingsChange,
@@ -98,7 +105,7 @@ internal fun BookshelfFixture(
         onImportFiles = onImportFiles, onImportFolder = onImportFolder, onOpenBook = onOpenBook, onRefreshRemoteBooks = {},
         onImportRemoteBook = onImportRemoteBook, onDeleteRemoteCandidate = {},
         contextMenuTarget = contextTarget.value, onContextMenuTargetChange = { contextTarget.value = it },
-        remoteContextMenuTarget = null, onRemoteContextMenuTargetChange = {},
+        remoteContextMenuTarget = remoteTarget.value, onRemoteContextMenuTargetChange = { remoteTarget.value = it },
         onDeleteCandidate = {}, onExportCandidate = {}, onMarkReadCandidate = {}, onMarkUnreadCandidate = {},
         onRenameCandidate = {}, onEditSeries = onEditSeries, onMoveBook = { _, _ -> }, onCreateShelfForBook = onCreateShelfForBook,
         profileState = profileState,

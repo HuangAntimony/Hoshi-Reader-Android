@@ -82,7 +82,9 @@ Names without an extension are searchable types, not necessarily filenames.
   Reader routes hide navigation. `BooksSelectionMode` exposes the Books entry's
   live selection flag to the shell. Read it in the same snapshot as the page
   so the bottom bar and its insets change together. Multi-select hides only
-  bottom navigation. The rail centers its destinations independently of the
+  bottom navigation. `LocalBottomBarHeight` exposes the space used by the app's
+  bottom bar, excluding the system navigation inset, during the same layout.
+  The rail centers its destinations independently of the
   Add action registered by `BooksRailAction`. The shell hides that action
   from the same selection flag.
   Switch the Books scene and navigation visibility together so the outgoing
@@ -299,9 +301,13 @@ Names without an extension are searchable types, not necessarily filenames.
 - New/replacement icons use Material Icons, Material vector assets or established
   brand assets. `ui/HoshiIcons.kt` shares icons for destinations and actions
   used across screens. `MainTab.icon(selected)` supplies both navigation layouts.
-- `ui/HoshiFabMenu.kt` owns floating actions and menus. Profiles and Dictionaries
-  share `HoshiAddFab`. Each page controls visibility and keeps the last row
-  reachable when scrolled to the end.
+- `ui/HoshiFabMenu.kt` owns floating actions and menus. Books, Profiles and
+  Dictionaries share `FabScrollState` and `Modifier.fabScroll` for gesture direction
+  and scroll limits, and `HoshiAddFabVisibility` for the show and hide animation.
+  The Books menu toggle shares the medium size and E-ink outline of
+  `HoshiAddFab` in Profiles and Dictionaries. Use `AddFabSize` for clearance
+  and keep content padding stable when the button hides. E-ink skips the
+  visibility animation.
 - `ReorderableLazyColumn` and `ReorderableLazyGrid` share drag input and the lifted
   item independently of lazy item composition. `ReorderGestures` keeps the drag
   handle and long-press region separate. Each group supplies unique stable
@@ -505,6 +511,16 @@ Validation guidance and failure injection methods are in
   the search. A blank query hides the overview and tapping the empty area closes
   search. The overview retains its own scroll and title state. Results scroll
   independently and follow keyboard insets.
+  When enabled in Behavior, `BookshelfVolumeKeys` registers the resumed grid
+  with the same `MainActivity` key handler slot used by the reader.
+  Books handles only volume keys, respects the global reverse direction and
+  pages without animation. Determine the first clipped row at the grid's
+  bottom edge or above the bottom selection toolbar. For rows taller than
+  the available page, move one row at a time in either direction and align
+  the tallest cell's bottom to that edge. Only a visible bottom toolbar
+  shortens a page. Books subtracts the current bottom bar height from
+  the toolbar clearance to keep the last row aligned across selection changes.
+  Rail layouts keep the regular bottom margin.
   `BookshelfHomeContent.searchResults` groups matches by
   membership for the current book layout. `BookshelfSpines.kt` packs rows by available width
   in the same lazy grid. `BookshelfSpineGestures` tracks a horizontal scrub across rows against
@@ -518,7 +534,13 @@ Validation guidance and failure injection methods are in
   For books without artwork, grid and list covers and pulled spine previews share the title/author
   renderer and use the same book-ID-based palette as the spine, with the theme palette in E-ink or Hide mode.
   Books has one Add action, hosted in the rail or a floating menu and hidden
-  during search, selection and dragging. Returning from a shelf or series opened
+  during search, selection and dragging. The overview and each detail grid
+  own separate floating button visibility. Volume paging in either direction
+  hides the button until the grid reaches the top or the user scrolls back
+  by touch. When a single page extends into the button area, a swipe or
+  volume-key page command can hide or restore the button without moving content.
+  Scrolling leaves the rail action and main navigation in place.
+  Returning from a shelf or series opened
   from results restores the query and result position without reopening the keyboard.
   Selection belongs to the Books ViewModel across home, shelf details and search.
   Filtering changes the displayed books. Bulk actions use the full set of selected IDs.

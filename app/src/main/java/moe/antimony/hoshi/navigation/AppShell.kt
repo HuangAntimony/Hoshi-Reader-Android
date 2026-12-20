@@ -108,7 +108,7 @@ fun AppShell(
     readerSettingsLoadState: SettingsLoadState<ReaderSettings>,
     onRetryReaderSettings: () -> Unit,
     onReaderSettingsChange: ((ReaderSettings) -> ReaderSettings) -> Unit,
-    onReaderKeyEventHandlerChange: (((KeyEvent) -> Boolean)?) -> Unit = {},
+    onHardwareKeyEventHandlerChange: (((KeyEvent) -> Boolean)?) -> Unit = {},
 ) {
     val appContainer = LocalHoshiUiDependencies.current
     val profileState by appContainer.profileRepository.state.collectAsStateWithLifecycle()
@@ -140,7 +140,7 @@ fun AppShell(
     val currentOnPendingSasayakiReaderConsumed by rememberUpdatedState(onPendingSasayakiReaderConsumed)
     val currentOnPendingDictionaryLookupConsumed by rememberUpdatedState(onPendingDictionaryLookupConsumed)
     val currentOnReaderSettingsChange by rememberUpdatedState(onReaderSettingsChange)
-    val currentOnReaderKeyEventHandlerChange by rememberUpdatedState(onReaderKeyEventHandlerChange)
+    val currentOnHardwareKeyEventHandlerChange by rememberUpdatedState(onHardwareKeyEventHandlerChange)
     val currentPendingImportUri by rememberUpdatedState(pendingImportUri)
     val currentPendingSasayakiReaderBookId by rememberUpdatedState(pendingSasayakiReaderBookId)
     val currentPendingDictionaryLookupRequest by rememberUpdatedState(pendingDictionaryLookupRequest)
@@ -292,6 +292,7 @@ fun AppShell(
                     }
                     BookshelfView(
                         booksViewModel = books,
+                        onHardwareKeyEventHandlerChange = currentOnHardwareKeyEventHandlerChange,
                         readerSettings = currentReaderSettings,
                         playback = currentSasayakiSettingsLoader.state,
                         profileState = profileState,
@@ -389,7 +390,7 @@ fun AppShell(
                         stateHolder = readerRouteStateHolder,
                         readerSettings = currentReaderSettings,
                         onReaderSettingsChange = currentOnReaderSettingsChange,
-                        onReaderKeyEventHandlerChange = currentOnReaderKeyEventHandlerChange,
+                        onReaderKeyEventHandlerChange = currentOnHardwareKeyEventHandlerChange,
                         onBookLoaded = dictionarySession::clearLookup,
                         onClose = ::popRoute,
                         modifier = Modifier.fillMaxSize(),

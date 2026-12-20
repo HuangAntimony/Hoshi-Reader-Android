@@ -43,7 +43,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingSasayakiReaderBookId by mutableStateOf<String?>(null)
     private var pendingDictionaryLookupRequest by mutableStateOf<PendingDictionaryLookupRequest?>(null)
     private var dictionaryLookupRequestId = 0L
-    private var readerKeyEventHandler: ((KeyEvent) -> Boolean)? = null
+    private var hardwareKeyEventHandler: ((KeyEvent) -> Boolean)? = null
 
     @Inject lateinit var systemThemeObserver: SystemThemeObserver
 
@@ -80,7 +80,7 @@ class MainActivity : AppCompatActivity() {
             val useDarkSystemBarIcons = loadedReaderSettings?.usesDarkSystemBarIcons(systemDark) ?: !systemDark
             CompositionLocalProvider(
                 LocalHoshiUiDependencies provides uiDependencies,
-                LocalReaderHardwareKeyHandler provides ::handleReaderHardwareKey,
+                LocalReaderHardwareKeyHandler provides ::handleHardwareKey,
             ) {
                 HoshiReaderTheme(
                     systemDarkTheme = systemDark,
@@ -103,8 +103,8 @@ class MainActivity : AppCompatActivity() {
                         readerSettingsLoadState = settingsState.loadState,
                         onRetryReaderSettings = settingsViewModel::retry,
                         onReaderSettingsChange = settingsViewModel::update,
-                        onReaderKeyEventHandlerChange = { handler ->
-                            readerKeyEventHandler = handler
+                        onHardwareKeyEventHandlerChange = { handler ->
+                            hardwareKeyEventHandler = handler
                         }
                     )
                     DownloadedUpdatePrompt()
@@ -124,14 +124,14 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (handleReaderHardwareKey(event)) {
+        if (handleHardwareKey(event)) {
             return true
         }
         return super.dispatchKeyEvent(event)
     }
 
-    private fun handleReaderHardwareKey(event: KeyEvent): Boolean =
-        readerKeyEventHandler?.invoke(event) == true
+    private fun handleHardwareKey(event: KeyEvent): Boolean =
+        hardwareKeyEventHandler?.invoke(event) == true
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

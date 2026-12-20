@@ -41,6 +41,7 @@ This project brings [Hoshi Reader](https://github.com/Manhhao/Hoshi-Reader) to A
 ### Bookshelf
 
 - Import EPUBs in batches or recursively from folders, organize custom shelves, and export EPUBs.
+- Enable **Volume Keys Page Through Library** in **Settings → Behavior** to browse Books by page. If a row is too tall to fit, each press moves one row and aligns it with the bottom of the view.
 - Show, blur, or hide book covers.
 - Use book covers as lock-screen wallpapers or e-ink device screen savers.
 

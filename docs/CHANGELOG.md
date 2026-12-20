@@ -18,6 +18,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - In **Settings → Anki → Advanced**, choose what `{popup-selection-text}` inserts when you haven’t selected text in the lookup popup.
 - Create AnkiConnect cards while the server is offline, then tap the **Send Now** row or remove individual cards in **Settings → Anki → Waiting to Send**.
 - Choose **Grid**, **List**, or **Spines** in **Library view**, and swipe across spines to preview covers.
+- Enable **Volume Keys Page Through Library** in **Settings → Behavior** to page through books, shelves and search results, picking up at the first row cut off at the bottom or moving one row at a time when a row is too tall to fit.
 - Browse automatically grouped **Series** that follow your library sort, with recognized volume numbers shown on book spines.
 - Find and name series with keyboard language hints from your profile, clear the filter with ×, edit volume labels, assign several books to a series at once, and remove series while keeping their books.
 - Long-press and drag books to set a custom shelf order that syncs with Hoshi Drive, or long-press the shelf in **Books** or search results and choose **Restore library order**.
@@ -66,7 +67,8 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Outside E-ink mode, an animated shape appears when a book or page takes a moment to load, and downloads, imports and transcription use wavy progress bars.
 - When you first open **Statistics**, charts appear once your reading totals are ready.
 - Open **Settings → Statistics** to edit the daily reset time and recording preferences, and tap a book in **Statistics** to see its reading records.
-- In **Settings → Dictionaries**, the floating **+** imports dictionaries, hides as you scroll down and returns as you scroll up.
+- In **Settings → Dictionaries**, tap the floating **+** to import dictionaries.
+- The floating **+** buttons in **Books**, **Dictionaries** and **Profiles** share the same size and motion, hiding as you scroll down and returning as you scroll up.
 - In **Dictionaries**, find **Custom CSS** directly above **Settings**, between downloads and updates.
 - The last dictionary update date and time appear below **Last Update**.
 - During imports in Books and Settings, the progress overlay blocks tab switches and back navigation and dims the screen except in E-ink mode.
@@ -78,7 +80,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Tapping the reader menu button opens or closes its shortcuts one by one, and choosing a shortcut closes the menu immediately as its panel opens.
 - The reader menu shows a list for **Contents**, a speaking person for text-to-speech and headphones for audiobooks.
 - Playback buttons distinguish sentence jumps from timed skips, with the interval on the buttons for 5, 10 and 30 seconds.
-- In E-ink mode, the floating menus in Books and the reader use outlined buttons and a solid close button.
+- In E-ink mode, floating buttons use black and white, with bold outlines on the floating **+** in **Books**, **Dictionaries** and **Profiles** and solid close buttons in floating menus.
 - With E-ink mode off, text behind the reader’s top and bottom controls gradually softens and fades into the paper color.
 - The title at the top of the reader uses larger, bolder type and stronger contrast in the built-in palettes.
 - On phones, **Appearance**, **Theme** and playback settings use the same side margins in the reader and Settings, and each **Appearance** tab ends with its last setting.
@@ -125,6 +127,9 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - **Library view** and multi-select stay at the top right as you browse books, open a shelf or series, and search.
 - During multi-select, **Select all** replaces the sliders and you can keep searching.
 - Tap **+** at the bottom of **Books** or in the side rail to add books or create a shelf.
+- When you page through **Books** with the volume keys, the floating **+** stays hidden until you reach the top or scroll back by touch.
+- If your library fits on one screen but the floating **+** covers the last row, swipe up or use the next-page volume key to hide it.
+- At the end of **Books**, the last row stays in place when the selection toolbar replaces the bottom navigation bar.
 - Once you select a book, a floating toolbar shows the selected count and batch actions at the bottom or opposite the side rail on wide screens.
 - Select books across shelves and search results to move them, set a series, mark them as read or unread, or delete them together.
 - Import files or folders directly into a custom shelf with **+**, or create a destination shelf from **Move**.

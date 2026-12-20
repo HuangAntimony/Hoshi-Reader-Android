@@ -40,7 +40,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithText
@@ -57,6 +59,7 @@ import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.navigation.BooksSelectionMode
 import moe.antimony.hoshi.navigation.HoshiMainShell
 import moe.antimony.hoshi.navigation.LocalMainShellLayoutSpec
+import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -177,6 +180,46 @@ class MainShellAdaptiveUiTest {
         composeRule.onNodeWithContentDescription(context.getString(R.string.bookshelf_home_search)).performClick()
         composeRule.onNodeWithContentDescription(context.getString(R.string.search_close)).performClick()
         assertEquals(root.center.x, title.fetchSemanticsNode().boundsInRoot.center.x, 1f)
+    }
+
+    @Test
+    fun libraryScrollHidesOnlyTheFloatingAddButtonAndLeavesNavigationInPlace() {
+        val width = mutableStateOf(360)
+        val library = BookshelfUiState(
+            hasLoadedBooks = true,
+            shelves = (1..100).map { BookShelf("Shelf $it", emptyList()) },
+        )
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                HoshiReaderTheme(eInkMode = width.value == 700) {
+                    HoshiMainShell(MainTab.Books, {}, modifier = Modifier.requiredSize(width.value.dp, 720.dp)) {
+                        BookshelfFixture(library, layoutSpec = checkNotNull(LocalMainShellLayoutSpec.current))
+                    }
+                }
+            }
+        }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val addButton = hasContentDescription(context.getString(R.string.bookshelf_add_to_library))
+        val inRail = hasAnySibling(hasText(context.getString(R.string.main_tab_books)))
+        val grid = composeRule.onNodeWithTag(BookshelfHomeGridTag)
+        for (windowWidth in listOf(360, 700, 840)) {
+            composeRule.runOnIdle { width.value = windowWidth }
+            val add = composeRule.onNode(if (windowWidth == 840) addButton and inRail else addButton)
+            grid.performScrollToIndex(0)
+            add.assertIsDisplayed()
+            val tabs = MainTab.entries.map(::tabBounds)
+            grid.performScrollToIndex(40)
+            grid.performTouchInput { swipeUp(durationMillis = 700) }
+            if (windowWidth == 840) add.assertIsDisplayed() else add.assertDoesNotExist()
+            grid.performScrollToIndex(library.shelves.size)
+            val last = composeRule.onNodeWithText("Shelf 100").fetchSemanticsNode().boundsInRoot
+            val gap = grid.fetchSemanticsNode().boundsInRoot.bottom - last.bottom
+            assertEquals(if (windowWidth == 840) 16f else 32f, gap, 1f)
+            assertEquals(tabs, MainTab.entries.map(::tabBounds))
+            grid.performTouchInput { swipeDown(durationMillis = 700) }
+            add.assertIsDisplayed()
+            assertEquals(tabs, MainTab.entries.map(::tabBounds))
+        }
     }
 
     @Test

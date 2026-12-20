@@ -41,6 +41,7 @@ class ReaderBehaviorTest {
             R.string.reader_behavior_volume_keys,
             R.string.reader_behavior_volume_keys_turn_pages,
             R.string.reader_behavior_volume_keys_navigate_popup_terms,
+            R.string.reader_behavior_volume_keys_navigate_library,
             R.string.reader_behavior_volume_keys_seek_sasayaki,
             R.string.reader_behavior_reverse_volume_key_direction,
             R.string.reader_behavior_reading,
@@ -55,5 +56,7 @@ class ReaderBehaviorTest {
         compose.onNodeWithText(context.getString(R.string.reader_behavior_volume_keys_seek_sasayaki))
             .performClick()
         compose.runOnIdle { assertEquals(initial.copy(volumeKeysSeekSasayaki = true), updated) }
+        compose.onNodeWithText(context.getString(R.string.reader_behavior_volume_keys_navigate_library)).performClick()
+        compose.runOnIdle { assertEquals(initial.copy(volumeKeysNavigateLibrary = true), updated) }
     }
 }

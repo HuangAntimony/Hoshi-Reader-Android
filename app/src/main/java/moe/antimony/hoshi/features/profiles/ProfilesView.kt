@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
@@ -50,6 +51,8 @@ import moe.antimony.hoshi.ui.AddFabSize
 import moe.antimony.hoshi.ui.ErrorDetailsText
 import moe.antimony.hoshi.ui.HoshiAddFab
 import moe.antimony.hoshi.ui.asString
+import moe.antimony.hoshi.ui.fabScroll
+import moe.antimony.hoshi.ui.rememberFabScrollState
 import moe.antimony.hoshi.content.ContentLanguageProfile
 import moe.antimony.hoshi.features.settings.SectionTitle
 import moe.antimony.hoshi.features.settings.SettingsDetailScaffold
@@ -116,8 +119,11 @@ private fun ProfilesContent(
         onClose = onClose,
         modifier = modifier,
     ) { contentPadding, loadedState ->
-        Box(Modifier.fillMaxSize().padding(contentPadding)) {
+        val listState = rememberLazyListState()
+        val fab = rememberFabScrollState(listState)
+        Box(Modifier.fillMaxSize().padding(contentPadding).fabScroll(fab)) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = SettingsPagePadding + PaddingValues(bottom = AddFabSize + SettingsPageMargin),
                 verticalArrangement = Arrangement.spacedBy(SettingsGroupSpacing),
@@ -142,6 +148,7 @@ private fun ProfilesContent(
             HoshiAddFab(
                 label = R.string.profiles_create,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(SettingsPageMargin),
+                visible = fab.visible,
                 onClick = { creatingProfile = true },
             )
         }

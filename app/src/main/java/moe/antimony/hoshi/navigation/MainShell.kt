@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.only
@@ -26,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -61,6 +63,7 @@ internal fun appShellMainShellRoute(entries: List<NavEntry<NavKey>>): AppRoute? 
 
 // Standalone settings hosts have no navigation rail or shell width constraints.
 internal val LocalMainShellLayoutSpec = staticCompositionLocalOf<MainShellLayoutSpec?> { null }
+internal val LocalBottomBarHeight = compositionLocalOf { 0.dp }
 
 // WideNavigationRail places its header at the start and doesn't expose its collapsed width.
 private val CollapsedRailWidth = 96.dp
@@ -108,6 +111,8 @@ internal fun HoshiMainShell(
             maxWidth.value.toInt(), maxHeight.value.toInt(), currentWindowAdaptiveInfoV2().windowPosture.isTabletop,
         )
         val rail = layout.navigationLayout == MainShellNavigationLayout.NavigationRail
+        val shellHeight = maxHeight
+        val bottomInset = WindowInsets.navigationBarsIgnoringVisibility.only(WindowInsetsSides.Bottom)
         val booksVisible = showNavigation && selectedTab == MainTab.Books
         val selecting = booksVisible && books.selecting?.value == true
         val type = when {
@@ -121,9 +126,7 @@ internal fun HoshiMainShell(
             // Consume its final inset now so the bottom bar starts in its resting position.
             modifier = if (showNavigation && !rail) {
                 val background = if (type == NavigationSuiteType.None) hoshiSurfaces.page else hoshiSurfaces.navigation
-                Modifier.background(background).windowInsetsPadding(
-                    WindowInsets.navigationBarsIgnoringVisibility.only(WindowInsetsSides.Bottom),
-                )
+                Modifier.background(background).windowInsetsPadding(bottomInset)
             } else {
                 Modifier
             },
@@ -168,7 +171,14 @@ internal fun HoshiMainShell(
                 LocalTabTextMeasurer provides rememberTextMeasurer(cacheSize = 24),
                 LocalBlockingProgressHost provides blockingProgress.takeIf { showNavigation },
             ) {
-                Box(Modifier.fillMaxSize()) { content() }
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    // Books needs just the height freed by hiding bottom navigation.
+                    // The system inset stays in place during selection.
+                    val barHeight = if (showNavigation && !rail && !selecting) {
+                        (shellHeight - maxHeight - bottomInset.asPaddingValues().calculateBottomPadding()).coerceAtLeast(0.dp)
+                    } else 0.dp
+                    CompositionLocalProvider(LocalBottomBarHeight provides barHeight) { content() }
+                }
             }
         }
         blockingProgress.current?.let { progress ->

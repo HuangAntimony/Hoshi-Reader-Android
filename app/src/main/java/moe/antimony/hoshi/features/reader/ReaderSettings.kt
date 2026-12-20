@@ -149,6 +149,7 @@ data class ReaderSettings(
     val popupReducedMotionSwipeThreshold: Int = 40,
     @Transient val volumeKeysTurnPages: Boolean = false,
     @Transient val volumeKeysNavigatePopupTerms: Boolean = false,
+    @Transient val volumeKeysNavigateLibrary: Boolean = false,
     @Transient val volumeKeysSeekSasayaki: Boolean = false,
     @Transient val reverseVolumeKeyDirection: Boolean = false,
     @Transient val exitReaderOnFirstBack: Boolean = false,
@@ -474,6 +475,7 @@ class ReaderSettingsRepository(
             statisticsSyncMode = StatisticsSyncMode.fromRawValue(preferences[KEY_STATISTICS_SYNC_MODE]),
             volumeKeysTurnPages = preferences[KEY_VOLUME_KEYS_TURN_PAGES] ?: false,
             volumeKeysNavigatePopupTerms = preferences[KEY_VOLUME_KEYS_NAVIGATE_POPUP_TERMS] ?: false,
+            volumeKeysNavigateLibrary = preferences[KEY_VOLUME_KEYS_NAVIGATE_LIBRARY] ?: false,
             volumeKeysSeekSasayaki = preferences[KEY_VOLUME_KEYS_SEEK_SASAYAKI] ?: false,
             reverseVolumeKeyDirection = preferences[KEY_REVERSE_VOLUME_KEY_DIRECTION] ?: false,
             exitReaderOnFirstBack = preferences[KEY_EXIT_READER_ON_FIRST_BACK] ?: false,
@@ -490,6 +492,7 @@ class ReaderSettingsRepository(
         this[KEY_STATISTICS_SYNC_MODE] = settings.statisticsSyncMode.rawValue
         this[KEY_VOLUME_KEYS_TURN_PAGES] = settings.volumeKeysTurnPages
         this[KEY_VOLUME_KEYS_NAVIGATE_POPUP_TERMS] = settings.volumeKeysNavigatePopupTerms
+        this[KEY_VOLUME_KEYS_NAVIGATE_LIBRARY] = settings.volumeKeysNavigateLibrary
         this[KEY_VOLUME_KEYS_SEEK_SASAYAKI] = settings.volumeKeysSeekSasayaki
         this[KEY_REVERSE_VOLUME_KEY_DIRECTION] = settings.reverseVolumeKeyDirection
         this[KEY_EXIT_READER_ON_FIRST_BACK] = settings.exitReaderOnFirstBack
@@ -511,6 +514,7 @@ class ReaderSettingsRepository(
         private val KEY_STATISTICS_SYNC_MODE = stringPreferencesKey("statisticsSyncMode")
         private val KEY_VOLUME_KEYS_TURN_PAGES = booleanPreferencesKey("volumeKeysTurnPages")
         private val KEY_VOLUME_KEYS_NAVIGATE_POPUP_TERMS = booleanPreferencesKey("volumeKeysNavigatePopupTerms")
+        private val KEY_VOLUME_KEYS_NAVIGATE_LIBRARY = booleanPreferencesKey("volumeKeysNavigateLibrary")
         private val KEY_VOLUME_KEYS_SEEK_SASAYAKI = booleanPreferencesKey("volumeKeysSeekSasayaki")
         private val KEY_REVERSE_VOLUME_KEY_DIRECTION = booleanPreferencesKey("reverseVolumeKeyDirection")
         private val KEY_EXIT_READER_ON_FIRST_BACK = booleanPreferencesKey("exitReaderOnFirstBack")

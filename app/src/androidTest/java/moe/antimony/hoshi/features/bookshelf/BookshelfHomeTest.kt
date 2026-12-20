@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +44,8 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.captureToImage
@@ -99,8 +102,11 @@ import moe.antimony.hoshi.epub.StoredSeries
 import moe.antimony.hoshi.epub.SeriesLibrary
 import moe.antimony.hoshi.epub.BookSortOption
 import moe.antimony.hoshi.navigation.AppRoute
+import moe.antimony.hoshi.navigation.BooksSelectionMode
 import moe.antimony.hoshi.navigation.HoshiMainShell
+import moe.antimony.hoshi.navigation.LocalMainShellLayoutSpec
 import moe.antimony.hoshi.navigation.handleMainTabClick
+import moe.antimony.hoshi.ui.HoshiAddFab
 import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1004,6 +1010,9 @@ class BookshelfHomeTest {
         }
     }
 
+    // The sample lies inside the medium rounded square and outside the circular close button.
+    private fun Bitmap.fabCornerColor() = getPixel(width / 8, height / 8)
+
     @Test
     fun eInkFabMenusUseHeavierToggleOutlinesAndAnInverseCloseButton() {
         var dark by mutableStateOf(false)
@@ -1024,14 +1033,20 @@ class BookshelfHomeTest {
                 assertEquals(paper, bitmap.getPixel(x, bitmap.height / 5))
             }
             val toggle = compose.onNodeWithContentDescription(text(R.string.bookshelf_add_to_library))
+            toggle.assertWidthIsEqualTo(80.dp).assertHeightIsEqualTo(80.dp)
+            val bounds = toggle.fetchSemanticsNode().boundsInRoot
             checkOutline(toggle, 1.5f)
             toggle.performClick()
             checkOutline(compose.onNodeWithText(text(R.string.bookshelf_import_files)), 1f)
             val close = compose.onNodeWithContentDescription(text(R.string.action_close))
+            close.assertWidthIsEqualTo(56.dp).assertHeightIsEqualTo(56.dp)
+            assertEquals(bounds.topRight, close.fetchSemanticsNode().boundsInRoot.topRight)
             val bitmap = close.captureToImage().asAndroidBitmap()
+            assertEquals(paper, bitmap.fabCornerColor())
             assertEquals(ink, bitmap.getPixel(bitmap.width / 2, bitmap.height / 4))
             assertEquals(paper, bitmap.getPixel(bitmap.width / 2, bitmap.height / 2))
             close.performClick()
+            assertEquals(bounds, toggle.fetchSemanticsNode().boundsInRoot)
         }
     }
 
@@ -1053,6 +1068,47 @@ class BookshelfHomeTest {
             compose.onNodeWithText(text(label)).performClick()
         }
         compose.runOnIdle { assertEquals(listOf("files:null", "folder:null", "shelf", "files:Shelf", "folder:Shelf"), events) }
+    }
+
+    @Test
+    fun libraryAndSettingsAddButtonsShrinkAndFadeTogether() {
+        var visible by mutableStateOf(true)
+        compose.setContent {
+            HoshiReaderTheme(darkTheme = false, dynamicColor = false) {
+                Row(Modifier.testTag("buttons").background(androidx.compose.ui.graphics.Color.Black)) {
+                    Box(Modifier.size(128.dp)) {
+                        BookshelfAddMenu(inRail = false, visible = visible, expanded = false,
+                            onExpandedChange = {}, onImportFiles = {}, onImportFolder = {}, onCreateShelf = null)
+                    }
+                    Box(Modifier.size(128.dp), contentAlignment = Alignment.BottomEnd) {
+                        HoshiAddFab(R.string.profiles_create, Modifier.padding(16.dp), visible) {}
+                    }
+                }
+            }
+        }
+        val buttons = compose.onNodeWithTag("buttons")
+        compose.mainClock.autoAdvance = false
+        for (show in listOf(false, true)) {
+            compose.runOnIdle { visible = show }
+            var shrankTowardCorner = false
+            repeat(10) { frame ->
+                compose.mainClock.advanceTimeByFrame()
+                val image = buttons.captureToImage().asAndroidBitmap()
+                // Sample both diagonals in the same frame. Black hides the elevation shadows.
+                fun diagonal(left: Int) = List(image.height) { i -> Color.red(image.getPixel(left + i, i)) }
+                val books = diagonal(0)
+                val settings = diagonal(image.width / 2)
+                val message = "show=$show, frame=$frame"
+                val first = books.indexOfFirst { it > 16 }
+                val last = books.indexOfLast { it > 16 }
+                if (first > image.height / 2) shrankTowardCorner = true
+                assertEquals(message, settings.indexOfFirst { it > 16 }.toFloat(), first.toFloat(), 2f)
+                assertEquals(message, settings.indexOfLast { it > 16 }.toFloat(), last.toFloat(), 2f)
+                assertEquals(message, settings.max().toFloat(), books.max().toFloat(), 4f)
+            }
+            assertTrue("Expected a partial FAB in the bottom corner (show=$show)", shrankTowardCorner)
+            compose.mainClock.advanceTimeBy(500)
+        }
     }
 
     @Test
@@ -1090,6 +1146,7 @@ class BookshelfHomeTest {
         } }
         compose.mainClock.autoAdvance = false
         val label = R.string.bookshelf_add_to_library
+        val bounds = compose.onNodeWithContentDescription(text(label)).fetchSemanticsNode().boundsInRoot
         for (opening in listOf(true, false)) {
             val from = if (opening) label else R.string.action_close
             val to = if (opening) R.string.action_close else label
@@ -1116,10 +1173,16 @@ class BookshelfHomeTest {
                 )
             }
             compose.mainClock.advanceTimeBy(500)
+            val size = if (opening) 56.dp else 80.dp
+            val button = compose.onNodeWithContentDescription(text(to))
+            button.assertWidthIsEqualTo(size).assertHeightIsEqualTo(size)
+            assertEquals(bounds.topRight, button.fetchSemanticsNode().boundsInRoot.topRight)
             val settled = compose.onNodeWithContentDescription(text(to), useUnmergedTree = true)
                 .captureToImage().asAndroidBitmap()
             val container = if (opening) palette.primary else palette.primaryContainer
             val ink = if (opening) palette.onPrimary else palette.onPrimaryContainer
+            val corner = button.captureToImage().asAndroidBitmap().fabCornerColor()
+            assertEquals("Only the rounded square fills the corner", !opening, corner == container.toArgb())
             assertEquals(container.toArgb(), settled.getPixel(0, 0))
             assertEquals(ink.toArgb(), settled.getPixel(settled.width / 2, settled.height / 2))
         }
@@ -1563,26 +1626,45 @@ class BookshelfHomeTest {
     }
 
     @Test
-    fun lastRowLeavesRoomOnlyWhenTheButtonsOverlapTheGrid() {
-        val state = homeWithShelves(*(1..40).map { "Shelf $it" }.toTypedArray())
+    fun lastRowKeepsTheSameClearanceWithAndWithoutTheSelectionToolbar() {
+        val books = listOf(testBook("1", "Book"))
+        val shelves = (1..42).map { BookShelf("Shelf $it", if (it == 1) listOf("1") else emptyList()) }
+        val library = BookshelfUiState(hasLoadedBooks = true, bookEntries = books, shelves = shelves,
+            sections = bookshelfSections(books, shelves))
+        var state by mutableStateOf(library)
         var width by mutableStateOf(360)
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f)) {
-                Box(Modifier.requiredWidth(width.dp).height(600.dp)) {
-                    HoshiReaderTheme { BookshelfFixture(state, layoutSpec = MainShellLayoutSpec.forWidthDp(width)) }
+                HoshiReaderTheme {
+                    HoshiMainShell(MainTab.Books, {}, modifier = Modifier.requiredWidth(width.dp).height(720.dp)) {
+                        BooksSelectionMode { state.isSelecting }
+                        BookshelfFixture(state, layoutSpec = checkNotNull(LocalMainShellLayoutSpec.current))
+                    }
                 }
             }
         }
         val grid = compose.onNodeWithTag(BookshelfHomeGridTag)
-        val last = compose.onNodeWithText("Shelf 40")
+        val last = compose.onNodeWithText("Shelf 42")
         val add = compose.onNodeWithContentDescription(text(R.string.bookshelf_add_to_library))
-        for (windowWidth in listOf(360, 704, 720, 768, 1200)) {
+        val toolbar = compose.onNodeWithTag(BookshelfSelectionToolbarTag)
+        for (windowWidth in listOf(360, 704, 816)) {
             compose.runOnIdle { width = windowWidth }
-            // The shelves heading precedes the 40 shelf cards.
-            grid.performScrollToIndex(40)
-            val edge = if (windowWidth < 768) add.fetchSemanticsNode().boundsInRoot.top
-                else grid.fetchSemanticsNode().boundsInRoot.bottom
-            assertEquals("last row at ${width}dp", edge - 16f, last.fetchSemanticsNode().boundsInRoot.bottom, 1f)
+            grid.performScrollToIndex(0)
+            add.assertIsDisplayed().assertWidthIsEqualTo(80.dp).assertHeightIsEqualTo(80.dp)
+            // The shelves heading precedes the shelf cards.
+            grid.performScrollToIndex(shelves.size)
+            add.assertDoesNotExist()
+            val bottom = last.fetchSemanticsNode().boundsInRoot.bottom
+            assertEquals("last row at ${width}dp", 32f, grid.fetchSemanticsNode().boundsInRoot.bottom - bottom, 1f)
+            compose.runOnIdle { state = library.copy(isSelecting = true) }
+            toolbar.assertDoesNotExist()
+            assertEquals(96f, grid.fetchSemanticsNode().boundsInRoot.bottom - bottom, 1f)
+            assertEquals(bottom, last.fetchSemanticsNode().boundsInRoot.bottom, 1f)
+            compose.runOnIdle { state = state.copy(selectedBookIds = setOf("1")) }
+            assertEquals(bottom, last.fetchSemanticsNode().boundsInRoot.bottom, 1f)
+            assertEquals(16f, toolbar.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top - bottom, 1f)
+            compose.runOnIdle { state = library }
+            assertEquals(bottom, last.fetchSemanticsNode().boundsInRoot.bottom, 1f)
         }
     }
 
@@ -1842,12 +1924,15 @@ class BookshelfHomeTest {
             Box(Modifier.requiredWidth(width)) { BookshelfFixture(state) }
         } }
         val spine = compose.onNodeWithContentDescription(book.displayTitle)
+        val grid = compose.onNodeWithTag(BookshelfHomeGridTag)
+        // E-ink uses a shorter heading. Compare the same slot relative to its grid.
+        fun slot() = spine.fetchSemanticsNode().boundsInRoot.translate(-grid.fetchSemanticsNode().boundsInRoot.topLeft)
         for ((viewport, expectedHeight) in listOf(360.dp to 245.dp, 400.dp to 253.dp)) {
             compose.runOnIdle { width = viewport; ink = false }
-            val normal = spine.fetchSemanticsNode().boundsInRoot
+            val normal = slot()
             assertEquals(with(compose.density) { expectedHeight.toPx() }, normal.height, 1.5f)
             compose.runOnIdle { ink = true }
-            assertEquals(normal, spine.fetchSemanticsNode().boundsInRoot)
+            assertEquals(normal, slot())
         }
     }
 
@@ -2134,10 +2219,14 @@ class BookshelfHomeTest {
         compose.setContent { HoshiReaderTheme(darkTheme = false) { BookshelfFixture(state) } }
         val grid = compose.onNodeWithTag(BookshelfHomeGridTag)
         val spine = compose.onNodeWithContentDescription(books.first().displayTitle)
-        val gridBounds = grid.fetchSemanticsNode().boundsInRoot
+        val initialTop = grid.fetchSemanticsNode().boundsInRoot.top
         val full = spine.fetchSemanticsNode()
-        val distance = full.boundsInRoot.bottom - gridBounds.top - full.size.height / 3f
+        val distance = full.boundsInRoot.bottom - initialTop - full.size.height / 3f
         grid.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, distance) }
+        // The heading consumes part of the first scroll as it collapses.
+        val gridBounds = grid.fetchSemanticsNode().boundsInRoot
+        val collapsed = initialTop - gridBounds.top
+        if (collapsed > 0f) grid.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, collapsed) }
         val visible = spine.fetchSemanticsNode().boundsInRoot
         assertTrue(visible.height > 0f && visible.height < full.size.height / 2f)
         grid.performTouchInput { longClick(visible.center - gridBounds.topLeft) }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
@@ -36,17 +37,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorPosition
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleFloatingActionButtonDefaults
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.VerticalFloatingToolbar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -59,6 +66,9 @@ import moe.antimony.hoshi.epub.BookSortOption
 import moe.antimony.hoshi.features.settings.SettingsActionRow
 import moe.antimony.hoshi.features.settings.SettingsGroup
 import moe.antimony.hoshi.ui.HoshiChoiceButtonGroup
+import moe.antimony.hoshi.ui.AddFabSize
+import moe.antimony.hoshi.ui.FabScrollState
+import moe.antimony.hoshi.ui.HoshiAddFabVisibility
 import moe.antimony.hoshi.ui.HoshiFabMenuItem
 import moe.antimony.hoshi.ui.HoshiFabMenuToggle
 import moe.antimony.hoshi.ui.HoshiVerticalMenu
@@ -68,20 +78,57 @@ import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 
 private val BookshelfFabMargin = 16.dp
+private val BookshelfFabFootprint = AddFabSize + BookshelfFabMargin
+internal val BookshelfFabClearance = BookshelfFabFootprint + BookshelfFabMargin
 private val VerticalToolbarMargin = 24.dp
 internal val BookshelfToolbarClearance =
     FloatingToolbarDefaults.ContainerSize + FloatingToolbarDefaults.ScreenOffset * 2
 
+// The bottom bar and selection toolbar take turns occupying the same space.
+internal fun bookshelfGridBottomPadding(bottomBarHeight: Dp, inRail: Boolean): Dp =
+    if (inRail) 16.dp else (BookshelfToolbarClearance - bottomBarHeight).coerceAtLeast(0.dp)
+
 @Composable
-internal fun bookshelfGridBottomPadding(trailingSpace: Dp, hasFloatingButton: Boolean): Dp {
-    if (!hasFloatingButton) return BookshelfFabMargin
-    val clearance = ToggleFloatingActionButtonDefaults.containerSize()(0f) + BookshelfFabMargin * 2
-    return if (trailingSpace >= clearance) BookshelfFabMargin else clearance
+internal fun LazyGridState.canHideFabInPlace(): Boolean {
+    val footprint = with(LocalDensity.current) { BookshelfFabFootprint.roundToPx() }
+    val overlaps by remember(this, footprint) {
+        derivedStateOf {
+            if (canScrollBackward || canScrollForward) return@derivedStateOf false
+            val layout = layoutInfo
+            layout.visibleItemsInfo.any {
+                it.offset.y + it.size.height > layout.viewportEndOffset - footprint
+            }
+        }
+    }
+    return overlaps
+}
+
+// A full single page consumes no scroll distance. Let swipes reveal its last
+// row or bring the button back without moving the grid or consuming the gesture.
+@Composable
+internal fun Modifier.singlePageFabScroll(fab: FabScrollState): Modifier {
+    val threshold = with(LocalDensity.current) { FloatingToolbarDefaults.ScrollDistanceThreshold.toPx() }
+    val expanded = fab.expanded
+    return nestedScroll(remember(fab, expanded, threshold) {
+        object : NestedScrollConnection {
+            private var distance = 0f
+
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput) {
+                    val delta = if (expanded) -available.y else available.y
+                    distance = (distance + delta).coerceAtLeast(0f)
+                    if (distance >= threshold) fab.expanded = !expanded
+                }
+                return Offset.Zero
+            }
+        }
+    })
 }
 
 @Composable
 internal fun BookshelfAddMenu(
     inRail: Boolean,
+    visible: Boolean,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     onImportFiles: () -> Unit,
@@ -123,8 +170,13 @@ internal fun BookshelfAddMenu(
         FloatingActionButtonMenu(
             expanded = expanded,
             button = {
-                HoshiFabMenuToggle(expanded, R.string.bookshelf_add_to_library, Icons.Rounded.Add, outlineWidth = 1.5.dp) {
-                    onExpandedChange(!expanded)
+                HoshiAddFabVisibility(visible) {
+                    HoshiFabMenuToggle(
+                        expanded, R.string.bookshelf_add_to_library, Icons.Rounded.Add,
+                        medium = true,
+                    ) {
+                        if (visible) onExpandedChange(!expanded)
+                    }
                 }
             },
         ) {
