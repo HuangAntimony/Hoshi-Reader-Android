@@ -81,22 +81,6 @@ Status: Open
 
 **Validation** Extend statistics and Reader tracker fixtures for custom reset boundaries, tied timestamps and editing/deleting by ID. Verify both autostart settings with read/unread books and exercise the wide and narrow dashboard on-device.
 
-### 5. Anki collection snapshots and sync-server media
-
-Status: Open
-
-**Commits** `a1297ae`, `0660cba`
-
-**Dependency and value** Optional Anki workflow, independent of the AnkiConnect queue. Existing Android clients already have direct duplicate checks and media upload.
-
-**iOS behavior** An imported `.colpkg` or a configured sync server provides a local collection snapshot for duplicate checks. A sync server also accepts queued media for mined cards. An incompatible endpoint shows an invalid-response error.
-
-**Android current gap** `AnkiRepository` routes duplicate checks to `AnkiDroidBackendAdapter` or `AnkiConnectBackend`. `AnkiConnectBackend.storeMediaFile` sends to the AnkiConnect endpoint. `AnkiView` and the backend layer lack collection snapshot import, an Anki sync protocol client and a sync-server media workflow.
-
-**Suggested slice** Add a read-only snapshot duplicate source first, then optional authenticated snapshot updates and sync-server media delivery with independent account and queue state.
-
-**Validation** Test collection imports, scoped duplicate lookups, invalid endpoint responses, credential changes and resumable media with generated collections and a test server.
-
 ## Open Commit Inventory
 
 | Slice | Open commits | Remaining Android behavior |
@@ -105,13 +89,11 @@ Status: Open
 | 2 | `9ae0d20`, `6ee15df` | Repaint unchanged Sasayaki cues after regular reloads and offer underline styling. |
 | 3 | `7168179`, `0d77652`, `e74cd74` | Media chapter titles, image-hold cue timing, and ambiguous opening probe handling. |
 | 4 | `09db21b`, `2a4cf23`, `1c6ac11` | Wide dashboard, newest-first session days, and completed-book autostart suppression. |
-| 5 | `a1297ae`, `0660cba` | Anki snapshot duplicate checks and optional sync-server updates and media. |
 
 ## Suggested Implementation Order
 
 1. Prioritize Reader spreads and illustration placement in slice 1.
 2. Follow with Sasayaki and statistics in slices 2–4.
-3. Optional Anki sync-server integration in slice 5 can proceed independently.
 
 ## Covered Or No Android Action
 
@@ -123,6 +105,8 @@ Status: Open
 | `09db21b`, `108c016`, `715775b`, `7824d9a` | `ReaderScrubber` previews TOC positions and commits one jump on release. Reader chrome honors top or bottom progress in focus mode. `ReaderWebViewStateHolder` clears forward history after movement, and `ContinuousScrollTouchListener` excludes taps after a pan. |
 | `ebb85c7`, `b087375` | `popup.js` exports escaped ruby alongside bracketed readings. `AnkiHandlebarRenderer` resolves the profile’s popup text fallback for fields, tags and duplicate previews on both backends. |
 | `3faf24c` | `AnkiConnectQueue` persists rendered notes and their media. `AnkiRepository` drains the queue in the foreground and combines pending and remote duplicate checks. The queue opens from Anki settings. |
+| `a1297ae` | Skip collection snapshots for duplicate checks. `AnkiRepository` checks the active backend and pending notes. Offline AnkiConnect checks cover only queued notes. |
+| `a1297ae`, `0660cba` | Defer standalone sync-server media uploads. At this revision, `AnkiManager.addNote` still requires AnkiMobile or AnkiConnect. Revisit authentication, media and retries together when upstream includes the direct note creation and offline queue described for iOS 2.0.0 (1). |
 | `09db21b`, `58103a1` | `BookshelfView` and `BookshelfViewModel` already support grid/list layouts, shelf context actions, manual ordering and a shared selection across shelves, verified by `BookshelfHomeTest`. Android keeps named empty shelves available as destinations. |
 | `09db21b`, `04369d3`, `152623a`, `99fe470`, `4e12893` | `BookshelfSettings` reverses automatic sorting while preserving manual shelf order and series volume order. `BookshelfView` closes a shelf detail when its last book leaves and dims unselected artwork. `BookshelfViewModel` applies bulk local-only deletion and optional EPUB removal through the guarded `SyncStorage` paths. |
 | `37603b3`, `1e6d318`, `98c14cf` | These change iPhone Duo collection offset, snapshot and edge effects. Android uses Compose shelf state and its own system bar handling. |
