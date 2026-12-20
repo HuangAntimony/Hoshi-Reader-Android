@@ -1593,11 +1593,19 @@ fun ReaderWebView(
         ) {
             return readerPlaybackTargetRestoreBeforeVisible(restoredWebView, pendingTargetMedia)
         }
-        val pending = pendingSasayakiRestoreCue ?: return null
-        if (!pending.reveal || pending.cue.chapterIndex != chapterIndex) {
-            return null
+        val pending = pendingSasayakiRestoreCue
+        if (pending != null) {
+            if (!pending.reveal || pending.cue.chapterIndex != chapterIndex) return null
+            return sasayakiCueRestoreBeforeVisible(restoredWebView, pending)
         }
-        return sasayakiCueRestoreBeforeVisible(restoredWebView, pending)
+        // Stage an unchanged cue before the normal restore paint. A new cue or a playback
+        // landing owns its own presentation and must keep its original follow/hold behavior.
+        if (pendingTargetMedia == null && !hasStartedTtsSession && sasayakiPlayer?.hasMatch == true) {
+            readerSasayakiRestoreHighlight(lastSasayakiCue, pendingSasayakiCue, cueChapterIndex)?.let {
+                restoredWebView.evaluateJavascript(it, null)
+            }
+        }
+        return null
     }
     suspend fun revealReaderCueWithMediaStops(
         range: SasayakiCueRange,
@@ -2745,6 +2753,16 @@ internal fun readerSasayakiCrossChapterInitialProgress(
     } else {
         0.0
     }
+
+internal fun readerSasayakiRestoreHighlight(
+    lastCue: PendingSasayakiCue?,
+    pendingCue: PendingSasayakiCue?,
+    cueChapterIndex: Int,
+): String? {
+    val cue = lastCue?.cue ?: return null
+    if (pendingCue != null || cue.chapterIndex != cueChapterIndex) return null
+    return ReaderPaginationScripts.restoreSasayakiCueInvocation(cue.id)
+}
 
 internal fun readerSasayakiCueAfterRendererTermination(
     pendingCue: PendingSasayakiCue?,

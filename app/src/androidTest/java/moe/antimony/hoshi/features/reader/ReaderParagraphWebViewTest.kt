@@ -21,6 +21,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import moe.antimony.hoshi.epub.SasayakiMatch
 import moe.antimony.hoshi.epub.SasayakiMatchData
+import moe.antimony.hoshi.features.dictionary.LookupPopupAssets
+import moe.antimony.hoshi.features.sasayaki.SasayakiCueRevealSource
 import moe.antimony.hoshi.features.tts.TtsText
 
 /** Isolated generated documents; never opens a library or writes user settings. */
@@ -59,11 +61,83 @@ class ReaderParagraphWebViewTest {
                 ${assets.selectionJs}
                 window.HoshiReaderRestore={postMessage:()=>window.testRestored=true};</script>
                 $styles<style>$viewport rt { color:rgb(220,0,0) !important; }</style>$script
-                </head><body>$body</body></html>
+                </head>${readerFixtureBody(settings.viewMode, body)}</html>
             """.trimIndent(), "text/html", "utf-8", null)
         }
         assertTrue(loaded.await(15, TimeUnit.SECONDS))
         composeRule.waitUntil(15_000) { evaluate("Boolean(window.testRestored)") == "true" }
+    }
+
+    @Test fun unchangedAudiobookCueRepaintsWithoutFollowingItAfterReflow() {
+        createView()
+        try {
+            // Keep the ruby inside the continuous viewport even at the start of a vertical book.
+            val body = "<p>朝。</p><p>窓の外で<ruby>雨<rt style='color:inherit!important'>あめ</rt></ruby>が降っていた。</p>" +
+                "<p>静かな朝だった。</p>".repeat(60)
+            val sentence = TtsText.chapter(0, body)[1]
+            val cue = SasayakiMatch("rain", 1.0, 3.0, sentence.text, 0, sentence.start, sentence.length)
+            val last = PendingSasayakiCue(cue, reveal = true, source = SasayakiCueRevealSource.NaturalPlayback)
+            val cues = ReaderSasayakiCues.chapterCuesJson(SasayakiMatchData(listOf(cue), 0), 0)
+            val popupHost = LookupPopupAssets.load(instrumentation.targetContext).readerPopupHostJs
+            val restore = requireNotNull(readerSasayakiRestoreHighlight(last, null, 0))
+            for (mode in ReaderViewMode.entries) for (vertical in listOf(false, true)) {
+                for (eInk in listOf(false, true)) {
+                    val label = "cue-$mode-vertical-$vertical-eink-$eInk"
+                    val settings = ReaderSettings(viewMode = mode, verticalWriting = vertical,
+                        fontSize = if (vertical) 25 else 23, horizontalPadding = 12, verticalPadding = 8,
+                        theme = ReaderTheme.Light, eInkMode = eInk, textAnimation = false)
+                    load(settings, body, cues = cues)
+                    if (eInk) evaluate(popupHost)
+                    assertEquals(label, "null", evaluate("hoshiReader.activeCueId"))
+                    assertEquals(label, "null", evaluate(restore))
+                    assertEquals(label, "\"rain\"", evaluate("hoshiReader.activeCueId"))
+                    val text = if (eInk) "hoshiReader.cueGeometryRanges.get('rain').map(r => r.toString())"
+                        else "hoshiReader.cueWrappers.get('rain').map(w => w.textContent)"
+                    assertEquals(label, "\"窓の外で雨が降っていた。\"", evaluate("$text.join('')"))
+                    val line = if (eInk) JSONObject(evaluate("""
+                        (() => {
+                            const r = document.querySelector('.hoshi-reader-sasayaki-highlight-line').getBoundingClientRect();
+                            return { x:r.x/innerWidth, y:r.y/innerHeight, w:r.width/innerWidth, h:r.height/innerHeight };
+                        })()
+                    """.trimIndent())) else null
+                    awaitAudiobookPaint(label, line, vertical, active = true)
+                    if (mode == ReaderViewMode.Paginated) {
+                        evaluate("hoshiReader.clearSasayakiCue()")
+                        awaitAudiobookPaint("$label-plain", line, vertical, active = false)
+                        evaluate(restore)
+                        awaitAudiobookPaint(label, line, vertical, active = true)
+                    }
+                }
+            }
+            val settings = ReaderSettings(paragraphMode = true, textAnimation = false, fontSize = 28)
+            load(settings, body, progress = 1.0, cues = cues)
+            val page = evaluate("hoshiReader.currentPage()")
+            assertTrue(page.toInt() > 0)
+            assertEquals("null", evaluate(restore))
+            assertEquals("\"rain\"", evaluate("hoshiReader.activeCueId"))
+            assertEquals(page, evaluate("hoshiReader.currentPage()"))
+            // A removed cue must never be recreated from an obsolete text range.
+            load(settings.copy(fontSize = 22), body, progress = 1.0)
+            evaluate(restore)
+            assertEquals("null", evaluate("hoshiReader.activeCueId"))
+            assertEquals("0", evaluate("hoshiReader.cueWrappers.size"))
+        } finally { destroy() }
+    }
+
+    private fun awaitAudiobookPaint(label: String, line: JSONObject?, vertical: Boolean, active: Boolean) {
+        composeRule.waitUntil("$label paint", 5_000) {
+            val bitmap = capture(label)
+            val painted = if (line == null) bluePixels(bitmap) > 20 else {
+                // A single dark pixel could belong to the text. Sample along the whole E-ink line.
+                (1..9).count { step ->
+                    val x = line.getDouble("x") + line.getDouble("w") * (if (vertical) 0.5 else step / 10.0)
+                    val y = line.getDouble("y") + line.getDouble("h") * (if (vertical) step / 10.0 else 0.5)
+                    Color.red(bitmap.getPixel((x * bitmap.width).toInt(), (y * bitmap.height).toInt())) < 80
+                } >= 8
+            }
+            bitmap.recycle()
+            painted == active
+        }
     }
 
     @Test fun eInkReloadPreservesPositionCuesAndSavedHighlights() {

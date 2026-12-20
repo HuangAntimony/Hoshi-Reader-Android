@@ -17,21 +17,21 @@ details against official documentation when implementing platform-facing slices.
 
 ## Current Queue
 
-### 1. Sasayaki highlight persistence and appearance
+### 1. Optional Sasayaki underline
 
 Status: Open
 
-**Commits** `9ae0d20`, `6ee15df`
+**Commits** `6ee15df`
 
-**Dependency and value** Applicable to normal Reader reloads and appearance changes. Follow the narration renderer restrictions in [ARCHITECTURE.md](ARCHITECTURE.md#prohibited-narration-highlighting-changes).
+**Dependency and value** A line can mark the current sentence without filling its background. Follow the narration renderer restrictions in [ARCHITECTURE.md](ARCHITECTURE.md#prohibited-narration-highlighting-changes).
 
-**iOS behavior** Reader reapplies the active cue after a reload. Underline is an alternative highlight style with separate light/dark colors and thickness.
+**iOS behavior** Background is the default. Underline has separate light and dark colors and a shared thickness of 0.5–2.5 CSS px (default 1.25).
 
-**Android current gap** `ReaderWebView` recovers the Sasayaki cue after renderer termination, but its ordinary `onRestoreCompleted` path does not passively repaint an unchanged paused cue after a style or viewport reload. `SasayakiSettings` and `ReaderSasayakiColors` expose text/background colors, with no configurable underline style.
+**Android current gap** In E-ink mode, `reader/reader-sasayaki.js` supplies ruby-aware bounds to `popup/reader-popup-host.js`, which already draws a fixed 1.5 CSS px line below horizontal text or to the right of vertical text. Outside E-ink mode, audiobook and TTS highlighting share text and background colors with no underline option.
 
-**Suggested slice** Restore the active cue without seeking or restarting playback. Add the underline through the existing inline narration renderer and settings.
+**Suggested slice** Decide whether to offer underline outside E-ink mode and which controls to share with TTS. Preserve the existing inline cue targets and E-ink overlay.
 
-**Validation** Check paused and playing cue restore after font, margin and direction changes. Verify light, dark, E-ink, ruby and vertical glyph rendering with painted WebView evidence.
+**Validation** Compare painted WebView frames for both writing directions, ruby, light and dark themes, E-ink, TTS and audiobook playback. Check line placement while scrolling and after reflow. In continuous vertical text, ruby in the first column can extend past the body viewport and put the entire E-ink line outside `applyReaderHighlightClip`.
 
 ### 2. Sasayaki timing and media controls
 
@@ -85,14 +85,14 @@ Status: Deferred until the iOS 2.0.0 reader source is available.
 
 | Slice | Open commits | Remaining Android behavior |
 | --- | --- | --- |
-| 1 | `9ae0d20`, `6ee15df` | Repaint unchanged Sasayaki cues after regular reloads and offer underline styling. |
+| 1 | `6ee15df` | Optional underline styling outside E-ink mode. |
 | 2 | `7168179`, `0d77652`, `e74cd74` | Media chapter titles, image-hold cue timing, and ambiguous opening probe handling. |
 | 3 | `09db21b`, `2a4cf23`, `1c6ac11` | Wide dashboard, newest-first session days, and completed-book autostart suppression. |
 | 4 | `09db21b`, `3e03eed`, `333549b` | Deferred two-page spreads, Curl and Card turns, hinge-aware popups, wide and paired illustrations. |
 
 ## Suggested Implementation Order
 
-1. Address Sasayaki highlights and timing in slices 1–2, then statistics in slice 3.
+1. Decide on the optional underline in slice 1. Sasayaki timing in slice 2 and statistics in slice 3 can proceed independently.
 2. Revisit slice 4 once the iOS 2.0.0 reader source is available.
 
 ## Covered Or No Android Action
@@ -123,7 +123,8 @@ Status: Deferred until the iOS 2.0.0 reader source is available.
 | `bd2c978` | `ReaderStatisticsTracker.update` starts a new session after crossing the configured reset boundary and persists the completed session. |
 | `108c016`, `9638865`, `ed09c77`, `22333aa`, `9e84701` | Android has no UIKit host crossfade, uses full-width bottom chrome, and loads chapter WebViews only after measuring the viewport. The web root uses the reader theme instead of publisher root colors. Reader page measurement follows the started lifecycle. The iOS background host resizing workaround concerns its fold layout. |
 | `c9d170b`, `0a56088`, `10a0d7b` | `ReaderContentStyles` centers paragraph fragments on the block axis. `ReaderAppearanceView` offers optional inline centering, verified in both writing directions by `ReaderParagraphWebViewTest`. The scrubber overlay and hit-test adjustment is specific to iOS 18. |
-| `9ae0d20`, `e7f9dcf` | `ReaderWebView` restores the cue on renderer recreation. Sasayaki settings and resource controls already describe and offer transcription and subtitle matching in the Android Reader. |
+| `9ae0d20` | `ReaderWebView` repaints an unchanged audiobook cue by its installed ID on ordinary document restore without following it. Pending playback actions and renderer recovery take priority. |
+| `e7f9dcf` | Sasayaki settings and resource controls already describe and offer transcription and subtitle matching in the Android Reader. |
 | `2014698`, `259dfdc`, `4fd9b01`, `94afa31`, `09d8b60` | Android's iframe host stages first entry and progressive glossary rendering, prewarms the reusable frame and renders popup content separately. `popup.js` toggles an existing glossary section without replacing it when lower entries arrive. The exact iOS frame budget and pool behavior need no port to this host. |
 | `62ee37c`, `4bbe749`, `2d71a00` | `DictionarySearchRootContent` memoizes entries on demand. The shared popup bridge stages redirects with the first entry, matches entry reads to the committed result key and takes history counts from the iframe. `DictionarySearchSession` replaces the exited renderer and restores the latest root lookup when the tab is active. |
 | `ccd71fc`, `d68f1e2`, `7feff96` | `LookupPopupLayout` clamps height, `LookupPopupStack` opens a nested popup only on a hit, and `shared/selection.js::findParagraph` already bounds selections within list items. |

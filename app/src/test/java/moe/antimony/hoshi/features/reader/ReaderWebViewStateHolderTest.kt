@@ -67,6 +67,21 @@ class ReaderWebViewStateHolderTest {
     }
 
     @Test
+    fun ordinaryRestoreRepaintsOnlyAnUnchangedCueInTheInstalledChapter() {
+        val cue = PendingSasayakiCue(sasayakiProgressCue(80), true, SasayakiCueRevealSource.NaturalPlayback)
+        val next = cue.copy(cue = sasayakiProgressCue(120))
+        assertEquals(
+            """window.hoshiReader.highlightSasayakiCue("cue", false)""",
+            readerSasayakiRestoreHighlight(cue, null, 0),
+        )
+        assertEquals(readerSasayakiRestoreHighlight(cue, null, 0),
+            readerSasayakiRestoreHighlight(cue.copy(reveal = false), null, 0))
+        assertNull(readerSasayakiRestoreHighlight(null, null, 0))
+        assertNull(readerSasayakiRestoreHighlight(cue, next, 0))
+        assertNull(readerSasayakiRestoreHighlight(cue, null, 1))
+    }
+
+    @Test
     fun rendererRecoveryPreservesUnfinishedCueLandingButDoesNotRevealCompletedCue() {
         val cue = PendingSasayakiCue(sasayakiProgressCue(80), true, SasayakiCueRevealSource.DirectJump)
         val queued = cue.copy(cue = sasayakiProgressCue(120))

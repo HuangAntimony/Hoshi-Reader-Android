@@ -825,6 +825,10 @@ and copying an asset snapshot creates independent template caches.
   when absent) and segmentation version. Cue delivery after accepted restore
   reuses that snapshot; changed content or versions still install normally, and
   document replacement/close invalidates pending installation callbacks.
+  Before an ordinary restored document becomes visible, `ReaderWebView` repaints
+  an unchanged Sasayaki cue by its installed ID with `reveal = false`. A missing
+  ID leaves the new text untouched. Pending cues, playback targets and TTS
+  retain their own presentation paths.
   Once TTS starts, paragraph mode prepares cues for each loaded chapter before
   reveal. Continuous mode prepares narration for the playback chapter independently
   of the visible section. Ordinary pagination prepares cues when playback has a

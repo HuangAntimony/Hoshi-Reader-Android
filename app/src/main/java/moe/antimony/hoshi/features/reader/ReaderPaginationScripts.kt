@@ -75,6 +75,10 @@ internal object ReaderPaginationScripts {
     fun highlightSasayakiCueInvocation(cue: SasayakiCueRange, reveal: Boolean): String =
         "window.hoshiReader.highlightSasayakiCue(${cue.toJavaScriptObjectLiteral()}, $reveal)"
 
+    // Only repaint an ID installed by this document. A range could wrap stale text after a rematch.
+    fun restoreSasayakiCueInvocation(id: String): String =
+        "window.hoshiReader.highlightSasayakiCue(${id.javaScriptStringLiteral()}, false)"
+
     fun sasayakiMediaStopsBeforeCueInvocation(cue: SasayakiCueRange): String =
         "window.hoshiReader.sasayakiMediaStopsBeforeCue(${cue.toJavaScriptObjectLiteral()})"
 
