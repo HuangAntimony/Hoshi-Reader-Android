@@ -22,6 +22,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -180,7 +181,12 @@ class ReaderAppearanceSelectionTest {
                 assertEquals(FuriganaMode.Dimmed, settings.value.furiganaMode)
             }
 
-            val font = node(R.string.reader_appearance_font).performScrollTo().getUnclippedBoundsInRoot()
+            // A short viewport can precompose the font group without placing it.
+            val settingsList = composeRule.onNode(
+                hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange),
+            )
+            settingsList.performScrollToNode(hasText(context.getString(R.string.reader_appearance_font)))
+            val font = node(R.string.reader_appearance_font).assertIsDisplayed().getUnclippedBoundsInRoot()
             val variant = node(R.string.reader_appearance_font_variant).performScrollTo().getUnclippedBoundsInRoot()
             val importFont = node(R.string.reader_appearance_import_font)
                 .performScrollTo().assertHasClickAction().getUnclippedBoundsInRoot()

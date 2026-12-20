@@ -39,7 +39,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -70,7 +69,7 @@ internal fun ReaderGoToBookHeader(
 ) {
     val colors = MaterialTheme.colorScheme
     val eInkMode = LocalHoshiEInkMode.current
-    val compact = LocalWindowInfo.current.containerDpSize.height < 480.dp
+    val compact = isReaderSheetHeightCompact()
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,

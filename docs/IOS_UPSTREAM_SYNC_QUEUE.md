@@ -81,21 +81,21 @@ Status: Open
 
 **Validation** Extend statistics and Reader tracker fixtures for custom reset boundaries, tied timestamps and editing/deleting by ID. Verify both autostart settings with read/unread books and exercise the wide and narrow dashboard on-device.
 
-### 5. Reader paragraph alignment and adaptive panels
+### 5. Reader paragraph alignment
 
 Status: Open
 
-**Commits** `cd0b514`, `10a0d7b`
+**Commits** `10a0d7b`
 
-**Dependency and value** Independent appearance controls. Paragraph alignment affects page layout and page-count identity.
+**Dependency and value** This independent appearance setting affects page layout and page-count identity.
 
-**iOS behavior** Paragraph text can opt into inline centering. Appearance, contents and Sasayaki panels use more of the available height on tablets.
+**iOS behavior** Paragraph mode offers optional inline centering, off by default.
 
-**Android current gap** `ReaderContentStyles` always centers paragraph fragments inline, and `ReaderAppearanceView` has no toggle. `ReaderSheetChrome.readerPanelHeight` always returns 70% of container height for these panels.
+**Android current gap** `ReaderContentStyles` always centers paragraph fragments inline, and `ReaderAppearanceView` has no toggle.
 
-**Suggested slice** Expose inline centering in paragraph settings and include it in layout identity while retaining block-axis centering. Size panels for the available window and orientation.
+**Suggested slice** Expose inline centering in paragraph settings and include it in layout identity while retaining block-axis centering.
 
-**Validation** Use `ReaderParagraphWebViewTest` for both settings, writing directions, continuation pages and restore. Check Appearance, Go To and Sasayaki in compact and wide windows, including short E-ink panels.
+**Validation** Use `ReaderParagraphWebViewTest` for both settings, writing directions, continuation pages and restore.
 
 ### 6. Dictionary search history and Yomitan colors
 
@@ -153,7 +153,7 @@ Status: Open
 | 2 | `9ae0d20`, `6ee15df` | Repaint unchanged Sasayaki cues after regular reloads and offer underline styling. |
 | 3 | `7168179`, `0d77652`, `e74cd74` | Media chapter titles, image-hold cue timing, and ambiguous opening probe handling. |
 | 4 | `09db21b`, `2a4cf23`, `1c6ac11` | Wide dashboard, newest-first session days, and completed-book autostart suppression. |
-| 5 | `cd0b514`, `10a0d7b` | Adaptive Reader panels and optional inline paragraph centering. |
+| 5 | `10a0d7b` | Optional inline paragraph centering. |
 | 6 | `d7bdfdc`, `b6b6a6d` | Dated search history and missing Yomitan theme variables. |
 | 7 | `a2b0199` | Additional historical kana and Japanese negative deinflections. |
 | 8 | `a1297ae`, `0660cba` | Anki snapshot duplicate checks and optional sync-server updates and media. |
@@ -161,13 +161,14 @@ Status: Open
 ## Suggested Implementation Order
 
 1. Prioritize Reader spreads and illustration placement in slice 1.
-2. Follow with Sasayaki, statistics, Reader appearance and dictionary work in slices 2–7.
+2. Follow with Sasayaki, statistics, paragraph alignment and dictionary work in slices 2–7.
 3. Optional Anki sync-server integration in slice 8 can proceed independently.
 
 ## Covered Or No Android Action
 
 | Upstream changes | Covered behavior or Android decision |
 | --- | --- |
+| `cd0b514` | `ReaderBottomPanel` skips half height in short windows. Contents always opens fully expanded. Appearance and Sasayaki retain Material's half-height stop in taller windows. |
 | `3e03eed`, `333549b` | `ReaderPageTurnHost` and `reader/reader-paginated.js` support optional single-page Curl and Card turns within and across chapters, verified by `ReaderPageTurnWebViewTest`. Spread turns remain in slice 1. |
 | `97b33ea` | `ReaderGalleryTab` shares paging, count and thumbnail selection. `ReaderFullscreenImageOverlay` keeps Contents open underneath, and `ReaderWebViewStateHolder` enters focus mode for images opened from the page. |
 | `09db21b`, `108c016`, `715775b`, `7824d9a` | `ReaderScrubber` previews TOC positions and commits one jump on release. Reader chrome honors top or bottom progress in focus mode. `ReaderWebViewStateHolder` clears forward history after movement, and `ContinuousScrollTouchListener` excludes taps after a pan. |

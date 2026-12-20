@@ -9,6 +9,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import moe.antimony.hoshi.ui.HoshiModalBottomSheet
 
@@ -25,6 +27,9 @@ internal fun readerSheetDensityMetrics(): ReaderSheetDensityMetrics =
     )
 
 @Composable
+internal fun isReaderSheetHeightCompact(): Boolean = LocalWindowInfo.current.containerDpSize.height < 480.dp
+
+@Composable
 internal fun ReaderBottomPanel(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -36,7 +41,7 @@ internal fun ReaderBottomPanel(
         onDismissRequest = onDismiss,
         modifier = modifier,
         dismissEnabled = dismissEnabled,
-        allowHalfHeight = allowHalfHeight,
+        allowHalfHeight = allowHalfHeight && !isReaderSheetHeightCompact(),
         fillHeight = true,
         configureWindow = { ReaderSheetHardwareKeys() },
     ) {

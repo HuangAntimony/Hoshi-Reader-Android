@@ -97,7 +97,9 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Drag any edge of a zoomed image toward the center to read text near a camera cutout or curved screen edge.
 - Tap an illustration on the reading page to open it full screen and return to the page in focus mode.
 - Scroll through the current session, today’s totals and all-time totals in a single reader Statistics panel.
-- Contents opens full screen with a shorter pause for long chapter lists. As you drag it down, Gallery previews keep their size. Other reader panels open at half height and keep their controls in place as you expand them. Sideways swipes keep the panel at its current height, and a long downward swipe from the top of the content can close it.
+- Contents opens full screen with a shorter pause for long chapter lists, and Gallery previews keep their size as you drag the panel down.
+- Other reader panels open fully in short windows and at half height in taller ones, keeping the same layout as you expand them.
+- Sideways swipes keep the reader panel at its current height, and a long downward swipe from the top of the content can close it.
 - Font and audiobook import progress stays visible even when the reader panel is only halfway open.
 - Edit a reading session in a centered dialog that keeps the background undimmed in E-ink mode.
 - In E-ink mode, opening **Library view** leaves the background undimmed.

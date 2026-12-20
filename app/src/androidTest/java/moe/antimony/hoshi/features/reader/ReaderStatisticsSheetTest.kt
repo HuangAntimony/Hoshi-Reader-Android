@@ -21,7 +21,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.ReadingSession
 import moe.antimony.hoshi.epub.ReadingTotal
-import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -39,7 +38,7 @@ class ReaderStatisticsSheetTest {
         compose.setContent {
             var tracking by remember { mutableStateOf(false) }
             var open by remember { mutableStateOf(true) }
-            HoshiReaderTheme {
+            ReaderSheetTestWindow {
                 if (open) ReaderStatisticsSheet(
                     state = ReaderStatisticsState(
                         isTracking = tracking,

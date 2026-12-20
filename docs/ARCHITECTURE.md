@@ -1024,7 +1024,8 @@ and copying an asset snapshot creates independent template caches.
   effect leaves content geometry, native touch handling and lookup layers intact.
 - `ReaderFabMenu` removes its items on destination selection and lets Material animate manual menu dismissal.
 - `ReaderBottomPanel` hosts the reader menu destinations in Material modal sheets.
-  Contents uses only the expanded height across all its tabs. Other reader panels
+  Contents always opens fully expanded. Below 480 dp of window height, all reader
+  panels skip the half-height stop. In taller windows the other reader menu panels
   open at half height and expand before scrolling. Material handles downward drags
   and flings after the content reaches its start. Horizontal controls get first
   use of sideways drags. The panel consumes unclaimed sideways drags before

@@ -15,8 +15,10 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Slider
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -26,12 +28,18 @@ import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.WindowSize
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -45,9 +53,47 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalTestApi::class)
+@Composable
+internal fun ReaderSheetTestWindow(height: Dp = 800.dp, ink: Boolean = false, content: @Composable () -> Unit) {
+    DeviceConfigurationOverride(DeviceConfigurationOverride.WindowSize(DpSize(360.dp, height))) {
+        HoshiReaderTheme(darkTheme = false, eInkMode = ink, dynamicColor = false, content = content)
+    }
+}
+
 @RunWith(AndroidJUnit4::class)
 class ReaderSheetGestureTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun halfHeightRequiresAtLeast480Dp() = checkWindowHeight(ink = false)
+
+    @Test fun inkHalfHeightRequiresAtLeast480Dp() = checkWindowHeight(ink = true)
+
+    private fun checkWindowHeight(ink: Boolean) {
+        val height = mutableStateOf(479.dp)
+        val allowHalfHeight = mutableStateOf(true)
+        compose.setContent {
+            ReaderSheetTestWindow(height.value, ink) {
+                ReaderBottomPanel(onDismiss = {}, allowHalfHeight = allowHalfHeight.value) {
+                    Box(Modifier.fillMaxSize().testTag("panel")) {
+                        Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(20.dp).testTag("bottom"))
+                    }
+                }
+            }
+        }
+        val bottom = compose.onNodeWithTag("bottom")
+        bottom.assertIsDisplayed()
+        compose.runOnIdle { height.value = 480.dp }
+        compose.onNodeWithTag("panel").assertIsDisplayed()
+        bottom.assertIsNotDisplayed()
+        compose.runOnIdle { height.value = 360.dp }
+        bottom.assertIsDisplayed()
+        compose.runOnIdle {
+            height.value = 800.dp
+            allowHalfHeight.value = false
+        }
+        bottom.assertIsDisplayed()
+    }
 
     @Test fun progressStaysVisibleAboveHalfOpenPanel() = checkProgress(ink = false)
 
@@ -60,7 +106,7 @@ class ReaderSheetGestureTest {
         var dismissals = 0
         var bodyTop = 0
         compose.setContent {
-            HoshiReaderTheme(darkTheme = false, eInkMode = ink, dynamicColor = false) {
+            ReaderSheetTestWindow(ink = ink) {
                 ReaderBottomPanel(onDismiss = { dismissals++ }, allowHalfHeight = !expanded) {
                     Box(Modifier.fillMaxSize().testTag("panel").onGloballyPositioned {
                         bodyTop = it.positionOnScreen().y.roundToInt()
@@ -95,7 +141,7 @@ class ReaderSheetGestureTest {
         var safeTop = 0
         compose.setContent {
             Box(Modifier.fillMaxSize().background(backdrop))
-            HoshiReaderTheme(darkTheme = false, eInkMode = true) {
+            ReaderSheetTestWindow(ink = true) {
                 ReaderBottomPanel(onDismiss = {}) {
                     val insets = WindowInsets.safeDrawing
                     val density = LocalDensity.current
@@ -184,7 +230,7 @@ class ReaderSheetGestureTest {
         var top = 0f
         var largestTop = 0f
         compose.setContent {
-            HoshiReaderTheme {
+            ReaderSheetTestWindow {
                 ReaderBottomPanel(onDismiss = {}) {
                     Box(
                         Modifier.fillMaxSize().testTag("body").onGloballyPositioned {
