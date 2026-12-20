@@ -22,7 +22,6 @@ import kotlin.math.roundToLong
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.ReaderHighlight
 import moe.antimony.hoshi.features.settings.SettingsRemoveButton
-import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
 @Composable
@@ -37,7 +36,6 @@ internal fun ReaderHighlightRow(
     SegmentedListItem(
         onClick = onJump,
         shapes = shapes,
-        modifier = Modifier.hoshiContainerOutline(shapes.shape),
         colors = ListItemDefaults.segmentedColors(containerColor = hoshiSurfaces.group),
         leadingContent = {
             Box(

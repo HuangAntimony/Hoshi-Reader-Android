@@ -28,7 +28,6 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -63,6 +62,7 @@ import moe.antimony.hoshi.profiles.ProfileState
 import moe.antimony.hoshi.features.settings.SettingsGroup
 import moe.antimony.hoshi.features.settings.SettingsItem
 import moe.antimony.hoshi.features.settings.SettingsPageMargin
+import moe.antimony.hoshi.features.settings.settingsRowShapes
 import moe.antimony.hoshi.features.settings.SettingsPagePadding
 import androidx.compose.ui.draw.clip
 
@@ -283,7 +283,7 @@ private fun ProfileSelectionRow(
             )
         },
         trailingContent = profileActions(onEdit, onDelete),
-        modifier = Modifier.clip(ListItemDefaults.shapes().shape)
+        modifier = Modifier.clip(settingsRowShapes().shape)
             .selectable(
                 selected = selected,
                 onClick = onSelected,

@@ -36,7 +36,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -70,7 +69,7 @@ internal fun HoshiFormDialog(
     val color = if (compact) hoshiSurfaces.page else hoshiSurfaces.overlay
     Dialog(
         onDismissRequest = close,
-        properties = DialogProperties(
+        properties = hoshiDialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
             scrimAlpha = if (compact) 0f else hoshiScrimColor().alpha,

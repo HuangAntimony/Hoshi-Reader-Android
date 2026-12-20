@@ -12,6 +12,7 @@ import moe.antimony.hoshi.ui.HoshiMenuChoice
 import moe.antimony.hoshi.ui.HoshiMenuDivider
 import moe.antimony.hoshi.ui.HoshiMenuGroup
 import moe.antimony.hoshi.ui.HoshiRemovalDialog
+import moe.antimony.hoshi.ui.RemovalAlternative
 import moe.antimony.hoshi.ui.HoshiSubmenu
 import moe.antimony.hoshi.features.sync.syncKey
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
@@ -86,7 +87,6 @@ import androidx.compose.material.icons.rounded.Deselect
 import androidx.compose.material.icons.rounded.LibraryAddCheck
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -625,37 +625,17 @@ internal fun BookDeletionDialog(
         )
         is SettingsLoadState.Loaded -> state.value.enabled && state.value.provider == SyncProvider.Gdrive
     }
-    val deleteLabel = stringResource(if (driveSync) R.string.sync_delete_everywhere else R.string.action_delete)
-    if (!driveSync || localCount == 0) {
-        HoshiRemovalDialog(title = title, label = deleteLabel, onDismiss = onDismiss, onConfirm = onDelete)
-        return
-    }
-
-    // Keep the two deletion scopes distinct when the longer labels need multiple lines.
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        confirmButton = {
-            Column(horizontalAlignment = Alignment.End) {
-                TextButton(onClick = {
-                    onDismiss()
-                    onDeleteLocal()
-                }) {
-                    Text(
-                        if (localCount == totalCount) stringResource(R.string.sync_delete_local)
-                        else pluralStringResource(R.plurals.bookshelf_bulk_delete_local, localCount, localCount),
-                    )
-                }
-                TextButton(
-                    onClick = {
-                        onDismiss()
-                        onDelete()
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) { Text(deleteLabel) }
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
-            }
-        },
+    val local = if (driveSync && localCount > 0) {
+        val label = if (localCount == totalCount) stringResource(R.string.sync_delete_local)
+            else pluralStringResource(R.plurals.bookshelf_bulk_delete_local, localCount, localCount)
+        RemovalAlternative(label, onDeleteLocal)
+    } else null
+    HoshiRemovalDialog(
+        title = title,
+        label = stringResource(if (driveSync) R.string.sync_delete_everywhere else R.string.action_delete),
+        alternative = local,
+        onDismiss = onDismiss,
+        onConfirm = onDelete,
     )
 }
 

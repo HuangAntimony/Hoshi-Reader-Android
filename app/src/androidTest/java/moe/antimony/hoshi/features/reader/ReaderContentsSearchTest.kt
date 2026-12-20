@@ -1,13 +1,16 @@
 package moe.antimony.hoshi.features.reader
 
 import android.view.KeyEvent
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -23,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlin.math.roundToInt
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.content.ContentLanguageProfile
 import moe.antimony.hoshi.epub.EpubBook
@@ -30,8 +34,10 @@ import moe.antimony.hoshi.epub.EpubChapter
 import moe.antimony.hoshi.epub.EpubTocItem
 import moe.antimony.hoshi.epub.HighlightColor
 import moe.antimony.hoshi.epub.ReaderHighlight
+import moe.antimony.hoshi.ui.assertDialogDimming
 import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -51,6 +57,7 @@ class ReaderContentsSearchTest {
         onHighlightDelete: (ReaderHighlight) -> Unit = {},
         eInkMode: Boolean = false,
         title: String = "Nightfall",
+        currentPosition: ReaderChapterPosition = position,
     ) {
         val chapters = List(40) { index ->
             val text = if (index == 2) snippet else "A quiet night."
@@ -66,7 +73,7 @@ class ReaderContentsSearchTest {
                 if (state.showGoTo) {
                     ReaderGoToSheet(
                         book = book, contentLanguageProfile = ContentLanguageProfile.English,
-                        currentPosition = position, progressDisplay = readerProgressDisplay(ContentLanguageProfile.English),
+                        currentPosition = currentPosition, progressDisplay = readerProgressDisplay(ContentLanguageProfile.English),
                         highlights = highlights.toList(), selectedTab = state.selectedGoToTab,
                         onSelectedTabChange = state::selectGoToTab, onChapterJump = { _, _ -> },
                         onCharacterJump = {}, onSearchResultJump = { jump = it },
@@ -76,6 +83,30 @@ class ReaderContentsSearchTest {
                 }
             }
         }
+    }
+
+    @Test fun inkCurrentChapterHasAnInverseFillAndNoAdjacentDividers() {
+        showContents(eInkMode = true, currentPosition = ReaderChapterPosition(5, 0.0))
+        val current = compose.onNodeWithText("Chapter 6").assertIsDisplayed().assertIsSelected()
+        val list = compose.onNode(
+            hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange),
+        )
+        val pixels = list.captureToImage().toPixelMap()
+        val listTop = list.fetchSemanticsNode().boundsInRoot.top
+        val gap = with(compose.density) { ListItemDefaults.SegmentedGap.roundToPx() }
+        val x = pixels.width / 2
+        val row = current.fetchSemanticsNode().boundsInRoot
+        val top = (row.top - listTop).roundToInt()
+        val bottom = (row.bottom - listTop).roundToInt()
+        val paper = pixels[x, top - gap - 1]
+        assertNotEquals(paper, pixels[x, top])
+        assertEquals(pixels[x, top], pixels[x, bottom - 1])
+        for (offset in 0 until gap) {
+            assertEquals(paper, pixels[x, top - 1 - offset])
+            assertEquals(paper, pixels[x, bottom + offset])
+        }
+        val next = compose.onNodeWithText("Chapter 7").fetchSemanticsNode().boundsInRoot
+        assertEquals(pixels[x, top], pixels[x, (next.bottom - listTop).roundToInt() + gap / 2])
     }
 
     @Test fun highlightDeletionRequiresConfirmation() = checkHighlightDeletion(eInkMode = false)
@@ -99,7 +130,7 @@ class ReaderContentsSearchTest {
         val trash = compose.onNodeWithContentDescription(label)
         val title = compose.onNodeWithText(context.getString(R.string.reader_delete_highlight_title))
         trash.performClick()
-        title.assertIsDisplayed()
+        title.assertIsDisplayed().assertDialogDimming(eInkMode = eInkMode)
         compose.onNodeWithText(context.getString(R.string.action_cancel)).performClick()
         compose.onNodeWithText(first.text).performClick()
         compose.runOnIdle {

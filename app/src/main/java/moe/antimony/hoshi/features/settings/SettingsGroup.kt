@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -30,13 +31,19 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -46,7 +53,9 @@ import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.HoshiMenuChoices
 import moe.antimony.hoshi.ui.HoshiRemovalDialog
 import moe.antimony.hoshi.ui.HoshiVerticalMenu
+import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
+import moe.antimony.hoshi.ui.theme.hoshiGroupOutline
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
 internal val SettingsPageMargin = 16.dp
@@ -84,22 +93,51 @@ internal fun SettingsSection(
     }
 }
 
-/**
- * The group clips the two outside ends. Each child uses Material's inner corners,
- * so optional rows can appear or disappear without tracking their indices.
- * Lazy lists use settingsItems to keep the same spacing and corners.
- */
+private val InkGroupRadius = 16.dp
+private val InkRowShapes = ListItemShapes(
+    shape = RectangleShape, selectedShape = RectangleShape, pressedShape = RectangleShape,
+    focusedShape = RectangleShape, hoveredShape = RectangleShape, draggedShape = RectangleShape,
+)
+// Null outside an ink group. Standalone items keep their own shape and outline.
+private val LocalInkRowDivider = staticCompositionLocalOf<Modifier?> { null }
+
+@Composable
+internal fun settingsRowShapes(): ListItemShapes =
+    if (LocalInkRowDivider.current != null) InkRowShapes else ListItemDefaults.shapes()
+
+// Draw in the existing gap. The group's clip excludes the first row's divider,
+// even when conditional rows are inserted or removed.
+private fun Modifier.inkRowDivider(color: Color) = drawBehind {
+    val inset = 16.dp.roundToPx().toFloat()
+    val thickness = 1.dp.roundToPx()
+    val gap = ListItemDefaults.SegmentedGap.roundToPx()
+    if (size.width > 2 * inset) {
+        drawRect(
+            color,
+            topLeft = Offset(inset, -((gap + thickness) / 2).toFloat()),
+            size = Size(size.width - 2 * inset, thickness.toFloat()),
+        )
+    }
+}
+
 @Composable
 internal fun SettingsGroup(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val outline = ListItemDefaults.segmentedShapes(0, 1).shape
+    val ink = LocalHoshiEInkMode.current
+    val outline = if (ink) RoundedCornerShape(InkGroupRadius) else ListItemDefaults.segmentedShapes(0, 1).shape
+    val surface = modifier.fillMaxWidth().hoshiContainerOutline(outline).clip(outline)
     Column(
-        modifier.fillMaxWidth().hoshiContainerOutline(outline).clip(outline),
+        if (ink) surface.background(hoshiSurfaces.group) else surface,
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-        content = content,
-    )
+    ) {
+        val divider = if (ink) {
+            val color = hoshiSurfaces.divider
+            remember(color) { Modifier.inkRowDivider(color) }
+        } else null
+        CompositionLocalProvider(LocalInkRowDivider provides divider) { content() }
+    }
 }
 
 /** Keep each row lazy and keyed, including when it moves between sections. */
@@ -116,19 +154,54 @@ internal fun <T> LazyListScope.settingsItems(
 internal fun LazyListScope.settingsItems(
     count: Int,
     key: ((Int) -> Any)? = null,
+    highlightedIndex: Int? = null,
     content: @Composable (Int, ListItemShapes) -> Unit,
 ) {
     items(count = count, key = key) { index ->
-        if (index > 0) Spacer(Modifier.height(ListItemDefaults.SegmentedGap))
-        content(index, ListItemDefaults.segmentedShapes(index, count))
+        if (index > 0 && !LocalHoshiEInkMode.current) Spacer(Modifier.height(ListItemDefaults.SegmentedGap))
+        SettingsLazyRow(index, count, highlightedIndex) { shapes -> content(index, shapes) }
+    }
+}
+
+/** Lazy rows own their part of the outline, including the gap above the row. */
+@Composable
+internal fun SettingsLazyRow(
+    index: Int,
+    count: Int,
+    highlightedIndex: Int?,
+    content: @Composable (ListItemShapes) -> Unit,
+) {
+    if (!LocalHoshiEInkMode.current) {
+        content(ListItemDefaults.segmentedShapes(index, count))
+        return
+    }
+    val first = index == 0
+    val last = index == count - 1
+    val top = if (first) InkGroupRadius else 0.dp
+    val bottom = if (last) InkGroupRadius else 0.dp
+    val colors = hoshiSurfaces
+    // A full-width inverse highlight already separates the rows on both sides.
+    val divider = if (first || index == highlightedIndex || index - 1 == highlightedIndex) {
+        Modifier
+    } else Modifier.inkRowDivider(colors.divider)
+    Box(
+        Modifier.fillMaxWidth()
+            .hoshiGroupOutline(first, last, colors.outline, InkGroupRadius)
+            .clip(RoundedCornerShape(top, top, bottom, bottom))
+            .background(colors.group)
+            .padding(top = if (first) 0.dp else ListItemDefaults.SegmentedGap)
+            .then(divider),
+    ) {
+        CompositionLocalProvider(LocalInkRowDivider provides Modifier) { content(InkRowShapes) }
     }
 }
 
 /** For compound controls (sliders, editors, etc.) that need their own layout. */
 @Composable
 internal fun Modifier.settingsSegment(): Modifier {
-    val shape = ListItemDefaults.shapes().shape
-    return fillMaxWidth().hoshiContainerOutline(shape).clip(shape).background(hoshiSurfaces.group)
+    val shape = settingsRowShapes().shape
+    val boundary = LocalInkRowDivider.current ?: Modifier.hoshiContainerOutline(shape)
+    return fillMaxWidth().then(boundary).clip(shape).background(hoshiSurfaces.group)
 }
 
 @Composable
@@ -140,14 +213,14 @@ internal fun SettingsItem(
     leadingContent: (@Composable () -> Unit)? = null,
     supportingContent: (@Composable () -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
-    shapes: ListItemShapes = ListItemDefaults.shapes(),
+    shapes: ListItemShapes = settingsRowShapes(),
 ) {
     val colors = ListItemDefaults.segmentedColors(
         containerColor = hoshiSurfaces.group,
         leadingContentColor = MaterialTheme.colorScheme.primary,
         disabledContainerColor = hoshiSurfaces.group,
     )
-    val itemModifier = modifier.hoshiContainerOutline(shapes.shape)
+    val itemModifier = LocalInkRowDivider.current?.then(modifier) ?: modifier.hoshiContainerOutline(shapes.shape)
     if (onClick == null) {
         SegmentedListItem(
             shapes = shapes,
@@ -246,7 +319,7 @@ internal fun SettingsEditRow(
     value: String,
     isError: Boolean = false,
     enabled: Boolean = true,
-    shapes: ListItemShapes = ListItemDefaults.shapes(),
+    shapes: ListItemShapes = settingsRowShapes(),
     maxValueLines: Int = Int.MAX_VALUE,
     onEdit: () -> Unit,
 ) {
@@ -308,7 +381,7 @@ internal fun SettingsSwitchRow(
 ) {
     SettingsItem(
         headlineContent = { Text(label) },
-        modifier = Modifier.clip(ListItemDefaults.shapes().shape)
+        modifier = Modifier.clip(settingsRowShapes().shape)
             .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange),
         enabled = enabled,
         leadingContent = leadingContent,
@@ -331,7 +404,7 @@ internal fun <T> SettingsMenuRow(
     itemIcon: (@Composable (T) -> Unit)? = null,
     itemSupportingText: (@Composable (T) -> String)? = null,
     menuModifier: Modifier = Modifier,
-    shapes: ListItemShapes = ListItemDefaults.shapes(),
+    shapes: ListItemShapes = settingsRowShapes(),
     onSelect: (T) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }

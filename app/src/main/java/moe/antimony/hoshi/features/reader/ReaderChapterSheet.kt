@@ -55,7 +55,6 @@ import moe.antimony.hoshi.ui.hoshiSingleLineTextFieldLineLimits
 import moe.antimony.hoshi.ui.rememberSyncedTextFieldState
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
-import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
 @Composable
@@ -173,7 +172,6 @@ internal fun ReaderChapterListRow(
             .fillMaxWidth()
             .clip(shape)
             .background(if (isCurrent) selectedColor else hoshiSurfaces.group)
-            .hoshiContainerOutline(shape)
             .selectable(selected = isCurrent, role = Role.RadioButton, onClick = onClick)
             .heightIn(min = 48.dp)
             .padding(

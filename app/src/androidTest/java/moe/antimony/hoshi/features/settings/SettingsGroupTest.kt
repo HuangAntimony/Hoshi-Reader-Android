@@ -2,6 +2,7 @@ package moe.antimony.hoshi.features.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ListItemDefaults
@@ -12,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
@@ -39,6 +41,69 @@ import org.junit.Test
 
 class SettingsGroupTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun inkGroupSeparatesRowsAndCompoundControlsOnlyInsideTheOutline() {
+        var expanded by mutableStateOf(true)
+        compose.setContent {
+            HoshiReaderTheme(darkTheme = false, eInkMode = true) {
+                SettingsGroup(Modifier.width(300.dp).testTag("group")) {
+                    SettingsNavigationRow("Options") { expanded = !expanded }
+                    if (expanded) Box(Modifier.settingsSegment().height(64.dp))
+                    SettingsSwitchRow("Extra", false) {}
+                }
+            }
+        }
+        val group = compose.onNodeWithTag("group")
+        assertInkGroup(group.captureToImage().toPixelMap(), dividers = 2)
+        compose.onNodeWithText("Options").performClick()
+        assertInkGroup(group.captureToImage().toPixelMap(), dividers = 1)
+    }
+
+    @Test fun lazyInkGroupKeepsAContinuousOutlineWhenTheFirstRowIsRemoved() {
+        var rows by mutableStateOf(listOf("One", "Two", "Three"))
+        compose.setContent {
+            HoshiReaderTheme(darkTheme = true, eInkMode = true) {
+                LazyColumn(Modifier.width(300.dp).testTag("rows")) {
+                    settingsItems(rows, key = { it }) { label, shapes ->
+                        SettingsItem(shapes = shapes, headlineContent = { Text(label) })
+                    }
+                }
+            }
+        }
+        val group = compose.onNodeWithTag("rows")
+        assertInkGroup(group.captureToImage().toPixelMap(), dividers = 2, dark = true)
+        compose.runOnIdle { rows = listOf("Three") }
+        assertInkGroup(group.captureToImage().toPixelMap(), dividers = 0, dark = true)
+    }
+
+    private fun assertInkGroup(pixels: PixelMap, dividers: Int, dark: Boolean = false) = with(compose.density) {
+        val ink = if (dark) Color.White else Color.Black
+        val paper = if (dark) Color.Black else Color.White
+        val middle = pixels.width / 2
+        val inset = 16.dp.roundToPx()
+        val interior = inset until pixels.height - inset
+        // The compositor can shift a divider by one 4-bit gray level. Keep its bounds exact.
+        fun isDivider(pixel: Color): Boolean {
+            val level = pixel.red
+            return pixel.alpha == 1f && pixel.green == level && pixel.blue == level &&
+                kotlin.math.abs(level - ink.red) <= 1f / 15
+        }
+        val lines = interior.filter { isDivider(pixels[middle, it]) }
+        assertEquals(dividers * 1.dp.roundToPx(), lines.size)
+        assertEquals(dividers, lines.count { it - 1 !in lines })
+        for (y in interior) {
+            assertEquals(ink.toArgb(), pixels[0, y].toArgb())
+            assertEquals(ink.toArgb(), pixels[pixels.width - 1, y].toArgb())
+            assertEquals(paper.toArgb(), pixels[inset - 1, y].toArgb())
+            assertEquals(paper.toArgb(), pixels[pixels.width - inset, y].toArgb())
+        }
+        for (y in lines) {
+            assertTrue(isDivider(pixels[inset, y]))
+            assertTrue(isDivider(pixels[pixels.width - inset - 1, y]))
+        }
+        assertEquals(ink.toArgb(), pixels[middle, 0].toArgb())
+        assertEquals(ink.toArgb(), pixels[middle, pixels.height - 1].toArgb())
+    }
 
     @Test fun languageMenuUsesTheThemeIconColorAndDispatchesOneSelection() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext

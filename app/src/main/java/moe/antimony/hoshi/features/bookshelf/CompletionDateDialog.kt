@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +41,8 @@ import moe.antimony.hoshi.features.settings.SettingsGroupSpacing
 import moe.antimony.hoshi.features.settings.SettingsSection
 import moe.antimony.hoshi.features.settings.SettingsSwitchRow
 import moe.antimony.hoshi.ui.HoshiEditDialog
+import moe.antimony.hoshi.ui.hoshiDialogProperties
+import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -74,6 +77,8 @@ internal fun CompletionDateDialog(
         )
         DatePickerDialog(
             onDismissRequest = { picking = false },
+            modifier = Modifier.hoshiContainerOutline(DatePickerDefaults.shape),
+            properties = hoshiDialogProperties(usePlatformDefaultWidth = false),
             confirmButton = {
                 TextButton(enabled = datePicker.selectedDateMillis != null, onClick = {
                     datePicker.selectedDateMillis?.let { epochDay = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toEpochDay() }

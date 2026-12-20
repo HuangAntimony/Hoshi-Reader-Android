@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -68,13 +69,14 @@ import moe.antimony.hoshi.content.ContentLanguageProfile
 import moe.antimony.hoshi.epub.EpubBook
 import moe.antimony.hoshi.epub.EpubContentsEntry
 import moe.antimony.hoshi.epub.ReaderHighlight
+import moe.antimony.hoshi.features.settings.SettingsLazyRow
 import moe.antimony.hoshi.ui.HoshiLoadingIndicator
 import moe.antimony.hoshi.ui.HoshiSearchHeader
 import moe.antimony.hoshi.ui.HoshiSearchInput
 import moe.antimony.hoshi.ui.SearchHeaderTransition
 import moe.antimony.hoshi.ui.rememberInitiallyCenteredLazyListState
 import moe.antimony.hoshi.ui.rememberSyncedTextFieldState
-import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
+import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import moe.antimony.hoshi.ui.withErrorDetails
 
@@ -359,7 +361,7 @@ private fun ReaderSearchResultsContent(
         else -> LazyColumn(
             modifier = modifier.fillMaxWidth(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+            verticalArrangement = contentsArrangement(),
         ) {
             resultsByChapter.forEach { (_, chapterResults) ->
                 val label = chapterResults.first().chapterLabel
@@ -373,9 +375,9 @@ private fun ReaderSearchResultsContent(
                         ),
                     )
                 }
-                itemsIndexed(chapterResults) { index, result ->
+                contentsItems(chapterResults) { _, result, shapes ->
                     ReaderSearchResultRow(
-                        shapes = ListItemDefaults.segmentedShapes(index, chapterResults.size),
+                        shapes = shapes,
                         pageIndex = pageIndex,
                         result = result,
                         progressDisplay = progressDisplay,
@@ -408,9 +410,7 @@ private fun ReaderSearchResultRow(
         onClick = onClick,
         shapes = shapes,
         colors = ListItemDefaults.segmentedColors(containerColor = hoshiSurfaces.group),
-        modifier = Modifier
-            .hoshiContainerOutline(shapes.shape)
-            .semantics { contentDescription = "$chapterLabel $positionText ${result.snippet}" },
+        modifier = Modifier.semantics { contentDescription = "$chapterLabel $positionText ${result.snippet}" },
         supportingContent = { Text(positionText, style = MaterialTheme.typography.labelMedium) },
     ) {
         Text(result.highlightedSnippet(), style = MaterialTheme.typography.bodyLarge, maxLines = 4)
@@ -458,11 +458,11 @@ private fun ReaderGoToChaptersTab(
             .fillMaxWidth()
             .alpha(if (centeredListState.contentVisible) 1f else 0f),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+        verticalArrangement = contentsArrangement(),
     ) {
-        itemsIndexed(rows) { index, row ->
+        contentsItems(rows, highlightedIndex = currentIndex) { index, row, shapes ->
             ReaderChapterListRow(
-                shapes = ListItemDefaults.segmentedShapes(index, rows.size),
+                shapes = shapes,
                 title = row.label.ifBlank { stringResource(R.string.reader_untitled_chapter) },
                 positionText = row.characterStart?.let { count ->
                     pageIndex?.pageAt(count, row.spineIndex, preferSpineStart = true)?.toString()
@@ -508,7 +508,7 @@ private fun ReaderGoToHighlightsTab(
         LazyColumn(
             modifier = modifier.fillMaxWidth(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+            verticalArrangement = contentsArrangement(),
         ) {
             sections.forEach { section ->
                 item {
@@ -516,9 +516,9 @@ private fun ReaderGoToHighlightsTab(
                         title = section.label.ifBlank { stringResource(R.string.reader_untitled_chapter) },
                     )
                 }
-                itemsIndexed(section.highlights) { index, highlight ->
+                contentsItems(section.highlights) { _, highlight, shapes ->
                     ReaderHighlightRow(
-                        shapes = ListItemDefaults.segmentedShapes(index, section.highlights.size),
+                        shapes = shapes,
                         highlight = highlight,
                         createdAtText = highlight.createdAtDisplayText(formatter),
                         positionText = pageIndex?.pageAt(highlight.character)?.toString() ?: progressDisplay.countText(highlight.character),
@@ -528,6 +528,21 @@ private fun ReaderGoToHighlightsTab(
                 }
             }
         }
+    }
+}
+
+// In E-ink mode the gap belongs inside each row's outline.
+@Composable
+private fun contentsArrangement(): Arrangement.Vertical =
+    if (LocalHoshiEInkMode.current) Arrangement.Top else Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
+
+private fun <T> LazyListScope.contentsItems(
+    rows: List<T>,
+    highlightedIndex: Int? = null,
+    content: @Composable (Int, T, ListItemShapes) -> Unit,
+) {
+    itemsIndexed(rows) { index, row ->
+        SettingsLazyRow(index, rows.size, highlightedIndex) { shapes -> content(index, row, shapes) }
     }
 }
 

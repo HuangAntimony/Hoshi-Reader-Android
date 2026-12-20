@@ -28,7 +28,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import moe.antimony.hoshi.ui.theme.hoshiScrimColor
@@ -73,11 +72,11 @@ fun HoshiBlockingProgressOverlay(
 internal fun BlockingProgressDialog(state: BlockingProgress, configureWindow: @Composable () -> Unit = {}) {
     Dialog(
         onDismissRequest = {},
-        properties = DialogProperties(
-            dismissOnBackPress = false,
-            dismissOnClickOutside = false,
+        properties = hoshiDialogProperties(
+            dismissible = false,
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
+            scrimAlpha = 0f,
         ),
     ) {
         ConfigureOverlayWindow()

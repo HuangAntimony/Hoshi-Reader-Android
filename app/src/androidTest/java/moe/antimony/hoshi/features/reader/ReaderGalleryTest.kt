@@ -392,7 +392,7 @@ class ReaderGalleryTest {
     }
 
     @Test fun pinchingHidesControlsForRasterAndSvgImages() {
-        val svg = """<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="#00c0ff"/></svg>"""
+        val svg = """<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="#00ccff"/></svg>"""
         val resources = mapOf("test.png" to image(3), "test.svg" to EpubResource("image/svg+xml", svg.toByteArray()))
         val book = EpubBook("Pinch", chapters = emptyList(), resources = resources)
         val bridge = ReaderWebResourceBridge(book) { null }
@@ -437,15 +437,18 @@ class ReaderGalleryTest {
             val center = frame.getPixel(x, y)
             val edge = frame.getPixel(x - distance, y)
             frame.recycle()
-            center == android.graphics.Color.rgb(0, 192, 255) && (edge == center) == zoomed
+            center == markerColor(3) && (edge == center) == zoomed
         }
     }
+
+    // Keep the four markers exact when system screenshots have 4 bits per channel.
+    private fun markerColor(index: Int) = android.graphics.Color.rgb(0, 0x44 * index, 255)
 
     private fun image(index: Int, inset: Float = 20f): EpubResource {
         val bitmap = Bitmap.createBitmap(80, 80, Bitmap.Config.ARGB_8888)
         bitmap.eraseColor(android.graphics.Color.BLACK)
         android.graphics.Canvas(bitmap).drawRect(inset, inset, 80f - inset, 80f - inset, android.graphics.Paint().apply {
-            color = android.graphics.Color.rgb(0, 64 * index, 255)
+            color = markerColor(index)
         })
         val bytes = ByteArrayOutputStream()
         bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes)

@@ -639,7 +639,7 @@ private fun SasayakiChaptersTab(
             .alpha(if (centeredListState.contentVisible) 1f else 0f),
         contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 28.dp),
     ) {
-        settingsItems(chapters.size, key = { chapters[it].index }) { index, shapes ->
+        settingsItems(chapters.size, key = { chapters[it].index }, highlightedIndex = currentIndex) { index, shapes ->
             val chapter = chapters[index]
             val info = remember(chapter) { sasayakiChapterRowInfo(chapter) }
             ReaderChapterListRow(

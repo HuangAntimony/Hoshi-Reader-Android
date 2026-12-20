@@ -3,6 +3,7 @@ package moe.antimony.hoshi.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +28,21 @@ import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
+/** Compose uses NaN to retain the platform dim amount in normal mode. */
+@Composable
+internal fun hoshiDialogProperties(
+    usePlatformDefaultWidth: Boolean = true,
+    decorFitsSystemWindows: Boolean = true,
+    dismissible: Boolean = true,
+    scrimAlpha: Float = Float.NaN,
+) = DialogProperties(
+    usePlatformDefaultWidth = usePlatformDefaultWidth,
+    decorFitsSystemWindows = decorFitsSystemWindows,
+    dismissOnBackPress = dismissible,
+    dismissOnClickOutside = dismissible,
+    scrimAlpha = if (LocalHoshiEInkMode.current) 0f else scrimAlpha,
+)
+
 /** Material interactions with one app-owned color and E-ink boundary policy. */
 @Composable
 fun HoshiAlertDialog(
@@ -43,11 +59,10 @@ fun HoshiAlertDialog(
     titleContentColor: Color = AlertDialogDefaults.titleContentColor,
     textContentColor: Color = AlertDialogDefaults.textContentColor,
     tonalElevation: Dp = 0.dp,
-    properties: DialogProperties = DialogProperties(),
 ) = AlertDialog(
     onDismissRequest, confirmButton, modifier.hoshiContainerOutline(shape), dismissButton, icon,
     title, text, shape, containerColor, iconContentColor, titleContentColor, textContentColor,
-    tonalElevation, properties,
+    tonalElevation, hoshiDialogProperties(),
 )
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -118,6 +133,8 @@ internal fun HoshiDestructiveButton(
     ) { Text(label) }
 }
 
+internal class RemovalAlternative(val label: String, val onConfirm: () -> Unit)
+
 // Some confirmation handlers require the pending state to still be set when invoked.
 @Composable
 internal fun HoshiDestructiveDialog(
@@ -126,16 +143,29 @@ internal fun HoshiDestructiveDialog(
     message: String? = null,
     label: String = stringResource(R.string.action_delete),
     enabled: Boolean = true,
+    alternative: RemovalAlternative? = null,
     onConfirm: () -> Unit,
 ) {
+    val cancel: @Composable () -> Unit = {
+        TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+    }
+    val confirm: @Composable () -> Unit = { HoshiDestructiveButton(onConfirm, enabled, label) }
     HoshiAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = message?.let { { Text(it) } },
-        confirmButton = { HoshiDestructiveButton(onConfirm, enabled, label) },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+        confirmButton = {
+            if (alternative == null) confirm()
+            else {
+                // Keep both scopes distinct even when translated labels wrap.
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = alternative.onConfirm, enabled = enabled) { Text(alternative.label) }
+                    confirm()
+                    cancel()
+                }
+            }
         },
+        dismissButton = if (alternative == null) cancel else null,
     )
 }
 
@@ -146,12 +176,18 @@ internal fun HoshiRemovalDialog(
     message: String? = null,
     label: String = stringResource(R.string.action_delete),
     enabled: Boolean = true,
+    alternative: RemovalAlternative? = null,
     onConfirm: () -> Unit,
 ) {
-    HoshiDestructiveDialog(title, onDismiss, message, label, enabled) {
+    fun dismissThen(action: () -> Unit) {
         onDismiss()
-        onConfirm()
+        action()
     }
+    HoshiDestructiveDialog(
+        title, onDismiss, message, label, enabled,
+        alternative = alternative?.let { RemovalAlternative(it.label) { dismissThen(it.onConfirm) } },
+        onConfirm = { dismissThen(onConfirm) },
+    )
 }
 
 @Composable

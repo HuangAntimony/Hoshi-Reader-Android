@@ -42,6 +42,7 @@ import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookReadingState
 import moe.antimony.hoshi.epub.SeriesLibrary
 import moe.antimony.hoshi.ui.UiText
+import moe.antimony.hoshi.ui.assertDialogDimming
 import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
 import moe.antimony.hoshi.features.settings.SettingsLoadState
 import moe.antimony.hoshi.features.settings.SettingsLoader
@@ -72,11 +73,15 @@ class BookReadActionsTest {
     private val assigned = mutableListOf<String?>()
     private var exported = 0
 
-    @Test fun singleAndBulkDeletionKeepCancelAndDeleteOnTheSameLine() {
+    @Test fun singleAndBulkDeletionKeepCancelAndDeleteOnTheSameLine() = checkBookDeletion(ink = false)
+
+    @Test fun singleAndBulkDeletionLeaveTheInkBackgroundUndimmed() = checkBookDeletion(ink = true)
+
+    private fun checkBookDeletion(ink: Boolean) {
         var count by mutableStateOf(1)
         var dismissed = 0
         compose.setContent {
-            HoshiReaderTheme {
+            HoshiReaderTheme(eInkMode = ink) {
                 BookDeletionDialog(
                     title = if (count == 1) context.getString(R.string.bookshelf_delete_book_title_format, "Fixture")
                         else context.resources.getQuantityString(R.plurals.bookshelf_bulk_delete_title, count, count),
@@ -92,6 +97,7 @@ class BookReadActionsTest {
             compose.runOnIdle { count = size }
             val cancel = compose.onNodeWithText(context.getString(R.string.action_cancel))
             val delete = compose.onNodeWithText(context.getString(R.string.action_delete))
+            cancel.assertDialogDimming(eInkMode = ink)
             assertEquals(cancel.fetchSemanticsNode().boundsInRoot.center.y, delete.fetchSemanticsNode().boundsInRoot.center.y, 1f)
             cancel.performClick()
         }
@@ -134,25 +140,34 @@ class BookReadActionsTest {
 
     @Test fun synchronizedDeletionKeepsLocalAndEverywhereActionsSeparate() {
         var localCount by mutableStateOf(1)
+        var totalCount by mutableStateOf(1)
         val actions = mutableListOf<String>()
         compose.setContent {
             HoshiReaderTheme(eInkMode = true) {
                 BookDeletionDialog(
                     title = "Fixture",
                     sync = SettingsLoader(SettingsLoadState.Loaded(SyncSettings(enabled = true, provider = SyncProvider.Gdrive))) {},
-                    localCount = localCount, totalCount = 2,
-                    onDeleteLocal = { actions += "local" }, onDelete = { actions += "all" }, onDismiss = {},
+                    localCount = localCount, totalCount = totalCount,
+                    onDeleteLocal = { actions += "local" }, onDelete = { actions += "all" }, onDismiss = { actions += "dismiss" },
                 )
             }
         }
+        val local = compose.onNodeWithText(context.getString(R.string.sync_delete_local))
+        local.assertIsDisplayed().assertDialogDimming(eInkMode = true)
+        compose.onNodeWithText(context.getString(R.string.action_cancel)).performClick()
+        compose.runOnIdle { assertEquals(listOf("dismiss"), actions) }
+        compose.runOnIdle { totalCount = 2 }
         compose.onNodeWithText(context.resources.getQuantityString(R.plurals.bookshelf_bulk_delete_local, 1, 1)).performClick()
         compose.runOnIdle { localCount = 2 }
-        val local = compose.onNodeWithText(context.getString(R.string.sync_delete_local))
         local.performClick()
         compose.runOnIdle { localCount = 0 }
         local.assertDoesNotExist()
-        compose.onNodeWithText(context.getString(R.string.sync_delete_everywhere)).performClick()
-        compose.runOnIdle { assertEquals(listOf("local", "local", "all"), actions) }
+        val everywhere = compose.onNodeWithText(context.getString(R.string.sync_delete_everywhere))
+        everywhere.assertDialogDimming(eInkMode = true)
+        everywhere.performClick()
+        compose.runOnIdle {
+            assertEquals(listOf("dismiss", "dismiss", "local", "dismiss", "local", "dismiss", "all"), actions)
+        }
     }
 
     @Test fun menuUsesStoredCapabilitiesForLocalAndCloudBooks() {
@@ -323,7 +338,11 @@ class BookReadActionsTest {
         unknown.performClick()
         assertEquals(before, unknown.fetchSemanticsNode().boundsInRoot)
         unknown.performClick()
-        compose.onNodeWithText(day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG))).assertIsEnabled()
+        compose.onNodeWithText(day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG))).assertIsEnabled().performClick()
+        val cancel = compose.onNodeWithText(context.getString(R.string.action_cancel))
+        cancel.assertIsDisplayed().assertDialogDimming(eInkMode = true)
+        cancel.performClick()
+        compose.onNodeWithText(context.getString(R.string.bookshelf_edit_completion_date)).assertDialogDimming(eInkMode = true)
         compose.onNodeWithText(context.getString(R.string.action_confirm)).performClick()
         compose.runOnIdle { assertEquals(stored to false, result) }
     }
@@ -342,6 +361,7 @@ class BookReadActionsTest {
         }
         val confirm = context.getString(R.string.action_confirm)
         compose.onNodeWithText(day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG))).performClick()
+        compose.onNodeWithText(confirm).assertDialogDimming(eInkMode = false)
         // The calendar exposes a localized full date to accessibility services.
         compose.onNode(hasText("12", substring = true) or hasContentDescription("12", substring = true)).performClick()
         compose.onNodeWithText(confirm).performClick()

@@ -79,7 +79,6 @@ import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
@@ -99,6 +98,7 @@ import moe.antimony.hoshi.ui.HoshiFabMenuItem
 import moe.antimony.hoshi.ui.HoshiFabMenuToggle
 import moe.antimony.hoshi.ui.UiText
 import moe.antimony.hoshi.ui.asString
+import moe.antimony.hoshi.ui.hoshiDialogProperties
 import moe.antimony.hoshi.ui.theme.HoshiWebView
 import moe.antimony.hoshi.ui.theme.LocalSystemDarkTheme
 import moe.antimony.hoshi.ui.withErrorDetails
@@ -148,7 +148,7 @@ private fun ReaderImageViewerHost(
         // Contents has its own window. Keep it mounted beneath the viewer, including its pager.
         Dialog(
             onDismissRequest = onBack,
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+            properties = hoshiDialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
             val view = LocalView.current
             LaunchedEffect(view) {

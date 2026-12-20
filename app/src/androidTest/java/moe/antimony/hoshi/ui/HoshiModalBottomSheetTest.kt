@@ -39,11 +39,13 @@ class HoshiModalBottomSheetTest {
     private fun checkSheet(ink: Boolean) {
         val parent = BlockingProgressHost()
         val busy = mutableStateOf(false)
+        // A single 32% scrim over 200 produces 136, representable even on 4-bit displays.
+        val background = if (ink) Color.White else Color(0xFFC8C8C8)
         var x = 0
         var y = 0
         compose.setContent {
             HoshiReaderTheme(darkTheme = false, eInkMode = ink, dynamicColor = false) {
-                Box(Modifier.fillMaxSize().background(Color.White).onGloballyPositioned {
+                Box(Modifier.fillMaxSize().background(background).onGloballyPositioned {
                     val origin = it.positionOnScreen()
                     x = origin.x.toInt() + it.size.width / 4
                     y = origin.y.toInt() + it.size.height / 6
@@ -63,9 +65,12 @@ class HoshiModalBottomSheetTest {
             // Capture the composited windows, including any accidental second layer of dimming.
             compose.waitUntil(5_000) {
                 val frame = automation.takeScreenshot() ?: return@waitUntil false
-                val red = android.graphics.Color.red(frame.getPixel(x, y))
+                // A single pixel can land on a dither dot in a system screenshot.
+                val red = List(25) { i ->
+                    android.graphics.Color.red(frame.getPixel(x + i % 5, y + i / 5))
+                }.sorted()[12]
                 frame.recycle()
-                if (ink) red == 255 else red in 171..175
+                if (ink) red == 255 else red in 134..138
             }
         }
         checkBackdrop()

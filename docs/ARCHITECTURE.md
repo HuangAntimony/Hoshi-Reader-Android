@@ -150,10 +150,14 @@ Names without an extension are searchable types, not necessarily filenames.
   Use `iconLabel` for the full action and `confirmLabel` for the verb (default
   **Delete**). Keep scope in the button when it distinguishes deletion choices.
   Compound controls use `SettingsItem` slots or `Modifier.settingsSegment()`.
-  Keep Material's icon slots and vertical alignment. Groups handle conditional
-  corners and gaps. For lazy groups, call `LazyListScope.settingsItems`
+  Keep Material's icon slots and vertical alignment. Groups own conditional
+  corners and gaps, including the single outer outline and inset dividers in
+  E-ink mode. For lazy groups, call `LazyListScope.settingsItems`
   once per section, passing stable keys for mutable lists and the supplied
-  shapes to each row. Keep headers outside the group.
+  shapes to each row. Contents shares `SettingsLazyRow` to keep its own
+  Material list spacing outside E-ink mode. Pass `highlightedIndex` for a
+  full-width inverse row to omit both adjacent dividers. Keep headers outside
+  the group.
 - `ProfileRepository` owns profile identity. A book resolves forced profile,
   then EPUB-language primary profile, then global active profile.
   `ContentLanguageProfile` supports `ja`, `en`, `zh` and `ko`; Chinese region/script
@@ -272,17 +276,20 @@ Names without an extension are searchable types, not necessarily filenames.
   full-window progress dialog. All three paths leave the background undimmed in
   E-ink mode.
 - `ui/HoshiContainers.kt` owns shared dialog actions and the labeled tonal
-  add button. Use `HoshiEditDialog` for draft edits. The caller owns validation,
+  add button. Use `HoshiAlertDialog` for alerts and `hoshiDialogProperties`
+  for other dialog windows so E-ink mode leaves the background undimmed.
+  Overlays that draw their own backdrop use `hoshiScrimColor()`.
+  Use `HoshiEditDialog` for draft edits. The caller owns validation,
   save completion and any secondary action. Sheet forms reuse `HoshiSaveButton`.
   For multi-step form editing, `HoshiFormDialog` owns compact full-screen or
   wider bounded presentation, keyboard insets and discard confirmation.
   Anki templates and TTS replacements own their drafts. Filters and preview
   samples do not count as edits. A prefilled replacement can be saved without
   changes. While a write is pending the form locks its actions and dismissal.
-  For a single destructive action, `HoshiRemovalDialog` clears local confirmation
-  state before invoking the operation. Use `HoshiDestructiveDialog` when the
-  operation must handle its own pending state. Bookshelf distinguishes
-  local-copy removal from deletion everywhere when both actions are available.
+  `HoshiRemovalDialog` clears local confirmation state before invoking the
+  selected action. Use `HoshiDestructiveDialog` when the operation must handle its own
+  pending state. Bookshelf passes a `RemovalAlternative` for local-copy removal
+  when deletion everywhere is also available.
   Single and batch deletion wait for confirmed sync settings to decide scope.
   A failed read offers retry or cancel, including after state restoration.
 - `ui/HoshiVerticalMenu.kt` owns anchored vertical menus, group and item shapes,

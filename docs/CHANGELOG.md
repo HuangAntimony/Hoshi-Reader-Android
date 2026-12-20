@@ -38,6 +38,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Switch tabs from any Settings page and return to the same page when you switch back.
 - Tap the active **Books**, **Statistics** or **Settings** tab to return to where you left off on its main page.
 - Related settings appear in groups, with arrows for subpages and external link icons for browser links.
+- In E-ink mode, each group of rows in Settings and the reader has a single rounded outline and inset dividers.
 - Find **Report an Issue** under **Hoshi Reader Android** in **Settings → About**.
 - In **Settings → Advanced**, **Syncing** and **Backup** appear together, followed by separate groups for **Book Cover Lock Screen** and **Language**.
 - **Settings → Behavior** groups volume key shortcuts, reading options and app preferences separately.
@@ -150,6 +151,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Fixed
 
+- In E-ink mode, opening a confirmation, alert or edit dialog no longer dims the screen behind it.
 - You can retry a failed EPUB import without the app reporting success while the book file is still missing.
 - Selecting the current sync provider again keeps transfers running and preserves upload progress.
 - Anki tags and fallback choices keep working when a dictionary changes its name during an update.
