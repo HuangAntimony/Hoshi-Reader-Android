@@ -299,6 +299,9 @@ Names without an extension are searchable types, not necessarily filenames.
 - New/replacement icons use Material Icons, Material vector assets or established
   brand assets. `ui/HoshiIcons.kt` shares icons for destinations and actions
   used across screens. `MainTab.icon(selected)` supplies both navigation layouts.
+- `ui/HoshiFabMenu.kt` owns floating actions and menus. Profiles and Dictionaries
+  share `HoshiAddFab`. Each page controls visibility and keeps the last row
+  reachable when scrolled to the end.
 - `ReorderableLazyColumn` and `ReorderableLazyGrid` share drag input and the lifted
   item independently of lazy item composition. `ReorderGestures` keeps the drag
   handle and long-press region separate. Each group supplies unique stable

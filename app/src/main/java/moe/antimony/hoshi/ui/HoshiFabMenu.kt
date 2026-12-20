@@ -11,10 +11,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.FloatingActionButtonMenuScope
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleFloatingActionButton
@@ -41,13 +43,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
+import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
 
-internal data class HoshiFabMenuColors(val container: Color, val content: Color, val border: BorderStroke?)
+private data class HoshiFabMenuColors(val container: Color, val content: Color, val border: BorderStroke?)
 
 private val FabOutlineWidth = 1.dp
+internal val AddFabSize = ToggleFloatingActionButtonDefaults.containerSizeMedium()(0f)
 
 @Composable
-internal fun hoshiFabMenuColors(outlineWidth: Dp = FabOutlineWidth): HoshiFabMenuColors {
+private fun hoshiFabMenuColors(outlineWidth: Dp = FabOutlineWidth): HoshiFabMenuColors {
     val scheme = MaterialTheme.colorScheme
     return if (LocalHoshiEInkMode.current) {
         HoshiFabMenuColors(scheme.surface, scheme.onSurface, BorderStroke(outlineWidth, scheme.onSurface))
@@ -82,6 +86,23 @@ internal fun HoshiFabVisibility(
             // Material measures the FAB at zero when its exit finishes.
             if (visible || hasSize) content()
         }
+    }
+}
+
+@Composable
+internal fun HoshiAddFab(
+    @StringRes label: Int,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = hoshiFabMenuColors()
+    MediumFloatingActionButton(
+        onClick = onClick,
+        modifier = modifier.hoshiContainerOutline(FloatingActionButtonDefaults.mediumShape),
+        containerColor = colors.container,
+        contentColor = colors.content,
+    ) {
+        Icon(Icons.Rounded.Add, stringResource(label), Modifier.size(FloatingActionButtonDefaults.MediumIconSize))
     }
 }
 

@@ -141,7 +141,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Open **Add Source** at the top of Word audio to enter a name and URL, with a message if the URL is already in use.
 - The custom pronunciation list keeps a labeled **Add replacement** button after you add your first entry.
 - Tap anywhere on **Duplicate This Format** in Anki or **Copy code** during Google Drive authorization.
-- **Create Profile** appears as a text button in the profile list.
+- In **Settings → Profiles**, tap the floating **+** to create a profile without scrolling to the end of the list.
 
 ### Fixed
 

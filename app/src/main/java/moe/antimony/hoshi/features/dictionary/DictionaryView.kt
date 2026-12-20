@@ -33,11 +33,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.FloatingToolbarDefaults.floatingToolbarVerticalNestedScroll
-import androidx.compose.material3.MediumFloatingActionButton
-import moe.antimony.hoshi.ui.hoshiFabMenuColors
-import moe.antimony.hoshi.ui.theme.hoshiContainerOutline
+import moe.antimony.hoshi.ui.HoshiAddFab
 import moe.antimony.hoshi.ui.HoshiFabVisibility
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -613,19 +610,7 @@ private fun DictionaryImportFab(visible: Boolean, modifier: Modifier, onClick: (
         alignment = Alignment.BottomEnd,
         modifier = modifier.padding(16.dp),
     ) {
-        val colors = hoshiFabMenuColors()
-        MediumFloatingActionButton(
-            onClick = { if (visible) onClick() },
-            modifier = Modifier.hoshiContainerOutline(FloatingActionButtonDefaults.mediumShape),
-            containerColor = colors.container,
-            contentColor = colors.content,
-        ) {
-            Icon(
-                Icons.Rounded.Add,
-                contentDescription = stringResource(R.string.dictionary_import_action),
-                modifier = Modifier.size(FloatingActionButtonDefaults.MediumIconSize),
-            )
-        }
+        HoshiAddFab(R.string.dictionary_import_action) { if (visible) onClick() }
     }
 }
 
