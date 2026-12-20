@@ -438,7 +438,9 @@ internal fun ChapterWebView(
 
                             override fun onTap(x: Float, y: Float) {
                                 selectAt(x, y) {
-                                    if (readerSettings.viewMode == ReaderViewMode.Paginated && readerSettings.paragraphMode && readerSettings.paragraphClickAdvance) {
+                                    if (readerSettings.paragraphMode && readerSettings.paragraphClickAdvance &&
+                                        currentReaderPopupFrames.value.isEmpty()
+                                    ) {
                                         currentOnReaderInteraction.value()
                                         currentOnClearLookupPopup.value()
                                         currentOnNavigatePage.value(ReaderNavigationDirection.Forward, null)

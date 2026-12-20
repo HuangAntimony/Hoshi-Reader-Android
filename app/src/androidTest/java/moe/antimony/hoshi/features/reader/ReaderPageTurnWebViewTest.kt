@@ -22,6 +22,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -45,6 +46,8 @@ import moe.antimony.hoshi.features.audio.LocalAudioRepository
 import moe.antimony.hoshi.features.audio.RemoteWordAudioRepository
 import moe.antimony.hoshi.features.dictionary.DictionaryImageRequestHandler
 import moe.antimony.hoshi.features.dictionary.LookupPopupAssets
+import moe.antimony.hoshi.features.dictionary.LookupPopupItem
+import moe.antimony.hoshi.features.dictionary.LookupPopupState
 import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
 import org.json.JSONArray
 import org.json.JSONObject
@@ -65,6 +68,7 @@ class ReaderPageTurnWebViewTest {
     private lateinit var state: ReaderWebViewStateHolder
     private lateinit var web: HoshiReaderWebView
     private lateinit var sheet: ReaderPageSheet
+    private val popupFrames = mutableStateOf<List<ReaderLookupPopupFramePayload>>(emptyList())
     private var taps = 0
     private val host get() = requireNotNull(web.pageTurnHost)
     private val saved = mutableListOf<ReaderChapterPosition>()
@@ -578,6 +582,27 @@ class ReaderPageTurnWebViewTest {
             assertEquals(reports, reported.toList())
             main { assertEquals(null, sheet.position) }
         }
+    }
+
+    @Test fun paragraphBlankTapDismissesPopupBeforeTheNextTapAdvances() {
+        open(ReaderPageTurnAnimation.Off, vertical = false)
+        changeSettings { it.copy(paragraphMode = true, paragraphClickAdvance = true) }
+        val popup = LookupPopupItem(state = LookupPopupState(
+            selection = ReaderSelectionData("春", "春の夜", ReaderSelectionRect(100.0, 100.0, 18.0, 18.0), 0),
+            results = emptyList(), isVertical = false,
+        ))
+        val viewport = ReaderLookupPopupViewport(js("innerWidth").toDouble(), js("innerHeight").toDouble())
+        main { popupFrames.value = listOf(ReaderLookupPopupFramePayload.fromPopup(popup, 0, viewport)) }
+        compose.waitForIdle()
+
+        tapWindow(.05f, .05f)
+        compose.waitUntil(2_000) { popupFrames.value.isEmpty() }
+        assertEquals("Dismissing the lookup must keep the current page", "0", js("hoshiReader.currentPage()"))
+        idle()
+
+        tapWindow(.05f, .05f)
+        idle(1)
+        assertEquals("1", js("hoshiReader.currentPage()"))
     }
 
     @Test fun tapsDuringSettlementDoNotReachThePageOrItsControls() {
@@ -1516,9 +1541,10 @@ class ReaderPageTurnWebViewTest {
                         readerSettings = state.effectiveSettings, chapterHighlightsJson = null, previewHighlights = previewHighlights,
                         chapterSasayakiCuesJson = null, onNavigatePage = ::navigate, onPageCuesReady = {},
                         sasayakiTextColor = 0xff000000, sasayakiBackgroundColor = 0xffffffff,
-                        onTextSelected = { _, _ -> taps++ }, onClearLookupPopup = {}, onReaderTapOutside = { taps++ },
+                        onTextSelected = { _, _ -> taps++ }, onClearLookupPopup = { popupFrames.value = emptyList() },
+                        onReaderTapOutside = { taps++; popupFrames.value = emptyList() },
                         onReaderInteraction = {}, onImageTapped = {}, onHighlightChanged = { _, _, _ -> },
-                        readerPopupBridgeHolder = bridge, readerPopupResourceHandler = popup, readerPopupFrames = emptyList(),
+                        readerPopupBridgeHolder = bridge, readerPopupResourceHandler = popup, readerPopupFrames = popupFrames.value,
                         fontManager = fonts, chromeBackdrop = { ReaderChromeBackdrop(0, 0, false) }, systemDark = false,
                     )
                     if (bottomChrome) {

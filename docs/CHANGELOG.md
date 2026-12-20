@@ -161,6 +161,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Standalone illustrations use the available width in vertical reading without inserting an extra blank page.
 - After you go back to an earlier reading position and turn a page or scroll, the reader clears the old forward history.
 - A continuous scroll gesture that returns to where it started no longer triggers a tap.
+- In **Paragraph Mode** with **Tap Blank Area to Advance** on, tapping a blank area outside a lookup popup closes it without turning the page.
 - You can now swipe across the top of a lookup popup to close it when the word fits beside the buttons.
 - Going back after a dictionary link opens another word keeps each lookup's entries with the correct word.
 - The Dictionary tab reloads the latest lookup if Android stops its WebView renderer.
