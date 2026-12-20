@@ -1347,6 +1347,7 @@
     <string name="reader_paragraph_max_sentences">每页最多句数</string>
     <string name="reader_paragraph_sentence_limit_off" comment="段落句数限制滑杆的关闭状态；有意与其他关闭标签使用相同文案。">关闭</string>
     <string name="reader_paragraph_split_dialogue">拆分对话</string>
+    <string name="reader_paragraph_center_text">文字居中</string>
     <string name="reader_paragraph_text_animation">动画</string>
     <string name="reader_paragraph_text_speed">文字速度</string>
     <string name="reader_paragraph_text_speed_value">%1$d/秒</string>

@@ -895,9 +895,12 @@ and copying an asset snapshot creates independent template caches.
 - Paragraph mode extends the ordinary paginated DOM: split only inside paragraphs,
   center blocks and mark cross-column fragments. Vertical
   Android pagination uses Y/page-height; horizontal pagination uses X/page-width.
-  Paragraphs and continuation fragments use the same page-sized CSS block box,
-  `align-content`, intrinsic inline sizing and automatic inline margins to center
-  content in both axes, retaining the common starting edge of explicit lines.
+  Paragraphs and continuation fragments use the same page-sized CSS block box
+  and `align-content` to center content on the block axis. The profile setting
+  `centerText` defaults to true. When enabled, intrinsic inline sizing and
+  automatic inline margins center the passage as a unit, preserving the common
+  starting edge of explicit lines. Only paginated paragraph mode includes this
+  preference in the reload and page-count keys.
   Fragment detection indexes text/element nodes in a virtual UTF-16 coordinate
   space and binary-searches only page boundaries, keeping surrogate pairs intact.
   Hidden positions are skipped without discarding visible candidates to their left.

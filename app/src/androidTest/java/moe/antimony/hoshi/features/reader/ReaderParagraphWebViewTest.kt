@@ -517,20 +517,21 @@ class ReaderParagraphWebViewTest {
         } finally { destroy() }
     }
 
-    @Test fun longParagraphPagesAndShortTailsAreCenteredInBothDirections() {
+    @Test fun longParagraphPagesAndShortTailsRespectAlignmentInBothDirections() {
         createView()
         try {
-            for (vertical in listOf(false, true)) {
-                val settings = ReaderSettings(paragraphMode = true, verticalWriting = vertical,
+            for (vertical in listOf(false, true)) for (center in listOf(false, true)) {
+                val settings = ReaderSettings(paragraphMode = true, verticalWriting = vertical, centerText = center,
                     fontSize = 43, layoutAdvanced = true, lineHeight = 1.75,
                     horizontalPadding = 3, verticalPadding = 0)
-                load(settings, """
+                val body = """
                     <p id='empty-start'><br></p><p><br></p>
                     <p id='long'>${"あいうえお".repeat(45)}<ruby>漢字<rt>かんじ</rt></ruby>終わる。</p>
                     <p id='empty-middle'><br></p><p><br></p>
                     <p id='tail'>る。</p><p>次の段落。</p>
                     <p><br></p>
-                """.trimIndent())
+                """.trimIndent()
+                load(settings, body)
                 val result = evaluate("""(() => {
                     const reader = hoshiReader, context = reader.getScrollContext();
                     const scroll = reader.getPagePosition(context), pages = new Map();
@@ -556,6 +557,7 @@ class ReaderParagraphWebViewTest {
                     if (pages.size < 3) return 'fixture must include a continuation and a short paragraph';
                     if (Math.min(...pages.keys()) !== 0 || Math.max(...pages.keys()) !== pages.size-1)
                         return 'empty paragraphs introduced blank pages: '+[...pages.keys()];
+                    const padding = parseFloat(getComputedStyle(document.body).paddingInlineStart);
                     for (const [page, b] of pages) {
                         const blockMiddle = context.vertical ? (b.left+b.right)/2 : (b.top+b.bottom)/2;
                         const blockCenter = (context.vertical ? reader.pageWidth : reader.pageHeight)/2;
@@ -564,7 +566,10 @@ class ReaderParagraphWebViewTest {
                             return 'page '+page+' off block center: '+JSON.stringify(b);
                         const inlineSize = context.vertical ? b.bottom-b.top : b.right-b.left;
                         const inlineAvailable = context.vertical ? reader.pageHeight : reader.pageWidth;
-                        if (inlineAvailable-inlineSize > 43 && Math.abs((context.vertical ? b.top+b.bottom : b.left+b.right)/2-inlineAvailable/2) > 1)
+                        const start = context.vertical ? b.top : b.left;
+                        if (!$center && Math.abs(start - padding) > 1)
+                            return 'page '+page+' off inline start: '+JSON.stringify(b);
+                        if ($center && inlineAvailable-inlineSize > 43 && Math.abs(start + inlineSize/2 - inlineAvailable/2) > 1)
                             return 'page '+page+' off inline center: '+JSON.stringify(b);
                     }
                     const expected = new Map(), walker = reader.createWalker(document.getElementById('long'));
@@ -594,15 +599,23 @@ class ReaderParagraphWebViewTest {
                         hoshiParagraph.finishTextAnimation(); window.requestAnimationFrame=originalRaf;
                         reader.setPagePosition(context, scroll);
                     }
-                    return 'centered';
+                    return 'aligned';
                 })()""")
-                assertEquals("vertical=$vertical", "\"centered\"", result)
+                assertEquals("vertical=$vertical center=$center", "\"aligned\"", result)
+                assertEquals("\"scrolled\"", evaluate("hoshiReader.paginate('forward')"))
+                val progress = evaluate("hoshiReader.calculateProgress()").toDouble()
+                assertTrue(progress > 0.0 && progress < 0.99)
+                val toggled = settings.copy(centerText = !center)
+                load(toggled, body, progress = progress)
+                assertEquals("continuation after toggling centering", progress,
+                    evaluate("hoshiReader.calculateProgress()").toDouble(), 0.0001)
                 for ((anchor, content) in listOf("empty-start" to "long", "empty-middle" to "tail")) {
                     evaluate("window.testRestored=false; hoshiReader.jumpToFragment('$anchor'); true")
                     composeRule.waitUntil(5_000) {
                         evaluate("testRestored && hoshiParagraph.isOnPage(hoshiReader.getRect(document.getElementById('$content')))") == "true"
                     }
                 }
+                capture("paragraph-vertical-$vertical-centered-${toggled.centerText}").recycle()
                 assertEquals("\"scrolled\"", evaluate("hoshiReader.paginate('forward')"))
                 assertEquals("No trailing blank page", "\"limit\"", evaluate("hoshiReader.paginate('forward')"))
             }
@@ -654,7 +667,7 @@ class ReaderParagraphWebViewTest {
         createView()
         try {
             for (padding in listOf(0, 8)) {
-                val settings = ReaderSettings(paragraphMode = true, verticalWriting = true,
+                val settings = ReaderSettings(paragraphMode = true, verticalWriting = true, centerText = true,
                     horizontalPadding = padding, verticalPadding = padding, fontSize = 25)
                 val longText = "長い本文が次のページまで続きます。".repeat(80)
                 load(settings, """

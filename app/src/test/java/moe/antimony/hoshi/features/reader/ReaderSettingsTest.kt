@@ -780,12 +780,20 @@ class ReaderSettingsTest {
 
     @Test
     fun paragraphUsesPaginatedColumnsAndUpstreamFragmentStyling() {
-        val css = ReaderContentStyles.styleTag(ReaderSettings(paragraphMode = true))
+        val paragraph = ReaderSettings(paragraphMode = true)
+        val css = ReaderContentStyles.styleTag(paragraph)
         assertTrue(css.contains("column-fill: auto !important"))
         assertTrue(css.contains("p.hoshi-paragraph"))
         assertTrue(css.contains(".hoshi-fragment + .hoshi-fragment"))
-        assertFalse(ReaderContentStyles.styleTag(ReaderSettings()).contains("p.hoshi-paragraph"))
-        assertFalse(ReaderContentStyles.styleTag(ReaderSettings(viewMode = ReaderViewMode.Continuous, paragraphMode = true)).contains("p.hoshi-paragraph"))
+        assertTrue(css.contains("align-content: center !important"))
+        assertTrue(css.contains("inline-size: fit-content !important"))
+        assertTrue(css.contains("margin-inline: auto !important"))
+        val startCss = ReaderContentStyles.styleTag(paragraph.copy(centerText = false))
+        assertTrue(startCss.contains("align-content: center !important"))
+        assertFalse(startCss.contains("inline-size: fit-content !important"))
+        assertFalse(startCss.contains("margin-inline: auto !important"))
+        assertFalse(ReaderContentStyles.styleTag(paragraph.copy(paragraphMode = false)).contains("p.hoshi-paragraph"))
+        assertFalse(ReaderContentStyles.styleTag(paragraph.copy(viewMode = ReaderViewMode.Continuous)).contains("p.hoshi-paragraph"))
     }
 
     @Test

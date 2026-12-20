@@ -716,11 +716,14 @@ __HOSHI_READER_SASAYAKI_SCRIPT__
   },
   progressAtScroll: function(context, painted, scroll) {
     var metrics = this.paginationMetrics || this.buildPaginationMetrics();
+    // Match pageStartSteps: device-pixel rounding can put a page's first glyph
+    // just before the painted edge even though it starts on this page.
+    var startThreshold = scroll - 0.5;
     var exploredChars = 0;
     for (var entry of metrics.textRanges) {
       if (entry.count <= 0) continue;
       if (entry.end <= scroll) exploredChars += entry.count;
-      else if (entry.start < scroll) exploredChars += this.countCharsBeforeViewport(entry.node, context, scroll - painted);
+      else if (entry.start < startThreshold) exploredChars += this.countCharsBeforeViewport(entry.node, context, scroll - painted);
     }
     return metrics.totalChars > 0 ? exploredChars / metrics.totalChars : 0;
   },

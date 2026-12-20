@@ -11,6 +11,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Diagnostic details and exports show the recorded app and device versions for crashes and runtime errors when available, and the current versions for other process exits.
 - Hold and drag the reader’s progress bar to preview destinations and chapter titles, including illustrated chapter openers, or hide it under **Appearance → Progress**.
 - In paginated reading, choose **Curl**, **Card** or **Off** under **Appearance → Layout** for page turns within and between chapters, flick again to speed up a turn, or swipe back to reverse it. ([#91](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/91))
+- In **Paragraph Mode**, turn off **Center Text** under **Appearance → Layout** to start short passages at the left in horizontal writing or at the top in vertical writing.
 - In Anki card formats, search and insert handlebars into fields and tags, replace selected text, and tap an info icon to see what a handlebar adds to the card.
 - Use `{furigana}` to show readings above kanji on Anki cards, or keep `{furigana-plain}` for readings in brackets.
 - In **Settings → Anki → Advanced**, choose what `{popup-selection-text}` inserts when you haven’t selected text in the lookup popup.

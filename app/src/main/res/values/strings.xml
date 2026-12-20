@@ -1419,6 +1419,7 @@
     <string name="reader_paragraph_max_sentences">Max Sentences per Page</string>
     <string name="reader_paragraph_sentence_limit_off" comment="Paragraph sentence-limit slider value; intentionally matches other off labels.">Off</string>
     <string name="reader_paragraph_split_dialogue">Split up Dialogue</string>
+    <string name="reader_paragraph_center_text">Center Text</string>
     <string name="reader_paragraph_text_animation">Animation</string>
     <string name="reader_paragraph_text_speed">Text Speed</string>
     <string name="reader_paragraph_text_speed_value">%1$d/s</string>

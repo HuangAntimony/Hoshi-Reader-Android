@@ -369,6 +369,11 @@ private fun ReaderAppearanceContent(
                                 )
                             }
                             SettingsSwitchRow(
+                                label = stringResource(R.string.reader_paragraph_center_text),
+                                checked = settings.centerText,
+                                onCheckedChange = { checked -> onSettingsChange { it.copy(centerText = checked) } },
+                            )
+                            SettingsSwitchRow(
                                 label = stringResource(R.string.reader_paragraph_text_animation),
                                 checked = settings.textAnimation,
                                 onCheckedChange = { checked -> onSettingsChange { it.copy(textAnimation = checked) } },

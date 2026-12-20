@@ -241,8 +241,10 @@ class ReaderPageMeasurementWebViewTest {
         lateinit var host: FrameLayout
         compose.setContent { AndroidView(modifier = Modifier.fillMaxSize(), factory = { FrameLayout(it).also { host = it; it.keepScreenOn = true } }) }
         compose.waitForIdle()
-        for (vertical in listOf(true, false)) for (paragraph in listOf(false, true)) {
-            val settings = ReaderSettings(verticalWriting = vertical, paragraphMode = paragraph, fontSize = if (paragraph) 28 else 22,
+        val paragraph = ReaderSettings(paragraphMode = true, fontSize = 28)
+        val layouts = listOf(ReaderSettings(), paragraph, paragraph.copy(centerText = false))
+        for (vertical in listOf(true, false)) for (layout in layouts) {
+            val settings = layout.copy(verticalWriting = vertical,
                 horizontalPadding = if (vertical) 12 else 5, progressCount = ReaderProgressCount.Pages)
             withContext(Dispatchers.Main) {
                 val density = host.resources.displayMetrics.density
@@ -259,7 +261,7 @@ class ReaderPageMeasurementWebViewTest {
                     assertTrue(starts.zipWithNext().all { (a, b) -> a <= b })
                     assertEquals(0, starts.first())
                     val pageTurnMs = compareVisible(host, book, assets, settings, size, starts)
-                    Log.i("HoshiPageCounts", "vertical=$vertical paragraph=$paragraph pages=${starts.size} measureMs=$measurementMs pageTurnMs=$pageTurnMs")
+                    Log.i("HoshiPageCounts", "vertical=$vertical paragraph=${settings.paragraphMode} center=${settings.centerText} pages=${starts.size} measureMs=$measurementMs pageTurnMs=$pageTurnMs")
                     val imageStarts = measurer.measure(1)
                     assertTrue(imageStarts.isNotEmpty())
                     assertTrue(imageStarts.all { it == 0 })

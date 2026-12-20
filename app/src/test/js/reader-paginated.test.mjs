@@ -742,7 +742,7 @@ for (const vertical of [true, false]) {
             for (const node of [text, punctuation]) {
                 Object.defineProperty(node, 'rects', { get() {
                     measurements++;
-                    const position = page * 800 + 20 - scroll;
+                    const position = page * 800 + (page % 2 ? 0 : 20) - scroll;
                     return [testRect(position, position + 40, position, position + 40)];
                 } });
                 wrapper.appendChild(node);
@@ -757,7 +757,8 @@ for (const vertical of [true, false]) {
         measurements = 0;
 
         for (const page of [0, 199, 1, 100]) {
-            scroll = page * 800;
+            // WebView can round the painted page origin past the first glyph.
+            scroll = page * 800 + (page % 2 ? 0.125 : 0);
             assert.equal(reader.calculateProgress(), page / 200);
             window.hoshiParagraph.animateText(35);
             const range = [...highlights.get('hoshi-animation')][0];

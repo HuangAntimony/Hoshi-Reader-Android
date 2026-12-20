@@ -81,23 +81,7 @@ Status: Open
 
 **Validation** Extend statistics and Reader tracker fixtures for custom reset boundaries, tied timestamps and editing/deleting by ID. Verify both autostart settings with read/unread books and exercise the wide and narrow dashboard on-device.
 
-### 5. Reader paragraph alignment
-
-Status: Open
-
-**Commits** `10a0d7b`
-
-**Dependency and value** This independent appearance setting affects page layout and page-count identity.
-
-**iOS behavior** Paragraph mode offers optional inline centering, off by default.
-
-**Android current gap** `ReaderContentStyles` always centers paragraph fragments inline, and `ReaderAppearanceView` has no toggle.
-
-**Suggested slice** Expose inline centering in paragraph settings and include it in layout identity while retaining block-axis centering.
-
-**Validation** Use `ReaderParagraphWebViewTest` for both settings, writing directions, continuation pages and restore.
-
-### 6. Dictionary search history and Yomitan colors
+### 5. Dictionary search history and Yomitan colors
 
 Status: Open
 
@@ -113,7 +97,7 @@ Status: Open
 
 **Validation** Extend `DictionaryLookupHistoryRepositoryTest`, `DictionaryLookupHistoryViewTest` and `LookupPopupThemeWebViewTest`. Verify migration, deduplication, day grouping, deletion and rendered dictionary CSS in light, dark and E-ink.
 
-### 7. Japanese lookup rules
+### 6. Japanese lookup rules
 
 Status: Open
 
@@ -129,7 +113,7 @@ Status: Open
 
 **Validation** Verify matched terms, consumed UTF-16 spans and deinflection traces with `DictionaryLanguagesNativeTest`.
 
-### 8. Anki collection snapshots and sync-server media
+### 7. Anki collection snapshots and sync-server media
 
 Status: Open
 
@@ -153,16 +137,15 @@ Status: Open
 | 2 | `9ae0d20`, `6ee15df` | Repaint unchanged Sasayaki cues after regular reloads and offer underline styling. |
 | 3 | `7168179`, `0d77652`, `e74cd74` | Media chapter titles, image-hold cue timing, and ambiguous opening probe handling. |
 | 4 | `09db21b`, `2a4cf23`, `1c6ac11` | Wide dashboard, newest-first session days, and completed-book autostart suppression. |
-| 5 | `10a0d7b` | Optional inline paragraph centering. |
-| 6 | `d7bdfdc`, `b6b6a6d` | Dated search history and missing Yomitan theme variables. |
-| 7 | `a2b0199` | Additional historical kana and Japanese negative deinflections. |
-| 8 | `a1297ae`, `0660cba` | Anki snapshot duplicate checks and optional sync-server updates and media. |
+| 5 | `d7bdfdc`, `b6b6a6d` | Dated search history and missing Yomitan theme variables. |
+| 6 | `a2b0199` | Additional historical kana and Japanese negative deinflections. |
+| 7 | `a1297ae`, `0660cba` | Anki snapshot duplicate checks and optional sync-server updates and media. |
 
 ## Suggested Implementation Order
 
 1. Prioritize Reader spreads and illustration placement in slice 1.
-2. Follow with Sasayaki, statistics, paragraph alignment and dictionary work in slices 2–7.
-3. Optional Anki sync-server integration in slice 8 can proceed independently.
+2. Follow with Sasayaki, statistics and dictionary work in slices 2–6.
+3. Optional Anki sync-server integration in slice 7 can proceed independently.
 
 ## Covered Or No Android Action
 
@@ -188,7 +171,7 @@ Status: Open
 | `022f2ad`, `0fc4685` | `GoogleDriveSyncManager` preserves the library association on same-root reauthorization and the OAuth paths retain credentials across transient failures. `SyncQueueView` and sync settings show activity during change checks. |
 | `bd2c978` | `ReaderStatisticsTracker.update` starts a new session after crossing the configured reset boundary and persists the completed session. |
 | `108c016`, `9638865`, `ed09c77`, `22333aa`, `9e84701` | Android has no UIKit host crossfade, uses full-width bottom chrome, and loads chapter WebViews only after measuring the viewport. The web root uses the reader theme instead of publisher root colors. Reader page measurement follows the started lifecycle. The iOS background host resizing workaround concerns its fold layout. |
-| `c9d170b`, `0a56088` | `ReaderContentStyles` centers paragraph fragments in the measured viewport, verified by `ReaderParagraphWebViewTest`. The scrubber overlay and hit-test adjustment is specific to iOS 18. |
+| `c9d170b`, `0a56088`, `10a0d7b` | `ReaderContentStyles` centers paragraph fragments on the block axis. `ReaderAppearanceView` offers optional inline centering, verified in both writing directions by `ReaderParagraphWebViewTest`. The scrubber overlay and hit-test adjustment is specific to iOS 18. |
 | `9ae0d20`, `e7f9dcf` | `ReaderWebView` restores the cue on renderer recreation. Sasayaki settings and resource controls already describe and offer transcription and subtitle matching in the Android Reader. |
 | `2014698`, `259dfdc`, `4fd9b01`, `94afa31`, `09d8b60` | Android's iframe host stages first entry and progressive glossary rendering, prewarms the reusable frame and renders popup content separately. `popup.js` toggles an existing glossary section without replacing it when lower entries arrive. The exact iOS frame budget and pool behavior need no port to this host. |
 | `62ee37c`, `4bbe749`, `2d71a00` | `DictionarySearchRootContent` memoizes entries on demand. The shared popup bridge stages redirects with the first entry, matches entry reads to the committed result key and takes history counts from the iframe. `DictionarySearchSession` replaces the exited renderer and restores the latest root lookup when the tab is active. |

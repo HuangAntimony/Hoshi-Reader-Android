@@ -390,6 +390,7 @@ class ReaderSettingsRepositoryTest {
             assertEquals(35, settings.textSpeed)
             assertEquals(0, settings.maxSentencesPerPage)
             assertFalse(settings.splitDialogue)
+            assertTrue(settings.centerText)
             assertFalse(settings.paragraphClickAdvance)
             assertFalse(settings.textAnimation)
             assertFalse(settings.blurImages)
@@ -547,6 +548,7 @@ class ReaderSettingsRepositoryTest {
             assertEquals(72, settings.topSafeAreaDp)
             assertEquals(18, settings.bottomSafeAreaDp)
             assertEquals(10, settings.maxSentencesPerPage)
+            assertTrue(settings.centerText)
             assertEquals(35, settings.textSpeed)
             assertEquals(2.0, settings.popupScale, 0.0)
             assertEquals(60, settings.popupSwipeThreshold)
@@ -728,6 +730,7 @@ class ReaderSettingsRepositoryTest {
                     paragraphMode = true,
                     maxSentencesPerPage = 4,
                     splitDialogue = true,
+                    centerText = false,
                     textSpeed = 70,
                     paragraphClickAdvance = true,
                     textAnimation = true,
@@ -752,6 +755,7 @@ class ReaderSettingsRepositoryTest {
             assertTrue(inherited.paragraphMode)
             assertEquals(4, inherited.maxSentencesPerPage)
             assertTrue(inherited.splitDialogue)
+            assertFalse(inherited.centerText)
             assertEquals(70, inherited.textSpeed)
             assertTrue(inherited.paragraphClickAdvance)
             assertTrue(inherited.textAnimation)
@@ -773,6 +777,7 @@ class ReaderSettingsRepositoryTest {
                     paragraphMode = false,
                     maxSentencesPerPage = 2,
                     splitDialogue = false,
+                    centerText = true,
                     textSpeed = 35,
                     paragraphClickAdvance = false,
                     textAnimation = false,
@@ -796,6 +801,7 @@ class ReaderSettingsRepositoryTest {
             assertTrue(japanese.paragraphMode)
             assertEquals(4, japanese.maxSentencesPerPage)
             assertTrue(japanese.splitDialogue)
+            assertFalse(japanese.centerText)
             assertEquals(70, japanese.textSpeed)
             assertTrue(japanese.paragraphClickAdvance)
             assertTrue(japanese.textAnimation)

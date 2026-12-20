@@ -32,6 +32,14 @@ class ReaderPageCountRepositoryTest {
         assertNull(repository.load("book", currentKey, book))
     }
 
+    @Test fun paragraphCenteringSeparatesPageCounts() {
+        val font = ReaderFontRenderSpec("family", "regular", "Family", "Family", 400, false)
+        fun key(center: Boolean) = readerPageCountKey("content",
+            ReaderSettings(paragraphMode = true, centerText = center).readerContentReloadKey(),
+            IntSize(384, 801), 3f, font, "font-bytes", ContentLanguageProfile.Japanese, "webview", "system")
+        assertNotEquals(key(false), key(true))
+    }
+
     @Test fun cacheIdentitySurvivesNewLanguageObjectsAndFontLibrarySessions() = runBlocking {
         val language = ContentLanguageProfile.Japanese
         // Recreate the values as in a new app process, without sharing the singleton's identity.

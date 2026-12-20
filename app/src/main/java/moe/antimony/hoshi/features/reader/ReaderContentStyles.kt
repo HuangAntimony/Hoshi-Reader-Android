@@ -339,14 +339,16 @@ internal object ReaderContentStyles {
                 sasayakiBackgroundColor.toReaderCssColor(includeAlpha = true),
             )
             .replace("__HOSHI_LAYOUT_CSS__", layoutCss + if (settings.viewMode == ReaderViewMode.Paginated && settings.paragraphMode) {
+                val inlineCentering = if (settings.centerText) {
+                    "inline-size: fit-content !important; margin-inline: auto !important;"
+                } else ""
                 """
                 body { column-fill: auto !important; font-kerning: none; }
                 p.hoshi-paragraph, .hoshi-fragment {
                     min-block-size: var(--hoshi-paragraph-block-size);
                     box-sizing: border-box !important;
                     align-content: center !important;
-                    inline-size: fit-content !important;
-                    margin-inline: auto !important;
+                    $inlineCentering
                     margin-block: 0 !important;
                     padding-block: 0 !important;
                     break-after: column;

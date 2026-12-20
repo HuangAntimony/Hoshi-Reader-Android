@@ -105,6 +105,7 @@ data class ReaderSettings(
     val paragraphMode: Boolean = false,
     val maxSentencesPerPage: Int = 0,
     val splitDialogue: Boolean = false,
+    val centerText: Boolean = true,
     val textAnimation: Boolean = false,
     val textSpeed: Int = 35,
     val paragraphClickAdvance: Boolean = false,

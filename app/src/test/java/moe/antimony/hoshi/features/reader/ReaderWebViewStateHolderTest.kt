@@ -731,6 +731,24 @@ class ReaderWebViewStateHolderTest {
     }
 
     @Test
+    fun centeringReloadsOnlyPaginatedParagraphsAtTheDisplayedPosition() = runTest {
+        val settings = ReaderSettings(paragraphMode = true)
+        val holder = ReaderWebViewStateHolder(settings, ReaderChapterPosition(1, 0.1))
+        for (center in listOf(false, true)) {
+            holder.markWebViewRestored()
+            holder.recordDisplayedProgress(0.35)
+            val epoch = holder.webViewRestoreEpoch
+            holder.syncSettings(settings.copy(centerText = center))
+            assertEquals(ReaderChapterPosition(1, 0.35), holder.readerPosition.loadPosition)
+            assertEquals(epoch + 1, holder.webViewRestoreEpoch)
+            assertTrue(holder.isWebViewRestoring)
+        }
+        for (inactive in listOf(ReaderSettings(), settings.copy(viewMode = ReaderViewMode.Continuous))) {
+            assertEquals(inactive.readerContentReloadKey(), inactive.copy(centerText = false).readerContentReloadKey())
+        }
+    }
+
+    @Test
     fun syncedPopupSettingsDoNotReloadWebView() = runTest {
         val holder = stateHolder(initialIndex = 1)
         holder.markWebViewRestored()
