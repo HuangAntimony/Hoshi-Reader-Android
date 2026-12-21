@@ -5,6 +5,8 @@ Release notes for v1.4.0 and earlier are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARC
 
 ## [Unreleased]
 
+## [v1.6.0] - 2026-12-21
+
 ### Added
 
 - Scroll through the entire book and select text across chapters in continuous mode ([#110](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/110), [#185](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/185)).
