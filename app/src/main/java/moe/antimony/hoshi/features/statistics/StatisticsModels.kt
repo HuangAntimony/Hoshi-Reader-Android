@@ -114,23 +114,28 @@ internal data class StatisticsHeatmapUi(
 )
 
 internal data class StatisticsChartPage(
+    val range: StatisticsDateRange,
     val points: List<StatisticsTrendPoint>,
     val averageSeconds: Double,
+    val summary: StatisticsRangeSummary,
+    val selectedBucket: StatisticsDateRange?,
+    val distributionRows: List<BookDistributionRow>,
 )
 
 internal data class CurrentRangeStatisticsUi(
-    val mode: StatisticsRangeMode = StatisticsRangeMode.Week,
-    val range: StatisticsDateRange,
-    val pageCount: Int = 1,
-    val selectedPage: Int = 0,
-    val chartPages: Map<Int, StatisticsChartPage> = emptyMap(),
-    val summary: StatisticsRangeSummary,
-    val selectedBucket: StatisticsDateRange? = null,
-    val trendAverageSeconds: Double = 0.0,
-    val periodChangePercent: Double? = null,
-    val trendPoints: List<StatisticsTrendPoint> = emptyList(),
-    val distributionRows: List<BookDistributionRow> = emptyList(),
-)
+    val mode: StatisticsRangeMode,
+    val pageCount: Int,
+    val selectedPage: Int,
+    val chartPages: Map<Int, StatisticsChartPage>,
+) {
+    val selected get() = chartPages.getValue(selectedPage)
+    val range get() = selected.range
+    val summary get() = selected.summary
+    val selectedBucket get() = selected.selectedBucket
+    val trendAverageSeconds get() = selected.averageSeconds
+    val trendPoints get() = selected.points
+    val distributionRows get() = selected.distributionRows
+}
 
 internal data class StatisticsTargetSettingsUi(
     val values: StatisticsTargetSettings = StatisticsTargetSettings(),

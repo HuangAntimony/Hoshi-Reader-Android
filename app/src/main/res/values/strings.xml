@@ -947,9 +947,9 @@
     <string name="statistics_edit_hours">Hours</string>
     <string name="statistics_edit_minutes">Minutes</string>
     <string name="statistics_range_all" comment="All reading statistics, distinct from Anki handlebar categories.">All</string>
-    <string name="statistics_average_change_week_format">%1$s%% from previous week</string>
-    <string name="statistics_average_change_month_format">%1$s%% from previous month</string>
-    <string name="statistics_average_change_year_format">%1$s%% from previous year</string>
+    <string name="statistics_average_change_week_format">%1$s%% vs. prior week</string>
+    <string name="statistics_average_change_month_format">%1$s%% vs. prior month</string>
+    <string name="statistics_average_change_year_format">%1$s%% vs. prior year</string>
     <string name="statistics_current_streak">Current streak</string>
     <string name="statistics_longest_streak">Longest streak</string>
     <string name="statistics_best_day">Best day</string>
@@ -960,8 +960,9 @@
         <item quantity="other">of %1$d days read</item>
     </plurals>
     <string name="statistics_goal_clock_format">%1$d:%2$02d</string>
-    <string name="statistics_goal_characters_link_format">/ %1$s character goal</string>
-    <string name="statistics_goal_minutes_link_format">/ %1$d-minute goal</string>
+    <string name="statistics_today_clock">Duration (m:ss)</string>
+    <string name="statistics_goal_limit_format">/ %1$s</string>
+    <string name="statistics_goal_percent_format">%1$d%%</string>
     <string name="statistics_history_short_date_pattern">MMM d</string>
     <string name="statistics_history_since_format">since %1$s</string>
     <string name="statistics_reading_time">Reading Time</string>
@@ -971,8 +972,8 @@
     <string name="statistics_chart_hours_format">%1$sh</string>
     <string name="statistics_show_more_books">Show More</string>
     <string name="statistics_heatmap_month_year_pattern">yyyy/M</string>
-    <string name="statistics_period_daily_average_format">%1$s Daily Average</string>
-    <string name="statistics_period_monthly_average_format">%1$s Monthly Average</string>
+    <string name="statistics_period_daily_average">Daily Average</string>
+    <string name="statistics_period_monthly_average">Monthly Average</string>
     <string name="statistics_range_all_time" comment="Dashboard period caption, independent of the Reader statistics summary.">All Time</string>
     <string name="statistics_heatmap_less">Less</string>
     <string name="statistics_heatmap_more" comment="Upper endpoint of the reading intensity scale, distinct from the More action.">More</string>
@@ -1068,7 +1069,6 @@
     <string name="sasayaki_transcription_light_description">Uses fewer device resources and usually takes longer.</string>
     <string name="sasayaki_transcription_balanced_description">The default preset balances transcription time and device load.</string>
     <string name="sasayaki_transcription_fast_description">Uses more device resources. Transcription may finish sooner, and your device may get warmer.</string>
-    <string name="statistics_sessions_heading">Sessions</string>
     <string name="sync_provider">Provider</string>
     <string name="sync_provider_ttu">ッツ/yatsu</string>
     <string name="sync_hoshi_description">Sync your library between Hoshi Reader devices.</string>

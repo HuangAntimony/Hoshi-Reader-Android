@@ -941,8 +941,9 @@
         <item quantity="other">共阅读 %1$d 天</item>
     </plurals>
     <string name="statistics_goal_clock_format">%1$d:%2$02d</string>
-    <string name="statistics_goal_characters_link_format">/ %1$s 字目标</string>
-    <string name="statistics_goal_minutes_link_format">/ %1$d 分钟目标</string>
+    <string name="statistics_today_clock">时长（分:秒）</string>
+    <string name="statistics_goal_limit_format">/ %1$s</string>
+    <string name="statistics_goal_percent_format">%1$d%%</string>
     <string name="statistics_history_short_date_pattern">M月d日</string>
     <string name="statistics_history_since_format">始于 %1$s</string>
     <string name="statistics_reading_time">阅读时间</string>
@@ -952,8 +953,8 @@
     <string name="statistics_chart_hours_format">%1$s小时</string>
     <string name="statistics_show_more_books">显示更多</string>
     <string name="statistics_heatmap_month_year_pattern">yyyy/M</string>
-    <string name="statistics_period_daily_average_format">%1$s 日均</string>
-    <string name="statistics_period_monthly_average_format">%1$s 月均</string>
+    <string name="statistics_period_daily_average">日均</string>
+    <string name="statistics_period_monthly_average">月均</string>
     <string name="statistics_range_all_time">全部时期</string>
     <string name="statistics_heatmap_less">少</string>
     <string name="statistics_heatmap_more">多</string>
@@ -1046,7 +1047,6 @@
     <string name="sasayaki_transcription_light_description">减少设备资源占用，转写通常耗时更长。</string>
     <string name="sasayaki_transcription_balanced_description">默认档，兼顾转写耗时和设备负载。</string>
     <string name="sasayaki_transcription_fast_description">占用更多设备资源，可能缩短转写时间，也可能增加发热。</string>
-    <string name="statistics_sessions_heading">阅读记录</string>
     <string name="sync_provider">同步服务</string>
     <string name="sync_provider_ttu">ッツ/yatsu</string>
     <string name="sync_hoshi_description">在 Hoshi Reader 设备之间同步书库。</string>

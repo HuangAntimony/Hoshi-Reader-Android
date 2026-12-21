@@ -13,6 +13,7 @@ import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.runCurrent
@@ -209,6 +210,51 @@ class StatisticsViewModelTest {
                 vm.onEvent(StatisticsEvent.SelectPeriodPage(index))
                 assertEquals(0, vm.uiState.value.currentRange.selectedPage)
             }
+        }
+    }
+
+    @Test
+    fun pagingReusesPreparedTotalsAndBooksAndClearsTheOldBucket() = runBlocking {
+        viewModel(snapshot = snapshot(
+            day("2026-03-01", 100, 300.0),
+            day("2026-04-05", 200, 600.0),
+            day("2026-05-12", 300, 900.0),
+            day("2026-05-22", 400, 1200.0),
+            day("2026-06-29", 500, 1500.0),
+        )).use { vm ->
+            vm.reload()
+            vm.onEvent(StatisticsEvent.SelectRangeMode(StatisticsRangeMode.Month))
+            vm.onEvent(StatisticsEvent.SelectPeriodPage(2))
+            vm.onEvent(StatisticsEvent.SelectTrendBucket("2026-05-12"))
+            val pages = vm.uiState.value.currentRange.chartPages
+            assertEquals(setOf(1, 2, 3), pages.keys)
+            assertEquals(300, pages.getValue(2).summary.totalCharacters)
+            val previous = pages.getValue(1)
+            assertNull(previous.selectedBucket)
+            assertEquals(200, previous.summary.totalCharacters)
+            assertEquals(200, previous.distributionRows.single().characters)
+            vm.onEvent(StatisticsEvent.SelectPeriodPage(1))
+            val updated = vm.uiState.value.currentRange
+            assertSame(previous, updated.selected)
+            assertNull(updated.chartPages.getValue(2).selectedBucket)
+            assertEquals(700, updated.chartPages.getValue(2).summary.totalCharacters)
+            vm.onEvent(StatisticsEvent.SelectPeriodPage(2))
+            assertSame(updated.chartPages.getValue(2), vm.uiState.value.currentRange.selected)
+        }
+    }
+
+    @Test
+    fun reloadReplacesPreparedTotalsAndBooksEvenWhenPeriodDatesStayTheSame() = runBlocking {
+        val first = CompletableDeferred(snapshot(day("2026-06-23", 100), day("2026-06-30", 500)))
+        val edited = CompletableDeferred(snapshot(day("2026-06-23", 300), day("2026-06-30", 500)))
+        viewModel(repository = DeferredStatisticsRepository(first, edited)).use { vm ->
+            vm.reload()
+            assertEquals(100, vm.uiState.value.currentRange.chartPages.getValue(0).summary.totalCharacters)
+            vm.reload()
+            vm.onEvent(StatisticsEvent.SelectPeriodPage(0))
+            val previousWeek = vm.uiState.value.currentRange.selected
+            assertEquals(300, previousWeek.summary.totalCharacters)
+            assertEquals(300, previousWeek.distributionRows.single().characters)
         }
     }
 

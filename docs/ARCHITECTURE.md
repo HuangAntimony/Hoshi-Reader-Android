@@ -657,6 +657,18 @@ Validation guidance and failure injection methods are in
   the last read on resume. A new day updates calendar selection without a
   file scan. Failed or partial reads can retry, and writes during a read
   remain pending. Detail pages reuse unchanged data across tab switches.
+  `StatisticsViewModel` prepares chart points, totals and books together for the
+  selected period and its immediate neighbors. It reuses prepared periods
+  while the snapshot, goal, statistics day and locale match. The dashboard
+  updates the date, totals and books together when the chart settles.
+  Repeated arrow taps adjust a single destination. A cancelled swipe
+  preserves the selected bucket.
+  `StatisticsBookViewModel` groups live sessions by `StatisticsDay.date` with
+  the global reset time and local time zone. Edits and deletions target session
+  IDs even when multiple sessions share a start time.
+  `ReaderWebView` checks the current setting and completion marker when a
+  book opens or a page turn commits. A completed book, even with an unknown
+  completion date, skips automatic starts without interrupting manual tracking.
   `ReaderStatisticsTracker` rolls sessions at the configured statistics-day
   boundary and queues completed segments through the reader's serialized saves.
   Pending segments remain in totals and save snapshots until store readback

@@ -1,8 +1,11 @@
 package moe.antimony.hoshi.features.statistics
 
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
@@ -17,6 +20,10 @@ import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
+
+// A finite slide keeps the visual stop and the period update together.
+internal val StatisticsPageAnimation = tween<Float>(durationMillis = 180)
 
 /** Both button navigation and swipes commit the same settled page to the dashboard. */
 @Composable
@@ -46,6 +53,11 @@ internal fun StatisticsChartPager(
 ) {
     HorizontalPager(
         state = pager,
+        beyondViewportPageCount = 1,
+        flingBehavior = PagerDefaults.flingBehavior(
+            state = pager,
+            snapAnimationSpec = if (LocalHoshiEInkMode.current) snap() else StatisticsPageAnimation,
+        ),
         userScrollEnabled = range.mode != StatisticsRangeMode.All,
         modifier = Modifier.testTag("statistics_chart_pager"),
     ) { index ->
@@ -57,7 +69,7 @@ internal fun StatisticsChartPager(
                 mode = range.mode,
                 points = page.points,
                 averageSeconds = page.averageSeconds,
-                selectedBucket = range.selectedBucket.takeIf { index == range.selectedPage },
+                selectedBucket = page.selectedBucket,
                 today = today,
                 onSelectBucket = onSelectBucket,
             )

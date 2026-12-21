@@ -455,6 +455,9 @@ fun ReaderWebView(
         ) showTts = true
     }
     val sasayakiWasPausedByLookup = stateHolder.sasayakiLookupPause.pending
+    var completion by remember(bookRoot, bookEntry?.metadata?.completed) {
+        mutableStateOf(bookEntry?.metadata?.completed)
+    }
     var persistedStatistics by remember(bookRoot) {
         mutableStateOf<ReadingSessions?>(if (bookRoot == null) emptyMap() else null)
     }
@@ -511,7 +514,7 @@ fun ReaderWebView(
     fun startStatisticsForProgressChangeIfNeeded(
         origin: ReaderChapterPosition = stateHolder.readerPosition.displayedPosition,
     ) {
-        if (effectiveSettings.statisticsAutostartOnPageTurn) {
+        if (shouldAutostartStatistics(stateHolder.effectiveSettings.statisticsAutostartOnPageTurn, completion)) {
             statisticsTracker?.startForPageTurnIfNeeded(book.characterCountAt(origin.index, origin.progress))
             syncStatisticsState()
         }
@@ -643,7 +646,7 @@ fun ReaderWebView(
         syncStatisticsState()
     }
     LaunchedEffect(statisticsTracker, effectiveSettings.statisticsAutostartOnBookOpen) {
-        if (effectiveSettings.statisticsAutostartOnBookOpen) {
+        if (shouldAutostartStatistics(stateHolder.effectiveSettings.statisticsAutostartOnBookOpen, completion)) {
             statisticsTracker?.start(currentDisplayedCharacter())
             syncStatisticsState()
         }
@@ -1875,6 +1878,7 @@ fun ReaderWebView(
     }
     val currentSyncApply = rememberUpdatedState<suspend (String, SyncBook, Boolean, Boolean, Boolean) -> Unit> { key, syncedBook, bookmarkChanged, audiobookChanged, highlightsChanged ->
         if (bookRoot?.name?.syncKey() == key && !bookDeleted) withContext(Dispatchers.Main.immediate) {
+            completion = syncedBook.completed
             if (bookmarkChanged) {
                 book.bookInfo.resolveTtuCharacterPosition(syncedBook.bookmark!!.value.characterCount)?.let { position ->
                     applyingBookmark = true

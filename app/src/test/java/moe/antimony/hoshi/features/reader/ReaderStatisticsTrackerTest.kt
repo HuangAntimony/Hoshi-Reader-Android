@@ -14,6 +14,35 @@ class ReaderStatisticsTrackerTest {
         override fun currentTimeMillis() = now
     }
 
+    @Test fun automaticStartsRequireAnEnabledTriggerAndAnUnfinishedBook() {
+        assertFalse(shouldAutostartStatistics(false, null))
+        assertTrue(shouldAutostartStatistics(true, null))
+        assertTrue(shouldAutostartStatistics(true, Timestamped(1, null)))
+        assertFalse(shouldAutostartStatistics(true, Timestamped(2, 0L)))
+        assertFalse(shouldAutostartStatistics(true, Timestamped(3, 123L)))
+    }
+
+    @Test fun completedBooksCanStillBeTrackedManually() {
+        val clock = Clock()
+        val tracker = ReaderStatisticsTracker(emptyMap(), clock = clock)
+        var completion: Timestamped<Long?>? = null
+        fun commitTurn() {
+            if (shouldAutostartStatistics(true, completion)) tracker.startForPageTurnIfNeeded(10)
+        }
+        val pendingTurn = ::commitTurn
+        completion = Timestamped(1, 0L)
+        pendingTurn()
+        clock.now += 1000
+        tracker.update(20)
+        assertNull(tracker.statisticsForPersistenceOrNull())
+        tracker.start(20)
+        clock.now += 1000
+        tracker.stop(30)
+        val saved = tracker.statisticsForPersistenceOrNull()!!.values.single().value!!
+        assertEquals(10, saved.charactersRead)
+        assertEquals(1.0, saved.readingTime, 0.0)
+    }
+
     @Test fun readingUpdatesOneSessionAndSavedHistoryIsCountedOnce() {
         val clock = Clock()
         val old = ReadingSession(clock.now - 60000, clock.now, 100, 60.0)

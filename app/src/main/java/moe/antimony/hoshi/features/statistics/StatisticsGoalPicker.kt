@@ -1,15 +1,10 @@
 package moe.antimony.hoshi.features.statistics
 
-import moe.antimony.hoshi.ui.HoshiChoiceButtonGroup
-import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
-import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,7 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,14 +46,16 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import kotlin.math.abs
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.ui.HoshiChoiceButtonGroup
 import moe.antimony.hoshi.ui.asString
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
+import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
+import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
-/** Anchored to the goal link; choosing a value never changes the dashboard's layout. */
+/** Keep the wheel anchored to the edit button as the goal changes. */
 @Composable
 internal fun StatisticsGoalPicker(
     state: StatisticsTargetSettingsUi,
@@ -74,7 +73,7 @@ internal fun StatisticsGoalPicker(
     ) {
         Surface(
             modifier = Modifier.width(260.dp),
-            shape = RoundedCornerShape(28.dp),
+            shape = MaterialTheme.shapes.extraLarge,
             color = hoshiSurfaces.overlay,
             shadowElevation = if (eInk) 0.dp else 8.dp,
             border = hoshiContainerBorder(),
@@ -84,7 +83,7 @@ internal fun StatisticsGoalPicker(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(stringResource(R.string.statistics_goal_picker_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.statistics_goal_picker_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Text(
                     stringResource(if (type == DailyTargetType.Characters) R.string.statistics_goal_characters_per_day else R.string.statistics_goal_minutes_per_day),
                     style = MaterialTheme.typography.bodySmall,
@@ -135,39 +134,41 @@ internal fun StatisticsGoalPicker(
 }
 
 @Composable
-private fun GoalValueWheel(values: List<Int>, value: Int, onSelect: (Int) -> Unit) {
+internal fun GoalValueWheel(values: List<Int>, value: Int, onSelect: (Int) -> Unit) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = values.indexOf(value).coerceAtLeast(0))
     val currentValue by rememberUpdatedState(value)
     val currentOnSelect by rememberUpdatedState(onSelect)
     val scope = rememberCoroutineScope()
     val eInk = LocalHoshiEInkMode.current
     LaunchedEffect(list) {
-        snapshotFlow {
-            if (list.isScrollInProgress) null else {
-                val layout = list.layoutInfo
-                val center = (layout.viewportStartOffset + layout.viewportEndOffset) / 2
-                layout.visibleItemsInfo.minByOrNull { abs(it.offset + it.size / 2 - center) }?.index
-            }
-        }.filterNotNull().distinctUntilChanged().collect { index ->
+        // Only a transition from scrolling to idle commits a wheel selection.
+        snapshotFlow { list.isScrollInProgress }.drop(1).collect { scrolling ->
+            if (scrolling) return@collect
+            val layout = list.layoutInfo
+            val center = (layout.viewportStartOffset + layout.viewportEndOffset) / 2
+            val index = layout.visibleItemsInfo.minByOrNull { abs(it.offset + it.size / 2 - center) }?.index
+                ?: return@collect
             if (values[index] != currentValue) currentOnSelect(values[index])
         }
     }
-    Box(Modifier.fillMaxWidth().height(180.dp).clipToBounds(), contentAlignment = Alignment.Center) {
+    val itemHeight = with(LocalDensity.current) { 32.sp.toDp() + 4.dp }
+    val sideItems = if (itemHeight > 44.dp) 1 else 2
+    BoxWithConstraints(Modifier.fillMaxWidth().height(itemHeight * (sideItems * 2 + 1)).clipToBounds(), contentAlignment = Alignment.Center) {
         Surface(
-            modifier = Modifier.fillMaxWidth().height(36.dp),
-            shape = RoundedCornerShape(12.dp),
-            color = hoshiSurfaces.nested,
+            modifier = Modifier.fillMaxWidth().height(itemHeight),
+            shape = MaterialTheme.shapes.medium,
+            color = if (eInk) hoshiSurfaces.nested else MaterialTheme.colorScheme.secondaryContainer,
             border = hoshiContainerBorder(),
         ) {}
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(vertical = 72.dp),
+            contentPadding = PaddingValues(vertical = maxOf(0.dp, (maxHeight - itemHeight) / 2)),
             flingBehavior = rememberSnapFlingBehavior(list),
         ) {
             items(values.size, key = { values[it] }) { index ->
                 Box(
-                    modifier = Modifier.fillMaxWidth().height(36.dp)
+                    modifier = Modifier.fillMaxWidth().height(itemHeight)
                         .clickable {
                             // A tap commits immediately, even if the popup closes during centering.
                             if (values[index] != currentValue) currentOnSelect(values[index])
@@ -181,6 +182,8 @@ private fun GoalValueWheel(values: List<Int>, value: Int, onSelect: (Int) -> Uni
                         text = formatStatisticsGroupedCount(values[index]),
                         style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum", lineHeight = 32.sp),
                         maxLines = 1,
+                        fontWeight = if (values[index] == value) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (eInk) hoshiSurfaces.content else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.graphicsLayer {
                             val layout = list.layoutInfo
                             val item = layout.visibleItemsInfo.firstOrNull { it.index == index }

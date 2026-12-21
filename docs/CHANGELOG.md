@@ -68,7 +68,14 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Use tabs to switch dictionary types and reading statistics ranges.
 - Outside E-ink mode, an animated shape appears when a book or page takes a moment to load, and downloads, imports and transcription use wavy progress bars.
 - When you first open **Statistics**, charts appear once your reading totals are ready.
-- Open **Settings → Statistics** to edit the daily reset time and recording preferences, and tap a book in **Statistics** to see its reading records.
+- In **Statistics**, see today’s character count and reading time alongside your progress ring and tap **Daily Goal** next to **Today** to edit your target.
+- Swipe the reading time chart or tap an arrow several times to move through periods, with the date, totals and books updating together when the chart stops.
+- **Statistics** shows streaks and your best day in separate cards and groups reading totals below the chart.
+- In wide landscape windows, **Statistics** shows your daily goal alongside reading time and books, with each column scrolling independently.
+- Switching between one and two columns in **Statistics** keeps the book list expanded and remembers your scroll position in each layout.
+- Open **Settings → Statistics** to edit the daily reset time and recording preferences.
+- Tap a book in **Statistics** to edit reading sessions grouped by your daily reset time, with the newest days and sessions first.
+- Opening a book marked as read or turning its pages no longer starts tracking automatically, but you can still start it manually.
 - In **Settings → Dictionaries**, tap the floating **+** to import dictionaries.
 - The floating **+** buttons in **Books**, **Dictionaries** and **Profiles** share the same size and motion, hiding as you scroll down and returning as you scroll up.
 - In **Dictionaries**, find **Custom CSS** directly above **Settings**, between downloads and updates.
@@ -152,6 +159,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Fixed
 
+- In short windows, opening **Daily Goal** in **Statistics** no longer changes the selected value on its own.
 - In E-ink mode, opening a confirmation, alert or edit dialog no longer dims the screen behind it.
 - You can retry a failed EPUB import without the app reporting success while the book file is still missing.
 - Selecting the current sync provider again keeps transfers running and preserves upload progress.

@@ -19,15 +19,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,8 +32,9 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.drawText
@@ -45,42 +43,42 @@ import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
-import kotlinx.coroutines.flow.first
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
+
+private fun StatisticsHeatmapUi.lastWeekIndex(gridStart: LocalDate): Int =
+    ChronoUnit.WEEKS.between(gridStart, windowRange.end).toInt()
+
+@Composable
+internal fun rememberHeatmapScrollState(heatmap: StatisticsHeatmapUi): LazyListState {
+    val gridStart = statisticsStartOfWeek(heatmap.windowRange.start, LocalLocale.current.platformLocale)
+    return rememberLazyListState(initialFirstVisibleItemIndex = heatmap.lastWeekIndex(gridStart))
+}
 
 /** Display-only reading history, independent of the reading-time chart's selection. */
 @Composable
 internal fun StatisticsHeatmap(
     heatmap: StatisticsHeatmapUi,
     scrollState: LazyListState,
-    initiallyScrolled: Boolean,
-    onInitiallyScrolled: () -> Unit,
 ) {
     val dayByDate = remember(heatmap.days) { heatmap.days.associateBy { it.date } }
     val locale = LocalLocale.current.platformLocale
     val gridStart = statisticsStartOfWeek(heatmap.windowRange.start, locale)
-    val weekCount = ChronoUnit.WEEKS.between(gridStart, heatmap.windowRange.end).toInt() + 1
-    val currentOnInitiallyScrolled by rememberUpdatedState(onInitiallyScrolled)
-    LaunchedEffect(initiallyScrolled, gridStart, heatmap.windowRange.end) {
-        if (!initiallyScrolled) {
-            snapshotFlow { scrollState.layoutInfo.viewportSize.width }.first { it > 0 }
-            scrollState.scrollToItem(weekCount - 1)
-            currentOnInitiallyScrolled()
-        }
-    }
+    val weekCount = heatmap.lastWeekIndex(gridStart) + 1
     val primary = MaterialTheme.colorScheme.primary
     val outline = MaterialTheme.colorScheme.onSurface
     val empty = if (LocalHoshiEInkMode.current) outline.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceContainerHighest
     val heatColors = listOf(empty) + listOf(0.18f, 0.30f, 0.42f, 0.55f, 0.68f, 0.84f, 1f).map { lerp(empty, primary, it) }
     val textMeasurer = rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val monthLabelHeight = with(LocalDensity.current) { maxOf(16.dp, labelStyle.lineHeight.toDp()) }
+    val heatmapHeight = monthLabelHeight + HeatmapInset * 2 + HeatmapCellSize * 7 + HeatmapSpacing * 6
     val pattern = stringResource(R.string.statistics_heatmap_month_year_pattern)
     val formatter = remember(pattern, locale) { DateTimeFormatter.ofPattern(pattern, locale) }
     Column {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Column(
-                modifier = Modifier.padding(top = HeatmapMonthLabelHeight + HeatmapInset),
+                modifier = Modifier.padding(top = monthLabelHeight + HeatmapInset),
                 verticalArrangement = Arrangement.spacedBy(HeatmapSpacing),
             ) {
                 statisticsWeekdayLabels(gridStart.dayOfWeek).forEachIndexed { index, label ->
@@ -99,7 +97,7 @@ internal fun StatisticsHeatmap(
                     }
                 }
             }
-            Box(Modifier.weight(1f).height(HeatmapHeight).clipToBounds()) {
+            Box(Modifier.weight(1f).height(heatmapHeight).clipToBounds()) {
                 LazyRow(
                     state = scrollState,
                     modifier = Modifier.fillMaxSize(),
@@ -113,12 +111,17 @@ internal fun StatisticsHeatmap(
                 Canvas(Modifier.matchParentSize()) {
                     val cellSize = HeatmapCellSize.toPx()
                     val pitch = HeatmapCellSize.roundToPx() + HeatmapSpacing.roundToPx()
-                    val topInset = (HeatmapMonthLabelHeight + HeatmapInset).toPx()
+                    val topInset = (monthLabelHeight + HeatmapInset).toPx()
+                    var nextLabelX = Float.NEGATIVE_INFINITY
                     scrollState.layoutInfo.visibleItemsInfo.forEach { item ->
                         val weekStart = gridStart.plusWeeks(item.index.toLong())
                         val x = (item.offset + scrollState.layoutInfo.beforeContentPadding).toFloat()
                         val label = monthLabelForWeek(weekStart, heatmap.windowRange, formatter)
-                        if (label.isNotEmpty()) drawText(textMeasurer, label, Offset(x, 0f), labelStyle, softWrap = false)
+                        if (label.isNotEmpty() && x >= nextLabelX) {
+                            val layout = textMeasurer.measure(label, labelStyle, softWrap = false)
+                            drawText(layout, color = labelStyle.color, topLeft = Offset(x, 0f))
+                            nextLabelX = x + layout.size.width + HeatmapSpacing.toPx()
+                        }
                         repeat(7) { index ->
                             val date = weekStart.plusDays(index.toLong())
                             if (date.isAfter(heatmap.windowRange.end)) return@repeat
@@ -164,6 +167,4 @@ internal fun monthLabelForWeek(
 
 private val HeatmapCellSize = 12.dp
 private val HeatmapSpacing = 3.dp
-private val HeatmapMonthLabelHeight = 16.dp
 private val HeatmapInset = 1.dp
-private val HeatmapHeight = HeatmapMonthLabelHeight + HeatmapInset * 2 + HeatmapCellSize * 7 + HeatmapSpacing * 6

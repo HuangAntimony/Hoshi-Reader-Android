@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -99,14 +100,29 @@ internal class StatisticsViewModel internal constructor(
                             }
                     }
                     val confirmedSelection = selection.filter { it.resetMinutes != null }
+                    // combine processes updates sequentially. Keep only the previous dashboard
+                    // and invalidate its prepared pages when any input to the totals changes.
+                    var lastSnapshot: StatisticsSnapshot? = null
+                    var lastLocale: Locale? = null
+                    var lastState: StatisticsUiState? = null
                     combine(snapshot, settings, confirmedSelection, isLoading) { snapshot, settings, selection, isLoading ->
                         withContext(calculationDispatcher) {
+                            val locale = Locale.getDefault()
+                            val previous = lastState?.takeIf {
+                                snapshot === lastSnapshot && selection.today == it.today.date &&
+                                    settings == it.settings.values && locale == lastLocale
+                            }
                             buildStatisticsUiState(
                                 loadedSnapshot = snapshot,
                                 settings = settings,
                                 selection = selection,
                                 isLoading = isLoading,
-                            )
+                                previous = previous,
+                            ).also {
+                                lastState = it
+                                lastSnapshot = snapshot
+                                lastLocale = locale
+                            }
                         }
                     }.combine(loadError) { state, error -> state.copy(loadError = error) }.collect { state ->
                         _uiState.value = state
@@ -274,61 +290,60 @@ private fun buildStatisticsUiState(
     settings: StatisticsTargetSettings,
     selection: StatisticsSelectionState,
     isLoading: Boolean,
+    previous: StatisticsUiState? = null,
 ): StatisticsUiState {
     val snapshot = loadedSnapshot ?: StatisticsSnapshot(days = emptyList(), availableYears = emptyList())
     val today = selection.today
-    val daysByDate = snapshot.days.associateBy { it.date }
     val rangeMode = selection.rangeMode
     val activity = snapshot.days.filter { it.isActiveReadingDay() && !it.date.isAfter(today) }
     val firstDate = activity.minOfOrNull { it.date } ?: today
     val earliestPeriod = selectedStatisticsRange(rangeMode, firstDate, today, firstDate).start
     val anchor = minOf(selection.referenceDate ?: today, today).coerceAtLeast(earliestPeriod)
-    val selectedRange = selectedStatisticsRange(rangeMode, anchor, today, firstDate)
     val pageCount = statisticsPeriodPageCount(rangeMode, firstDate, today)
     val selectedPage = (pageCount - statisticsPeriodPageCount(rangeMode, anchor, today)).coerceIn(0, pageCount - 1)
-    val heatLevels = readingHeatLevels(activity)
-    val rangeDays = activity.filter { selectedRange.contains(it.date) }
-    val rangeSummary = overviewRangeSummary(snapshot.days, settings, rangeMode, anchor, today)
-    val trendPoints = trendPoints(rangeMode, selectedRange, rangeDays)
-    val selectedBucket = selection.selectedBucketKey?.let { statisticsTrendBucket(rangeMode, it) }
-        ?.takeIf { !it.end.isBefore(selectedRange.start) && !it.start.isAfter(selectedRange.end) && !it.start.isAfter(today) }
-    val detailDays = selectedBucket?.let { bucket -> rangeDays.filter { bucket.contains(it.date) } } ?: rangeDays
-    val distributionRows = distributionRows(detailDays)
+    val previousRange = previous?.currentRange?.takeIf { it.mode == rangeMode }
+    // Prepare the same data for the plot and its surrounding content, bounded to three pages.
+    val pages = (maxOf(0, selectedPage - 1)..minOf(pageCount - 1, selectedPage + 1)).associateWith { page ->
+        val pageAnchor = statisticsPeriodPageAnchor(rangeMode, page, pageCount, today)
+        val range = selectedStatisticsRange(rangeMode, pageAnchor, today, firstDate)
+        val bucket = selection.selectedBucketKey?.takeIf { page == selectedPage }
+            ?.let { statisticsTrendBucket(rangeMode, it) }
+            ?.takeIf { !it.end.isBefore(range.start) && !it.start.isAfter(range.end) && !it.start.isAfter(today) }
+        val prepared = previousRange?.chartPages?.get(page)
+        if (prepared != null && prepared.range == range && prepared.selectedBucket == bucket) {
+            return@associateWith prepared
+        }
+        val days = activity.filter { range.contains(it.date) }
+        val summary = overviewRangeSummary(activity, settings, rangeMode, pageAnchor, today)
+        val detailDays = bucket?.let { selected -> days.filter { selected.contains(it.date) } } ?: days
+        StatisticsChartPage(
+            range = range,
+            points = trendPoints(rangeMode, range, days),
+            averageSeconds = summary.averageReadingSecondsPerBucket,
+            summary = if (bucket == null) summary else aggregateRange(detailDays, settings),
+            selectedBucket = bucket,
+            distributionRows = distributionRows(detailDays),
+        )
+    }
     return StatisticsUiState(
         hasSnapshot = loadedSnapshot != null,
         isLoading = isLoading,
-        today = todaySummary(daysByDate, today, settings),
+        today = previous?.today ?: todaySummary(snapshot.days.associateBy { it.date }, today, settings),
         settings = StatisticsTargetSettingsUi(
             values = settings.coerceStatisticsTargetSettings(),
             isEditorVisible = selection.isTargetEditorVisible,
             error = selection.targetError,
         ),
-        heatmap = StatisticsHeatmapUi(
-            windowRange = StatisticsDateRange(statisticsStartOfWeek(firstDate), today),
-            days = activity.map { StatisticsHeatmapDayUi(it.date, heatLevels[it.date] ?: 0) },
-        ),
-        currentRange = CurrentRangeStatisticsUi(
-            mode = rangeMode,
-            range = selectedRange,
-            pageCount = pageCount,
-            selectedPage = selectedPage,
-            chartPages = (maxOf(0, selectedPage - 1)..minOf(pageCount - 1, selectedPage + 1)).associateWith { page ->
-                val pageAnchor = statisticsPeriodPageAnchor(rangeMode, page, pageCount, today)
-                val pageRange = selectedStatisticsRange(rangeMode, pageAnchor, today, firstDate)
-                StatisticsChartPage(
-                    points = trendPoints(rangeMode, pageRange, activity.filter { pageRange.contains(it.date) }),
-                    averageSeconds = overviewRangeSummary(activity, settings, rangeMode, pageAnchor, today).averageReadingSecondsPerBucket,
-                )
-            },
-            summary = if (selectedBucket != null) aggregateRange(detailDays, settings) else rangeSummary,
-            selectedBucket = selectedBucket,
-            trendAverageSeconds = rangeSummary.averageReadingSecondsPerBucket,
-            periodChangePercent = rangeSummary.averageReadingTimeChangePercent,
-            trendPoints = trendPoints,
-            distributionRows = distributionRows,
-        ),
-        history = statisticsHistorySummary(snapshot.days, today, settings),
-        emptyState = StatisticsEmptyState(
+        heatmap = previous?.heatmap ?: run {
+            val heatLevels = readingHeatLevels(activity)
+            StatisticsHeatmapUi(
+                windowRange = StatisticsDateRange(statisticsStartOfWeek(firstDate), today),
+                days = activity.map { StatisticsHeatmapDayUi(it.date, heatLevels[it.date] ?: 0) },
+            )
+        },
+        currentRange = CurrentRangeStatisticsUi(rangeMode, pageCount, selectedPage, pages),
+        history = previous?.history ?: statisticsHistorySummary(snapshot.days, today, settings),
+        emptyState = previous?.emptyState ?: StatisticsEmptyState(
             hasAnyStatistics = snapshot.days.isNotEmpty(),
             hasPartialReadError = snapshot.skippedCorruptBookIds.isNotEmpty(),
             readError = snapshot.readErrors.takeIf { it.isNotEmpty() }?.let { errors ->

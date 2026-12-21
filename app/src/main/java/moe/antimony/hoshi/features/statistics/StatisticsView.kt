@@ -2,11 +2,12 @@ package moe.antimony.hoshi.features.statistics
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -15,7 +16,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -38,6 +39,8 @@ import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.HoshiPageLoading
 import moe.antimony.hoshi.ui.asString
 
+private const val BookPageSize = 5
+
 @Composable
 internal fun StatisticsView(
     layoutSpec: MainShellLayoutSpec,
@@ -55,9 +58,6 @@ internal fun StatisticsView(
         }
     }
     val lifecycleOwner = LocalLifecycleOwner.current
-    val scrollState = rememberScrollState()
-    val heatmapScrollState = rememberLazyListState()
-    var heatmapInitiallyScrolled by rememberSaveable { mutableStateOf(false) }
 
     LifecycleResumeEffect(viewModel) {
         viewModel.onResume()
@@ -94,52 +94,86 @@ internal fun StatisticsView(
             }
             return@MainTabHeadingScaffold
         }
-        // These fixed dashboard sections stay composed when scrolled out of view.
-        // Recreating whole cards also recreates the heatmap and chart during a fling.
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .widthIn(max = layoutSpec.contentMaxWidthDp.dp)
-                .fillMaxSize()
-                .verticalScroll(scrollState)
-                .padding(
-                    start = layoutSpec.pageHorizontalPaddingDp.dp,
-                    end = layoutSpec.pageHorizontalPaddingDp.dp,
-                    top = 16.dp,
-                    bottom = 24.dp,
-                ),
-            verticalArrangement = Arrangement.spacedBy(24.dp),
-        ) {
-            if (uiState.emptyState?.hasPartialReadError == true) {
-                Text(
-                    text = uiState.emptyState?.readError?.asString() ?: stringResource(R.string.statistics_partial_unavailable),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
+        // Keep the same expanded list when the reading section moves to a separate pane.
+        val heatmapScrollState = rememberHeatmapScrollState(uiState.heatmap)
+        val range = uiState.currentRange
+        var visibleBooks by rememberSaveable(range.range, range.selectedBucket) { mutableIntStateOf(BookPageSize) }
+        StatisticsDashboardLayout(
+            layoutSpec = layoutSpec,
+            modifier = Modifier.align(Alignment.TopCenter),
+            goal = {
+                if (uiState.emptyState?.hasPartialReadError == true) {
+                    Text(
+                        text = uiState.emptyState?.readError?.asString() ?: stringResource(R.string.statistics_partial_unavailable),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                TodayStatisticsSection(
+                    today = uiState.today,
+                    history = uiState.history,
+                    heatmap = uiState.heatmap,
+                    heatmapScrollState = heatmapScrollState,
+                    targetEditor = uiState.settings,
+                    onEvent = viewModel::onEvent,
                 )
+            },
+            reading = {
+                StatisticsReadingTimeSection(
+                    currentRange = range,
+                    today = uiState.today.date,
+                    onEvent = viewModel::onEvent,
+                ) { page ->
+                    if (page.distributionRows.isNotEmpty()) {
+                        StatisticsBooksSection(
+                            rows = page.distributionRows,
+                            visibleCount = visibleBooks,
+                            onShowMore = { visibleBooks += BookPageSize },
+                            onOpenBook = onOpenBook,
+                        )
+                    }
+                }
+            },
+        )
+    }
+}
+
+// Keep each section composed while scrolling so the heatmap and chart retain their positions.
+@Composable
+private fun StatisticsDashboardLayout(
+    layoutSpec: MainShellLayoutSpec,
+    modifier: Modifier,
+    goal: @Composable () -> Unit,
+    reading: @Composable () -> Unit,
+) {
+    val singleScroll = rememberScrollState()
+    val goalScroll = rememberScrollState()
+    val readingScroll = rememberScrollState()
+    BoxWithConstraints(modifier.widthIn(max = MainShellLayoutSpec.ExpandedContentMaxWidthDp.dp).fillMaxSize()) {
+        val spacing = Arrangement.spacedBy(24.dp)
+        val margin = layoutSpec.pageHorizontalPaddingDp.dp
+        // Use the window orientation so collapsing the heading cannot switch layouts.
+        if (layoutSpec.isLandscape && maxWidth > 700.dp) {
+            Row(Modifier.fillMaxSize().padding(horizontal = margin), horizontalArrangement = spacing) {
+                val pane = Modifier.weight(1f)
+                Column(
+                    pane.verticalScroll(goalScroll).padding(top = 16.dp, bottom = 24.dp),
+                    verticalArrangement = spacing,
+                ) { goal() }
+                Column(
+                    pane.verticalScroll(readingScroll).padding(top = 16.dp, bottom = 24.dp),
+                    verticalArrangement = spacing,
+                ) { reading() }
             }
-            TodayStatisticsSection(
-                today = uiState.today,
-                settings = uiState.settings.values,
-                history = uiState.history,
-                heatmap = uiState.heatmap,
-                heatmapScrollState = heatmapScrollState,
-                heatmapInitiallyScrolled = heatmapInitiallyScrolled,
-                onHeatmapInitiallyScrolled = { heatmapInitiallyScrolled = true },
-                targetEditor = uiState.settings,
-                onEvent = viewModel::onEvent,
-            )
-            StatisticsReadingTimeSection(
-                currentRange = uiState.currentRange,
-                today = uiState.today.date,
-                onEvent = viewModel::onEvent,
-            )
-            if (uiState.currentRange.distributionRows.isNotEmpty()) {
-                StatisticsBooksSection(
-                    rows = uiState.currentRange.distributionRows,
-                    range = uiState.currentRange.range,
-                    selectedBucket = uiState.currentRange.selectedBucket,
-                    onOpenBook = onOpenBook,
-                )
+        } else {
+            Column(
+                Modifier.align(Alignment.TopCenter).widthIn(max = layoutSpec.contentMaxWidthDp.dp)
+                    .fillMaxSize().verticalScroll(singleScroll)
+                    .padding(start = margin, end = margin, top = 16.dp, bottom = 24.dp),
+                verticalArrangement = spacing,
+            ) {
+                goal()
+                reading()
             }
         }
     }

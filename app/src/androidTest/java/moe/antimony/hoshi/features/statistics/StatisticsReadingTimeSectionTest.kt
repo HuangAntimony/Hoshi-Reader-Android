@@ -55,7 +55,8 @@ import org.junit.runner.RunWith
 class StatisticsReadingTimeSectionTest {
     @get:Rule val compose = createComposeRule()
     private val job = SupervisorJob()
-    private var today = LocalDate.parse("2026-06-30")
+    private var today = statisticsStartOfWeek(LocalDate.parse("2026-06-23")).plusDays(4)
+    private val weekStart get() = statisticsStartOfWeek(today)
     private val resetMinutes = MutableStateFlow(0)
     private lateinit var model: StatisticsViewModel
     private val dark = mutableStateOf(false)
@@ -91,24 +92,24 @@ class StatisticsReadingTimeSectionTest {
         show()
         next().assertIsNotEnabled()
         previous().assertIsEnabled()
-        assertPeriod("2026-06-28", 500)
+        assertWeek(0, 500)
         previous().performClick()
-        assertPeriod("2026-06-21", 100)
+        assertWeek(1, 100)
         previous().assertIsNotEnabled()
         next().performClick()
-        assertPeriod("2026-06-28", 500)
+        assertWeek(0, 500)
         chart().performTouchInput { swipeRight() }
-        assertPeriod("2026-06-21", 100)
+        assertWeek(1, 100)
         next().performClick()
-        assertPeriod("2026-06-28", 500)
+        assertWeek(0, 500)
 
         tapFirstBucket()
-        compose.runOnIdle { assertEquals(LocalDate.parse("2026-06-28"), model.uiState.value.currentRange.selectedBucket?.start) }
+        compose.runOnIdle { assertEquals(weekStart, model.uiState.value.currentRange.selectedBucket?.start) }
         tapFirstBucket()
         compose.runOnIdle { assertNull(model.uiState.value.currentRange.selectedBucket) }
         tapFirstBucket()
         previous().performClick()
-        assertPeriod("2026-06-21", 100)
+        assertWeek(1, 100)
         compose.runOnIdle { assertNull(model.uiState.value.currentRange.selectedBucket) }
 
         selectMode(R.string.statistics_range_month)
@@ -121,30 +122,109 @@ class StatisticsReadingTimeSectionTest {
         previous().assertDoesNotExist()
         next().assertDoesNotExist()
         selectMode(R.string.statistics_range_week)
-        assertPeriod("2026-06-28", 500)
+        assertWeek(0, 500)
     }
 
     @Test fun reselectingCurrentModeKeepsHistoricalPageNavigable() {
         show()
         previous().performClick()
-        assertPeriod("2026-06-21", 100)
+        assertWeek(1, 100)
         selectMode(R.string.statistics_range_week)
-        assertPeriod("2026-06-21", 100)
+        assertWeek(1, 100)
         next().assertIsEnabled().performClick()
-        assertPeriod("2026-06-28", 500)
+        assertWeek(0, 500)
     }
 
     @Test fun resetTimeJumpsToCurrentPageWithoutChangingPageCount() {
         show()
         previous().performClick()
-        assertPeriod("2026-06-21", 100)
+        assertWeek(1, 100)
 
         compose.runOnIdle { resetMinutes.value = 120 }
 
-        assertPeriod("2026-06-28", 500)
+        assertWeek(0, 500)
         next().assertIsNotEnabled()
         previous().assertIsEnabled().performClick()
-        assertPeriod("2026-06-21", 100)
+        assertWeek(1, 100)
+    }
+
+    @Test fun periodSummaryWaitsForTheSlideButDoesNotWaitForASpringTail() {
+        show()
+        assertWeek(0, 500)
+        compose.mainClock.autoAdvance = false
+        try {
+            previous().performClick()
+            compose.mainClock.advanceTimeBy(128)
+            assertWeek(0, 500)
+            previous().assertIsEnabled()
+            next().assertIsEnabled()
+            compose.mainClock.advanceTimeBy(128)
+            assertWeek(1, 100)
+            previous().assertIsNotEnabled()
+            next().assertIsEnabled()
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test fun draggingPastHalfwayThenReturningKeepsTheSelectedDayThroughout() {
+        show()
+        tapFirstBucket()
+        val day = weekStart
+        val dayLabel = compose.onNodeWithText(formatStatisticsDate(day))
+        dayLabel.assertIsDisplayed()
+        chart().performTouchInput {
+            down(Offset(width * 0.1f, centerY))
+            moveTo(Offset(width * 0.3f, centerY))
+            moveTo(Offset(width * 0.9f, centerY))
+        }
+        dayLabel.assertIsDisplayed()
+        compose.onNodeWithText(formatStatisticsGroupedCount(100)).assertDoesNotExist()
+        previous().assertIsEnabled()
+        next().assertIsNotEnabled()
+        compose.runOnIdle { assertEquals(day, model.uiState.value.currentRange.selectedBucket?.start) }
+        chart().performTouchInput {
+            moveTo(Offset(width * 0.1f, centerY))
+            up()
+        }
+        dayLabel.assertIsDisplayed()
+        previous().assertIsEnabled()
+        next().assertIsNotEnabled()
+        compose.runOnIdle { assertEquals(day, model.uiState.value.currentRange.selectedBucket?.start) }
+    }
+
+    @Test fun quickArrowTapsCountEveryPeriodIncludingDirectionChanges() {
+        show(history = (4L downTo 0L).map { weeks ->
+            day(today.minusWeeks(weeks).toString(), 500 - weeks.toInt() * 100, 1200.0)
+        })
+        fun quickTaps(actions: () -> Unit) {
+            compose.mainClock.autoAdvance = false
+            try {
+                actions()
+            } finally {
+                compose.mainClock.autoAdvance = true
+            }
+        }
+        quickTaps {
+            previous().performClick()
+            compose.mainClock.advanceTimeBy(64)
+            next().assertIsEnabled().performClick()
+        }
+        assertWeek(0, 500)
+        next().assertIsNotEnabled()
+        quickTaps {
+            repeat(3) {
+                previous().performClick()
+                compose.mainClock.advanceTimeBy(64)
+            }
+        }
+        assertWeek(3, 200)
+        quickTaps {
+            next().performClick()
+            compose.mainClock.advanceTimeBy(64)
+            previous().performClick()
+        }
+        assertWeek(3, 200)
     }
 
     @Test fun modeSwitchDuringNavigationCancelsOldAnimation() {
@@ -152,15 +232,15 @@ class StatisticsReadingTimeSectionTest {
         compose.mainClock.autoAdvance = false
         previous().performClick()
         compose.mainClock.advanceTimeBy(32)
-        previous().assertIsNotEnabled()
-        next().assertIsNotEnabled()
+        previous().assertIsEnabled()
+        next().assertIsEnabled()
         selectMode(R.string.statistics_range_month)
         compose.mainClock.autoAdvance = true
         assertPeriod("2026-06-01", 600)
         previous().assertIsNotEnabled()
         next().assertIsNotEnabled()
         selectMode(R.string.statistics_range_week)
-        assertPeriod("2026-06-28", 500)
+        assertWeek(0, 500)
         previous().assertIsEnabled()
     }
 
@@ -189,9 +269,10 @@ class StatisticsReadingTimeSectionTest {
     }
 
     @Test fun longerDurationKeepsComparisonOnSameRowWithoutMovingChart() {
-        today = LocalDate.parse("2026-10-10")
+        today = statisticsStartOfWeek(LocalDate.parse("2026-10-10")).plusDays(6)
         show(width = 376.dp, history = listOf(
-            day("2026-09-20", 100, 12040.0), day("2026-09-27", 200, 36960.0), day("2026-10-04", 300, 3780.0),
+            day(weekStart.minusWeeks(2).toString(), 100, 12040.0),
+            day(weekStart.minusWeeks(1).toString(), 200, 36960.0), day(weekStart.toString(), 300, 3780.0),
         ))
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val comparisonText = context.getString(R.string.statistics_average_change_week_format, formatStatisticsGroupedCount(207))
@@ -199,7 +280,7 @@ class StatisticsReadingTimeSectionTest {
             compose.runOnIdle { fontScale.value = scale }
             val chartTop = chart().fetchSemanticsNode().boundsInRoot.top
             previous().performClick()
-            assertPeriod("2026-09-27", 200)
+            assertWeek(1, 200)
             val duration = compose.onNodeWithText(context.getString(R.string.statistics_duration_hours_minutes_format, 1, 28)).fetchSemanticsNode().boundsInRoot
             val comparison = compose.onNodeWithText(comparisonText).fetchSemanticsNode().boundsInRoot
             assertTrue("Comparison must remain beside the duration", comparison.top < duration.bottom && comparison.bottom > duration.top)
@@ -207,7 +288,7 @@ class StatisticsReadingTimeSectionTest {
             assertEquals("Longer duration must not push the chart down", chartTop,
                 chart().fetchSemanticsNode().boundsInRoot.top, 0.5f)
             next().performClick()
-            assertPeriod("2026-10-04", 300)
+            assertWeek(0, 300)
         }
     }
 
@@ -238,15 +319,16 @@ class StatisticsReadingTimeSectionTest {
             assertTrue(right.bottom <= chart().fetchSemanticsNode().boundsInRoot.top)
             saveScreenshot(name)
             previous().performClick()
-            assertPeriod("2026-06-21", 100)
+            assertWeek(1, 100)
             next().performClick()
-            assertPeriod("2026-06-28", 500)
+            assertWeek(0, 500)
         }
     }
 
     private fun show(empty: Boolean = false, width: Dp = 320.dp, history: List<StatisticsDayAggregate>? = null) {
         val days = history ?: if (empty) emptyList() else listOf(
-            day("2026-06-21", 100, 600.0), day("2026-06-29", 200, 1200.0), day("2026-06-30", 300, 1800.0),
+            day(today.minusWeeks(1).toString(), 100, 600.0),
+            day(today.minusDays(1).toString(), 200, 1200.0), day(today.toString(), 300, 1800.0),
         )
         val repository = object : StatisticsRepository {
             override val changes = StatisticsChanges(MutableStateFlow(0), MutableStateFlow(0))
@@ -288,6 +370,9 @@ class StatisticsReadingTimeSectionTest {
         compose.onNodeWithText(text).performClick()
     }
     private fun tapFirstBucket() = chart().performTouchInput { click(Offset(width * 0.05f, height * 0.5f)) }
+    private fun assertWeek(weeksAgo: Long, characters: Int) =
+        assertPeriod(weekStart.minusWeeks(weeksAgo).toString(), characters)
+
     private fun assertPeriod(start: String, characters: Int) {
         compose.waitForIdle()
         compose.runOnIdle {

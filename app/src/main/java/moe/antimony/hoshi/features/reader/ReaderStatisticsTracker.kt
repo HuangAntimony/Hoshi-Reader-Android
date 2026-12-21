@@ -7,6 +7,8 @@ import moe.antimony.hoshi.epub.ReadingTotal
 import moe.antimony.hoshi.epub.StatisticsDay
 import moe.antimony.hoshi.features.sync.Timestamped
 
+internal fun shouldAutostartStatistics(enabled: Boolean, completion: Timestamped<Long?>?): Boolean =
+    enabled && completion?.value == null
 
 data class ReaderStatisticsState(
     val isTracking: Boolean,

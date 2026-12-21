@@ -44,9 +44,9 @@ internal fun StatisticsTrendChart(
     val muted = MaterialTheme.colorScheme.outlineVariant
     val surface = MaterialTheme.colorScheme.surface
     val eInkMode = LocalHoshiEInkMode.current
-    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (eInkMode) 1f else 0.65f)
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val labelStyle = MaterialTheme.typography.labelSmall.copy(color = labelColor, fontWeight = FontWeight.Normal)
-    val averageStyle = labelStyle.copy(color = primary)
+    val averageStyle = labelStyle.copy(color = primary, fontWeight = FontWeight.SemiBold)
     val textMeasurer = rememberTextMeasurer()
     val buckets = remember(points, mode) { points.map { requireNotNull(statisticsTrendBucket(mode, it.key)) } }
     val range = remember(buckets) { StatisticsDateRange(buckets.first().start, buckets.last().end) }
@@ -94,10 +94,14 @@ internal fun StatisticsTrendChart(
                 val widestLabel = allDates.maxOf { textMeasurer.measure(formatter.format(it), labelStyle, softWrap = false).size.width }
                 val maxLabels = (plotWidth / (widestLabel + 12.dp.toPx())).toInt().coerceAtLeast(1)
                 val ticks = trendAxisDates(mode, range, locale, maxLabels).map { date ->
-                    x(date) to textMeasurer.measure(formatter.format(date), labelStyle, softWrap = false)
+                    val label = textMeasurer.measure(formatter.format(date), labelStyle, softWrap = false)
+                    val end = when (mode) {
+                        StatisticsRangeMode.Week, StatisticsRangeMode.Month -> date.plusDays(1)
+                        StatisticsRangeMode.Year, StatisticsRangeMode.All -> date.plusMonths(1)
+                    }
+                    val center = (x(date) + x(end)) / 2f
+                    (center - label.size.width / 2f).coerceIn(0f, (plotWidth - label.size.width).coerceAtLeast(0f)) to label
                 }
-                val tickBottom = plotBottom + 4.dp.toPx() + ticks.maxOf { it.second.size.height }
-                val verticalDash = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx()))
                 val averageDash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
                 // Cache bar geometry and text; scrolling only replays the draw operations.
                 val bars = points.mapIndexedNotNull { index, point ->
@@ -109,7 +113,8 @@ internal fun StatisticsTrendChart(
                     val left = start + width * 0.2f
                     val right = start + width * 0.8f
                     val top = plotBottom - height
-                    val radius = minOf(3.dp.toPx(), (right - left) / 2f, height)
+                    // Leave a flat top for comparing even the narrow monthly bars.
+                    val radius = minOf(2.dp.toPx(), (right - left) / 6f, height / 2f)
                     val emphasized = selectedBucket == null || bucket == selectedBucket
                     val hollow = eInkMode && !emphasized
                     val strokeWidth = minOf(1.dp.toPx(), (right - left) / 3f, height / 3f)
@@ -135,8 +140,7 @@ internal fun StatisticsTrendChart(
                         drawLine(muted, Offset(0f, gridY), Offset(plotWidth, gridY), strokeWidth = 0.7.dp.toPx())
                     }
                     ticks.forEach { (tickX, label) ->
-                        drawLine(muted, Offset(tickX, topMargin), Offset(tickX, tickBottom), 1.dp.toPx(), pathEffect = verticalDash)
-                        drawText(label, topLeft = Offset((tickX + 3.dp.toPx()).coerceAtMost(size.width - label.size.width), plotBottom + 4.dp.toPx()))
+                        drawText(label, color = labelColor, topLeft = Offset(tickX, plotBottom + 4.dp.toPx()))
                     }
                     bars.forEach { bar ->
                         drawPath(bar.fill, bar.color)
@@ -151,10 +155,10 @@ internal fun StatisticsTrendChart(
                             topMargin + topText.size.height / 2f + 2.dp.toPx(),
                             plotBottom - zeroText.size.height / 2f - 2.dp.toPx() - averageText.size.height,
                         )
-                        drawText(averageText, topLeft = Offset(plotWidth + 4.dp.toPx(), labelTop))
+                        drawText(averageText, color = primary, topLeft = Offset(plotWidth + 4.dp.toPx(), labelTop))
                     }
-                    drawText(topText, topLeft = Offset(plotWidth + 4.dp.toPx(), topMargin - topText.size.height / 2f))
-                    drawText(zeroText, topLeft = Offset(plotWidth + 4.dp.toPx(), plotBottom - zeroText.size.height / 2f))
+                    drawText(topText, color = labelColor, topLeft = Offset(plotWidth + 4.dp.toPx(), topMargin - topText.size.height / 2f))
+                    drawText(zeroText, color = labelColor, topLeft = Offset(plotWidth + 4.dp.toPx(), plotBottom - zeroText.size.height / 2f))
                 }
             },
     )

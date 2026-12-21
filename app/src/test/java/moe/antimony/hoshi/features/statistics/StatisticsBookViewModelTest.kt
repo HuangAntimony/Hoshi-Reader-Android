@@ -1,18 +1,105 @@
 package moe.antimony.hoshi.features.statistics
 
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import moe.antimony.hoshi.epub.ReadingSession
+import moe.antimony.hoshi.features.sync.Timestamped
+import moe.antimony.hoshi.ui.ErrorDiagnosticEvents
 import moe.antimony.hoshi.ui.resolve
 import org.junit.Assert.*
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class StatisticsBookViewModelTest {
+    @Test
+    fun sessionsFollowResetTimeAndKeepTheirIdsThroughTiesEditsAndDeletes() = runTest {
+        val today = LocalDate.of(2026, 9, 17)
+        val boundary = today.atTime(4, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        fun session(offset: Long, count: Int) = Timestamped<ReadingSession?>(
+            1, ReadingSession(boundary + offset, boundary + offset, charactersRead = count),
+        )
+        val repository = StatisticsRepositoryFake().apply {
+            storedBook = book().copy(sessions = linkedMapOf(
+                "early" to session(-1, 0),
+                "a" to session(0, 11),
+                "b" to session(0, 22),
+                "late" to session(1, 33),
+                "deleted" to Timestamped<ReadingSession?>(2, null),
+            ))
+        }
+        val reset = MutableStateFlow(240)
+        val model = StatisticsBookViewModel(repository, backgroundScope, reset)
+        val observer = model.observeBook("book")
+        runCurrent()
+        fun days() = model.uiState.value.sessionDays
+        assertEquals(listOf(today, today.minusDays(1)), days().keys.toList())
+        assertEquals(listOf("late", "b", "a"), days().getValue(today).map { it.id })
+        assertEquals("early", days().getValue(today.minusDays(1)).single().id)
+
+        model.edit(days().getValue(today)[1].id)
+        assertEquals("22", model.uiState.value.draft?.characters)
+        model.changeDraft { it.copy(characters = "42") }
+        observer.cancel()
+        reset.value = 0
+        model.observeBook("book")
+        runCurrent()
+        assertEquals(listOf("late", "b", "a", "early"), days().values.single().map { it.id })
+        model.saveSession()
+        runCurrent()
+        assertEquals(listOf(33, 42, 11, 0), days().values.single().map { it.session.charactersRead })
+        model.deleteSession("a")
+        runCurrent()
+        assertEquals(listOf("late", "b", "early"), days().values.single().map { it.id })
+        reset.value = 240
+        runCurrent()
+        model.deleteSession("early")
+        runCurrent()
+        assertEquals(listOf(today), days().keys.toList())
+    }
+
+    @Test
+    fun failedResetReadReportsTheCauseAndNextVisitUsesTheConfirmedBoundary() = runTest {
+        ErrorDiagnosticEvents.buffer.drain()
+        val error = java.io.IOException("Settings unavailable", IllegalStateException("Unreadable reset time"))
+        var failed = true
+        val reset = flow {
+            if (failed) throw error
+            emit(240)
+        }
+        val date = LocalDate.of(2026, 9, 17)
+        val start = date.atTime(3, 59).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val repository = StatisticsRepositoryFake().apply {
+            storedBook = book().copy(sessions = mapOf("one" to Timestamped(1, ReadingSession(start, start))))
+        }
+        val model = StatisticsBookViewModel(repository, backgroundScope, reset)
+        model.observeBook("book")
+        runCurrent()
+        assertFalse(model.uiState.value.isLoading)
+        assertTrue(model.uiState.value.sessionDays.isEmpty())
+        val message = requireNotNull(model.uiState.value.error).resolve({ _, _ -> "Load failed" }, { _, _, _ -> "" })
+        assertTrue(message.contains("Unreadable reset time"))
+        val reported = ErrorDiagnosticEvents.buffer.drain().single().error
+        assertTrue(generateSequence(reported) { it.cause }.any { it === error })
+
+        failed = false
+        model.dismissError()
+        val observer = model.observeBook("book")
+        runCurrent()
+        assertEquals(date.minusDays(1), model.uiState.value.sessionDays.keys.single())
+        observer.cancel()
+        runCurrent()
+        assertNull(model.uiState.value.error)
+        assertTrue(ErrorDiagnosticEvents.buffer.drain().isEmpty())
+    }
+
     @Test
     fun visibleBookReusesTheReadAndCatchesUpAfterHiddenChanges() = runTest {
         val repository = object : StatisticsRepositoryFake() {
