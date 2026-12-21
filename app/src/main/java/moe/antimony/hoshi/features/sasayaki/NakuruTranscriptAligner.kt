@@ -37,6 +37,8 @@ internal class NakuruTranscriptAligner(book: EpubBook) {
         Chapter(chapter.index, start, text.size - start)
     }
     private val normalized = text.map(::normalize)
+    private val opening = chapters.firstOrNull { it.length >= 12 }
+    private var openingIsUnique: Boolean? = null
 
     suspend fun align(tokens: List<SasayakiToken>): SasayakiMatchData {
         val context = currentCoroutineContext()
@@ -64,7 +66,8 @@ internal class NakuruTranscriptAligner(book: EpubBook) {
             val previous = anchors.last()
             if (index > previous.speech && found > previous.book) anchors += Anchor(index, found)
         }
-        chapters.firstOrNull { it.length >= 12 }?.let { chapter ->
+        var rejectedOpening: Chapter? = null
+        opening?.let { chapter ->
             // Establish sequential anchors first: a later repetition of the opening
             // must not move the origin past speech already located in the book.
             val next = anchors.getOrNull(1)
@@ -72,11 +75,24 @@ internal class NakuruTranscriptAligner(book: EpubBook) {
             val probe = normalized.subList(chapter.start, chapter.start + 12)
             // The probe may overlap the next anchor, but its start must precede it.
             val high = next?.let { minOf(speech.size, it.speech + probe.size - 1) } ?: speech.size
-            find(speech, probe, 0, high)?.let {
-                anchors[0] = Anchor(it, chapter.start)
+            find(speech, probe, 0, high)?.let { found ->
+                // A repeated opening alone cannot establish the length of a spoken intro.
+                // Keep long intros when a unique sequential match confirms the same offset.
+                val supported = next != null && next.speech - found == next.book - chapter.start
+                // Only the speech changes between live transcription updates.
+                if (!supported && openingIsUnique == null) {
+                    openingIsUnique = find(normalized, probe, chapter.start + 1, normalized.size) == null
+                }
+                if (supported || openingIsUnique == true) {
+                    anchors[0] = Anchor(found, chapter.start)
+                } else {
+                    rejectedOpening = chapter
+                }
             }
         }
         chapters.filter { it.length >= 12 }.forEach { chapter ->
+            // A short frontispiece can put the rejected opening after book offset zero.
+            if (chapter == rejectedOpening) return@forEach
             val probe = normalized.subList(chapter.start, chapter.start + 12)
             val after = anchors.indexOfFirst { it.book > chapter.start }.let { if (it < 0) anchors.size else it }
             if (anchors[after - 1].book == chapter.start) return@forEach

@@ -139,6 +139,31 @@ class NakuruTranscriptAlignerTest {
         assertEquals(fresh, live.align(speech.tokens))
     }
 
+    @Test fun repeatedOpeningCannotMoveTheStartWithoutASupportingAnchor() = runTest {
+        val random = Random(4)
+        val opening = kana(random, 24)
+        val story = kana(random, 24)
+        val ending = kana(random, 48)
+        val speech = Speech(random)
+        speech.say(opening.replaceRange(5, 5, "あ"))
+        speech.say(story)
+        val repeatTime = speech.tokens.last().end
+        speech.say(opening)
+        val beforeEnding = speech.tokens.size
+        speech.say(ending)
+
+        // The first 100-character stride is either absent or lands after both openings.
+        for (front in listOf(emptyList(), listOf("序"))) {
+            val aligner = NakuruTranscriptAligner(book(front, listOf(opening), listOf(story), listOf(opening, ending)))
+            for (tokens in listOf(speech.tokens.take(beforeEnding), speech.tokens)) {
+                val matches = aligner.align(tokens).matches
+                assertTrue(matches.single { it.chapterIndex == 1 }.endTime < repeatTime)
+                assertEquals(story, matches.single { it.chapterIndex == 2 }.text)
+                assertTrue(matches.first { it.chapterIndex == 3 }.startTime >= repeatTime)
+            }
+        }
+    }
+
     @Test fun openingOverlappingFirstSequentialAnchorSurvivesLongNarrationLeadIn() = runTest {
         val random = Random(5)
         val story = List(11) { kana(random, 24) }
@@ -148,10 +173,16 @@ class NakuruTranscriptAlignerTest {
             // The opening begins five characters before the next 100-character probe.
             speech.say("ん".repeat(2095))
             val openingTime = speech.tokens.last().end
+            val leadInTokens = speech.tokens.size
             paragraphs.forEach { speech.say(it) }
 
-            val result = NakuruTranscriptAligner(book(paragraphs)).align(speech.tokens)
+            val source = book(paragraphs)
+            val live = NakuruTranscriptAligner(source)
+            // The opening is available before the overlapping sequential probe is complete.
+            live.align(speech.tokens.take(leadInTokens + 2))
+            val result = live.align(speech.tokens)
 
+            assertEquals(NakuruTranscriptAligner(source).align(speech.tokens), result)
             assertEquals("Repeated opening: $repeatOpening", paragraphs, result.matches.map { it.text })
             assertTrue(result.matches.first().startTime >= openingTime)
         }

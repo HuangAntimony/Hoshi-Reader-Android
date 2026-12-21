@@ -33,21 +33,21 @@ Status: Open
 
 **Validation** Compare painted WebView frames for both writing directions, ruby, light and dark themes, E-ink, TTS and audiobook playback. Check line placement while scrolling and after reflow. In continuous vertical text, ruby in the first column can extend past the body viewport and put the entire E-ink line outside `applyReaderHighlightClip`.
 
-### 2. Sasayaki timing and media controls
+### 2. Sasayaki image hold timing
 
-Status: Open
+Status: Deferred to avoid extra WebView work between sentences.
 
-**Commits** `7168179`, `0d77652`, `e74cd74`
+**Commits** `0d77652`
 
-**Dependency and value** Use the existing playback service, audio metadata parser and aligner. Each behavior can be validated independently.
+**Dependency and value** Keep the beginning of a sentence audible after an illustration without adding a second layout query for ordinary cues.
 
-**iOS behavior** System media controls show the current chapter, preferring embedded audio chapters and falling back to the cue's EPUB chapter. Image holds can start just before the next cue and resume at its start if playback overshot. Chapter probes reject ambiguous repeated openings.
+**iOS behavior** During a gap, the player looks up the first image between matched sentences up to 150 ms before the next cue. After the hold it seeks back if playback passed the cue start.
 
-**Android current gap** `SasayakiPlaybackServiceRuntime` publishes the book and current sentence. The chapter metadata parsed by `SasayakiAudioRepository` is used in the Reader sheet only. `SasayakiPlaybackEventCoordinator.updateCue` detects image-hold targets when the next cue has arrived, and `SasayakiPlaybackController.resumeAfterAutoPageHold` resumes without correcting overshoot. `NakuruTranscriptAligner` can still accept a later exact match for a repeated opening when sequential anchors give insufficient evidence.
+**Android current gap** `SasayakiPlaybackEventCoordinator.updateCue` dispatches the cue when it arrives. `ReaderPlaybackPresentation` visits media stops in the rendered pages, including multiple illustrations across chapters. `SasayakiPlaybackController.resumeAfterAutoPageHold` resumes at the paused position.
 
-**Suggested slice** Feed chapter titles into the media session, add image-hold look-ahead and seek correction, and guard the ambiguous opening probe while preserving existing long lead-in handling.
+**Suggested slice** If revisited, preserve Android's layout-based stops and repeated-image filtering. Android-generated subtitle and transcription matches do not populate the iOS image index.
 
-**Validation** Use `SasayakiAudioRepositoryTest`, `ReaderPlaybackPresentationTest` and `NakuruTranscriptAlignerTest`. Cover embedded and TOC fallback titles, seeks, early/late image holds across chapters, and repeated openings with and without reliable anchors.
+**Validation** Compare WebView query counts and playback timing on ordinary text and illustrated pages. Cover seeks, manual turns and multiple stops across chapters with `ReaderPlaybackPresentationTest` and device playback.
 
 ### 3. Reading statistics detail and completed-book tracking
 
@@ -86,19 +86,22 @@ Status: Deferred until the iOS 2.0.0 reader source is available.
 | Slice | Open commits | Remaining Android behavior |
 | --- | --- | --- |
 | 1 | `6ee15df` | Optional underline styling outside E-ink mode. |
-| 2 | `7168179`, `0d77652`, `e74cd74` | Media chapter titles, image-hold cue timing, and ambiguous opening probe handling. |
+| 2 | `0d77652` | Deferred image hold timing and resume correction. |
 | 3 | `09db21b`, `2a4cf23`, `1c6ac11` | Wide dashboard, newest-first session days, and completed-book autostart suppression. |
 | 4 | `09db21b`, `3e03eed`, `333549b` | Deferred two-page spreads, Curl and Card turns, hinge-aware popups, wide and paired illustrations. |
 
 ## Suggested Implementation Order
 
-1. Decide on the optional underline in slice 1. Sasayaki timing in slice 2 and statistics in slice 3 can proceed independently.
-2. Revisit slice 4 once the iOS 2.0.0 reader source is available.
+1. Decide on the optional underline in slice 1. Statistics in slice 3 can proceed independently.
+2. Keep slice 2 deferred until early image detection can reuse existing work.
+3. Revisit slice 4 once the iOS 2.0.0 reader source is available.
 
 ## Covered Or No Android Action
 
 | Upstream changes | Covered behavior or Android decision |
 | --- | --- |
+| `7168179` | Android keeps the current sentence in the media card's artist field through `readingMediaMetadata`. Chapter titles remain in the audiobook panel. |
+| `e74cd74` | `NakuruTranscriptAligner` accepts a repeated opening as the starting point only when a sequential match confirms the offset. `NakuruTranscriptAlignerTest` covers short front matter and long spoken introductions. |
 | `cd0b514` | `ReaderBottomPanel` skips half height in short windows. Contents always opens fully expanded. Appearance and Sasayaki retain Material's half-height stop in taller windows. |
 | `3e03eed`, `333549b` | `ReaderPageTurnHost` and `reader/reader-paginated.js` support optional single-page Curl and Card turns within and across chapters, verified by `ReaderPageTurnWebViewTest`. Spread turns remain in slice 4. |
 | `3e03eed` | `reader-paginated.js::centerIsolatedIllustrations` centers an illustration alone on its page in both writing directions. `EpubImageFallbackDeviceTest` and `ReaderViewportWebViewTest` cover mixed pages, taps and painting. |
