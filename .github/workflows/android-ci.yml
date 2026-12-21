@@ -85,7 +85,7 @@ jobs:
           python3 -m unittest discover -s tools/tests -p 'test_*.py'
           python3 tools/build-transcription-audio.py --check
           ./gradlew --no-daemon --stacktrace \
-            "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
             test lint assembleDebug
 
       - name: Upload failure reports
