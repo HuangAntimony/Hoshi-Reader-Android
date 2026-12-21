@@ -25,6 +25,32 @@ class DictionarySessionValidityTest {
     @get:Rule val temporary = TemporaryFolder()
 
     @Test
+    fun linkedProfileWithSameLanguageFollowsDictionaryChangesWithoutReplacingReaderSession() = runBlocking {
+        val root = temporary.newFolder()
+        val profiles = ProfileRepository(root, ioDispatcher = Dispatchers.Unconfined)
+        val second = profiles.createProfile("Other Japanese", "ja")
+        val storage = DictionaryStorageDataSource(root, profiles)
+        writeIndex(storage.typeDirectory(DictionaryType.Term).resolve("First"), "First")
+        storage.saveConfigFromStorage()
+        val bridge = SessionBridge()
+        val repository = repository(storage, bridge)
+        val readerStyles = repository.dictionaryStyles()
+        val linked = repository.ProfileLookup(second)
+        linked.use {
+            assertEquals(emptyMap<String, String>(), it.dictionaryStyles())
+            assertSame(readerStyles, repository.dictionaryStyles())
+            assertEquals(2, bridge.creates)
+            repository.importDictionary(archive("Imported").inputStream())
+            assertEquals(emptyMap<String, String>(), it.dictionaryStyles())
+            assertEquals(setOf("First", "Imported"), repository.dictionaryStyles().keys)
+            assertEquals(4, bridge.creates)
+        }
+        // Late resource callbacks must not reopen an already released native handle.
+        assertNull(linked.dictionaryMedia("First", "image.png"))
+        assertEquals(4, bridge.creates)
+    }
+
+    @Test
     fun sameLanguageProfileSwitchDuringRebuildDoesNotReuseThePreviousConfiguration() = runBlocking {
         val root = temporary.newFolder()
         val profiles = ProfileRepository(root, ioDispatcher = Dispatchers.Unconfined)

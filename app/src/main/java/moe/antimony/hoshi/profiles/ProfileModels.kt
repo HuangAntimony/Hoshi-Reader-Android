@@ -10,7 +10,10 @@ data class HoshiProfile(
     val name: String,
     val dictionaryLanguageId: String,
     val isDefault: Boolean = false,
-)
+) {
+    val contentLanguageProfile: ContentLanguageProfile
+        get() = ContentLanguageProfile.fromDictionaryLanguageId(dictionaryLanguageId) ?: ContentLanguageProfile.Default
+}
 
 data class ProfileState(
     val profiles: List<HoshiProfile>,
@@ -29,8 +32,7 @@ data class ProfileState(
         get() = profileById(globalActiveProfileId) ?: effectiveProfile
 
     val effectiveContentLanguageProfile: ContentLanguageProfile
-        get() = ContentLanguageProfile.fromDictionaryLanguageId(effectiveProfile.dictionaryLanguageId)
-            ?: ContentLanguageProfile.Default
+        get() = effectiveProfile.contentLanguageProfile
 
     fun profileById(profileId: String): HoshiProfile? =
         profiles.firstOrNull { it.id == profileId }

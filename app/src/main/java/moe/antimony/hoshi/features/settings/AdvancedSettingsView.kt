@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Icon
@@ -83,6 +84,7 @@ internal enum class AdvancedDestination {
     Backup,
     Syncing,
     BookCoverWallpaper,
+    ExternalLookup,
 }
 
 internal data class AdvancedSettingsRow(
@@ -132,6 +134,15 @@ internal fun advancedSettingsSections(): List<AdvancedSettingsSection> =
                     titleRes = R.string.settings_book_cover_wallpaper,
                     destination = AdvancedDestination.BookCoverWallpaper,
                     icon = Icons.Rounded.Wallpaper,
+                ),
+            ),
+        ),
+        AdvancedSettingsSection(
+            rows = listOf(
+                AdvancedSettingsRow(
+                    titleRes = R.string.advanced_external_lookup,
+                    destination = AdvancedDestination.ExternalLookup,
+                    icon = Icons.Rounded.Link,
                 ),
             ),
         ),

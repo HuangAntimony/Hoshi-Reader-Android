@@ -92,4 +92,5 @@ enum class SettingsDetailSection {
     Sasayaki,
     Backup,
     BookCoverWallpaper,
+    ExternalLookup,
 }

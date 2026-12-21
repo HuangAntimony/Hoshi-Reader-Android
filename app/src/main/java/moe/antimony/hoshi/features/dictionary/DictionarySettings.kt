@@ -24,6 +24,7 @@ import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.profiles.ProfileRepository
+import moe.antimony.hoshi.profiles.HoshiProfile
 
 @Serializable
 enum class FrequencySortOrder(@get:StringRes val labelRes: Int) {
@@ -135,10 +136,12 @@ class DictionarySettingsRepository(
     private val version = MutableStateFlow(0)
     private val lock = Mutex()
 
-    val settings: Flow<DictionarySettings> =
+    val settings: Flow<DictionarySettings> = settingsFor(null)
+
+    internal fun settingsFor(profile: HoshiProfile?): Flow<DictionarySettings> =
         combine(dataStore.data, profileRepository.state, version) { preferences, state, _ ->
             lock.withLock {
-                readProfile(state.effectiveProfile.id).withGlobalPreferences(preferences)
+                readProfile((profile ?: state.effectiveProfile).id).withGlobalPreferences(preferences)
             }
         }
 

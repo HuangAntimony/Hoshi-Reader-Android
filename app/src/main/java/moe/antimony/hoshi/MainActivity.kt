@@ -58,7 +58,11 @@ class MainActivity : AppCompatActivity() {
             pendingSasayakiReaderBookId = savedInstanceState.getString("pendingSasayakiReaderBookId")
             dictionaryLookupRequestId = savedInstanceState.getLong("dictionaryLookupRequestId")
             pendingDictionaryLookupRequest = savedInstanceState.getString("pendingDictionaryLookupQuery")?.let {
-                PendingDictionaryLookupRequest(query = it, requestId = dictionaryLookupRequestId)
+                PendingDictionaryLookupRequest(
+                    query = it,
+                    requestId = dictionaryLookupRequestId,
+                    profileId = savedInstanceState.getString("pendingDictionaryLookupProfile"),
+                )
             }
         }
         enableEdgeToEdge()
@@ -120,6 +124,7 @@ class MainActivity : AppCompatActivity() {
         outState.putString("pendingSasayakiReaderBookId", pendingSasayakiReaderBookId)
         outState.putLong("dictionaryLookupRequestId", dictionaryLookupRequestId)
         outState.putString("pendingDictionaryLookupQuery", pendingDictionaryLookupRequest?.query)
+        outState.putString("pendingDictionaryLookupProfile", pendingDictionaryLookupRequest?.profileId)
     }
 
     @SuppressLint("RestrictedApi")

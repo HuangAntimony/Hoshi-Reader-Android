@@ -7,6 +7,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ### Added
 
+- In **Settings → Advanced → URL Scheme & External Lookup**, choose a profile and where results appear, copy or test the lookup link, and learn how to look up text from other apps.
 - In **Diagnostics**, tap **Copy all** to copy one record and its full saved stack trace, even when the preview is shortened.
 - Diagnostic details and exports show the recorded app and device versions for crashes and runtime errors when available, and the current versions for other process exits.
 - Hold and drag the reader’s progress bar to preview destinations and chapter titles, including illustrated chapter openers, or hide it under **Appearance → Progress**.
@@ -40,7 +41,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Related settings appear in groups, with arrows for subpages and external link icons for browser links.
 - In E-ink mode, each group of rows in Settings and the reader has a single rounded outline and inset dividers.
 - Find **Report an Issue** under **Hoshi Reader Android** in **Settings → About**.
-- In **Settings → Advanced**, **Syncing** and **Backup** appear together, followed by separate groups for **Book Cover Lock Screen** and **Language**.
+- In **Settings → Advanced**, **Syncing** and **Backup** appear together, with **Book Cover Lock Screen** and **Language** in separate groups.
 - **Settings → Behavior** groups volume key shortcuts, reading options and app preferences separately.
 - Simple edit dialogs use a filled **Save** button and a text **Cancel** button, with destructive actions in the theme’s warning color.
 - Anki templates and TTS pronunciation rules open full screen on narrow screens or in a centered dialog on wider screens, with **✓** to save and **×** to close.

@@ -559,6 +559,34 @@
     <string name="backup_importing" comment="ッツ backup import progress label, intentionally matching the generic importing progress text.">正在导入…</string>
     <string name="advanced_audio">单词音频</string>
     <string name="advanced_sasayaki_audiobooks">有声书</string>
+    <string name="advanced_external_lookup">URL Scheme 与跨应用查词</string>
+    <string name="external_lookup_builder">生成查词链接</string>
+    <string name="external_lookup_query">单词或句子</string>
+    <string name="external_lookup_in_app">在应用内打开</string>
+    <string name="external_lookup_popup_hint">关闭时，结果会在弹窗中显示。</string>
+    <string name="external_lookup_app_hint">在 Hoshi 的「查词」页显示结果。</string>
+    <string name="external_lookup_empty_hint">未填写查词内容时，链接会直接打开「查词」页的搜索框。</string>
+    <string name="external_lookup_copy">复制完整 URL</string>
+    <string name="external_lookup_copied">已复制 URL。</string>
+    <string name="external_lookup_copy_failed">无法复制 URL。</string>
+    <string name="external_lookup_test">测试链接</string>
+    <string name="external_lookup_test_hint">会记入查词历史。</string>
+    <string name="external_lookup_test_failed">无法打开查词链接。</string>
+    <string name="external_lookup_follow_profile">跟随当前 Profile</string>
+    <string name="external_lookup_profile_hint">在上方选择 Profile 即可填入它的 ID。查词时使用该 Profile 的语言和辞典，直到关闭弹窗或搜索。省略时跟随当前 Profile。</string>
+    <string name="external_lookup_missing_profile">找不到链接指定的 Profile，请重新选择并生成链接。</string>
+    <string name="external_lookup_active_profile">查词 Profile · %1$s</string>
+    <string name="external_lookup_parameters">URL 参数</string>
+    <string name="external_lookup_text_hint">要查的单词或句子，例如 text=食べる。留空时只打开「查词」页。</string>
+    <string name="external_lookup_mode_hint">默认弹窗查词。添加 mode=app 可在 Hoshi 的「查词」页查看结果。</string>
+    <string name="external_lookup_template_hint">在其他应用中设置查词链接时，把 text= 后的值换成该应用的选中文字变量。遇到空格、&amp;、# 等特殊字符时，请使用 URL 编码。</string>
+    <string name="external_lookup_actions">无需链接也能查词</string>
+    <string name="external_lookup_selection">选中文字</string>
+    <string name="external_lookup_selection_hint">在其他应用中选中文字，点击「%1$s」。如果没看到，可以展开「更多」菜单。</string>
+    <string name="external_lookup_share_hint">将纯文本分享给 %1$s。</string>
+    <string name="external_lookup_translate">翻译</string>
+    <string name="external_lookup_translate_hint">如果点击「翻译」后可以选择应用，选择 %1$s 即可查词。</string>
+    <string name="external_lookup_actions_hint">以上操作都会在当前应用上方打开查词弹窗。跨应用查询的内容会保存在查词历史中。</string>
     <string name="audio_sources">来源</string>
     <string name="audio_add_source">添加来源</string>
     <string name="audio_name">名称</string>

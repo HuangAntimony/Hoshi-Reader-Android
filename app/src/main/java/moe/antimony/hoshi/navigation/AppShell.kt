@@ -39,6 +39,7 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import moe.antimony.hoshi.LocalHoshiUiDependencies
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.profiles.ProfileState
 import moe.antimony.hoshi.features.bookshelf.BookshelfViewModel
 import moe.antimony.hoshi.features.anki.AnkiView
 import moe.antimony.hoshi.features.anki.AnkiConnectView
@@ -66,6 +67,7 @@ import moe.antimony.hoshi.features.settings.rememberSettingsLoader
 import moe.antimony.hoshi.features.sasayaki.SasayakiSettings
 import moe.antimony.hoshi.features.settings.AdvancedSettingsView
 import moe.antimony.hoshi.features.settings.AdvancedDestination
+import moe.antimony.hoshi.features.settings.ExternalLookupView
 import moe.antimony.hoshi.features.settings.SettingsLoader
 import moe.antimony.hoshi.features.audio.AudioSettingsView
 import moe.antimony.hoshi.features.backup.BackupSettingsView
@@ -308,6 +310,7 @@ fun AppShell(
                     session = dictionarySession,
                     isActive = selectedTab == MainTab.Dictionary,
                     readerSettings = currentReaderSettings,
+                    profileState = profileState,
                     focusRequestKey = dictionaryFocusRequestKey,
                     pendingLookupRequest = currentPendingDictionaryLookupRequest,
                     onPendingLookupConsumed = currentOnPendingDictionaryLookupConsumed,
@@ -333,7 +336,7 @@ fun AppShell(
                 is AppRoute.SettingsDetailRoute -> SettingsDetailDestination(
                     route = route,
                     menu = menu ?: return@NavEntry,
-                    effectiveProfileName = profileState.effectiveProfile.name,
+                    profileState = profileState,
                     readerSettings = currentReaderSettingsLoadState,
                     onRetryReaderSettings = currentOnRetryReaderSettings,
                     onReaderSettingsChange = currentOnReaderSettingsChange,
@@ -547,7 +550,7 @@ private data class SettingsMenuData(
 private fun SettingsDetailDestination(
     menu: SettingsMenuData,
     route: AppRoute.SettingsDetailRoute,
-    effectiveProfileName: String,
+    profileState: ProfileState,
     readerSettings: SettingsLoadState<ReaderSettings>,
     onRetryReaderSettings: () -> Unit,
     onReaderSettingsChange: ((ReaderSettings) -> ReaderSettings) -> Unit,
@@ -596,7 +599,7 @@ private fun SettingsDetailDestination(
         SettingsDetailSection.Appearance -> ReaderAppearanceScreen(
             settings = readerSettings,
             onRetrySettings = onRetryReaderSettings,
-            profileName = effectiveProfileName,
+            profileName = profileState.effectiveProfile.name,
             onSettingsChange = onReaderSettingsChange,
             sasayakiSettings = sasayakiSettings,
             onRetrySasayakiSettings = onRetrySasayakiSettings,
@@ -621,6 +624,7 @@ private fun SettingsDetailDestination(
         )
         SettingsDetailSection.Backup -> BackupSettingsView(onClose = onClose)
         SettingsDetailSection.BookCoverWallpaper -> BookCoverWallpaperSettingsView(onClose = onClose)
+        SettingsDetailSection.ExternalLookup -> ExternalLookupView(profileState, onClose)
         SettingsDetailSection.Diagnostics -> DiagnosticsView(
             onClose = onClose,
             onOpenRecords = onOpenDiagnosticsRecords,
@@ -643,6 +647,7 @@ internal fun AdvancedDestination.route(): AppRoute = when (this) {
     AdvancedDestination.Sasayaki -> AppRoute.SettingsDetailRoute(SettingsDetailSection.Sasayaki)
     AdvancedDestination.Backup -> AppRoute.SettingsDetailRoute(SettingsDetailSection.Backup)
     AdvancedDestination.BookCoverWallpaper -> AppRoute.SettingsDetailRoute(SettingsDetailSection.BookCoverWallpaper)
+    AdvancedDestination.ExternalLookup -> AppRoute.SettingsDetailRoute(SettingsDetailSection.ExternalLookup)
     AdvancedDestination.Tts -> AppRoute.TtsSettingsRoute
     AdvancedDestination.Syncing -> AppRoute.SyncSettingsRoute
 }

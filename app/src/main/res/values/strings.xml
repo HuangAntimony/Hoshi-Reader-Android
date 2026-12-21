@@ -571,6 +571,35 @@
     <string name="backup_importing" comment="ッツ backup import progress label, intentionally matching the generic importing progress text.">Importing…</string>
     <string name="advanced_audio">Word audio</string>
     <string name="advanced_sasayaki_audiobooks">Sasayaki (Audiobooks)</string>
+    <string name="advanced_external_lookup">URL Scheme &amp; External Lookup</string>
+    <string name="external_lookup_builder">Create a lookup link</string>
+    <string name="external_lookup_example" translatable="false">猫</string>
+    <string name="external_lookup_query">Word or sentence</string>
+    <string name="external_lookup_in_app">Open in Hoshi</string>
+    <string name="external_lookup_popup_hint">When off, results appear in a popup.</string>
+    <string name="external_lookup_app_hint">Show results in the Dictionary tab.</string>
+    <string name="external_lookup_empty_hint">With no text, the link opens the Dictionary search field.</string>
+    <string name="external_lookup_copy">Copy full URL</string>
+    <string name="external_lookup_copied">URL copied.</string>
+    <string name="external_lookup_copy_failed">Unable to copy the URL.</string>
+    <string name="external_lookup_test">Test link</string>
+    <string name="external_lookup_test_hint">Adds this lookup to history.</string>
+    <string name="external_lookup_test_failed">Unable to open the lookup link.</string>
+    <string name="external_lookup_follow_profile">Use the current profile</string>
+    <string name="external_lookup_profile_hint">Choose a profile above to include its ID. Its language and dictionaries apply until you close the popup or search. Omit profile to use the current one.</string>
+    <string name="external_lookup_missing_profile">The profile in this link is unavailable. Choose a profile and create a new link.</string>
+    <string name="external_lookup_active_profile">Lookup profile · %1$s</string>
+    <string name="external_lookup_parameters">URL parameters</string>
+    <string name="external_lookup_text_hint">The word or sentence to look up, for example text=食べる. Leave it blank to open Dictionary without searching.</string>
+    <string name="external_lookup_mode_hint">By default, results appear in a popup. Add mode=app to open them in Hoshi.</string>
+    <string name="external_lookup_template_hint">For custom links in other apps, replace the value after text= with the app’s selected text variable. Use URL encoding for spaces and symbols like &amp; or #.</string>
+    <string name="external_lookup_actions">Look up text without a link</string>
+    <string name="external_lookup_selection">Text selection</string>
+    <string name="external_lookup_selection_hint">Select text in another app and tap “%1$s”. You may find it under More.</string>
+    <string name="external_lookup_share_hint">Share plain text with %1$s.</string>
+    <string name="external_lookup_translate">Translate</string>
+    <string name="external_lookup_translate_hint">If Translate lets you choose an app, select %1$s to look up the text.</string>
+    <string name="external_lookup_actions_hint">These actions show a popup over the current app. Hoshi saves lookups from other apps in Dictionary history.</string>
     <string name="audio_sources">Sources</string>
     <string name="audio_add_source">Add Source</string>
     <string name="audio_name">Name</string>

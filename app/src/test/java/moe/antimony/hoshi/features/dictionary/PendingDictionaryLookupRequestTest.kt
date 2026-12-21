@@ -12,10 +12,12 @@ class PendingDictionaryLookupRequestTest {
             action = "moe.antimony.hoshi.action.OPEN_DICTIONARY_LOOKUP",
             query = " 猫 ",
             requestId = 7L,
+            profileId = "profile-english",
         )
 
         assertEquals(" 猫 ", request?.query)
         assertEquals(7L, request?.requestId)
+        assertEquals("profile-english", request?.profileId)
     }
 
     @Test

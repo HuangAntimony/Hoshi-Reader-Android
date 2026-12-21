@@ -3,9 +3,9 @@ package moe.antimony.hoshi.features.dictionary
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import de.manhhao.hoshi.KanjiResult
 import de.manhhao.hoshi.LookupOptions
 import de.manhhao.hoshi.LookupResult
-import de.manhhao.hoshi.KanjiResult
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -14,16 +14,20 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import moe.antimony.hoshi.R
+import moe.antimony.hoshi.di.ApplicationScope
+import moe.antimony.hoshi.di.IoDispatcher
+import moe.antimony.hoshi.dictionary.DictionaryLookup
 import moe.antimony.hoshi.dictionary.DictionaryRepository
-import moe.antimony.hoshi.features.audio.AudioSettings
 import moe.antimony.hoshi.features.anki.AnkiMiningContext
+import moe.antimony.hoshi.features.audio.AudioSettings
 import moe.antimony.hoshi.features.audio.AudioSettingsRepository
 import moe.antimony.hoshi.features.reader.ReaderSelectionData
-import moe.antimony.hoshi.R
-import moe.antimony.hoshi.di.IoDispatcher
+import moe.antimony.hoshi.profiles.HoshiProfile
 import moe.antimony.hoshi.ui.UiText
 import moe.antimony.hoshi.ui.withErrorDetails
 
@@ -34,34 +38,51 @@ internal interface DictionarySearchRepository {
     fun lookup(query: String, maxResults: Int, scanLength: Int, options: LookupOptions): List<LookupResult>
     fun dictionaryStyles(): Map<String, String>
     fun lookupKanji(kanji: String): KanjiResult = KanjiResult(kanji, emptyArray())
+    fun dictionaryMedia(dictionary: String, path: String): ByteArray? = null
+    fun forProfile(profile: HoshiProfile): DictionarySearchRepository = error("Profile lookup unavailable")
+    fun close() = Unit
+}
+
+internal fun DictionarySearchRepository.miningContext(context: AnkiMiningContext) =
+    context.copy(loadDictionaryMedia = { media -> dictionaryMedia(media.dictionary, media.path) })
+
+internal open class DictionarySearchSource(
+    private val lookup: DictionaryLookup,
+    override val dictionarySettings: Flow<DictionarySettings>,
+    override val audioSettings: Flow<AudioSettings>,
+) : DictionarySearchRepository {
+    override suspend fun ensureLookupQueryReady() = lookup.ensureLookupQueryReady()
+    override fun lookup(query: String, maxResults: Int, scanLength: Int, options: LookupOptions): List<LookupResult> =
+        lookup.lookup(query, maxResults, scanLength, options)
+
+    override fun dictionaryStyles() = lookup.dictionaryStyles()
+    override fun lookupKanji(kanji: String) = lookup.lookupKanji(kanji)
+    override fun dictionaryMedia(dictionary: String, path: String) = lookup.dictionaryMedia(dictionary, path)
 }
 
 @Singleton
 internal class AndroidDictionarySearchRepository @Inject constructor(
-    private val dictionaryRepository: DictionaryRepository,
-    dictionarySettingsRepository: DictionarySettingsRepository,
-    audioSettingsRepository: AudioSettingsRepository,
-) : DictionarySearchRepository {
-    override val dictionarySettings: Flow<DictionarySettings> = dictionarySettingsRepository.settings
-    override val audioSettings: Flow<AudioSettings> = audioSettingsRepository.settings
-
-    override suspend fun ensureLookupQueryReady() {
-        dictionaryRepository.ensureLookupQueryReady()
+    private val dictionaries: DictionaryRepository,
+    private val settings: DictionarySettingsRepository,
+    audio: AudioSettingsRepository,
+    @ApplicationScope private val applicationScope: CoroutineScope,
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+) : DictionarySearchSource(dictionaries, settings.settings, audio.settings) {
+    override fun forProfile(profile: HoshiProfile): DictionarySearchRepository {
+        val session = dictionaries.ProfileLookup(profile)
+        return object : DictionarySearchSource(session, settings.settingsFor(profile), audioSettings) {
+            override fun close() {
+                applicationScope.launch(ioDispatcher) { session.close() }
+            }
+        }
     }
-
-    override fun lookup(query: String, maxResults: Int, scanLength: Int, options: LookupOptions): List<LookupResult> =
-        dictionaryRepository.lookup(query, maxResults, scanLength, options)
-
-    override fun dictionaryStyles(): Map<String, String> =
-        dictionaryRepository.dictionaryStyles()
-
-    override fun lookupKanji(kanji: String): KanjiResult =
-        dictionaryRepository.lookupKanji(kanji)
 }
 
 @HiltViewModel
 internal class DictionarySearchViewModel : ViewModel {
-    private val repository: DictionarySearchRepository
+    private val defaultRepository: DictionarySearchRepository
+    @Volatile private var repository: DictionarySearchRepository
+    private var defaultSettings = DictionarySettings()
     private val history: DictionaryLookupHistory
     private val ioDispatcher: CoroutineDispatcher
     private val injectedScope: CoroutineScope?
@@ -101,6 +122,7 @@ internal class DictionarySearchViewModel : ViewModel {
         ioDispatcher: CoroutineDispatcher,
         @Suppress("UNUSED_PARAMETER") marker: Unit,
     ) : super() {
+        defaultRepository = repository
         this.repository = repository
         this.history = history
         this.ioDispatcher = ioDispatcher
@@ -124,16 +146,17 @@ internal class DictionarySearchViewModel : ViewModel {
     private fun collectInitialState() {
         scope.launch {
             withContext(ioDispatcher) {
-                runCatching { repository.ensureLookupQueryReady() }
+                runCatching { defaultRepository.ensureLookupQueryReady() }
             }
         }
         scope.launch {
-            repository.dictionarySettings.collect { settings ->
-                _uiState.update { it.copy(dictionarySettings = settings) }
+            defaultRepository.dictionarySettings.collect { settings ->
+                defaultSettings = settings
+                if (repository === defaultRepository) _uiState.update { it.copy(dictionarySettings = settings) }
             }
         }
         scope.launch {
-            repository.audioSettings.collect { settings ->
+            defaultRepository.audioSettings.collect { settings ->
                 _uiState.update { it.copy(audioSettings = settings) }
             }
         }
@@ -143,15 +166,26 @@ internal class DictionarySearchViewModel : ViewModel {
         _uiState.update { it.copy(query = query) }
     }
 
-    fun resetSearch() {
-        lookupVersion += 1
+    fun resetSearch() = resetSearch(null)
+
+    private fun resetSearch(profile: HoshiProfile?) {
+        lookupVersion++
+        if (repository !== defaultRepository) repository.close()
+        repository = profile?.let(defaultRepository::forProfile) ?: defaultRepository
         _uiState.update { current ->
             DictionarySearchUiState(
-                dictionarySettings = current.dictionarySettings,
+                lookupProfile = profile,
+                dictionarySettings = if (profile == null) defaultSettings else DictionarySettings(),
                 audioSettings = current.audioSettings,
             )
         }
     }
+
+    override fun onCleared() {
+        if (repository !== defaultRepository) repository.close()
+    }
+
+    fun dictionaryMedia(dictionary: String, path: String): ByteArray? = repository.dictionaryMedia(dictionary, path)
 
     fun resetRendererState() {
         _uiState.update {
@@ -165,10 +199,9 @@ internal class DictionarySearchViewModel : ViewModel {
         }
     }
 
-    fun applyExternalLookup(query: String) {
-        if (query.isBlank()) {
-            resetSearch()
-        } else {
+    fun applyExternalLookup(query: String, profile: HoshiProfile? = null) {
+        if (query.isBlank() || profile != null || repository !== defaultRepository) resetSearch(profile)
+        if (query.isNotBlank()) {
             updateQuery(query)
             runLookup()
         }
@@ -179,6 +212,7 @@ internal class DictionarySearchViewModel : ViewModel {
         if (previousProfileId == profileId) return
         observedEffectiveProfileId = profileId
         if (previousProfileId == null) return
+        if (repository !== defaultRepository) resetSearch()
 
         lookupVersion += 1
         _uiState.update { current ->
@@ -198,7 +232,7 @@ internal class DictionarySearchViewModel : ViewModel {
         }
         scope.launch {
             withContext(ioDispatcher) {
-                runCatching { repository.ensureLookupQueryReady() }
+                runCatching { defaultRepository.ensureLookupQueryReady() }
             }
         }
     }
@@ -206,30 +240,37 @@ internal class DictionarySearchViewModel : ViewModel {
     fun runLookup() {
         val query = _uiState.value.query
         history.record(query)
-        val dictionarySettings = _uiState.value.dictionarySettings.normalized()
+        val source = repository
+        val currentSettings = _uiState.value.dictionarySettings
         val requestVersion = ++lookupVersion
         scope.launch {
             if (requestVersion != lookupVersion) return@launch
             _uiState.update { it.copy(isSearching = true, errorMessage = null, sentenceOffset = null) }
             runCatching {
                 withContext(ioDispatcher) {
+                    val settings = if (source === defaultRepository) {
+                        currentSettings.normalized()
+                    } else {
+                        source.dictionarySettings.first().normalized()
+                    }
                     val trimmed = query.trim()
-                    if (trimmed.isEmpty()) {
+                    val result = if (trimmed.isEmpty()) {
                         DictionarySearchContent.runLookup(
                             query = query,
                             lookup = { error("lookup should not run for blank query") },
                         )
                     } else {
-                        repository.ensureLookupQueryReady()
-                        val styles = repository.dictionaryStyles()
+                        source.ensureLookupQueryReady()
+                        val styles = source.dictionaryStyles()
                         DictionarySearchContent.runLookup(
                             query = query,
-                            lookup = { repository.lookup(it, dictionarySettings.maxResults, dictionarySettings.scanLength, dictionarySettings.lookupOptions()) },
+                            lookup = { source.lookup(it, settings.maxResults, settings.scanLength, settings.lookupOptions()) },
                             dictionaryStyles = styles,
                         )
                     }
+                    result to settings
                 }
-            }.onSuccess { state ->
+            }.onSuccess { (state, settings) ->
                 if (requestVersion == lookupVersion) {
                     val content = state.lastQuery.takeIf { it.isNotBlank() }?.let { sourceText ->
                         DictionarySearchRootContent(state.results, sourceText)
@@ -243,6 +284,7 @@ internal class DictionarySearchViewModel : ViewModel {
                             isSearching = false,
                             errorMessage = null,
                             dictionaryStyles = state.dictionaryStyles,
+                            dictionarySettings = if (source === defaultRepository) it.dictionarySettings else settings,
                             popups = emptyList(),
                             resultClearSelectionSignal = 0,
                             backCount = 0,
@@ -292,6 +334,12 @@ internal class DictionarySearchViewModel : ViewModel {
 
     fun rootMiningContext(): AnkiMiningContext = _uiState.value.let {
         AnkiMiningContext(sentence = it.lastQuery.ifBlank { it.query }, sentenceOffset = it.sentenceOffset)
+    }
+
+    fun miningContextForPopup(popupId: String): AnkiMiningContext? {
+        val context = if (popupId == DictionarySearchRootPopupId) rootMiningContext()
+        else _uiState.value.popups.firstOrNull { it.id == popupId }?.state?.ankiContext ?: return null
+        return repository.miningContext(context)
     }
 
     fun entryJsonForPopup(popupId: String, resultKey: String, index: Int): String? {

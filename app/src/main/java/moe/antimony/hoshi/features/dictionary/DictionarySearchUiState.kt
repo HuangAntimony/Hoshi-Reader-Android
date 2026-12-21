@@ -3,9 +3,11 @@ package moe.antimony.hoshi.features.dictionary
 import de.manhhao.hoshi.LookupResult
 import moe.antimony.hoshi.features.audio.AudioSettings
 import moe.antimony.hoshi.ui.UiText
+import moe.antimony.hoshi.profiles.HoshiProfile
 
 internal data class DictionarySearchUiState(
     val query: String = "",
+    val lookupProfile: HoshiProfile? = null,
     val lastQuery: String = "",
     val sentenceOffset: Int? = null,
     val rootContent: DictionarySearchRootContent? = null,

@@ -1237,6 +1237,44 @@ class AnkiRepositoryBackendSelectionTest {
         assertEquals(mapOf("Expression" to "食べる"), ankiConnect.lastFields)
     }
 
+    @Test fun linkedLookupSuppliesImagesWithoutChangingTheAnkiDeckOrTemplate() = runBlocking {
+        val deck = AnkiDeck(10L, "Active deck")
+        val type = AnkiNoteType(20L, "Basic", listOf("Front", "Back"))
+        val settings = InMemoryAnkiSettingsRepository(AnkiSettings(
+            backendKind = AnkiBackendKind.AnkiConnect,
+            ankiConnectUrl = "https://anki.example.com",
+            availableDecks = listOf(deck),
+            availableNoteTypes = listOf(type),
+            cardFormats = listOf(AnkiCardFormat(
+                "fixture", "Fixture", selectedDeckId = deck.id, selectedNoteTypeId = type.id,
+                fieldMappings = mapOf("Front" to "{expression}", "Back" to "{glossary}"),
+            )),
+        ))
+        val backend = RecordingBackend()
+        val repository = repository(
+            settingsRepository = settings,
+            ankiConnectBackendFactory = { _, _ -> backend },
+            loadDictionaryMedia = { throw AssertionError("The active profile does not own this lookup") },
+        )
+        val image = DictionaryMedia("English", "cat.png", "hoshi_dict_0.png")
+        val payload = buildJsonObject {
+            put("expression", "cat")
+            put("glossary", """<img src="${image.filename}">""")
+            put("dictionaryMedia", Json.encodeToString(listOf(image, image.copy(filename = "unused.png"))))
+        }.toString()
+        val reads = mutableListOf<DictionaryMedia>()
+        val context = AnkiMiningContext("cat", loadDictionaryMedia = {
+            reads += it
+            byteArrayOf(1, 2, 3)
+        })
+        assertTrue(repository.mineEntry(payload, context, emptyList(), emptyList(), "fixture"))
+        repository.sendQueuedNotes()
+        assertEquals(listOf(image), reads)
+        assertEquals(deck, backend.lastDeck)
+        assertEquals(listOf<Byte>(1, 2, 3), backend.lastMediaBytes.toList())
+        assertEquals(mapOf("Front" to "cat", "Back" to """<img src="${backend.lastMediaName}">"""), backend.lastFields)
+    }
+
     @Test
     fun mineEntryReadsAndUploadsOnlyDictionaryMediaReferencedByRenderedFields() = runBlocking {
         val deck = AnkiDeck(10L, "Mining")

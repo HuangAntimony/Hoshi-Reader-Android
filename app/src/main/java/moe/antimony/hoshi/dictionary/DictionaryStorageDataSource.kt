@@ -14,6 +14,7 @@ internal class DictionaryStorageDataSource @Inject constructor(
     private val profileRepository: ProfileRepository,
 ) {
     val effectiveProfile get() = profileRepository.state.value.effectiveProfile
+    fun profileById(id: String) = profileRepository.state.value.profileById(id)
 
     // Key by the actual index contents, so a restore or replacement with the same path,
     // length and timestamp is still detected. Never cache profile choices or directory lists.

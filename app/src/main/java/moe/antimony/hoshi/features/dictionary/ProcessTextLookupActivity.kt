@@ -9,6 +9,8 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.webkit.WebView
+import android.widget.Toast
+import androidx.compose.runtime.DisposableEffect
 import moe.antimony.hoshi.ui.theme.HoshiWebView
 import androidx.appcompat.app.AppCompatActivity
 import moe.antimony.hoshi.ui.theme.SystemThemeObserver
@@ -46,11 +48,9 @@ import moe.antimony.hoshi.ProcessTextLookupRequest
 import moe.antimony.hoshi.MainActivity
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.content.ContentLanguageProfile
-import moe.antimony.hoshi.dictionary.DictionaryRepository
 import moe.antimony.hoshi.features.audio.AudioRequestHandler
 import moe.antimony.hoshi.features.audio.AudioSettings
 import moe.antimony.hoshi.features.audio.withLocalizedSourceNames
-import moe.antimony.hoshi.features.audio.AudioSettingsRepository
 import moe.antimony.hoshi.features.audio.WordAudioPlayer
 import moe.antimony.hoshi.features.anki.AnkiViewModel
 import moe.antimony.hoshi.features.anki.withAnkiMiningContext
@@ -72,22 +72,20 @@ import moe.antimony.hoshi.features.reader.ReaderFontManager
 import moe.antimony.hoshi.features.reader.ReaderSelectionData
 import moe.antimony.hoshi.features.reader.ReaderSelectionRect
 import moe.antimony.hoshi.features.reader.ReaderSettings
-import moe.antimony.hoshi.features.reader.ReaderSettingsRepository
 import moe.antimony.hoshi.features.reader.readerLookupPopupFramePayloads
 import moe.antimony.hoshi.features.reader.readerLookupPopupIframeUrl
 import moe.antimony.hoshi.features.reader.usesDarkInterface
 import moe.antimony.hoshi.features.reader.usesDarkSystemBarIcons
 import moe.antimony.hoshi.profiles.ProfileRepository
+import moe.antimony.hoshi.ui.UiText
+import moe.antimony.hoshi.ui.withErrorDetails
 import moe.antimony.hoshi.ui.theme.HoshiReaderTheme
 import moe.antimony.hoshi.webview.applyHoshiWebViewSecurityDefaults
 import kotlin.math.min
 
 internal class ProcessTextLookupDependencies @Inject constructor(
     val audioRequestHandler: AudioRequestHandler,
-    val readerSettingsRepository: ReaderSettingsRepository,
-    val dictionaryRepository: DictionaryRepository,
-    val dictionarySettingsRepository: DictionarySettingsRepository,
-    val audioSettingsRepository: AudioSettingsRepository,
+    val searchRepository: DictionarySearchRepository,
     val readerFontManager: ReaderFontManager,
     val profileRepository: ProfileRepository,
     val lookupHistory: DictionaryLookupHistory,
@@ -102,11 +100,19 @@ class ProcessTextLookupActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val deepLinkRequest = DictionaryDeepLinkRequest.fromIntent(intent)
+        val profileId = deepLinkRequest?.profileId
+        val profile = profileId?.let(dependencies.profileRepository.state.value::profileById)
+        if (profileId != null && profile == null) {
+            Toast.makeText(this, R.string.external_lookup_missing_profile, Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
         if (deepLinkRequest?.destination == DictionaryDeepLinkDestination.MainApp) {
             startActivity(
                 Intent(this, MainActivity::class.java).apply {
                     action = OpenDictionaryLookupAction
                     putExtra(OpenDictionaryLookupTextExtra, deepLinkRequest.text)
+                    putExtra(OpenDictionaryLookupProfileExtra, profileId)
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
                     addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -147,13 +153,20 @@ class ProcessTextLookupActivity : AppCompatActivity() {
                 useDarkSystemBarIcons = loadedReaderSettings?.usesDarkSystemBarIcons(systemDark) ?: !systemDark,
                 accentSeed = loadedReaderSettings?.displaySettings?.takeIf { it.accentSource == DisplayAccentSource.Custom }?.accentSeed,
             ) {
-                DictionaryLookupHistoryError(historyState.operationError, dependencies.lookupHistory::dismissOperationError)
+                DictionaryLookupError(historyState.operationError, dependencies.lookupHistory::dismissOperationError)
                 ReaderSettingsHostError(settingsState, settingsViewModel)
                 if (loadedReaderSettings == null || !nativeReady) return@HoshiReaderTheme
+                val repository = remember(profile) {
+                    profile?.let(dependencies.searchRepository::forProfile) ?: dependencies.searchRepository
+                }
+                DisposableEffect(repository) {
+                    onDispose { if (profile != null) repository.close() }
+                }
                 ProcessTextLookupOverlay(
                     query = request.query,
+                    repository = repository,
                     readerSettings = loadedReaderSettings,
-                    contentLanguageProfile = profileState.effectiveContentLanguageProfile,
+                    contentLanguageProfile = profile?.contentLanguageProfile ?: profileState.effectiveContentLanguageProfile,
                     dependencies = dependencies,
                     onClose = ::finish,
                 )
@@ -165,6 +178,7 @@ class ProcessTextLookupActivity : AppCompatActivity() {
 @Composable
 private fun ProcessTextLookupOverlay(
     query: String,
+    repository: DictionarySearchRepository,
     readerSettings: ReaderSettings,
     contentLanguageProfile: ContentLanguageProfile,
     dependencies: ProcessTextLookupDependencies,
@@ -172,7 +186,7 @@ private fun ProcessTextLookupOverlay(
 ) {
     var popups by remember(query) { mutableStateOf<List<LookupPopupItem>>(emptyList()) }
     var popupHistories by remember(query) { mutableStateOf<Map<String, ReaderPopupHistoryCounts>>(emptyMap()) }
-    var error by remember(query) { mutableStateOf<Throwable?>(null) }
+    var error by remember(query) { mutableStateOf<UiText?>(null) }
     var ankiOperationError by remember(query) { mutableStateOf<Throwable?>(null) }
     var ankiSynchronizationWarning by remember(query) { mutableStateOf<Throwable?>(null) }
     AnkiOperationErrorDialog(ankiOperationError) { ankiOperationError = null }
@@ -239,26 +253,27 @@ private fun ProcessTextLookupOverlay(
         assets,
         dependencies.readerFontManager,
         dependencies.audioRequestHandler,
+        repository,
     ) {
         ReaderLookupPopupResourceHandler(
             context = context.applicationContext,
             assets = assets,
             fontManager = dependencies.readerFontManager,
             audioRequestHandler = dependencies.audioRequestHandler,
-            imageRequestHandler = DictionaryImageRequestHandler(dependencies.dictionaryRepository::dictionaryMedia),
+            imageRequestHandler = DictionaryImageRequestHandler(repository::dictionaryMedia),
             iframeDocument = { currentReaderPopupIframeDocument.value },
         )
     }
     val readerPopupBridgeHolder = remember { ReaderLookupPopupBridgeCallbackHolder() }
 
-    LaunchedEffect(query, contentLanguageProfile) {
+    LaunchedEffect(query, contentLanguageProfile, repository) {
         runCatching {
             withContext(Dispatchers.IO) {
-                dependencies.dictionaryRepository.ensureLookupQueryReady()
-                val dictionarySettings = dependencies.dictionarySettingsRepository.settings.first().normalized()
-                val audioSettings = dependencies.audioSettingsRepository.settings.first()
-                val styles = dependencies.dictionaryRepository.dictionaryStyles()
-                val results = dependencies.dictionaryRepository.lookup(
+                repository.ensureLookupQueryReady()
+                val dictionarySettings = repository.dictionarySettings.first().normalized()
+                val audioSettings = repository.audioSettings.first()
+                val styles = repository.dictionaryStyles()
+                val results = repository.lookup(
                     query,
                     dictionarySettings.maxResults,
                     dictionarySettings.scanLength,
@@ -278,11 +293,11 @@ private fun ProcessTextLookupOverlay(
         }.onSuccess { popup ->
             popups = listOf(popup)
         }.onFailure {
-            error = it
-            onClose()
+            error = UiText.Resource(R.string.dictionary_lookup_failed).withErrorDetails(it)
         }
     }
 
+    DictionaryLookupError(error, onClose)
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -347,9 +362,9 @@ private fun ProcessTextLookupOverlay(
         fun lookupChildPopup(selection: ReaderSelectionData): Pair<LookupPopupItem, Int>? =
             createLookupPopupItem(
                 selection = selection,
-                dictionaryStyles = popupSettings?.dictionaryStyles ?: dependencies.dictionaryRepository.dictionaryStyles(),
+                dictionaryStyles = popupSettings?.dictionaryStyles ?: repository.dictionaryStyles(),
                 lookup = { text, maxResults, scanLength ->
-                    dependencies.dictionaryRepository.lookup(text, maxResults, scanLength, (popupSettings?.dictionarySettings ?: DictionarySettings()).lookupOptions())
+                    repository.lookup(text, maxResults, scanLength, (popupSettings?.dictionarySettings ?: DictionarySettings()).lookupOptions())
                 },
                 options = LookupPopupOptions(
                     isVertical = false,
@@ -404,7 +419,8 @@ private fun ProcessTextLookupOverlay(
                 is ReaderLookupPopupBridgeMessage.MineEntry -> {
                     val popup = popupById(message.popupId) ?: return
                     val messageId = message.messageId ?: return
-                    ankiViewModel.mineEntryAsync(message.formatId, message.payloadJson, popup.state.ankiContext,
+                    val miningContext = repository.miningContext(popup.state.ankiContext)
+                    ankiViewModel.mineEntryAsync(message.formatId, message.payloadJson, miningContext,
                         onError = { ankiOperationError = it }, onWarning = { ankiSynchronizationWarning = it }) { mined ->
                         replyIframeMessage(message.popupId, messageId, mined.toString())
                     }
@@ -434,7 +450,7 @@ private fun ProcessTextLookupOverlay(
                         return
                     }
                     val settings = popup.state.dictionarySettings.normalized()
-                    val results = dependencies.dictionaryRepository.lookup(
+                    val results = repository.lookup(
                         message.query,
                         settings.maxResults,
                         settings.scanLength,
@@ -471,7 +487,7 @@ private fun ProcessTextLookupOverlay(
                 is ReaderLookupPopupBridgeMessage.LookupRedirectCommitted -> readerPopupBridgeHolder.commitLookupRedirect(message)
                 is ReaderLookupPopupBridgeMessage.KanjiRedirect -> {
                     val messageId = message.messageId ?: return
-                    val result = dependencies.dictionaryRepository.lookupKanji(message.kanji)
+                    val result = repository.lookupKanji(message.kanji)
                     replyIframeMessage(
                         message.popupId,
                         messageId,

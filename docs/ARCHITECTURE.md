@@ -35,6 +35,7 @@ Names without an extension are searchable types, not necessarily filenames.
 | Popup stack, history, geometry | `features/reader/ReaderLookupPopupBridge.kt`, Web `popup/reader-popup-host.js`, `popup/popup.js` | Shared iframe lookup host and native service bridge |
 | Dictionary import/query | `dictionary/DictionaryRepository.kt`, `dictionary/DictionaryNativeBridge.kt`, `dictionary/DictionaryLookupQueryService.kt` | Native session and repository boundary; algorithms live in the bridge submodule |
 | Dictionary UI, updates | `features/dictionary/`, `DictionaryMutationCoordinator` | Retained search session, profile configuration and serialized mutations |
+| External lookup, URL scheme | `features/dictionary/DictionaryDeepLinkRequest.kt`, `ProcessTextLookupActivity.kt`, `features/settings/ExternalLookupView.kt` | Build, copy, test and route lookup links, including optional profile selection |
 | Lookup submission history | `features/dictionary/DictionaryLookupHistoryRepository.kt` | Global persistent original submissions from Dictionary and external lookup entry points |
 | Word audio | `features/audio/LocalAudioRepository.kt`, `LocalAudioSettingsViewModel.kt`, `LocalAudioNativeDatabase.kt`, `features/audio/RemoteWordAudioRepository.kt`, `AudioRequestHandler` | Copy/link binding, reusable read-only SQLite session and ordered candidates shared by playback and Anki |
 | Anki cards and media | `features/anki/AnkiRepository.kt`, `features/anki/AnkiBackend.kt` | Backend selection, formats, duplicate checks, export and the durable AnkiConnect queue |
@@ -698,7 +699,8 @@ Validation guidance and failure injection methods are in
   index files cannot open a migrated dictionary without restoring those files.
 - Dictionary backups carry the iOS `config.json` at the archive root and Android
   profiles in `.hoshi-profiles/`. Only explicit restore imports the root config.
-  Live dictionary configuration always comes from the effective profile.
+  Live dictionary configuration comes from the effective profile unless an
+  external lookup explicitly selects a profile for its own search session.
   DataStore holds update scheduling, last update time and the low-memory import
   flag. These values stay out of the profile JSON.
 - `LocalAudioRepository` owns both private-copy and external-link imports, source
@@ -1294,6 +1296,18 @@ and copying an asset snapshot creates independent template caches.
   lookup content and popup navigation. Closing search resets the session, dismisses the
   keyboard and reveals the stored lookup history. Dictionary and external
   lookup retain tappable source text even when a successful query has no matches.
+- `DictionaryDeepLinkRequest` owns the `hoshi://search` format. `text` uses UTF-8
+  percent encoding with literal plus signs. `mode=app` or blank text targets
+  Dictionary through a pending request. Other searches open the overlay.
+  Dictionary consumes pending requests when active, after syncing the effective
+  profile from the shell's current `ProfileState`. The optional `profile` is a
+  local ID. Reject unknown IDs without searching. Never activate a global or book
+  profile from a link. `DictionaryRepository.ProfileLookup` isolates the native
+  session, including redirects, kanji, styles and media. Its language and
+  dictionary settings follow the requested profile. The overlay releases it
+  on disposal. Dictionary releases it on reset, a new link, a profile change
+  or ViewModel teardown. History stays global. Anki reads glossary images from
+  the lookup session and keeps its own deck, templates and category settings.
 - Ordinary Dictionary/Process Text queries ensure the existing native session is
   ready. The repository manages rebuilds for query-affecting mutations.
   UI observers refresh lists only. Anki category edits leave the session intact.

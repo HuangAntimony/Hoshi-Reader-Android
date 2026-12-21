@@ -20,6 +20,18 @@ internal class DictionaryLookupQueryService @Inject constructor(
     private var currentSession: Long? = null
     private var currentStyles: Lazy<Map<String, String>> = lazyOf(emptyMap())
 
+    fun independentSession() = DictionaryLookupQueryService(nativeBridge)
+
+    fun release() = synchronized(rebuildLock) {
+        val previous = queryLock.write {
+            val session = currentSession
+            currentSession = null
+            currentStyles = lazyOf(emptyMap())
+            session
+        }
+        previous?.let(nativeBridge::destroyLookupObject)
+    }
+
     fun rebuild(
         termDictionaries: List<File>,
         frequencyDictionaries: List<File>,

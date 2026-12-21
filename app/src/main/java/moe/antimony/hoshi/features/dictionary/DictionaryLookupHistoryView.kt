@@ -165,7 +165,7 @@ internal fun DictionaryLookupHistoryContent(
 }
 
 @Composable
-internal fun DictionaryLookupHistoryError(error: UiText?, onDismiss: () -> Unit) {
+internal fun DictionaryLookupError(error: UiText?, onDismiss: () -> Unit) {
     if (error == null) return
     HoshiAlertDialog(
         onDismissRequest = onDismiss,

@@ -16,14 +16,42 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import moe.antimony.hoshi.profiles.HoshiProfile
 
+internal abstract class DictionaryLookup(
+    protected val lookupQueryService: DictionaryLookupQueryService,
+    protected val lookupQueryLock: Any,
+) {
+    abstract fun ensureLookupQueryReady()
+
+    fun lookup(text: String, maxResults: Int = 16, scanLength: Int = 16, options: LookupOptions = LookupOptions()): List<LookupResult> {
+        ensureLookupQueryReady()
+        return lookupQueryService.lookup(text, maxResults, scanLength, options)
+    }
+
+    fun lookupKanji(kanji: String): KanjiResult {
+        ensureLookupQueryReady()
+        return lookupQueryService.queryKanji(kanji)
+    }
+
+    fun dictionaryStyles(): Map<String, String> {
+        ensureLookupQueryReady()
+        return lookupQueryService.getStyles()
+    }
+
+    fun dictionaryMedia(dictionary: String, path: String): ByteArray? =
+        synchronized(lookupQueryLock) {
+            ensureLookupQueryReady()
+            lookupQueryService.getMediaFile(dictionary, path)
+        }
+}
+
 @Singleton
 internal class DictionaryRepository @Inject constructor(
     private val storage: DictionaryStorageDataSource,
     private val importDataSource: DictionaryImportDataSource,
-    private val lookupQueryService: DictionaryLookupQueryService,
+    lookupQueryService: DictionaryLookupQueryService,
     private val remoteDataSource: DictionaryRemoteDataSource = UrlDictionaryRemoteDataSource(),
-) {
-    private val lookupQueryLock = Any()
+) : DictionaryLookup(lookupQueryService, Any()) {
+    private var dictionaryRevision = 0L
 
     @Volatile
     private var lookupQueryProfile: HoshiProfile? = null
@@ -73,7 +101,7 @@ internal class DictionaryRepository @Inject constructor(
             performImport { commit ->
                 synchronized(lookupQueryLock) {
                     if (commit()) addedDictionary = true
-                    lookupQueryProfile = null
+                    invalidateQueriesLocked()
                     imported++
                 }
             }
@@ -158,7 +186,7 @@ internal class DictionaryRepository @Inject constructor(
                 // download must not leave an apparently current native session.
                 try {
                     synchronized(lookupQueryLock) {
-                        lookupQueryProfile = null
+                        invalidateQueriesLocked()
                         if (replacement.fileName != installed.path.name) {
                             storage.deleteDictionary(candidate.type, installed.path.name)
                         }
@@ -228,7 +256,7 @@ internal class DictionaryRepository @Inject constructor(
                 try {
                     synchronized(lookupQueryLock) {
                         // The files are committed even if a later config write or download fails.
-                        lookupQueryProfile = null
+                        invalidateQueriesLocked()
                         storage.saveConfigFromStorage()
                     }
                 } finally {
@@ -242,11 +270,12 @@ internal class DictionaryRepository @Inject constructor(
 
     fun rebuildLookupQuery() {
         synchronized(lookupQueryLock) {
+            invalidateQueriesLocked()
             rebuildLookupQueryLocked(storage.effectiveProfile)
         }
     }
 
-    fun ensureLookupQueryReady() {
+    override fun ensureLookupQueryReady() {
         if (lookupQueryMatches(storage.effectiveProfile)) return
         synchronized(lookupQueryLock) {
             while (true) {
@@ -262,37 +291,48 @@ internal class DictionaryRepository @Inject constructor(
         return loaded?.id == profile.id && loaded.dictionaryLanguageId == profile.dictionaryLanguageId
     }
 
-    fun lookup(text: String, maxResults: Int = 16, scanLength: Int = 16, options: LookupOptions = LookupOptions()): List<LookupResult> {
-        ensureLookupQueryReady()
-        return lookupQueryService.lookup(text, maxResults, scanLength, options)
+    private fun invalidateQueriesLocked() {
+        lookupQueryProfile = null
+        dictionaryRevision++
     }
-
-    fun lookupKanji(kanji: String): KanjiResult {
-        ensureLookupQueryReady()
-        return lookupQueryService.queryKanji(kanji)
-    }
-
-    fun dictionaryStyles(): Map<String, String> {
-        ensureLookupQueryReady()
-        return lookupQueryService.getStyles()
-    }
-
-    fun dictionaryMedia(dictionary: String, path: String): ByteArray? =
-        synchronized(lookupQueryLock) {
-            ensureLookupQueryReady()
-            lookupQueryService.getMediaFile(dictionary, path)
-        }
 
     private fun rebuildLookupQueryLocked(profile: HoshiProfile) {
         lookupQueryProfile = null
+        lookupQueryService.loadProfile(profile)
+        lookupQueryProfile = profile
+    }
+
+    private fun DictionaryLookupQueryService.loadProfile(profile: HoshiProfile) {
         val paths = storage.enabledDictionaryPaths(profile.id)
-        lookupQueryService.rebuild(
+        rebuild(
             termDictionaries = paths.getValue(DictionaryType.Term),
             frequencyDictionaries = paths.getValue(DictionaryType.Frequency),
             pitchDictionaries = paths.getValue(DictionaryType.Pitch),
             kanjiDictionaries = paths.getValue(DictionaryType.Kanji),
             dictionaryLanguageId = profile.dictionaryLanguageId,
         )
-        lookupQueryProfile = profile
+    }
+
+    // A link may target a different language or dictionary set while the reader is still open.
+    // Keep its native handle private, but serialize file access with installs and replacements.
+    inner class ProfileLookup(private val profile: HoshiProfile) :
+        DictionaryLookup(lookupQueryService.independentSession(), lookupQueryLock), AutoCloseable {
+        private var revision = -1L
+        private var closed = false
+
+        override fun ensureLookupQueryReady() = synchronized(lookupQueryLock) {
+            if (!closed && revision != dictionaryRevision) {
+                check(storage.profileById(profile.id)?.dictionaryLanguageId == profile.dictionaryLanguageId)
+                lookupQueryService.loadProfile(profile)
+                revision = dictionaryRevision
+            }
+        }
+
+        override fun close() {
+            synchronized(lookupQueryLock) {
+                closed = true
+                lookupQueryService.release()
+            }
+        }
     }
 }

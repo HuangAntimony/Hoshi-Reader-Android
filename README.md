@@ -56,6 +56,7 @@ This project brings [Hoshi Reader](https://github.com/Manhhao/Hoshi-Reader) to A
 
 - Import or download Yomitan term, frequency, pitch-accent, and Kanji dictionaries, with categories and automatic updates.
 - Look up words while reading, in standalone search, recursively inside definitions, or from other apps' text selections.
+- In **Settings → Advanced → URL Scheme & External Lookup**, choose a profile, copy or test a `hoshi://search` link, and learn how to look up selected or shared text.
 - Look up Japanese and Korean inflections, group Chinese entries with equivalent pinyin, and view Kanji stroke order.
 - Sort results by frequency and customize popup styles and CSS.
 - Use online or local word audio and choose recordings for playback and card creation.

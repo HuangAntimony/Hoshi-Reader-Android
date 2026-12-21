@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import moe.antimony.hoshi.profiles.ProfileRepository
 import moe.antimony.hoshi.ui.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -22,6 +23,26 @@ import org.junit.Test
 /** Actual external Activity, with only its history owner replaced by an isolated store. */
 class ProcessTextLookupHistoryDeviceTest {
     @get:Rule val composeRule = createEmptyComposeRule()
+
+    @Test fun profileLinksRejectUnknownIdsBeforeRecordingAnySearch() = withHistory { history ->
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        fun launch(text: String, profileId: String) = ActivityScenario.launch<ProcessTextLookupActivity>(
+            Intent(context, ProcessTextLookupActivity::class.java).apply {
+                action = Intent.ACTION_VIEW
+                data = android.net.Uri.parse(DictionaryDeepLinkRequest(text, DictionaryDeepLinkDestination.Overlay, profileId).toUrl())
+            },
+        )
+        launch("ignored", "../invalid-profile").use {
+            assertEquals(emptyList<LookupHistoryEntry>(), history.state.value.entries)
+        }
+        launch("猫 + 茶", ProfileRepository.DefaultProfileId).use { scenario ->
+            composeRule.waitForIdle()
+            scenario.onActivity {
+                assertEquals(ProfileRepository.DefaultProfileId, DictionaryDeepLinkRequest.fromIntent(it.intent)?.profileId)
+            }
+            assertEquals("猫 + 茶", history.state.value.entries.single().text)
+        }
+    }
 
     @Test fun externalActionsRecordOriginalTextAndRecreationDoesNotMoveItAgain() = withHistory { history ->
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -76,9 +97,8 @@ class ProcessTextLookupHistoryDeviceTest {
                 // read its request or set Compose content. No production history is touched.
                 val original = activity.dependencies
                 activity.dependencies = ProcessTextLookupDependencies(
-                    original.audioRequestHandler, original.readerSettingsRepository,
-                    original.dictionaryRepository, original.dictionarySettingsRepository,
-                    original.audioSettingsRepository, original.readerFontManager,
+                    original.audioRequestHandler,
+                    original.searchRepository, original.readerFontManager,
                     original.profileRepository, activityHistory,
                 )
             }

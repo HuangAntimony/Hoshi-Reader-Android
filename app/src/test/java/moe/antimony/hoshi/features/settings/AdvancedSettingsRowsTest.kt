@@ -18,6 +18,7 @@ class AdvancedSettingsRowsTest {
                 listOf(R.string.advanced_audio, R.string.tts_title, R.string.advanced_sasayaki_audiobooks),
                 listOf(R.string.sync_title, R.string.settings_backup),
                 listOf(R.string.settings_book_cover_wallpaper),
+                listOf(R.string.advanced_external_lookup),
             ),
             sections.map { section -> section.rows.map { it.titleRes } },
         )
@@ -25,8 +26,9 @@ class AdvancedSettingsRowsTest {
         val data = sections[1].rows
         assertEquals(listOf(AdvancedDestination.Syncing, AdvancedDestination.Backup), data.map { it.destination })
         assertEquals(listOf(Icons.Rounded.CloudSync, Icons.Rounded.SettingsBackupRestore), data.map { it.icon })
-        val wallpaper = sections.last().rows.single()
+        val wallpaper = sections[2].rows.single()
         assertEquals(AdvancedDestination.BookCoverWallpaper, wallpaper.destination)
         assertEquals(Icons.Rounded.Wallpaper, wallpaper.icon)
+        assertEquals(AdvancedDestination.ExternalLookup, sections.last().rows.single().destination)
     }
 }

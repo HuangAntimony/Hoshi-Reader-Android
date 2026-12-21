@@ -335,6 +335,7 @@ data class AnkiMiningContext(
     val sentenceAudioPath: String? = null,
     val sentenceAudioSuppressed: Boolean = false,
     val sentenceOffset: Int? = null,
+    val loadDictionaryMedia: ((DictionaryMedia) -> ByteArray?)? = null,
 )
 
 internal fun Map<String, String>.withAnkiMiningContext(context: AnkiMiningContext): Map<String, String> =
